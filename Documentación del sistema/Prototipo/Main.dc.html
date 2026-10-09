@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Índice y mapa de integraciones</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F6F5}
+a{color:#0F5F63}a:hover{color:#0A4245}
+.tag{display:inline-flex;align-items:center;gap:6px;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:500;line-height:1.3;padding:4px 8px;border-radius:4px;border:1px solid}
+.api{color:#1B4AA6;background:#EAF0FB;border-color:#8FAAE0}
+.bd{color:#2C3644;background:#ECEFF2;border-color:#7E8897;border-style:dashed}
+.out{color:#8F3E07;background:#FCEEE2;border-color:#E3A877}
+.src{color:#5E3290;background:#F2ECFA;border-color:#BBA0DE}
+.pend{color:#6B4F00;background:#FFF4CC;border-color:#D9B84A}
+.card{background:#fff;border:1px solid #D9DEDC;border-radius:8px;padding:20px}
+.sec{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#4A5563;margin:0}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;font-weight:600;color:#4A5563;padding:8px 10px;border-bottom:1px solid #D9DEDC;background:#F7F9F8}
+td{padding:10px;border-bottom:1px solid #ECEFEE;vertical-align:top}
+</style>
+</helmet>
+<div style="min-height: 100vh; font-family: 'IBM Plex Sans', sans-serif; color: #1B2430; background: #F4F6F5">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; background: #12313A; color: #FFFFFF">
+<div style="display: flex; align-items: center; gap: 12px">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#9FD6D2" stroke-width="1.8" stroke-linecap="round"><path d="M7 3c0 6 10 6 10 12s-10 0-10 6"></path><path d="M17 3c0 6-10 6-10 12s10 0 10 6"></path><path d="M9 7h6M9 17h6"></path></svg>
+<div><div style="font-weight: 600; font-size: 16px">Laboratorio Central · Exoma Clínico</div><div style="font-size: 12px; color: #C9DEDC">La Plata · Sistema core</div></div>
+</div>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; padding: 5px 10px; border: 1px solid #9FD6D2; border-radius: 4px; color: #DFF1EF">MAQUETA · SIN FUNCIONALIDAD</span>
+</header>
+
+<div style="max-width: 1440px; margin: 0 auto; padding: 32px 24px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 8px; max-width: 900px">
+<h1 style="margin: 0; font-size: 36px; line-height: 1.15; font-weight: 700">Prototipo de solución: pantallas por actor</h1>
+<p style="margin: 0; font-size: 16px; line-height: 1.55; color: #3A4452">Maquetado de las pantallas del sistema core para estudios de exoma clínico (Fabry, Pompe, Mucopolisacaridosis I, Gaucher y ASMD). Cada pantalla dibuja, junto a la interfaz, de dónde vienen los datos, qué APIs externas consume, qué consulta a la BD interna y qué envía a otros sistemas. Ningún botón ni campo ejecuta acciones.</p>
+</div>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<h2 class="sec">Leyenda del flujo de datos</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 6px"><span class="tag src" style="align-self: flex-start">FUENTE · dato ingresado</span><span style="font-size: 13px; color: #3A4452; line-height: 1.45">Dato que carga un actor en la pantalla o un documento que aporta (PDF, CSV).</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span class="tag api" style="align-self: flex-start">API EXTERNA ← consumo</span><span style="font-size: 13px; color: #3A4452; line-height: 1.45">Conector a un sistema externo que el core consulta. No se implementa en el core.</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span class="tag bd" style="align-self: flex-start">BD INTERNA ⇄ lectura/escritura</span><span style="font-size: 13px; color: #3A4452; line-height: 1.45">Consulta o registro en la base de datos propia del sistema core.</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span class="tag out" style="align-self: flex-start">SALIDA → otro sistema</span><span style="font-size: 13px; color: #3A4452; line-height: 1.45">Información que el core envía o pone a disposición de un sistema o actor externo.</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span class="tag pend" style="align-self: flex-start">PENDIENTE P-xx</span><span style="font-size: 13px; color: #3A4452; line-height: 1.45">Decisión abierta en DECISIONES.md. La pantalla no asume respuesta.</span></div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 14px">
+<h2 class="sec">Actores y pantallas del prototipo</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px">
+<div class="card" style="display: flex; flex-direction: column; gap: 8px"><div style="font-size: 18px; font-weight: 600">Médico tratante</div><div style="font-size: 13px; color: #4A5563">Escritorio · autoregistro</div><ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7"><li>Alta de paciente</li><li>Alta de estudio (patologías, genes, hallazgos secundarios)</li><li>Mis estudios e informes</li></ul></div>
+<div class="card" style="display: flex; flex-direction: column; gap: 8px"><div style="font-size: 18px; font-weight: 600">Paciente / Tutor</div><div style="font-size: 13px; color: #4A5563">Escritorio y responsive</div><ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7"><li>Presupuesto, pago u obra social, reclamo</li><li>Turno de extracción</li><li>Historial e informe</li><li>Mi perfil</li></ul></div>
+<div class="card" style="display: flex; flex-direction: column; gap: 8px"><div style="font-size: 18px; font-weight: 600">Administrativo del laboratorio central</div><div style="font-size: 13px; color: #4A5563">Escritorio · autoregistro <span class="tag pend">P-09</span></div><ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7"><li>Presupuestos y decisión de obra social</li><li>Muestras y sample sets</li><li>Ministerio, FedEx y seguimiento Corea</li></ul></div>
+<div class="card" style="display: flex; flex-direction: column; gap: 8px"><div style="font-size: 18px; font-weight: 600">Transportista</div><div style="font-size: 13px; color: #4A5563">Mobile first · uno por provincia</div><ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7"><li>Orden fija del día</li><li>Marcar recogida y entrega</li></ul></div>
+<div class="card" style="display: flex; flex-direction: column; gap: 8px"><div style="font-size: 18px; font-weight: 600">Bioinformático</div><div style="font-size: 13px; color: #4A5563">Escritorio</div><ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7"><li>Bandeja de estudios con datos crudos</li><li>Registro de variantes e informe</li><li>Informados</li></ul></div>
+<div class="card" style="display: flex; flex-direction: column; gap: 8px"><div style="font-size: 18px; font-weight: 600">Gerente médico</div><div style="font-size: 13px; color: #4A5563">Escritorio</div><ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7"><li>Mantenimiento de patologías y síntomas</li><li>Cupones</li></ul></div>
+</div>
+</section>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<h2 class="sec">Mapa de integraciones del core</h2>
+<div style="overflow-x: auto">
+<table>
+<thead><tr><th>Sistema / componente externo</th><th>Tipo</th><th>Dato que fluye</th><th>Pantallas que lo dibujan</th></tr></thead>
+<tbody>
+<tr><td>API del Ministerio de Salud</td><td><span class="tag out">SALIDA →</span></td><td>CSV con información del lote y PDF de autorización asociado</td><td>Admin · Ministerio, FedEx y Corea</td></tr>
+<tr><td>API de familiogramas</td><td><span class="tag api">API ←</span></td><td>Familiograma opcional del paciente</td><td>Médico · Alta de paciente</td></tr>
+<tr><td>Bioinformática API</td><td><span class="tag api">API ←</span></td><td>Selección de genes y variantes durante el análisis; genes sugeridos al alta del estudio <span class="tag pend">a confirmar</span></td><td>Médico · Alta de estudio; Bioinformático · Registro de variantes</td></tr>
+<tr><td>Módulo de obras sociales</td><td><span class="tag api">API ←</span> <span class="tag out">SALIDA →</span></td><td>Autorización o rechazo de cobertura, gestionada por fuera y registrada</td><td>Paciente · Presupuesto; Admin · Presupuestos</td></tr>
+<tr><td>API de bot de mensajería</td><td><span class="tag api">API ←</span></td><td>Aviso del centro de extracción: muestra disponible para retirar</td><td>Admin · Muestras; Transportista</td></tr>
+<tr><td>API de rutas más cortas</td><td><span class="tag api">API ←</span> <span class="tag pend">P-11</span></td><td>Optimización del recorrido del transportista (deseable)</td><td>Transportista · Orden del día</td></tr>
+<tr><td>API de cupones</td><td><span class="tag api">API ←</span> <span class="tag pend">P-07</span></td><td>Validación y alta de cupones de descuento</td><td>Paciente · Presupuesto; Gerente · Cupones</td></tr>
+<tr><td>FedEx (retiro hacia Corea)</td><td><span class="tag out">SALIDA →</span></td><td>Día, hora (9 a 18) y URL de retiro programados por el administrativo</td><td>Admin · Ministerio, FedEx y Corea</td></tr>
+<tr><td>Laboratorio de Corea</td><td><span class="tag src">FUENTE</span> <span class="tag pend">P-03</span></td><td>Datos crudos por estudio (simulables en ACTG)</td><td>Admin · Envíos; Bioinformático · Bandeja</td></tr>
+<tr><td>Pipeline bioinformático externo</td><td><span class="tag api">fuera del core</span></td><td>El bioinformático analiza fuera del sistema y registra hallazgos en el core</td><td>Bioinformático · Registro de variantes</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<h2 class="sec">BD interna del core: entidades consultadas por las pantallas</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<span class="tag bd">Usuarios y roles</span><span class="tag bd">Pacientes</span><span class="tag bd">Estudios de exoma clínico</span><span class="tag bd">Catálogo de patologías</span><span class="tag bd">Catálogo de síntomas (SNOMED)</span><span class="tag bd">Genes del estudio</span><span class="tag bd">Presupuestos</span><span class="tag bd">Pagos y autorizaciones</span><span class="tag bd">Cupones</span><span class="tag bd">Centros de extracción</span><span class="tag bd">Turnos</span><span class="tag bd">Muestras</span><span class="tag bd">Sample sets</span><span class="tag bd">Recorridos de transportistas</span><span class="tag bd">Datos crudos</span><span class="tag bd">Variantes</span><span class="tag bd">Informes</span><span class="tag bd">Historial de estados</span>
+</div>
+<p style="margin: 0; font-size: 13px; color: #4A5563; line-height: 1.5">Estados de estudio, muestra y sample set se registran por separado. Las cuatro situaciones de Corea se conservan distintas: En viaje a Corea · Siendo procesado en Corea · Datos crudos recibidos desde Corea · En análisis de un bioinformático.</p>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

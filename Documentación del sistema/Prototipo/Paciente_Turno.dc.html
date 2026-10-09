@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Paciente · Turno de extracción</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F6F5}
+a{color:#0F5F63}a:hover{color:#0A4245}
+.tag{display:inline-flex;align-items:center;gap:6px;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:500;line-height:1.3;padding:4px 8px;border-radius:4px;border:1px solid}
+.api{color:#1B4AA6;background:#EAF0FB;border-color:#8FAAE0}
+.bd{color:#2C3644;background:#ECEFF2;border-color:#7E8897;border-style:dashed}
+.out{color:#8F3E07;background:#FCEEE2;border-color:#E3A877}
+.src{color:#5E3290;background:#F2ECFA;border-color:#BBA0DE}
+.pend{color:#6B4F00;background:#FFF4CC;border-color:#D9B84A}
+.card{background:#fff;border:1px solid #D9DEDC;border-radius:8px;padding:20px}
+.sec{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#4A5563;margin:0}
+.lbl{display:block;font-size:13px;font-weight:500;color:#2B3440;margin-bottom:6px}
+.in{box-sizing:border-box;width:100%;font-family:inherit;font-size:14px;padding:9px 11px;border:1px solid #B9C1BF;border-radius:6px;background:#fff;color:#1B2430;min-height:40px}
+.btn{font-family:inherit;font-size:14px;font-weight:500;padding:10px 16px;border-radius:6px;border:1px solid #9AA6A3;background:#fff;color:#1B2430;min-height:44px}
+.btnp{background:#0F5F63;border-color:#0F5F63;color:#fff}
+.nav{display:block;padding:10px 12px;border-radius:6px;color:#2B3440;text-decoration:none;font-size:14px}
+.on{background:#E1EEED;color:#0A4245;font-weight:600}
+.fl{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid #ECEFEE;font-size:13px;line-height:1.45;color:#2B3440}
+.slot{font-family:inherit;font-size:13px;padding:10px 6px;border-radius:6px;border:1px solid #B9C1BF;background:#fff;color:#1B2430;min-height:44px}
+.busy{background:#ECEFEE;color:#6B7480;border-color:#D9DEDC;text-decoration:line-through}
+.sel{background:#0F5F63;color:#fff;border-color:#0F5F63;font-weight:600}
+.pin{position:absolute;width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#0F5F63;border:2px solid #fff}
+</style>
+</helmet>
+<div style="min-height: 100vh; font-family: 'IBM Plex Sans', sans-serif; color: #1B2430; background: #F4F6F5">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; background: #12313A; color: #FFFFFF">
+<div style="display: flex; align-items: center; gap: 12px">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#9FD6D2" stroke-width="1.8" stroke-linecap="round"><path d="M7 3c0 6 10 6 10 12s-10 0-10 6"></path><path d="M17 3c0 6-10 6-10 12s10 0 10 6"></path><path d="M9 7h6M9 17h6"></path></svg>
+<div><div style="font-weight: 600; font-size: 16px">Laboratorio Central · Exoma Clínico</div><div style="font-size: 12px; color: #C9DEDC">Rol: Paciente / Tutor</div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; padding: 5px 10px; border: 1px solid #9FD6D2; border-radius: 4px; color: #DFF1EF">MAQUETA · SIN FUNCIONALIDAD</span>
+<span style="font-size: 14px">[Nombre Apellido]</span>
+</div>
+</header>
+<div style="max-width: 1440px; margin: 0 auto; padding: 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<nav aria-label="Menú del paciente" style="flex: 1 1 200px; max-width: 260px; display: flex; flex-direction: column; gap: 4px">
+<a class="nav" href="#">Presupuesto y pago</a>
+<a class="nav on" href="#">Turno de extracción</a>
+<a class="nav" href="#">Historial e informe</a>
+<a class="nav" href="#">Mi perfil</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 28px; font-weight: 700">Turno de extracción</h1>
+<p style="margin: 0; font-size: 14px; color: #4A5563">Estudio [EST-0001] · Habilitado por pago registrado</p>
+</div>
+<span class="tag bd">1 · BD: verifica pago o autorización</span>
+</div>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><h2 class="sec">1. Elegir centro de extracción</h2><span class="tag bd">2 · BD: centros de extracción</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 16px">
+<div style="flex: 2 1 360px; position: relative; height: 300px; border-radius: 6px; border: 1px solid #D9DEDC; background: #E9EFEC; overflow: hidden">
+<div style="position: absolute; left: 0; right: 0; top: 46%; height: 10px; background: #F7F9F8"></div>
+<div style="position: absolute; top: 0; bottom: 0; left: 38%; width: 10px; background: #F7F9F8"></div>
+<div style="position: absolute; top: 0; bottom: 0; left: 72%; width: 8px; background: #F7F9F8"></div>
+<span class="pin" style="left: 22%; top: 28%"></span>
+<span class="pin" style="left: 52%; top: 58%; background: #C2620F"></span>
+<span class="pin" style="left: 80%; top: 22%"></span>
+<span class="pin" style="left: 64%; top: 76%"></span>
+<span style="position: absolute; left: 12px; bottom: 12px; font-size: 12px; color: #2B3440; background: #FFFFFF; padding: 4px 8px; border-radius: 4px">[Mapa de centros · proveedor de mapas a definir]</span>
+</div>
+<div style="flex: 1 1 240px; display: flex; flex-direction: column; gap: 10px">
+<label class="lbl" for="bc" style="margin: 0">Buscar por localidad</label>
+<input class="in" id="bc" value="[Localidad]">
+<div style="padding: 12px; border: 2px solid #C2620F; border-radius: 6px; font-size: 14px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">[Centro de extracción]</span><span style="color: #4A5563; font-size: 13px">[Dirección] · [Localidad]</span></div>
+<div style="padding: 12px; border: 1px solid #D9DEDC; border-radius: 6px; font-size: 14px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">[Centro de extracción]</span><span style="color: #4A5563; font-size: 13px">[Dirección] · [Localidad]</span></div>
+</div>
+</div>
+</section>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><h2 class="sec">2. Elegir día y franja (15 min)</h2><span class="tag bd">3 · BD: turnos ocupados + feriados</span></div>
+<p style="margin: 0; font-size: 13px; color: #4A5563">Lunes a viernes de 9 a 18, excluidos feriados. Una persona por franja en cada centro.</p>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<button class="btn" type="button">Lun [dd/mm]</button><button class="btn btnp" type="button">Mar [dd/mm]</button><button class="btn" type="button">Mié [dd/mm]</button><button class="btn" type="button">Jue [dd/mm]</button><button class="btn" type="button" style="color: #6B7480; background: #ECEFEE">Vie [dd/mm] · feriado</button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px">
+<button class="slot" type="button">09:00</button><button class="slot busy" type="button">09:15</button><button class="slot" type="button">09:30</button><button class="slot" type="button">09:45</button><button class="slot busy" type="button">10:00</button><button class="slot sel" type="button">10:15</button><button class="slot" type="button">10:30</button><button class="slot" type="button">10:45</button><button class="slot" type="button">11:00</button><button class="slot busy" type="button">11:15</button><button class="slot" type="button">11:30</button><button class="slot" type="button">11:45</button><button class="slot" type="button">…</button><button class="slot" type="button">17:45</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center"><button class="btn btnp" type="button">Confirmar turno</button><span class="tag bd">4 · BD: reserva del turno</span></div>
+</section>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><h2 class="sec">Turno confirmado · documentos para la extracción</h2><span class="tag out">5 · SALIDA: PDFs para imprimir</span></div>
+<div style="font-size: 15px">Martes [dd/mm/aaaa] · 10:15 · [Centro de extracción]</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<a href="#" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid #9AA6A3; border-radius: 6px; text-decoration: none; font-size: 14px">Descargar orden de extracción (PDF)</a>
+<a href="#" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid #9AA6A3; border-radius: 6px; text-decoration: none; font-size: 14px">Descargar consentimiento informado (PDF)</a>
+</div>
+<p style="margin: 0; font-size: 13px; color: #4A5563">El consentimiento se firma en papel (por el tutor si el paciente es menor) y no se guarda en el sistema.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center"><button class="btn" type="button">Cancelar turno (sin penalidad)</button><span class="tag bd">6 · BD: libera la franja</span><span class="tag pend">P-10 · inasistencias</span></div>
+</section>
+</main>
+
+<aside class="card" style="flex: 1 1 300px; max-width: 380px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+<h2 class="sec" style="margin-bottom: 8px">Flujo de datos de esta pantalla</h2>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">1 · BD ⇄ Pagos / Autorizaciones</span>Lectura: el turno solo se ofrece con pago o autorización previos.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">2 · BD ⇄ Centros</span>Lectura de los centros de extracción y su ubicación para el mapa.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">3 · BD ⇄ Turnos / Feriados</span>Lectura de las franjas ocupadas por centro y de los días excluidos.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">4 · BD ⇄ Turnos</span>Escritura de la reserva. Una persona por franja y centro.</div>
+<div class="fl"><span class="tag out" style="align-self: flex-start">5 · SALIDA → PDF</span>Orden y consentimiento quedan a disposición para presentar en el centro externo.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">6 · BD ⇄ Turnos</span>Cancelación sin penalidad: libera la franja.</div>
+<div class="fl"><span class="tag pend" style="align-self: flex-start">P-10</span>Quinta inasistencia con pérdida del pago: propuesta no confirmada.</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

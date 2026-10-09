@@ -6,7 +6,7 @@
 
 - Matías Caubet
 
-- Joaquín Gimenez Ruiz }
+- Joaquín Gimenez Ruiz 
 
 - Luciano Varalli
 

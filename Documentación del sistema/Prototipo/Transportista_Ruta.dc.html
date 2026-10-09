@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Transportista · Orden del día</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F6F5}
+a{color:#0F5F63}a:hover{color:#0A4245}
+.tag{display:inline-flex;align-items:center;gap:5px;font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:500;line-height:1.3;padding:3px 6px;border-radius:4px;border:1px solid}
+.api{color:#1B4AA6;background:#EAF0FB;border-color:#8FAAE0}
+.bd{color:#2C3644;background:#ECEFF2;border-color:#7E8897;border-style:dashed}
+.out{color:#8F3E07;background:#FCEEE2;border-color:#E3A877}
+.src{color:#5E3290;background:#F2ECFA;border-color:#BBA0DE}
+.pend{color:#6B4F00;background:#FFF4CC;border-color:#D9B84A}
+.stop{display:flex;gap:12px;align-items:center;padding:12px;background:#fff;border:1px solid #D9DEDC;border-radius:8px;text-decoration:none;color:#1B2430;min-height:44px}
+.num{flex:none;width:30px;height:30px;border-radius:50%;background:#0F5F63;color:#fff;font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center}
+.done{background:#ECEFEE;color:#4A5563}
+.st{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;background:#DCEBEA;color:#0A4245;white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; font-family: 'IBM Plex Sans', sans-serif; color: #1B2430; background: #F4F6F5; display: flex; flex-direction: column; overflow: hidden">
+<header style="padding: 16px; background: #12313A; color: #FFFFFF; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-weight: 600; font-size: 15px">Recorrido de hoy</span><span style="font-family: 'IBM Plex Mono', monospace; font-size: 10px; padding: 3px 6px; border: 1px solid #9FD6D2; border-radius: 4px; color: #DFF1EF">MAQUETA</span></div>
+<span style="font-size: 12px; color: #C9DEDC">Transportista · [Provincia] · [dd/mm/aaaa]</span>
+</header>
+<div style="flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><span class="tag bd">1 · BD: orden fija del día</span><span class="tag api">2 · API bot: muestras listas</span></div>
+<div style="position: relative; height: 150px; border-radius: 8px; background: #E9EFEC; border: 1px solid #D9DEDC; overflow: hidden">
+<div style="position: absolute; left: 10%; top: 70%; width: 30%; height: 4px; background: #0F5F63; transform: rotate(-30deg); transform-origin: left"></div>
+<div style="position: absolute; left: 36%; top: 52%; width: 34%; height: 4px; background: #0F5F63; transform: rotate(20deg); transform-origin: left"></div>
+<div style="position: absolute; left: 66%; top: 64%; width: 22%; height: 4px; background: #9AA6A3; transform: rotate(-50deg); transform-origin: left"></div>
+<span style="position: absolute; left: 8px; bottom: 8px; font-size: 11px; background: #FFFFFF; padding: 3px 6px; border-radius: 4px">[Mapa del recorrido]</span>
+<span class="tag api" style="position: absolute; right: 8px; top: 8px">3 · API rutas <span style="color: #6B4F00">P-11</span></span>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 13px; color: #4A5563"><span>5 paradas · 2 completadas</span><span>Destino final: Laboratorio central</span></div>
+<a class="stop" href="#"><span class="num done">✓</span><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; font-size: 14px">[Centro de extracción A]</span><span style="font-size: 12px; color: #4A5563">[n] muestras · recogidas [hh:mm]</span></span><span class="st">Recogida</span></a>
+<a class="stop" href="#"><span class="num done">✓</span><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; font-size: 14px">[Centro de extracción B]</span><span style="font-size: 12px; color: #4A5563">[n] muestras · recogidas [hh:mm]</span></span><span class="st">Recogida</span></a>
+<a class="stop" href="#" style="border: 2px solid #0F5F63"><span class="num">3</span><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; font-size: 14px">[Centro de extracción C]</span><span style="font-size: 12px; color: #4A5563">[n] muestras listas para retirar</span></span><span class="st" style="background: #0F5F63; color: #FFFFFF">Siguiente</span></a>
+<a class="stop" href="#"><span class="num">4</span><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; font-size: 14px">[Centro de extracción D]</span><span style="font-size: 12px; color: #4A5563">[n] muestras listas para retirar</span></span></a>
+<a class="stop" href="#"><span class="num" style="background: #12313A">5</span><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; font-size: 14px">Laboratorio central · La Plata</span><span style="font-size: 12px; color: #4A5563">Entrega de todas las muestras</span></span></a>
+<div style="padding: 12px; border-radius: 8px; background: #FFFFFF; border: 1px solid #D9DEDC; font-size: 12px; line-height: 1.5; color: #2B3440; display: flex; flex-direction: column; gap: 6px">
+<span style="font-weight: 600; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #4A5563">Flujo de datos</span>
+<span><span class="tag bd">1</span> Lectura del orden fijo diario asignado al transportista y a su provincia.</span>
+<span><span class="tag api">2</span> Muestras marcadas Listo para retirar a partir del aviso del centro por el bot.</span>
+<span><span class="tag api">3</span> Ruta más corta: deseable, sujeta a confirmación (P-11).</span>
+</div>
+</div>
+<nav aria-label="Navegación del transportista" style="display: flex; border-top: 1px solid #D9DEDC; background: #FFFFFF">
+<a href="#" style="flex: 1; min-height: 56px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: #0A4245; text-decoration: none">Recorrido</a>
+<a href="#" style="flex: 1; min-height: 56px; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #4A5563; text-decoration: none">Historial</a>
+<a href="#" style="flex: 1; min-height: 56px; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #4A5563; text-decoration: none">Perfil</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
