@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Bioinformático · Registro de variantes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F6F5}
+a{color:#0F5F63}a:hover{color:#0A4245}
+.tag{display:inline-flex;align-items:center;gap:6px;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:500;line-height:1.3;padding:4px 8px;border-radius:4px;border:1px solid}
+.api{color:#1B4AA6;background:#EAF0FB;border-color:#8FAAE0}
+.bd{color:#2C3644;background:#ECEFF2;border-color:#7E8897;border-style:dashed}
+.out{color:#8F3E07;background:#FCEEE2;border-color:#E3A877}
+.src{color:#5E3290;background:#F2ECFA;border-color:#BBA0DE}
+.pend{color:#6B4F00;background:#FFF4CC;border-color:#D9B84A}
+.card{background:#fff;border:1px solid #D9DEDC;border-radius:8px;padding:20px}
+.sec{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#4A5563;margin:0}
+.lbl{display:block;font-size:13px;font-weight:500;color:#2B3440;margin-bottom:6px}
+.in{box-sizing:border-box;width:100%;font-family:inherit;font-size:14px;padding:9px 11px;border:1px solid #B9C1BF;border-radius:6px;background:#fff;color:#1B2430;min-height:40px}
+.btn{font-family:inherit;font-size:14px;font-weight:500;padding:10px 16px;border-radius:6px;border:1px solid #9AA6A3;background:#fff;color:#1B2430;min-height:44px}
+.btnp{background:#0F5F63;border-color:#0F5F63;color:#fff}
+.nav{display:block;padding:10px 12px;border-radius:6px;color:#2B3440;text-decoration:none;font-size:14px}
+.on{background:#E1EEED;color:#0A4245;font-weight:600}
+.fl{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid #ECEFEE;font-size:13px;line-height:1.45;color:#2B3440}
+.st{display:inline-block;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#DCEBEA;color:#0A4245;white-space:nowrap}
+.mono{font-family:'IBM Plex Mono',monospace}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;font-weight:600;color:#4A5563;padding:10px;border-bottom:1px solid #D9DEDC;background:#F7F9F8;white-space:nowrap}
+td{padding:10px;border-bottom:1px solid #ECEFEE;vertical-align:middle}
+</style>
+</helmet>
+<div style="min-height: 100vh; font-family: 'IBM Plex Sans', sans-serif; color: #1B2430; background: #F4F6F5">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; background: #12313A; color: #FFFFFF">
+<div style="display: flex; align-items: center; gap: 12px">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#9FD6D2" stroke-width="1.8" stroke-linecap="round"><path d="M7 3c0 6 10 6 10 12s-10 0-10 6"></path><path d="M17 3c0 6-10 6-10 12s10 0 10 6"></path><path d="M9 7h6M9 17h6"></path></svg>
+<div><div style="font-weight: 600; font-size: 16px">Laboratorio Central · Exoma Clínico</div><div style="font-size: 12px; color: #C9DEDC">Rol: Bioinformático</div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; padding: 5px 10px; border: 1px solid #9FD6D2; border-radius: 4px; color: #DFF1EF">MAQUETA · SIN FUNCIONALIDAD</span>
+<span style="font-size: 14px">[Nombre Apellido]</span>
+</div>
+</header>
+<div style="max-width: 1440px; margin: 0 auto; padding: 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<nav aria-label="Menú del bioinformático" style="flex: 1 1 200px; max-width: 260px; display: flex; flex-direction: column; gap: 4px">
+<a class="nav" href="#">Estudios disponibles</a>
+<a class="nav on" href="#">Mis estudios en análisis</a>
+<a class="nav" href="#">Informados</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 28px; font-weight: 700">[EST-0006] · Registro de variantes</h1>
+<p style="margin: 0; font-size: 14px; color: #4A5563">Pompe · Genes del estudio: [GEN 1], [GEN 2], [GEN 3], [GEN 4] · Hallazgos secundarios: No</p>
+</div>
+<span class="st">En análisis de un bioinformático</span>
+</div>
+
+<section class="card" style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between">
+<div style="display: flex; flex-direction: column; gap: 6px; flex: 1 1 320px">
+<h2 class="sec">Datos crudos del estudio</h2>
+<div class="mono" style="font-size: 12px; color: #2B3440; background: #F7F9F8; border: 1px solid #ECEFEE; border-radius: 6px; padding: 10px; overflow: hidden; white-space: nowrap">ACTGGTCAATCGGATTACAGCTTAGCAATCG…</div>
+<span style="font-size: 13px; color: #4A5563">Recibidos desde Corea el [dd/mm/aaaa] (simulados en ACTG)</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-start">
+<button class="btn" type="button">Descargar datos crudos</button>
+<span class="tag bd">1 · BD: datos crudos</span>
+</div>
+</section>
+
+<section style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px; border-radius: 8px; border: 1px dashed #8FAAE0; background: #F6F9FE">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1B4AA6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><path d="M15 3h6v6"></path><path d="M10 14L21 3"></path></svg>
+<div style="flex: 1 1 300px; font-size: 13px; color: #1B2A4A">El análisis se hace en el <strong>pipeline bioinformático externo</strong>, fuera del sistema core. Aquí solo se registran los hallazgos.</div>
+<span class="tag api">2 · Pipeline externo (fuera del core)</span>
+</section>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><h2 class="sec">Selección de genes y variantes</h2><span class="tag api">3 · API EXTERNA: Bioinformática API</span></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><input class="in" aria-label="Buscar variante" value="Buscar variante por gen o posición…" style="flex: 1 1 280px; width: auto"><button class="btn" type="button">Consultar API</button></div>
+<div style="overflow-x: auto; border: 1px solid #ECEFEE; border-radius: 6px">
+<table>
+<thead><tr><th>Gen</th><th>Variante</th><th>Clasificación</th><th>Incluir en informe</th><th>Observaciones</th></tr></thead>
+<tbody>
+<tr><td>[GEN 1]</td><td class="mono">[c.XXXX&gt;X]</td><td><select class="in" aria-label="Clasificación de la variante" style="min-width: 160px"><option>[Clasificación]</option></select></td><td><input type="checkbox" checked="" aria-label="Incluir en informe"></td><td><input class="in" aria-label="Observaciones" value="[Observación]"></td></tr>
+<tr><td>[GEN 2]</td><td class="mono">[c.XXXX&gt;X]</td><td><select class="in" aria-label="Clasificación de la variante" style="min-width: 160px"><option>[Clasificación]</option></select></td><td><input type="checkbox" aria-label="Incluir en informe"></td><td><input class="in" aria-label="Observaciones" value="[Observación]"></td></tr>
+</tbody>
+</table>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center"><button class="btn" type="button">Agregar variante</button><span class="tag bd">4 · BD: variantes del estudio</span><span class="tag pend">P-08 · benignas vs. inocuas</span></div>
+</section>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><h2 class="sec">Resultado e informe</h2><span class="tag src">5 · FUENTE: bioinformático</span></div>
+<div><label class="lbl" for="res">Resultado</label><textarea class="in" id="res" rows="3">[Resultado del análisis]</textarea></div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+<button class="btn" type="button">Vista previa del PDF</button>
+<button class="btn btnp" type="button">Emitir informe</button>
+<span class="tag bd">6 · BD: informe → Informado</span>
+<span class="tag out">7 · SALIDA: aviso a médico y paciente</span>
+</div>
+</section>
+</main>
+
+<aside class="card" style="flex: 1 1 300px; max-width: 380px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+<h2 class="sec" style="margin-bottom: 8px">Flujo de datos de esta pantalla</h2>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">1 · BD ⇄ Datos crudos</span>Lectura de los datos crudos del estudio recibidos desde Corea.</div>
+<div class="fl"><span class="tag api" style="align-self: flex-start">2 · Pipeline externo</span>Análisis fuera del core. El sistema no lo implementa.</div>
+<div class="fl"><span class="tag api" style="align-self: flex-start">3 · API ← Bioinformática</span>Consulta para seleccionar genes y variantes.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">4 · BD ⇄ Variantes</span>Escritura de las variantes y su clasificación.</div>
+<div class="fl"><span class="tag src" style="align-self: flex-start">5 · FUENTE</span>El bioinformático redacta el resultado.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">6 · BD ⇄ Informes / Estados</span>Genera el PDF individual y pasa el estudio a Informado.</div>
+<div class="fl"><span class="tag out" style="align-self: flex-start">7 · SALIDA → aviso</span>Aviso al médico y al paciente de que el informe está disponible.</div>
+<div class="fl"><span class="tag pend" style="align-self: flex-start">P-08</span>Si variantes benignas e inocuas son categorías distintas: pendiente. La lista de clasificaciones queda abierta.</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
