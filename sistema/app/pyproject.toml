@@ -1,0 +1,18 @@
+[project]
+name = "laboratorio-exoma"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "Matías Caubet",email = "caubetmatias@gmail.com"}
+]
+requires-python = ">=3.14"
+dependencies = [
+    "django (>=6.1.2,<7.0.0)",
+    "django-ninja (>=1.7.1,<2.0.0)",
+    "python-dotenv (>=1.2.4,<2.0.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
