@@ -9,6 +9,8 @@ requires-python = ">=3.14"
 dependencies = [
     "django (>=6.1.2,<7.0.0)",
     "django-ninja (>=1.7.1,<2.0.0)",
+    "psycopg[binary] (>=3.1,<4.0)",
+    "dj-database-url (>=2.0,<3.0)",
     "python-dotenv (>=1.2.4,<2.0.0)"
 ]
 
