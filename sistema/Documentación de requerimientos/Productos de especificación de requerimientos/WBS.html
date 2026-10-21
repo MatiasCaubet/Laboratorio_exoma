@@ -292,17 +292,18 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
 <script id="wbs-data" type="application/json">
 {
  "meta": {
-  "version": "2.0",
+  "version": "2.1",
   "fecha": "2026-10-21",
+  "inicio": "2026-10-21",
   "entregas": {
    "api": {
-    "nombre": "API SNOMED",
     "fecha": "2026-11-02",
+    "nombre": "API SNOMED",
     "nota": "Fecha fijada por el equipo el 21/10/2026. D-09 la estimaba en ≈ 2 semanas; la fecha de la cátedra está a confirmar."
    },
    "sistema": {
-    "nombre": "Sistema core",
     "fecha": "2026-11-24",
+    "nombre": "Sistema core",
     "nota": "Fecha de trabajo del equipo. D-09 la estimaba en ≈ poco más de un mes; la fecha de la cátedra está a confirmar."
    }
   },
@@ -318,96 +319,10 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
   "d": "Desglose del trabajo restante del proyecto. La ingeniería de requerimientos (LEL v3.2, Escenarios v1.1, Análisis v1.1, aclaraciones del PO y prototipo adecuado) está terminada y es la base documental: cada tarea remite a sus escenarios y símbolos del LEL. Los plazos son una propuesta del equipo y se pueden editar.",
   "c": [
    {
-    "n": "Gestión del proyecto",
-    "e": "sistema",
-    "f": "2026-11-24",
-    "d": "Planificación, seguimiento y coordinación con la cátedra y el Product Owner durante todo el proyecto.",
-    "c": [
-     {
-      "n": "Planificación",
-      "f": "2026-10-24",
-      "d": "Mantener este WBS como herramienta de planificación del equipo.",
-      "c": [
-       {
-        "n": "Reestructurar el WBS por módulos, capas y plazos",
-        "s": "curso",
-        "f": "2026-10-22",
-        "d": "Versión 2.0: rama de requerimientos retirada, Sistema core organizado por módulos y capas, API en tres capas, plazos con control jerárquico y vínculos a escenarios y LEL."
-       },
-       {
-        "n": "Asignar responsables a todas las subtareas",
-        "f": "2026-10-24",
-        "d": "Repartir las hojas de los módulos y de las funciones individuales entre los cuatro integrantes. Los models y la base técnica son trabajo grupal. El filtro «Sin asignar» muestra lo que falta."
-       },
-       {
-        "n": "Validar los plazos propuestos con el equipo",
-        "f": "2026-10-24",
-        "d": "Revisar que cada integrante pueda cumplir los plazos de sus subtareas. Cada plazo debe ser menor o igual al de su tarea superior."
-       }
-      ]
-     },
-     {
-      "n": "Seguimiento",
-      "f": "2026-11-24",
-      "d": "Control del avance hasta la entrega final.",
-      "c": [
-       {
-        "n": "Repositorio y ramas de trabajo",
-        "s": "hecho",
-        "f": "2026-10-20",
-        "d": "Repositorio Git con ramas por funcionalidad."
-       },
-       {
-        "n": "Excluir del repositorio la release RF2 y los datos licenciados",
-        "s": "hecho",
-        "f": "2026-10-23",
-        "d": "Hecho el 21/10/2026: sistema/.gitignore excluye sistema/API - SNOMED/SnomedCT_*/ (release RF2 de ≈ 5,4 GB) y los .zip, por licencia SNOMED y tamaño (API - SNOMED/snomed_api_prototipo/AGENTS.md). Cada integrante descarga la release por separado."
-       },
-       {
-        "n": "Revisión semanal de avance y vencimientos",
-        "f": "2026-11-24",
-        "d": "Cada semana: actualizar estados en el WBS, revisar el filtro «Vencidas» y reasignar si hace falta."
-       }
-      ]
-     },
-     {
-      "n": "Coordinación con la cátedra y el PO",
-      "f": "2026-11-14",
-      "p": true,
-      "d": "Consultas que bloquean decisiones. Ninguna se resuelve por suposición.",
-      "c": [
-       {
-        "n": "Confirmar fechas de entrega con la cátedra",
-        "f": "2026-10-24",
-        "p": true,
-        "d": "Las fechas 02/11 (API) y 24/11 (Sistema core) son del equipo; D-09 solo da estimaciones."
-       },
-       {
-        "n": "Consultar pendientes P-01 a P-25 y zonas grises",
-        "f": "2026-10-31",
-        "p": true,
-        "d": "P-01–P-25 en DECISIONES.md v1.2 y las treinta zonas grises de Análisis v1.1 §5. Priorizar los que bloquean módulos: P-19 (API de patologías), P-10 (inasistencias), P-23 (bandeja), P-24 (lotes), P-25 (reclamo) y P-02 (volumen)."
-       },
-       {
-        "n": "Consultar pendientes sin ID detectados en la planificación",
-        "f": "2026-10-31",
-        "p": true,
-        "d": "• Quién establece la Orden del día del transportista.\n• Origen del calendario de feriados.\n• Catálogo estandarizado de Especialidades (O42).\n• Si el gerente puede dar de alta patologías nuevas o solo editar las cinco (D-01, ESC-08, zona gris 1).\n• Derivación del chatbot a una persona (ESC-34 frente a Análisis v1.1 §2.9).\n• Si el core guarda el SCTID del síntoma."
-       },
-       {
-        "n": "Validar con el PO los resultados de las consultas",
-        "f": "2026-11-14",
-        "p": true,
-        "d": "Registrar cada respuesta en DECISIONES.md con fecha y origen y actualizar LEL, escenarios y este WBS."
-       }
-      ]
-     }
-    ]
-   },
-   {
     "n": "API SNOMED CT",
-    "e": "api",
+    "d": "API de terminología SNOMED CT (Edición Argentina) que desarrolla el equipo (D-09) y consume el core para el autocompletado de síntomas. Estructura en tres capas: datos (modelos e ingesta RF2), servicios (búsqueda escalonada exacta → léxica → semántica opcional) y API (endpoints Ninja y schemas). Proyecto propio en sistema/API - SNOMED/snomed_api_prototipo/.\n\nFirme según la documentación del core: proveer Síntomas estandarizados y denominaciones normalizadas al Médico tratante (S13.I1–I2, O17, V01 paso 3). Lo demás es propuesta del equipo (docs/DECISIONES.md de la API).\n\nNo sugiere patologías: esa función es de otra API (D-10, S22, P-19). Devuelve candidatos para selección humana; nunca asigna un diagnóstico.",
     "f": "2026-11-02",
+    "e": "api",
     "esc": [
      "ESC-03",
      "ESC-35",
@@ -419,194 +334,196 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
      "O17",
      "V01"
     ],
-    "d": "API de terminología SNOMED CT (Edición Argentina) que desarrolla el equipo (D-09) y consume el core para el autocompletado de síntomas. Estructura en tres capas: datos (modelos e ingesta RF2), servicios (búsqueda escalonada exacta → léxica → semántica opcional) y API (endpoints Ninja y schemas). Proyecto propio en sistema/API - SNOMED/snomed_api_prototipo/.\n\nFirme según la documentación del core: proveer Síntomas estandarizados y denominaciones normalizadas al Médico tratante (S13.I1–I2, O17, V01 paso 3). Lo demás es propuesta del equipo (docs/DECISIONES.md de la API).\n\nNo sugiere patologías: esa función es de otra API (D-10, S22, P-19). Devuelve candidatos para selección humana; nunca asigna un diagnóstico.",
     "c": [
      {
       "n": "Análisis y contrato",
-      "f": "2026-10-24",
       "d": "Alcance y contrato de la API antes de programar.",
+      "f": "2026-10-24",
       "c": [
        {
         "n": "Registrar la decisión de desarrollar la API (D-09)",
+        "d": "Registrada en DECISIONES.md y CONTEXTO_DOMINIO.md; S13 actualizado en LEL v3.2.",
         "s": "hecho",
-        "f": "2026-10-20",
-        "d": "Registrada en DECISIONES.md y CONTEXTO_DOMINIO.md; S13 actualizado en LEL v3.2."
+        "h": "2026-10-20",
+        "f": "2026-10-20"
        },
        {
         "n": "Definir el contrato OpenAPI de los endpoints",
+        "d": "Endpoints tentativos (propuesta del equipo):\n• GET /api/terminology/search?q=…&limit=…\n• GET /api/terminology/autocomplete?q=…&limit=…\n• GET /api/terminology/concepts/{sctid}\nDefinir formato de respuesta (SCTID como string, término, tipo de coincidencia, estrategia y versión), errores y cantidad mínima de letras. No está definido en las fuentes (zona gris 26).",
         "f": "2026-10-24",
-        "p": true,
         "lel": [
          "S13"
         ],
-        "d": "Endpoints tentativos (propuesta del equipo):\n• GET /api/terminology/search?q=…&limit=…\n• GET /api/terminology/autocomplete?q=…&limit=…\n• GET /api/terminology/concepts/{sctid}\nDefinir formato de respuesta (SCTID como string, término, tipo de coincidencia, estrategia y versión), errores y cantidad mínima de letras. No está definido en las fuentes (zona gris 26)."
+        "p": true
        },
        {
         "n": "Resolver las preguntas de alcance de la API",
+        "d": "docs/PO_PREGUNTAS.md 1–10: palabra o frase, autocompletar mientras escribe, idioma y refset prioritario, categorías de conceptos, jerarquías, latencia, privacidad y licencia. Como la API es decisión del equipo (D-09), varias las puede decidir el equipo; registrar quién decide cada una.",
         "f": "2026-10-24",
-        "p": true,
-        "d": "docs/PO_PREGUNTAS.md 1–10: palabra o frase, autocompletar mientras escribe, idioma y refset prioritario, categorías de conceptos, jerarquías, latencia, privacidad y licencia. Como la API es decisión del equipo (D-09), varias las puede decidir el equipo; registrar quién decide cada una."
+        "p": true
        },
        {
         "n": "Unificar convenciones con el core",
-        "f": "2026-10-24",
-        "d": "El prototipo usa apps/terminology/api.py y el core usa \u003cmodulo>/controller.py. Decidir una convención común antes de escribir código."
+        "d": "El prototipo usa apps/terminology/api.py y el core usa \u003cmodulo>/controller.py. Decidir una convención común antes de escribir código.",
+        "f": "2026-10-24"
        }
       ]
      },
      {
       "n": "Proyecto base de la API",
-      "f": "2026-10-25",
       "d": "Esqueleto del proyecto Django + Django Ninja + PostgreSQL de la API.",
+      "f": "2026-10-25",
       "c": [
        {
         "n": "Crear el proyecto Django + Ninja de la API",
-        "f": "2026-10-25",
-        "d": "manage.py, config/settings.py, config/urls.py, config/api.py y la app terminology registrada. Dependencias con Poetry y .env.example sin secretos."
+        "d": "manage.py, config/settings.py, config/urls.py, config/api.py y la app terminology registrada. Dependencias con Poetry y .env.example sin secretos.",
+        "s": "curso",
+        "f": "2026-10-25"
        },
        {
         "n": "Configurar PostgreSQL con pg_trgm",
-        "f": "2026-10-25",
-        "d": "Base PostgreSQL con la extensión pg_trgm para búsqueda por similitud. pgvector solo si se habilita la capa semántica."
+        "d": "Base PostgreSQL con la extensión pg_trgm para búsqueda por similitud. pgvector solo si se habilita la capa semántica.",
+        "s": "curso",
+        "f": "2026-10-25"
        }
       ]
      },
      {
       "n": "Capa de datos: modelos e ingesta RF2",
-      "f": "2026-10-28",
       "d": "Modelos versionados de la terminología y carga de la release RF2 Snapshot de SNOMED CT Argentina Edition 20260820 (docs/MODELO_DATOS.md).",
+      "f": "2026-10-28",
       "c": [
        {
         "n": "Modelos TerminologyRelease, Concept, Description y LanguageRefsetMember",
+        "d": "Borrador en apps/terminology/models.py. Clave (release_id, component_id) para que convivan releases. Índices por release, concepto, descripción y refset. Relationship queda para una fase posterior (opcional).",
         "s": "curso",
-        "f": "2026-10-26",
-        "d": "Borrador en apps/terminology/models.py. Clave (release_id, component_id) para que convivan releases. Índices por release, concepto, descripción y refset. Relationship queda para una fase posterior (opcional)."
+        "f": "2026-10-26"
        },
        {
         "n": "Seleccionar los archivos Snapshot a importar",
+        "d": "Concept, Description y Language refset de Snapshot/Terminology y Snapshot/Refset/Language. Verificar encabezados, módulos y colisiones de identificadores antes de fijar la unicidad. La release incluye el refset de lenguaje castellano para América Latina (450828004); cuál se prioriza sigue pendiente (PO_PREGUNTAS 4).",
         "s": "curso",
-        "f": "2026-10-26",
-        "d": "Concept, Description y Language refset de Snapshot/Terminology y Snapshot/Refset/Language. Verificar encabezados, módulos y colisiones de identificadores antes de fijar la unicidad. La release incluye el refset de lenguaje castellano para América Latina (450828004); cuál se prioriza sigue pendiente (PO_PREGUNTAS 4)."
+        "f": "2026-10-26"
        },
        {
         "n": "Comando import_rf2 con carga por lotes",
-        "f": "2026-10-28",
-        "d": "Leer los archivos como TSV (no CSV), cargar por streaming o lotes en una transacción y validar conteos, duplicados y claves externas. ≈ 600 mil conceptos y 3,3 millones de descripciones."
+        "d": "Leer los archivos como TSV (no CSV), cargar por streaming o lotes en una transacción y validar conteos, duplicados y claves externas. ≈ 600 mil conceptos y 3,3 millones de descripciones.",
+        "f": "2026-10-28"
        },
        {
         "n": "Publicación atómica de la release con rollback",
-        "f": "2026-10-28",
-        "d": "Publicar la nueva versión solo cuando la importación y los índices estén listos, y conservar la anterior para volver atrás."
+        "d": "Publicar la nueva versión solo cuando la importación y los índices estén listos, y conservar la anterior para volver atrás.",
+        "f": "2026-10-28"
        },
        {
         "n": "Verificar la carga contra los archivos fuente",
-        "f": "2026-10-28",
-        "d": "Conteos por tabla y muestreo de conceptos activos e inactivos."
+        "d": "Conteos por tabla y muestreo de conceptos activos e inactivos.",
+        "f": "2026-10-28"
        }
       ]
      },
      {
       "n": "Capa de servicios: búsqueda escalonada",
-      "f": "2026-11-01",
       "d": "Lógica de búsqueda en services/, con endpoints delgados. Se pasa a la etapa siguiente cuando no hay resultados o la relevancia es insuficiente. Cada candidato registra la estrategia y la versión que lo originó.",
+      "f": "2026-11-01",
       "c": [
        {
         "n": "Normalización del texto de búsqueda",
-        "f": "2026-10-29",
-        "d": "Propuesta del equipo: minúsculas y sin acentos, para que «vómito» y «vomito» den el mismo resultado. spaCy solo para normalizar y segmentar; no decide equivalencia clínica."
+        "d": "Propuesta del equipo: minúsculas y sin acentos, para que «vómito» y «vomito» den el mismo resultado. spaCy solo para normalizar y segmentar; no decide equivalencia clínica.",
+        "f": "2026-10-29"
        },
        {
         "n": "Capa 1 · búsqueda exacta y autocompletado (exact_search)",
+        "d": "Coincidencias normalizadas, prefijos, términos preferidos y sinónimos activos, con índices B-tree y trigramas. Filtrar active=1 y resolver la preferencia por refsetId y acceptabilityId, no solo por languageCode. Es la capa mínima para el core.",
         "f": "2026-10-30",
         "lel": [
          "S13"
-        ],
-        "d": "Coincidencias normalizadas, prefijos, términos preferidos y sinónimos activos, con índices B-tree y trigramas. Filtrar active=1 y resolver la preferencia por refsetId y acceptabilityId, no solo por languageCode. Es la capa mínima para el core."
+        ]
        },
        {
         "n": "Capa 2 · búsqueda léxica ampliada (lexical_search)",
-        "f": "2026-10-31",
-        "d": "Similitud de texto con pg_trgm y corrección ortográfica controlada. Las equivalencias clínicas curadas requieren validación (docs/MODELO_DATOS.md)."
+        "d": "Similitud de texto con pg_trgm y corrección ortográfica controlada. Las equivalencias clínicas curadas requieren validación (docs/MODELO_DATOS.md).",
+        "f": "2026-10-31"
        },
        {
         "n": "Capa 3 · búsqueda semántica (semantic_search), opcional",
-        "p": true,
+        "d": "Opcional y futura según la propuesta del equipo (no es un deseable del Análisis v1.1 §3): embeddings precomputados y versionados con pgvector, con umbrales calibrados y revisión humana. Nunca calcular embeddings por request. Modelo a elegir (docs/DECISIONES.md).",
         "f": "2026-11-01",
-        "d": "Opcional y futura según la propuesta del equipo (no es un deseable del Análisis v1.1 §3): embeddings precomputados y versionados con pgvector, con umbrales calibrados y revisión humana. Nunca calcular embeddings por request. Modelo a elegir (docs/DECISIONES.md)."
+        "p": true
        },
        {
         "n": "Orquestador de estrategias (orchestrator)",
-        "f": "2026-10-31",
-        "d": "Encadena exacta → léxica → semántica según resultados y relevancia. Los puntajes de distintas estrategias no se comparan sin calibrar."
+        "d": "Encadena exacta → léxica → semántica según resultados y relevancia. Los puntajes de distintas estrategias no se comparan sin calibrar.",
+        "f": "2026-10-31"
        }
       ]
      },
      {
       "n": "Capa de API: endpoints y schemas",
-      "f": "2026-11-01",
       "d": "Endpoints Django Ninja delgados que delegan en el orquestador.",
+      "f": "2026-11-01",
       "c": [
        {
         "n": "Schemas de entrada y salida",
-        "f": "2026-10-30",
-        "d": "SCTID siempre como string. Candidato: SCTID, término, tipo de coincidencia, estrategia y versión de la release."
+        "d": "SCTID siempre como string. Candidato: SCTID, término, tipo de coincidencia, estrategia y versión de la release.",
+        "f": "2026-10-30"
        },
        {
         "n": "Endpoints search, autocomplete y concepts/{sctid}",
+        "d": "Según el contrato acordado. Límite de resultados y paginación donde corresponda. Errores y cantidad mínima de letras sujetos al contrato.",
         "f": "2026-11-01",
-        "p": true,
-        "d": "Según el contrato acordado. Límite de resultados y paginación donde corresponda. Errores y cantidad mínima de letras sujetos al contrato."
+        "p": true
        },
        {
         "n": "Control de acceso a la API",
+        "d": "Mecanismo no definido en las fuentes. Definir si es solo interna para el core.",
         "f": "2026-11-01",
-        "p": true,
-        "d": "Mecanismo no definido en las fuentes. Definir si es solo interna para el core."
+        "p": true
        }
       ]
      },
      {
       "n": "Calidad de la API",
-      "f": "2026-11-02",
       "d": "Pruebas unitarias y de integración por funcionalidad (API - SNOMED/snomed_api_prototipo/AGENTS.md).",
+      "f": "2026-11-02",
       "c": [
        {
         "n": "Pruebas de la importación RF2",
-        "f": "2026-11-01",
-        "d": "Conteos, duplicados, componentes inactivos y releases coexistentes."
+        "d": "Conteos, duplicados, componentes inactivos y releases coexistentes.",
+        "f": "2026-11-01"
        },
        {
         "n": "Pruebas de cada capa de búsqueda",
-        "f": "2026-11-02",
-        "d": "Casos con acentos, ambigüedades, sinónimos, términos inactivos y resultados vacíos."
+        "d": "Casos con acentos, ambigüedades, sinónimos, términos inactivos y resultados vacíos.",
+        "f": "2026-11-02"
        },
        {
         "n": "Medir el tiempo de respuesta del autocompletado",
+        "d": "No hay umbral documentado (Análisis v1.1 §3 no inventa umbrales); el equipo fija la meta y la registra.",
         "f": "2026-11-02",
-        "p": true,
-        "d": "No hay umbral documentado (Análisis v1.1 §3 no inventa umbrales); el equipo fija la meta y la registra."
+        "p": true
        }
       ]
      },
      {
       "n": "Documentación y entrega de la API",
-      "f": "2026-11-02",
       "d": "Material para la entrega del 02/11.",
+      "f": "2026-11-02",
       "c": [
        {
         "n": "Documentación interactiva OpenAPI",
-        "f": "2026-11-02",
-        "d": "Generada por Django Ninja, con ejemplos de respuesta."
+        "d": "Generada por Django Ninja, con ejemplos de respuesta.",
+        "f": "2026-11-02"
        },
        {
         "n": "Guía de instalación e importación de la release",
-        "f": "2026-11-02",
-        "d": "Pasos para crear la base, importar el RF2 sin versionarlo y publicar la release. Incluir límites de licencia."
+        "d": "Pasos para crear la base, importar el RF2 sin versionarlo y publicar la release. Incluir límites de licencia.",
+        "f": "2026-11-02"
        },
        {
         "n": "Presentación y demostración de la API",
-        "f": "2026-11-02",
-        "d": "Demostrar el autocompletado de síntomas como lo usará el alta de paciente (ESC-03)."
+        "d": "Demostrar el autocompletado de síntomas como lo usará el alta de paciente (ESC-03).",
+        "f": "2026-11-02"
        }
       ]
      }
@@ -614,63 +531,64 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
    },
    {
     "n": "Sistema core",
-    "e": "sistema",
-    "f": "2026-11-24",
     "d": "Backend Django + Django Ninja (monolito modular) y frontend separado, según Estructura_Repositorio_Exoma.md. Flujo: frontend → endpoint Ninja → servicio → ORM → base de datos. La base técnica y los models se hacen en grupo; servicios, controllers, persistencia, frontend y tests de cada módulo se reparten entre los cuatro integrantes.",
+    "f": "2026-11-24",
+    "e": "sistema",
     "c": [
      {
       "n": "Base técnica (grupal)",
-      "f": "2026-10-28",
       "d": "Configuración común del backend y del frontend, hecha en conjunto.",
+      "f": "2026-10-28",
       "c": [
        {
         "n": "Proyecto backend Django + Ninja",
-        "s": "curso",
+        "d": "sistema/app/: config y app usuarios creadas; settings.py ya carga .env con python-dotenv desde BASE_DIR. Pendiente: leer SECRET_KEY del entorno (hoy es una lista literal en settings.py).",
         "g": true,
-        "f": "2026-10-26",
-        "d": "sistema/app/: config y app usuarios creadas; settings.py ya carga .env con python-dotenv desde BASE_DIR. Pendiente: leer SECRET_KEY del entorno (hoy es una lista literal en settings.py)."
+        "s": "curso",
+        "f": "2026-10-26"
        },
        {
         "n": "Crear y registrar las apps de los módulos",
+        "d": "usuarios, pacientes, estudios, gestion_economica, extracciones, logistica, resultados y notificaciones en INSTALLED_APPS. integraciones/ como paquete Python común.",
         "g": true,
-        "f": "2026-10-26",
-        "d": "usuarios, pacientes, estudios, gestion_economica, extracciones, logistica, resultados y notificaciones en INSTALLED_APPS. integraciones/ como paquete Python común."
+        "f": "2026-10-26"
        },
        {
         "n": "Montar la API en config/api.py y config/urls.py",
+        "d": "Instancia NinjaAPI en /api/ y registro de los routers de cada módulo.",
         "g": true,
-        "f": "2026-10-27",
-        "d": "Instancia NinjaAPI en /api/ y registro de los routers de cada módulo."
+        "f": "2026-10-27"
        },
        {
         "n": "Base de datos PostgreSQL",
+        "d": "SQLite al inicio; pasar a PostgreSQL con credenciales en .env (nunca en el frontend).",
         "g": true,
-        "f": "2026-10-28",
-        "d": "SQLite al inicio; pasar a PostgreSQL con credenciales en .env (nunca en el frontend)."
+        "f": "2026-10-28"
        },
        {
         "n": "Elegir la tecnología del frontend e inicializarlo",
+        "d": "La Estructura deja pendiente la elección (no presupone React ni Vue). Inicializar sistema/frontend/ con components/, pages/, services/ y assets/.",
         "g": true,
         "f": "2026-10-28",
-        "p": true,
-        "d": "La Estructura deja pendiente la elección (no presupone React ni Vue). Inicializar sistema/frontend/ con components/, pages/, services/ y assets/."
+        "p": true
        },
        {
         "n": "Autenticación y control de acceso por rol",
+        "d": "Base común de sesión y permisos por rol (Médico tratante, Paciente/Tutor, Administrativo, Transportista, Bioinformático y Gerente médico). Cada módulo la usa en sus endpoints.",
         "g": true,
-        "f": "2026-10-28",
-        "d": "Base común de sesión y permisos por rol (Médico tratante, Paciente/Tutor, Administrativo, Transportista, Bioinformático y Gerente médico). Cada módulo la usa en sus endpoints."
+        "f": "2026-10-28"
        },
        {
         "n": "Identidad visual y diseño responsive",
+        "d": "Logo con la molécula de ADN y estilos comunes para computadora y celular, a partir de las maquetas.",
         "g": true,
-        "f": "2026-10-28",
-        "d": "Logo con la molécula de ADN y estilos comunes para computadora y celular, a partir de las maquetas."
+        "f": "2026-10-28"
        }
       ]
      },
      {
       "n": "Modelo de dominio (grupal)",
+      "d": "models.py de cada módulo, hecho en conjunto porque fija las entidades que todos usan. Las entidades persistentes salen de los objetos O01–O47 del LEL v3.2; varios objetos son conceptos del dominio y no tablas (por ejemplo O02 Laboratorio central, O03 ADN, O06 Proteína, O07 Genoma de referencia). No fijar en el modelo lo que sigue pendiente: alcance del contador de inasistencias (P-10), momento de cálculo de la edad para Pompe y disparador de E14 (P-03).",
       "f": "2026-11-04",
       "esc": [
        "ESC-06",
@@ -685,10 +603,10 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
        "E01",
        "E19"
       ],
-      "d": "models.py de cada módulo, hecho en conjunto porque fija las entidades que todos usan. Las entidades persistentes salen de los objetos O01–O47 del LEL v3.2; varios objetos son conceptos del dominio y no tablas (por ejemplo O02 Laboratorio central, O03 ADN, O06 Proteína, O07 Genoma de referencia). No fijar en el modelo lo que sigue pendiente: alcance del contador de inasistencias (P-10), momento de cálculo de la edad para Pompe y disparador de E14 (P-03).",
       "c": [
        {
         "n": "Entidades de usuarios, pacientes y estudios",
+        "d": "Usuarios y roles; Paciente y Tutor; Síntomas; Información familiar (O46) separada del Familiograma (O22) con marca o versión (CT-01); Estudio con Patologías sospechadas, Genes obligatorios y adicionales y solicitud global de Hallazgos secundarios (O23).",
         "g": true,
         "f": "2026-10-31",
         "lel": [
@@ -700,11 +618,11 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "O23",
          "O42",
          "O46"
-        ],
-        "d": "Usuarios y roles; Paciente y Tutor; Síntomas; Información familiar (O46) separada del Familiograma (O22) con marca o versión (CT-01); Estudio con Patologías sospechadas, Genes obligatorios y adicionales y solicitud global de Hallazgos secundarios (O23)."
+        ]
        },
        {
         "n": "Entidades económicas y de cupones",
+        "d": "Presupuesto, Pago (una operación por instancia; no se borra al volver a pago, D-16), Registro financiero (O26), Autorización de obra social y Cupón como unidades individuales con asignación gerente → médico → paciente (CT-06/07).",
         "g": true,
         "f": "2026-11-01",
         "lel": [
@@ -713,11 +631,11 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "O26",
          "O27",
          "O29"
-        ],
-        "d": "Presupuesto, Pago (una operación por instancia; no se borra al volver a pago, D-16), Registro financiero (O26), Autorización de obra social y Cupón como unidades individuales con asignación gerente → médico → paciente (CT-06/07)."
+        ]
        },
        {
         "n": "Entidades de extracción, logística y resultados",
+        "d": "Turno, Muestra (con origen de transportista, I74), Sample set, retiro de FedEx, Datos crudos, Variantes e Informe.",
         "g": true,
         "f": "2026-11-02",
         "lel": [
@@ -726,11 +644,11 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "O35",
          "O37",
          "O39"
-        ],
-        "d": "Turno, Muestra (con origen de transportista, I74), Sample set, retiro de FedEx, Datos crudos, Variantes e Informe."
+        ]
        },
        {
         "n": "Estados por entidad y registro temporal de cada transición",
+        "d": "Dimensiones separadas:\n• Estudio: E01–E03, E06, E07, E13–E17 y la condición Pompe urgente (E19).\n• Autorización de obra social: E04 Autorizada, E05 Rechazada.\n• Muestra: E07–E09, E13, E14 y la aptitud Muestra insuficiente (E18).\n• Sample set: E10–E12 y localización E13.\nUn Estudio ocupa un estado a la vez. Viaje, procesamiento, datos recibidos y toma separados (D-02/D-14/N-01). Registro con fecha y hora de cada cambio (O44). Hueco entre habilitación y turno: P-13.",
         "g": true,
         "f": "2026-11-03",
         "lel": [
@@ -745,22 +663,22 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "E18",
          "E19",
          "O44"
-        ],
-        "d": "Dimensiones separadas:\n• Estudio: E01–E03, E06, E07, E13–E17 y la condición Pompe urgente (E19).\n• Autorización de obra social: E04 Autorizada, E05 Rechazada.\n• Muestra: E07–E09, E13, E14 y la aptitud Muestra insuficiente (E18).\n• Sample set: E10–E12 y localización E13.\nUn Estudio ocupa un estado a la vez. Viaje, procesamiento, datos recibidos y toma separados (D-02/D-14/N-01). Registro con fecha y hora de cada cambio (O44). Hueco entre habilitación y turno: P-13."
+        ]
        },
        {
         "n": "Migraciones y datos iniciales",
+        "d": "Migraciones versionadas y carga de las cinco patologías: Fabry, Pompe, Mucopolisacaridosis I, Gaucher y ASMD (D-01).",
         "g": true,
         "f": "2026-11-04",
         "lel": [
          "O11"
-        ],
-        "d": "Migraciones versionadas y carga de las cinco patologías: Fabry, Pompe, Mucopolisacaridosis I, Gaucher y ASMD (D-01)."
+        ]
        }
       ]
      },
      {
       "n": "Módulo usuarios",
+      "d": "Cuentas, autoregistro, primer acceso y perfiles de cada rol.\n\nCarpeta: sistema/app/usuarios/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-09 (alta de transportistas, bioinformáticos y gerentes; seguridad del autoregistro administrativo), P-11 (Administrador general) y catálogo de especialidades sin definir.",
       "f": "2026-11-20",
       "esc": [
        "ESC-01",
@@ -776,15 +694,15 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
        "O42",
        "O43"
       ],
-      "d": "Cuentas, autoregistro, primer acceso y perfiles de cada rol.\n\nCarpeta: sistema/app/usuarios/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-09 (alta de transportistas, bioinformáticos y gerentes; seguridad del autoregistro administrativo), P-11 (Administrador general) y catálogo de especialidades sin definir.",
       "c": [
        {
         "n": "Persistencia: schemas y queries",
-        "f": "2026-11-08",
-        "d": "Escribir usuarios/schemas.py con los contratos de entrada y salida, y usuarios/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Registro de médico: matrícula, una o varias especialidades, nombre, apellido, teléfono y correo (O43; ESC-01).\n• Registro de administrativo: nombre, apellido, teléfono y correo (O43; ESC-02).\n• Perfil y cambio de contraseña."
+        "d": "Escribir usuarios/schemas.py con los contratos de entrada y salida, y usuarios/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Registro de médico: matrícula, una o varias especialidades, nombre, apellido, teléfono y correo (O43; ESC-01).\n• Registro de administrativo: nombre, apellido, teléfono y correo (O43; ESC-02).\n• Perfil y cambio de contraseña.",
+        "f": "2026-11-08"
        },
        {
         "n": "Servicios: reglas de negocio",
+        "d": "Implementar en usuarios/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Autoregistro del Médico tratante con matrícula (sin verificación externa) y una o varias especialidades de un catálogo estandarizado (ESC-01, O42, O43).\n• Autoregistro del Administrativo del laboratorio central (ESC-02). La seguridad de ese autoregistro es P-09.\n• Credenciales iniciales del Paciente por correo y cambio obligatorio de contraseña en el primer acceso (ESC-05, V01 pasos 11–12).\n• Alta del Gerente médico: ESC-07 es una propuesta heredada; quién da de alta a gerentes, transportistas y bioinformáticos es P-09. No implementar el mecanismo hasta definirlo.\n• Perfil del usuario y preferencias (Paciente_Perfil).\n• Los centros de extracción no son usuarios del core. El Administrativo no es el Administrador general (D-17).",
         "f": "2026-11-12",
         "esc": [
          "ESC-01",
@@ -800,40 +718,40 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "O42",
          "O43"
         ],
-        "p": true,
-        "d": "Implementar en usuarios/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Autoregistro del Médico tratante con matrícula (sin verificación externa) y una o varias especialidades de un catálogo estandarizado (ESC-01, O42, O43).\n• Autoregistro del Administrativo del laboratorio central (ESC-02). La seguridad de ese autoregistro es P-09.\n• Credenciales iniciales del Paciente por correo y cambio obligatorio de contraseña en el primer acceso (ESC-05, V01 pasos 11–12).\n• Alta del Gerente médico: ESC-07 es una propuesta heredada; quién da de alta a gerentes, transportistas y bioinformáticos es P-09. No implementar el mecanismo hasta definirlo.\n• Perfil del usuario y preferencias (Paciente_Perfil).\n• Los centros de extracción no son usuarios del core. El Administrativo no es el Administrador general (D-17)."
+        "p": true
        },
        {
         "n": "Controller: endpoints Ninja",
-        "f": "2026-11-14",
-        "d": "Declarar el Router en usuarios/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Registro de médico y de administrativo.\n• Inicio de sesión, cambio de contraseña y primer acceso.\n• Consulta y edición del perfil propio."
+        "d": "Declarar el Router en usuarios/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Registro de médico y de administrativo.\n• Inicio de sesión, cambio de contraseña y primer acceso.\n• Consulta y edición del perfil propio.",
+        "f": "2026-11-14"
        },
        {
         "n": "Frontend: pantallas del módulo",
+        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Registro y login.\n• Mi perfil (Prototipo/Paciente_Perfil.dc.html).",
         "f": "2026-11-18",
         "esc": [
          "ESC-01",
          "ESC-02",
          "ESC-05",
          "ESC-07"
-        ],
-        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Registro y login.\n• Mi perfil (Prototipo/Paciente_Perfil.dc.html)."
+        ]
        },
        {
         "n": "Tests del módulo",
+        "d": "Escribir usuarios/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-01, ESC-02 y ESC-05.\n• Cada rol accede solo a sus vistas.\n• Primer acceso sin cambio de contraseña bloqueado.",
         "f": "2026-11-20",
         "esc": [
          "ESC-01",
          "ESC-02",
          "ESC-05",
          "ESC-07"
-        ],
-        "d": "Escribir usuarios/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-01, ESC-02 y ESC-05.\n• Cada rol accede solo a sus vistas.\n• Primer acceso sin cambio de contraseña bloqueado."
+        ]
        }
       ]
      },
      {
       "n": "Módulo pacientes",
+      "d": "Alta del Paciente con datos personales y clínicos, Tutor, Síntomas, Patología sospechada e Información familiar (V01).\n\nCarpeta: sistema/app/pacientes/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-01, P-19, P-20 y privacidad de los datos familiares (zona gris 25).",
       "f": "2026-11-20",
       "esc": [
        "ESC-03",
@@ -858,15 +776,15 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
        "O22",
        "O46"
       ],
-      "d": "Alta del Paciente con datos personales y clínicos, Tutor, Síntomas, Patología sospechada e Información familiar (V01).\n\nCarpeta: sistema/app/pacientes/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-01, P-19, P-20 y privacidad de los datos familiares (zona gris 25).",
       "c": [
        {
         "n": "Persistencia: schemas y queries",
-        "f": "2026-11-08",
-        "d": "Escribir pacientes/schemas.py con los contratos de entrada y salida, y pacientes/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Paciente: DNI, nombre, apellido, nacimiento, teléfono, correo, resumen clínico, tipo de sospecha.\n• Tutor y su correo.\n• Síntoma con su denominación normalizada; guardar también el SCTID está a confirmar (pendiente sin ID). Patología sospechada.\n• Información familiar: parentesco, nombre, síntomas y diagnóstico conocido."
+        "d": "Escribir pacientes/schemas.py con los contratos de entrada y salida, y pacientes/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Paciente: DNI, nombre, apellido, nacimiento, teléfono, correo, resumen clínico, tipo de sospecha.\n• Tutor y su correo.\n• Síntoma con su denominación normalizada; guardar también el SCTID está a confirmar (pendiente sin ID). Patología sospechada.\n• Información familiar: parentesco, nombre, síntomas y diagnóstico conocido.",
+        "f": "2026-11-08"
        },
        {
         "n": "Servicios: reglas de negocio",
+        "d": "Implementar en pacientes/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Alta de Paciente con los datos obligatorios y selección del existente sin duplicarlo (V01; ESC-03, ESC-35, ESC-36).\n• Padre, madre o tutor si es menor de 18 años, con su correo asociado (Análisis v1.1 §2.2).\n• Síntomas con la terminología de la API SNOMED del equipo (S13; V01 paso 3).\n• Patología sospechada: El sistema consulta la API de patologías a partir de síntomas y autocompleta el diagnóstico presuntivo; no es diagnóstico definitivo (D-10, S22, ESC-37). Contrato y respuestas cero/múltiples: P-19.\n• Validación: un síntoma cardinal o al menos dos secundarios (O17–O19; ESC-51, ESC-52). Sospecha familiar asintomática: P-01 (ESC-38, captura parcial).\n• Información familiar (O46) y Familiograma (O22): un cambio, incluido agregar un pariente, lo desactualiza; obtener uno nuevo del Módulo de familiograma antes de mostrarlo como actual (D-11; ESC-04, ESC-65, ESC-66). Momento: P-20.",
         "f": "2026-11-12",
         "esc": [
          "ESC-03",
@@ -891,16 +809,16 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "O22",
          "O46"
         ],
-        "p": true,
-        "d": "Implementar en pacientes/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Alta de Paciente con los datos obligatorios y selección del existente sin duplicarlo (V01; ESC-03, ESC-35, ESC-36).\n• Padre, madre o tutor si es menor de 18 años, con su correo asociado (Análisis v1.1 §2.2).\n• Síntomas con la terminología de la API SNOMED del equipo (S13; V01 paso 3).\n• Patología sospechada: El sistema consulta la API de patologías a partir de síntomas y autocompleta el diagnóstico presuntivo; no es diagnóstico definitivo (D-10, S22, ESC-37). Contrato y respuestas cero/múltiples: P-19.\n• Validación: un síntoma cardinal o al menos dos secundarios (O17–O19; ESC-51, ESC-52). Sospecha familiar asintomática: P-01 (ESC-38, captura parcial).\n• Información familiar (O46) y Familiograma (O22): un cambio, incluido agregar un pariente, lo desactualiza; obtener uno nuevo del Módulo de familiograma antes de mostrarlo como actual (D-11; ESC-04, ESC-65, ESC-66). Momento: P-20."
+        "p": true
        },
        {
         "n": "Controller: endpoints Ninja",
-        "f": "2026-11-14",
-        "d": "Declarar el Router en pacientes/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Alta y búsqueda de paciente por DNI.\n• Carga de síntomas y obtención de la patología sospechada.\n• Alta y edición de información familiar; obtención del familiograma."
+        "d": "Declarar el Router en pacientes/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Alta y búsqueda de paciente por DNI.\n• Carga de síntomas y obtención de la patología sospechada.\n• Alta y edición de información familiar; obtención del familiograma.",
+        "f": "2026-11-14"
        },
        {
         "n": "Frontend: pantallas del módulo",
+        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Alta de paciente (Prototipo/Medico_AltaPaciente.dc.html).",
         "f": "2026-11-18",
         "esc": [
          "ESC-03",
@@ -913,11 +831,11 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-52",
          "ESC-65",
          "ESC-66"
-        ],
-        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Alta de paciente (Prototipo/Medico_AltaPaciente.dc.html)."
+        ]
        },
        {
         "n": "Tests del módulo",
+        "d": "Escribir pacientes/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-03, ESC-35, ESC-36, ESC-37, ESC-51 y ESC-52.\n• ESC-04, ESC-65 y ESC-66: el familiograma queda desactualizado al agregar un pariente.\n• Rechazo sin síntoma cardinal ni dos secundarios.\n• Menor de 18 sin tutor.",
         "f": "2026-11-20",
         "esc": [
          "ESC-03",
@@ -930,13 +848,13 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-52",
          "ESC-65",
          "ESC-66"
-        ],
-        "d": "Escribir pacientes/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-03, ESC-35, ESC-36, ESC-37, ESC-51 y ESC-52.\n• ESC-04, ESC-65 y ESC-66: el familiograma queda desactualizado al agregar un pariente.\n• Rechazo sin síntoma cardinal ni dos secundarios.\n• Menor de 18 sin tutor."
+        ]
        }
       ]
      },
      {
       "n": "Módulo estudios",
+      "d": "Alta y seguimiento del Estudio de exoma clínico, Genes, Hallazgos secundarios, catálogo de patologías del gerente y vistas de estudios.\n\nCarpeta: sistema/app/estudios/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-04 (costo de hallazgos), P-13, P-14, P-21 (retiro de patología), P-22 (catálogo de hallazgos) y alta de patologías nuevas por el gerente.",
       "f": "2026-11-20",
       "esc": [
        "ESC-06",
@@ -963,15 +881,15 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
        "O40",
        "E01"
       ],
-      "d": "Alta y seguimiento del Estudio de exoma clínico, Genes, Hallazgos secundarios, catálogo de patologías del gerente y vistas de estudios.\n\nCarpeta: sistema/app/estudios/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-04 (costo de hallazgos), P-13, P-14, P-21 (retiro de patología), P-22 (catálogo de hallazgos) y alta de patologías nuevas por el gerente.",
       "c": [
        {
         "n": "Persistencia: schemas y queries",
-        "f": "2026-11-08",
-        "d": "Escribir estudios/schemas.py con los contratos de entrada y salida, y estudios/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Estudio: paciente, patologías sospechadas, genes obligatorios y adicionales, solicitud de hallazgos secundarios.\n• Listado de estudios con estado vigente.\n• Patología con síntomas cardinal y secundarios; guardar el código SNOMED está a confirmar (pendiente sin ID; la maqueta no es normativa)."
+        "d": "Escribir estudios/schemas.py con los contratos de entrada y salida, y estudios/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Estudio: paciente, patologías sospechadas, genes obligatorios y adicionales, solicitud de hallazgos secundarios.\n• Listado de estudios con estado vigente.\n• Patología con síntomas cardinal y secundarios; guardar el código SNOMED está a confirmar (pendiente sin ID; la maqueta no es normativa).",
+        "f": "2026-11-08"
        },
        {
         "n": "Servicios: reglas de negocio",
+        "d": "Implementar en estudios/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Alta de Estudio solo por el Médico tratante, con las Patologías sospechadas obtenidas por API (V02; ESC-06, ESC-53, ESC-54, ESC-55).\n• Genes obligatorios de cada Patología incluida, informados por Bioinformática API; no se pueden quitar mientras alguna Patología los requiera. Genes adicionales opcionales (D-12).\n• Rechazo en backend de un Estudio sin Genes obligatorios, también ante una solicitud directa (CT-02; ESC-68).\n• Solicitud global del conjunto completo de Hallazgos secundarios; desactivarla conserva los Genes requeridos (D-13; ESC-67).\n• Estado Creado al guardar. Un Estudio ocupa un estado a la vez; un Paciente puede tener varios.\n• Estudios de mis pacientes para el Médico (D-15; ESC-73) e historial de estudios del Paciente (ESC-29).\n• Catálogo de patologías y síntomas cardinales y secundarios del Gerente médico (ESC-08, ESC-09, ESC-56). Las cinco patologías de D-01; si se pueden crear otras está sin definir.\n• Operación de transición de estado del Estudio con registro temporal, que invocan los demás módulos (O44).",
         "f": "2026-11-12",
         "esc": [
          "ESC-06",
@@ -998,16 +916,16 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "O40",
          "E01"
         ],
-        "p": true,
-        "d": "Implementar en estudios/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Alta de Estudio solo por el Médico tratante, con las Patologías sospechadas obtenidas por API (V02; ESC-06, ESC-53, ESC-54, ESC-55).\n• Genes obligatorios de cada Patología incluida, informados por Bioinformática API; no se pueden quitar mientras alguna Patología los requiera. Genes adicionales opcionales (D-12).\n• Rechazo en backend de un Estudio sin Genes obligatorios, también ante una solicitud directa (CT-02; ESC-68).\n• Solicitud global del conjunto completo de Hallazgos secundarios; desactivarla conserva los Genes requeridos (D-13; ESC-67).\n• Estado Creado al guardar. Un Estudio ocupa un estado a la vez; un Paciente puede tener varios.\n• Estudios de mis pacientes para el Médico (D-15; ESC-73) e historial de estudios del Paciente (ESC-29).\n• Catálogo de patologías y síntomas cardinales y secundarios del Gerente médico (ESC-08, ESC-09, ESC-56). Las cinco patologías de D-01; si se pueden crear otras está sin definir.\n• Operación de transición de estado del Estudio con registro temporal, que invocan los demás módulos (O44)."
+        "p": true
        },
        {
         "n": "Controller: endpoints Ninja",
-        "f": "2026-11-14",
-        "d": "Declarar el Router en estudios/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Alta de estudio y consulta de genes por patología.\n• Estudios de mis pacientes (médico) e historial (paciente).\n• Catálogo de patologías y síntomas (gerente médico)."
+        "d": "Declarar el Router en estudios/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Alta de estudio y consulta de genes por patología.\n• Estudios de mis pacientes (médico) e historial (paciente).\n• Catálogo de patologías y síntomas (gerente médico).",
+        "f": "2026-11-14"
        },
        {
         "n": "Frontend: pantallas del módulo",
+        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Alta de estudio (Prototipo/Medico_AltaEstudio.dc.html).\n• Estudios de mis pacientes (Prototipo/Medico_MisEstudios.dc.html).\n• Historial del estudio (Prototipo/Paciente_Historial.dc.html).\n• Patologías y síntomas (Prototipo/Gerente_Catalogo.dc.html).",
         "f": "2026-11-18",
         "esc": [
          "ESC-06",
@@ -1021,11 +939,11 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-67",
          "ESC-68",
          "ESC-73"
-        ],
-        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Alta de estudio (Prototipo/Medico_AltaEstudio.dc.html).\n• Estudios de mis pacientes (Prototipo/Medico_MisEstudios.dc.html).\n• Historial del estudio (Prototipo/Paciente_Historial.dc.html).\n• Patologías y síntomas (Prototipo/Gerente_Catalogo.dc.html)."
+        ]
        },
        {
         "n": "Tests del módulo",
+        "d": "Escribir estudios/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-06, ESC-53, ESC-54, ESC-55, ESC-67 y ESC-68.\n• Gen compartido entre dos patologías sigue obligatorio.\n• ESC-73 y ESC-29.\n• ESC-08, ESC-09 y ESC-56.",
         "f": "2026-11-20",
         "esc": [
          "ESC-06",
@@ -1039,13 +957,13 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-67",
          "ESC-68",
          "ESC-73"
-        ],
-        "d": "Escribir estudios/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-06, ESC-53, ESC-54, ESC-55, ESC-67 y ESC-68.\n• Gen compartido entre dos patologías sigue obligatorio.\n• ESC-73 y ESC-29.\n• ESC-08, ESC-09 y ESC-56."
+        ]
        }
       ]
      },
      {
       "n": "Módulo gestion_economica",
+      "d": "Presupuesto, modalidad de pago, Pago particular simulado, Autorización de obra social, reclamo y Cupones.\n\nCarpeta: sistema/app/gestion_economica/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-04, P-06, P-07 (límites, importe fijo, obra social y vigencias de cupones), P-10, P-13, P-25 y moneda (zona gris 14).",
       "f": "2026-11-20",
       "esc": [
        "ESC-10",
@@ -1087,15 +1005,15 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
        "E04",
        "E05"
       ],
-      "d": "Presupuesto, modalidad de pago, Pago particular simulado, Autorización de obra social, reclamo y Cupones.\n\nCarpeta: sistema/app/gestion_economica/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-04, P-06, P-07 (límites, importe fijo, obra social y vigencias de cupones), P-10, P-13, P-25 y moneda (zona gris 14).",
       "c": [
        {
         "n": "Persistencia: schemas y queries",
-        "f": "2026-11-08",
-        "d": "Escribir gestion_economica/schemas.py con los contratos de entrada y salida, y gestion_economica/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Presupuesto con detalle de genes adicionales.\n• Pago e instancia de pago.\n• Decisión de obra social: Autorizada o Rechazada.\n• Grupo de cupones, asignación y unidad."
+        "d": "Escribir gestion_economica/schemas.py con los contratos de entrada y salida, y gestion_economica/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Presupuesto con detalle de genes adicionales.\n• Pago e instancia de pago.\n• Decisión de obra social: Autorizada o Rechazada.\n• Grupo de cupones, asignación y unidad.",
+        "f": "2026-11-08"
        },
        {
         "n": "Servicios: reglas de negocio",
+        "d": "Implementar en gestion_economica/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Emisión de Presupuesto por el Administrativo: USD 500 hasta 5 genes más USD 30 por gen adicional; precio base no modificable (V03; ESC-10, ESC-57). Hallazgos secundarios: P-04.\n• Elección de modalidad por el Paciente o Tutor: el Estudio pasa de Creado a Por pagar o a Pendiente de autorización (ESC-11, ESC-13, ESC-46).\n• Pago particular simulado en una operación por instancia, sin pasarela real (V04; ESC-12, ESC-59). Nueva instancia tras más de cinco inasistencias sin borrar la anterior (D-16; ESC-69).\n• Aplicación de una unidad de Cupón al pago, validada por el Módulo de cupones (vigencia y uso previo); vence después del pago (ESC-33, ESC-58, ESC-60, ESC-63). QR: deseable.\n• Registro por el Administrativo de la decisión de obra social, gestionada por teléfono fuera del sistema: Autorizada habilita el turno (V05; ESC-14, ESC-39). Tras un rechazo puede registrar una nueva decisión favorable.\n• Consulta de obras sociales y porcentajes al Módulo de obras sociales (ESC-49). Cobertura parcial: P-06.\n• Reclamo: el Paciente lo gestiona directamente ante su obra social; el core no intermedia (D-20; ESC-40). Canal: P-25.\n• Cupones: creación conjunta por cantidad y porcentaje, asignación por grupo y cantidad a un Médico registrado sin Ministerio y asignación digital de una unidad al Paciente con reducción de disponibilidad (D-19; ESC-30, ESC-31, ESC-32). No superar la disponibilidad ni asignar una unidad dos veces (CT-06/07; ESC-74).\n• Registro financiero de cada operación (O26).",
         "f": "2026-11-12",
         "esc": [
          "ESC-10",
@@ -1137,16 +1055,16 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "E04",
          "E05"
         ],
-        "p": true,
-        "d": "Implementar en gestion_economica/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Emisión de Presupuesto por el Administrativo: USD 500 hasta 5 genes más USD 30 por gen adicional; precio base no modificable (V03; ESC-10, ESC-57). Hallazgos secundarios: P-04.\n• Elección de modalidad por el Paciente o Tutor: el Estudio pasa de Creado a Por pagar o a Pendiente de autorización (ESC-11, ESC-13, ESC-46).\n• Pago particular simulado en una operación por instancia, sin pasarela real (V04; ESC-12, ESC-59). Nueva instancia tras más de cinco inasistencias sin borrar la anterior (D-16; ESC-69).\n• Aplicación de una unidad de Cupón al pago, validada por el Módulo de cupones (vigencia y uso previo); vence después del pago (ESC-33, ESC-58, ESC-60, ESC-63). QR: deseable.\n• Registro por el Administrativo de la decisión de obra social, gestionada por teléfono fuera del sistema: Autorizada habilita el turno (V05; ESC-14, ESC-39). Tras un rechazo puede registrar una nueva decisión favorable.\n• Consulta de obras sociales y porcentajes al Módulo de obras sociales (ESC-49). Cobertura parcial: P-06.\n• Reclamo: el Paciente lo gestiona directamente ante su obra social; el core no intermedia (D-20; ESC-40). Canal: P-25.\n• Cupones: creación conjunta por cantidad y porcentaje, asignación por grupo y cantidad a un Médico registrado sin Ministerio y asignación digital de una unidad al Paciente con reducción de disponibilidad (D-19; ESC-30, ESC-31, ESC-32). No superar la disponibilidad ni asignar una unidad dos veces (CT-06/07; ESC-74).\n• Registro financiero de cada operación (O26)."
+        "p": true
        },
        {
         "n": "Controller: endpoints Ninja",
-        "f": "2026-11-14",
-        "d": "Declarar el Router en gestion_economica/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Presupuesto: emisión (administrativo) y consulta (paciente/tutor).\n• Elección de modalidad y pago simulado.\n• Registro de decisión de obra social y consulta de obras sociales.\n• Cupones: creación y asignación (gerente), asignación a paciente (médico), aplicación al pago (paciente)."
+        "d": "Declarar el Router en gestion_economica/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Presupuesto: emisión (administrativo) y consulta (paciente/tutor).\n• Elección de modalidad y pago simulado.\n• Registro de decisión de obra social y consulta de obras sociales.\n• Cupones: creación y asignación (gerente), asignación a paciente (médico), aplicación al pago (paciente).",
+        "f": "2026-11-14"
        },
        {
         "n": "Frontend: pantallas del módulo",
+        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Presupuesto y pago (Prototipo/Paciente_Presupuesto.dc.html).\n• Presupuestos y obras sociales (Prototipo/Admin_Presupuestos.dc.html).\n• Cupones del gerente (Prototipo/Gerente_Cupones.dc.html) y del médico (Prototipo/Medico_Cupones.dc.html).",
         "f": "2026-11-18",
         "esc": [
          "ESC-10",
@@ -1168,11 +1086,11 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-60",
          "ESC-63",
          "ESC-74"
-        ],
-        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Presupuesto y pago (Prototipo/Paciente_Presupuesto.dc.html).\n• Presupuestos y obras sociales (Prototipo/Admin_Presupuestos.dc.html).\n• Cupones del gerente (Prototipo/Gerente_Cupones.dc.html) y del médico (Prototipo/Medico_Cupones.dc.html)."
+        ]
        },
        {
         "n": "Tests del módulo",
+        "d": "Escribir gestion_economica/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-10, ESC-57: precio con y sin genes adicionales.\n• ESC-11, ESC-12, ESC-13, ESC-14, ESC-39, ESC-46, ESC-49, ESC-59.\n• ESC-30, ESC-31, ESC-32, ESC-33, ESC-58, ESC-60, ESC-63 y ESC-74 (concurrencia).\n• ESC-40: el administrativo no recibe el reclamo.",
         "f": "2026-11-20",
         "esc": [
          "ESC-10",
@@ -1194,13 +1112,13 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-60",
          "ESC-63",
          "ESC-74"
-        ],
-        "d": "Escribir gestion_economica/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-10, ESC-57: precio con y sin genes adicionales.\n• ESC-11, ESC-12, ESC-13, ESC-14, ESC-39, ESC-46, ESC-49, ESC-59.\n• ESC-30, ESC-31, ESC-32, ESC-33, ESC-58, ESC-60, ESC-63 y ESC-74 (concurrencia).\n• ESC-40: el administrativo no recibe el reclamo."
+        ]
        }
       ]
      },
      {
       "n": "Módulo extracciones",
+      "d": "Turnos de extracción, documentación, inasistencias, aviso de muestra tomada, volumen y remuestreo.\n\nCarpeta: sistema/app/extracciones/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-02, P-10, P-14, P-16, P-17, origen del calendario de feriados y plazo mínimo de cancelación (zona gris 7).",
       "f": "2026-11-20",
       "esc": [
        "ESC-15",
@@ -1229,15 +1147,15 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
        "E07",
        "E18"
       ],
-      "d": "Turnos de extracción, documentación, inasistencias, aviso de muestra tomada, volumen y remuestreo.\n\nCarpeta: sistema/app/extracciones/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-02, P-10, P-14, P-16, P-17, origen del calendario de feriados y plazo mínimo de cancelación (zona gris 7).",
       "c": [
        {
         "n": "Persistencia: schemas y queries",
-        "f": "2026-11-08",
-        "d": "Escribir extracciones/schemas.py con los contratos de entrada y salida, y extracciones/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Centro de extracción con ubicación.\n• Franja de turno y reserva.\n• Aviso de muestra lista y volumen en ml."
+        "d": "Escribir extracciones/schemas.py con los contratos de entrada y salida, y extracciones/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Centro de extracción con ubicación.\n• Franja de turno y reserva.\n• Aviso de muestra lista y volumen en ml.",
+        "f": "2026-11-08"
        },
        {
         "n": "Servicios: reglas de negocio",
+        "d": "Implementar en extracciones/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Turno solo con pago o autorización previos; mapa de centros y agenda por centro cada 15 minutos, lunes a viernes de 9 a 18, sin feriados, una persona por turno (V07; ESC-15, ESC-61).\n• Orden de extracción y consentimiento informado en PDF; el consentimiento se firma en papel (por el Tutor si es menor) y no se guarda (ESC-16).\n• Cancelación sin penalidad, distinta de la inasistencia (V08; ESC-41).\n• Nuevo turno con hasta cinco inasistencias (ESC-42). Con más de cinco el Estudio vuelve a Por pagar y se bloquea el turno con la habilitación anterior (D-16; ESC-69). Contador, actor y reinicio: P-10.\n• Recepción del aviso del bot de mensajería de que la muestra está lista: Muestra y Estudio pasan a Listo para retirar (V09; ESC-18). No hay usuario del centro de extracción. Señal: P-16.\n• Registro del volumen de la Muestra (ESC-17). Actor: P-02.\n• Remuestreo con menos de 2 ml (Muestra insuficiente, E18) o muestra inutilizable: avisos al Paciente y al Médico, nuevo turno del mismo Estudio, sin cobrar (V19; ESC-43, ESC-50). Quién comunica la inutilizable: P-17.",
         "f": "2026-11-12",
         "esc": [
          "ESC-15",
@@ -1266,16 +1184,16 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "E07",
          "E18"
         ],
-        "p": true,
-        "d": "Implementar en extracciones/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Turno solo con pago o autorización previos; mapa de centros y agenda por centro cada 15 minutos, lunes a viernes de 9 a 18, sin feriados, una persona por turno (V07; ESC-15, ESC-61).\n• Orden de extracción y consentimiento informado en PDF; el consentimiento se firma en papel (por el Tutor si es menor) y no se guarda (ESC-16).\n• Cancelación sin penalidad, distinta de la inasistencia (V08; ESC-41).\n• Nuevo turno con hasta cinco inasistencias (ESC-42). Con más de cinco el Estudio vuelve a Por pagar y se bloquea el turno con la habilitación anterior (D-16; ESC-69). Contador, actor y reinicio: P-10.\n• Recepción del aviso del bot de mensajería de que la muestra está lista: Muestra y Estudio pasan a Listo para retirar (V09; ESC-18). No hay usuario del centro de extracción. Señal: P-16.\n• Registro del volumen de la Muestra (ESC-17). Actor: P-02.\n• Remuestreo con menos de 2 ml (Muestra insuficiente, E18) o muestra inutilizable: avisos al Paciente y al Médico, nuevo turno del mismo Estudio, sin cobrar (V19; ESC-43, ESC-50). Quién comunica la inutilizable: P-17."
+        "p": true
        },
        {
         "n": "Controller: endpoints Ninja",
-        "f": "2026-11-14",
-        "d": "Declarar el Router en extracciones/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Centros, agenda y reserva de turno (paciente/tutor).\n• Descarga de orden y consentimiento.\n• Cancelación de turno.\n• Entrada del aviso del bot (integración) y registro de volumen."
+        "d": "Declarar el Router en extracciones/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Centros, agenda y reserva de turno (paciente/tutor).\n• Descarga de orden y consentimiento.\n• Cancelación de turno.\n• Entrada del aviso del bot (integración) y registro de volumen.",
+        "f": "2026-11-14"
        },
        {
         "n": "Frontend: pantallas del módulo",
+        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Turno de extracción (Prototipo/Paciente_Turno.dc.html).\n• Avisos de centros y volumen en Muestras y sample sets (Prototipo/Admin_Muestras.dc.html).",
         "f": "2026-11-18",
         "esc": [
          "ESC-15",
@@ -1288,11 +1206,11 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-50",
          "ESC-61",
          "ESC-69"
-        ],
-        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Turno de extracción (Prototipo/Paciente_Turno.dc.html).\n• Avisos de centros y volumen en Muestras y sample sets (Prototipo/Admin_Muestras.dc.html)."
+        ]
        },
        {
         "n": "Tests del módulo",
+        "d": "Escribir extracciones/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-15, ESC-16, ESC-41, ESC-61.\n• Franjas fuera de 9 a 18, fin de semana y feriado rechazadas; dos personas en la misma franja (concurrencia).\n• ESC-42 y ESC-69: cinco inasistencias no disparan, la sexta sí; cancelar no cuenta.\n• ESC-17, ESC-18, ESC-43 y ESC-50.",
         "f": "2026-11-20",
         "esc": [
          "ESC-15",
@@ -1305,13 +1223,13 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-50",
          "ESC-61",
          "ESC-69"
-        ],
-        "d": "Escribir extracciones/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-15, ESC-16, ESC-41, ESC-61.\n• Franjas fuera de 9 a 18, fin de semana y feriado rechazadas; dos personas en la misma franja (concurrencia).\n• ESC-42 y ESC-69: cinco inasistencias no disparan, la sexta sí; cancelar no cuenta.\n• ESC-17, ESC-18, ESC-43 y ESC-50."
+        ]
        }
       ]
      },
      {
       "n": "Módulo logistica",
+      "d": "Orden del día del Transportista, recogida y llegada, armado automático de Sample sets, Pompe urgente, Ministerio, FedEx y seguimiento en la Facility de secuenciación.\n\nCarpeta: sistema/app/logistica/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-03, P-11, P-18, P-23, P-24, quién establece la Orden del día y zonas grises 10, 15 y 17.",
       "f": "2026-11-20",
       "esc": [
        "ESC-19",
@@ -1346,15 +1264,17 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
        "E14",
        "E19"
       ],
-      "d": "Orden del día del Transportista, recogida y llegada, armado automático de Sample sets, Pompe urgente, Ministerio, FedEx y seguimiento en la Facility de secuenciación.\n\nCarpeta: sistema/app/logistica/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-03, P-11, P-18, P-23, P-24, quién establece la Orden del día y zonas grises 10, 15 y 17.",
       "c": [
        {
         "n": "Persistencia: schemas y queries",
-        "f": "2026-11-08",
-        "d": "Escribir logistica/schemas.py con los contratos de entrada y salida, y logistica/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Parada y muestras a recoger.\n• Sample set con muestras y origen.\n• Retiro de FedEx: fecha, hora, URL.\n• CSV del lote para el Ministerio."
+        "d": "Escribir logistica/schemas.py con los contratos de entrada y salida, y logistica/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Parada y muestras a recoger.\n• Sample set con muestras y origen.\n• Retiro de FedEx: fecha, hora, URL.\n• CSV del lote para el Ministerio.",
+        "r": "Luciano Varalli",
+        "f": "2026-11-08"
        },
        {
         "n": "Servicios: reglas de negocio",
+        "d": "Implementar en logistica/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Orden del día fija por Transportista, uno por provincia, lunes a viernes sin feriados; el Transportista no altera el orden (O34; ESC-19). Quién lo establece no está documentado. La optimización de recorridos es deseable.\n• Recogida (V10) y llegada al laboratorio central (V11): estados En transporte al laboratorio central y Recibida en laboratorio central.\n• Al registrar la llegada, El sistema forma o completa Sample sets de capacidad normal 10, mezclando Transportistas y conservando el origen; no hay botón administrativo (V12, D-18; ESC-20, ESC-44, ESC-71, ESC-72). Una Muestra no va a dos lotes ni se supera la capacidad (CT-04/05). Orden de selección y varios incompletos: P-24.\n• Un lote incompleto sin Pompe urgente espera al día siguiente y no se envía por falta de muestras (ESC-44; O35; Análisis v1.1 §2.7).\n• Pompe urgente (paciente menor de 4 meses): El sistema lo identifica y el lote sale con las muestras disponibles, sin omitir pago, Ministerio ni retiro ordinario de FedEx; no altera el precio (D-08, E19; ESC-45). Momento de cálculo de la edad: zona gris 10.\n• Envío automático del CSV del lote al Ministerio y recepción del PDF de autorización asociado al lote y sus Estudios (V13). Intervención administrativa: P-23.\n• Sample set sellado: no se reabre. Actor y señal del cierre: P-18.\n• Programación del retiro de FedEx por el Administrativo (fecha, hora 9–18 y URL) y recepción del impacto de FedEx en la URL, que actualiza lote, Muestras y Estudios (V14; ESC-21, ESC-22).\n• Estados En viaje y Siendo procesado en la Facility de secuenciación, separados (D-14, N-01; ESC-23). Señal de recepción e inicio: P-03.\n• Pérdida de muestras por el Transportista: fuera de alcance (D-18).",
+        "r": "Luciano Varalli",
         "f": "2026-11-12",
         "esc": [
          "ESC-19",
@@ -1389,16 +1309,18 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "E14",
          "E19"
         ],
-        "p": true,
-        "d": "Implementar en logistica/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Orden del día fija por Transportista, uno por provincia, lunes a viernes sin feriados; el Transportista no altera el orden (O34; ESC-19). Quién lo establece no está documentado. La optimización de recorridos es deseable.\n• Recogida (V10) y llegada al laboratorio central (V11): estados En transporte al laboratorio central y Recibida en laboratorio central.\n• Al registrar la llegada, El sistema forma o completa Sample sets de capacidad normal 10, mezclando Transportistas y conservando el origen; no hay botón administrativo (V12, D-18; ESC-20, ESC-44, ESC-71, ESC-72). Una Muestra no va a dos lotes ni se supera la capacidad (CT-04/05). Orden de selección y varios incompletos: P-24.\n• Un lote incompleto sin Pompe urgente espera al día siguiente y no se envía por falta de muestras (ESC-44; O35; Análisis v1.1 §2.7).\n• Pompe urgente (paciente menor de 4 meses): El sistema lo identifica y el lote sale con las muestras disponibles, sin omitir pago, Ministerio ni retiro ordinario de FedEx; no altera el precio (D-08, E19; ESC-45). Momento de cálculo de la edad: zona gris 10.\n• Envío automático del CSV del lote al Ministerio y recepción del PDF de autorización asociado al lote y sus Estudios (V13). Intervención administrativa: P-23.\n• Sample set sellado: no se reabre. Actor y señal del cierre: P-18.\n• Programación del retiro de FedEx por el Administrativo (fecha, hora 9–18 y URL) y recepción del impacto de FedEx en la URL, que actualiza lote, Muestras y Estudios (V14; ESC-21, ESC-22).\n• Estados En viaje y Siendo procesado en la Facility de secuenciación, separados (D-14, N-01; ESC-23). Señal de recepción e inicio: P-03.\n• Pérdida de muestras por el Transportista: fuera de alcance (D-18)."
+        "p": true
        },
        {
         "n": "Controller: endpoints Ninja",
-        "f": "2026-11-14",
-        "d": "Declarar el Router en logistica/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Orden del día y registro de recogida y llegada (transportista).\n• Consulta de sample sets generados (administrativo).\n• Programación del retiro de FedEx y endpoint de la URL que impacta FedEx.\n• Seguimiento de estados en la Facility."
+        "d": "Declarar el Router en logistica/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Orden del día y registro de recogida y llegada (transportista).\n• Consulta de sample sets generados (administrativo).\n• Programación del retiro de FedEx y endpoint de la URL que impacta FedEx.\n• Seguimiento de estados en la Facility.",
+        "r": "Luciano Varalli",
+        "f": "2026-11-14"
        },
        {
         "n": "Frontend: pantallas del módulo",
+        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Orden del día y detalle de parada, mobile first (Prototipo/Transportista_Ruta.dc.html y Transportista_Parada.dc.html).\n• Sample sets generados (Prototipo/Admin_Muestras.dc.html).\n• Ministerio, FedEx y Facility de secuenciación (Prototipo/Admin_Envios.dc.html).",
+        "r": "Luciano Varalli",
         "f": "2026-11-18",
         "esc": [
          "ESC-19",
@@ -1410,11 +1332,12 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-45",
          "ESC-71",
          "ESC-72"
-        ],
-        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Orden del día y detalle de parada, mobile first (Prototipo/Transportista_Ruta.dc.html y Transportista_Parada.dc.html).\n• Sample sets generados (Prototipo/Admin_Muestras.dc.html).\n• Ministerio, FedEx y Facility de secuenciación (Prototipo/Admin_Envios.dc.html)."
+        ]
        },
        {
         "n": "Tests del módulo",
+        "d": "Escribir logistica/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-19, ESC-20, ESC-44, ESC-45.\n• ESC-71: 32 muestras sin lotes previos dan 10+10+10+2; ESC-72: 3 de un transportista más 7 de otro completan 10.\n• Llegadas simultáneas no superan 10 ni duplican muestras (CT-04/05).\n• ESC-21, ESC-22 y ESC-23.",
+        "r": "Luciano Varalli",
         "f": "2026-11-20",
         "esc": [
          "ESC-19",
@@ -1426,13 +1349,13 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-45",
          "ESC-71",
          "ESC-72"
-        ],
-        "d": "Escribir logistica/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-19, ESC-20, ESC-44, ESC-45.\n• ESC-71: 32 muestras sin lotes previos dan 10+10+10+2; ESC-72: 3 de un transportista más 7 de otro completan 10.\n• Llegadas simultáneas no superan 10 ni duplican muestras (CT-04/05).\n• ESC-21, ESC-22 y ESC-23."
+        ]
        }
       ]
      },
      {
       "n": "Módulo resultados",
+      "d": "Recepción de datos crudos, bandeja y toma del Bioinformático, variantes, informe y reanálisis. El pipeline bioinformático es externo.\n\nCarpeta: sistema/app/resultados/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-05, P-08, P-14 y zonas grises 19, 20, 21 y 26.",
       "f": "2026-11-20",
       "esc": [
        "ESC-24",
@@ -1459,15 +1382,15 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
        "E16",
        "E17"
       ],
-      "d": "Recepción de datos crudos, bandeja y toma del Bioinformático, variantes, informe y reanálisis. El pipeline bioinformático es externo.\n\nCarpeta: sistema/app/resultados/ (ver Estructura_Repositorio_Exoma.md).\n\nPendientes que no se resuelven por suposición: P-05, P-08, P-14 y zonas grises 19, 20, 21 y 26.",
       "c": [
        {
         "n": "Persistencia: schemas y queries",
-        "f": "2026-11-08",
-        "d": "Escribir resultados/schemas.py con los contratos de entrada y salida, y resultados/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Datos crudos por estudio.\n• Variante: gen, variante, clasificación, incluir en informe, observaciones.\n• Informe y resultado."
+        "d": "Escribir resultados/schemas.py con los contratos de entrada y salida, y resultados/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Datos crudos por estudio.\n• Variante: gen, variante, clasificación, incluir en informe, observaciones.\n• Informe y resultado.",
+        "f": "2026-11-08"
        },
        {
         "n": "Servicios: reglas de negocio",
+        "d": "Implementar en resultados/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Recepción de datos crudos por Estudio desde la Facility de secuenciación (simulables en ACTG): estado Datos crudos recibidos desde la Facility de secuenciación y aviso a todos los bioinformáticos (V15; ESC-24). Recibir no asigna el Estudio (D-02). Formato y canal: zonas grises 19 y 26.\n• Bandeja de estudios disponibles con Pompe urgente primero y luego orden de llegada; al tomarlo pasa a En análisis de un bioinformático y sale de la cola de los demás (V16; ESC-25; E19, R-01).\n• Registro de variantes por gen consultando Bioinformática API (V17; ESC-26). Benignas e inocuas: P-08.\n• Finalización sin variantes encontradas (ESC-27).\n• Informe individual en PDF, estado Informado y aviso por correo al Médico y al Paciente (V18; ESC-26, ESC-27). El sistema no infiere diagnóstico. Firma o validación: zona gris 20.\n• Descarga del informe por Paciente y Tutor (ESC-28, ESC-62) y disponibilidad para el Médico tratante (E17, V18).\n• Reanálisis sobre el exoma existente, sin nueva extracción (V20; ESC-47). Iniciador y precio: P-05; estado: P-14.",
         "f": "2026-11-12",
         "esc": [
          "ESC-24",
@@ -1494,16 +1417,16 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "E16",
          "E17"
         ],
-        "p": true,
-        "d": "Implementar en resultados/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Recepción de datos crudos por Estudio desde la Facility de secuenciación (simulables en ACTG): estado Datos crudos recibidos desde la Facility de secuenciación y aviso a todos los bioinformáticos (V15; ESC-24). Recibir no asigna el Estudio (D-02). Formato y canal: zonas grises 19 y 26.\n• Bandeja de estudios disponibles con Pompe urgente primero y luego orden de llegada; al tomarlo pasa a En análisis de un bioinformático y sale de la cola de los demás (V16; ESC-25; E19, R-01).\n• Registro de variantes por gen consultando Bioinformática API (V17; ESC-26). Benignas e inocuas: P-08.\n• Finalización sin variantes encontradas (ESC-27).\n• Informe individual en PDF, estado Informado y aviso por correo al Médico y al Paciente (V18; ESC-26, ESC-27). El sistema no infiere diagnóstico. Firma o validación: zona gris 20.\n• Descarga del informe por Paciente y Tutor (ESC-28, ESC-62) y disponibilidad para el Médico tratante (E17, V18).\n• Reanálisis sobre el exoma existente, sin nueva extracción (V20; ESC-47). Iniciador y precio: P-05; estado: P-14."
+        "p": true
        },
        {
         "n": "Controller: endpoints Ninja",
-        "f": "2026-11-14",
-        "d": "Declarar el Router en resultados/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Entrada de datos crudos (integración).\n• Bandeja, toma y estudios del bioinformático.\n• Registro de variantes, resultado y emisión del informe.\n• Descarga del informe."
+        "d": "Declarar el Router en resultados/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Entrada de datos crudos (integración).\n• Bandeja, toma y estudios del bioinformático.\n• Registro de variantes, resultado y emisión del informe.\n• Descarga del informe.",
+        "f": "2026-11-14"
        },
        {
         "n": "Frontend: pantallas del módulo",
+        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Bandeja (Prototipo/Bio_Bandeja.dc.html).\n• Registro de variantes e informe (Prototipo/Bio_Variantes.dc.html).\n• Estudios informados (Prototipo/Bio_Informados.dc.html; vista de lectura sin escenario propio).",
         "f": "2026-11-18",
         "esc": [
          "ESC-24",
@@ -1513,11 +1436,11 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-28",
          "ESC-47",
          "ESC-62"
-        ],
-        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Bandeja (Prototipo/Bio_Bandeja.dc.html).\n• Registro de variantes e informe (Prototipo/Bio_Variantes.dc.html).\n• Estudios informados (Prototipo/Bio_Informados.dc.html; vista de lectura sin escenario propio)."
+        ]
        },
        {
         "n": "Tests del módulo",
+        "d": "Escribir resultados/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-24 y ESC-25: recibir no equivale a tomar; dos bioinformáticos no toman el mismo estudio.\n• Pompe urgente primero en la bandeja.\n• ESC-26, ESC-27, ESC-28, ESC-62 y ESC-47.",
         "f": "2026-11-20",
         "esc": [
          "ESC-24",
@@ -1527,13 +1450,13 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-28",
          "ESC-47",
          "ESC-62"
-        ],
-        "d": "Escribir resultados/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• ESC-24 y ESC-25: recibir no equivale a tomar; dos bioinformáticos no toman el mismo estudio.\n• Pompe urgente primero en la bandeja.\n• ESC-26, ESC-27, ESC-28, ESC-62 y ESC-47."
+        ]
        }
       ]
      },
      {
       "n": "Módulo notificaciones",
+      "d": "Preparación y envío por correo de los avisos documentados. No se inventan avisos nuevos (por ejemplo, el presupuesto emitido se presenta en pantalla, no se avisa).\n\nCarpeta: sistema/app/notificaciones/ (ver Estructura_Repositorio_Exoma.md).",
       "f": "2026-11-20",
       "esc": [
        "ESC-03",
@@ -1555,15 +1478,15 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
        "V18",
        "V19"
       ],
-      "d": "Preparación y envío por correo de los avisos documentados. No se inventan avisos nuevos (por ejemplo, el presupuesto emitido se presenta en pantalla, no se avisa).\n\nCarpeta: sistema/app/notificaciones/ (ver Estructura_Repositorio_Exoma.md).",
       "c": [
        {
         "n": "Persistencia: schemas y queries",
-        "f": "2026-11-08",
-        "d": "Escribir notificaciones/schemas.py con los contratos de entrada y salida, y notificaciones/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Plantillas y datos de cada aviso."
+        "d": "Escribir notificaciones/schemas.py con los contratos de entrada y salida, y notificaciones/queries.py solo si hay consultas reutilizables. Los models los arma el equipo en «Modelo de dominio».\n\n• Plantillas y datos de cada aviso.",
+        "f": "2026-11-08"
        },
        {
         "n": "Servicios: reglas de negocio",
+        "d": "Implementar en notificaciones/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Credenciales iniciales al Paciente (V01 paso 11).\n• Autorización favorable de obra social (O27.I7; ESC-14 ep. 8).\n• Remuestreo al Paciente y al Médico (V19 pasos 2–3).\n• Datos crudos recibidos a todos los bioinformáticos (V15 paso 4).\n• Informe disponible al Médico y al Paciente (V18; ESC-26, ESC-27).\n• Canal correo: Firme (O41). Lista de avisos internos: deseable (ESC-48, P-12), en «Funciones a cargo de un integrante».",
         "f": "2026-11-12",
         "esc": [
          "ESC-03",
@@ -1584,17 +1507,16 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "V15",
          "V18",
          "V19"
-        ],
-        "p": false,
-        "d": "Implementar en notificaciones/services.py las operaciones del negocio, con permisos ligados a la operación, transiciones de estado y transacciones. No dependen del objeto HTTP.\n\n• Credenciales iniciales al Paciente (V01 paso 11).\n• Autorización favorable de obra social (O27.I7; ESC-14 ep. 8).\n• Remuestreo al Paciente y al Médico (V19 pasos 2–3).\n• Datos crudos recibidos a todos los bioinformáticos (V15 paso 4).\n• Informe disponible al Médico y al Paciente (V18; ESC-26, ESC-27).\n• Canal correo: Firme (O41). Lista de avisos internos: deseable (ESC-48, P-12), en «Funciones a cargo de un integrante»."
+        ]
        },
        {
         "n": "Controller: endpoints Ninja",
-        "f": "2026-11-14",
-        "d": "Declarar el Router en notificaciones/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Sin endpoints públicos: los demás módulos invocan sus operaciones."
+        "d": "Declarar el Router en notificaciones/controller.py, registrarlo en config/api.py y delegar cada endpoint en un servicio. Controlar el rol en cada endpoint.\n\n• Sin endpoints públicos: los demás módulos invocan sus operaciones.",
+        "f": "2026-11-14"
        },
        {
         "n": "Frontend: pantallas del módulo",
+        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Sin pantallas propias: los avisos llegan por correo.",
         "f": "2026-11-18",
         "esc": [
          "ESC-03",
@@ -1607,11 +1529,11 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-50",
          "ESC-51",
          "ESC-52"
-        ],
-        "d": "Implementar las pantallas siguiendo las maquetas de sistema/Documentación de requerimientos/Prototipo/ (adecuadas a D-10–D-20). Responsive para computadora y celular.\n\n• Sin pantallas propias: los avisos llegan por correo."
+        ]
        },
        {
         "n": "Tests del módulo",
+        "d": "Escribir notificaciones/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• Un caso por aviso documentado, con su destinatario.",
         "f": "2026-11-20",
         "esc": [
          "ESC-03",
@@ -1624,109 +1546,108 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-50",
          "ESC-51",
          "ESC-52"
-        ],
-        "d": "Escribir notificaciones/tests.py con un caso por escenario y por regla, incluidos permisos por rol y casos límite.\n\n• Un caso por aviso documentado, con su destinatario."
+        ]
        }
       ]
      },
      {
       "n": "Integraciones y simulaciones de sistemas externos",
-      "f": "2026-11-12",
       "d": "Clientes en sistema/app/integraciones/ que aíslan cada API externa, y simuladores del lado del core. No se implementa al tercero (CONTEXTO_DOMINIO.md). Las entradas que llegan desde afuera (FedEx, datos crudos, bot) tienen su router en el módulo dueño y la adaptación acá; lo decide el equipo.",
+      "f": "2026-11-12",
       "c": [
        {
         "n": "Cliente de la API SNOMED propia",
+        "d": "Consume la API del equipo (rama 2). Hasta tenerla, un simulador con el mismo contrato.",
         "f": "2026-11-05",
         "lel": [
          "S13"
-        ],
-        "d": "Consume la API del equipo (rama 2). Hasta tenerla, un simulador con el mismo contrato."
+        ]
        },
        {
         "n": "Cliente y simulador de la API de patologías a partir de síntomas",
+        "d": "D-10 confirma la consulta funcional, no la identidad del módulo ni su contrato (P-19). No asumir que sea SNOMED.",
         "f": "2026-11-10",
-        "p": true,
         "lel": [
          "S22"
         ],
-        "d": "D-10 confirma la consulta funcional, no la identidad del módulo ni su contrato (P-19). No asumir que sea SNOMED."
+        "p": true
        },
        {
         "n": "Cliente y simulador de Bioinformática API",
+        "d": "Genes por patología, conjunto de hallazgos secundarios y variantes.",
         "f": "2026-11-10",
         "lel": [
          "S12"
-        ],
-        "d": "Genes por patología, conjunto de hallazgos secundarios y variantes."
+        ]
        },
        {
         "n": "Cliente y simulador del Módulo de familiograma",
+        "d": "Recibe la información familiar y devuelve el familiograma PDF.",
         "f": "2026-11-10",
         "lel": [
          "S14"
-        ],
-        "d": "Recibe la información familiar y devuelve el familiograma PDF."
+        ]
        },
        {
         "n": "Cliente y simulador del Módulo de cupones",
+        "d": "El módulo crea, valida y vence cupones. Asignar al médico y al paciente y llevar la disponibilidad es del core (S01.I79–I81).",
         "f": "2026-11-10",
         "lel": [
          "S15"
-        ],
-        "d": "El módulo crea, valida y vence cupones. Asignar al médico y al paciente y llevar la disponibilidad es del core (S01.I79–I81)."
+        ]
        },
        {
         "n": "Cliente y simulador del Módulo de obras sociales",
+        "d": "Informa obras sociales y porcentajes. No reemplaza la autorización telefónica.",
         "f": "2026-11-10",
         "lel": [
          "S21"
-        ],
-        "d": "Informa obras sociales y porcentajes. No reemplaza la autorización telefónica."
+        ]
        },
        {
         "n": "Cliente y simulador de la API del Ministerio de Salud",
+        "d": "Recibe el CSV del lote y devuelve el PDF de autorización. Rechazo o falla: zona gris 17.",
         "f": "2026-11-12",
         "lel": [
          "S16"
-        ],
-        "d": "Recibe el CSV del lote y devuelve el PDF de autorización. Rechazo o falla: zona gris 17."
+        ]
        },
        {
         "n": "Simulador de FedEx que impacta la URL de retiro",
+        "d": "Llama a la URL programada para registrar el retiro.",
         "f": "2026-11-12",
         "lel": [
          "S17"
-        ],
-        "d": "Llama a la URL programada para registrar el retiro."
+        ]
        },
        {
         "n": "Simulador de la Facility de secuenciación (datos ACTG)",
+        "d": "Entrega datos crudos por estudio en texto ACTG.",
         "f": "2026-11-12",
         "lel": [
          "S18"
-        ],
-        "d": "Entrega datos crudos por estudio en texto ACTG."
+        ]
        },
        {
         "n": "Simulador del Bot de mensajería del laboratorio",
+        "d": "El Centro de extracción comunica mediante el Bot de mensajería del laboratorio que la muestra está lista para retirar (S19; V09 pasos 3–4). Origen y formato del aviso: P-16.",
         "f": "2026-11-12",
-        "p": true,
         "lel": [
          "S19"
         ],
-        "d": "El Centro de extracción comunica mediante el Bot de mensajería del laboratorio que la muestra está lista para retirar (S19; V09 pasos 3–4). Origen y formato del aviso: P-16."
+        "p": true
        }
       ]
      },
      {
       "n": "Funciones a cargo de un integrante",
-      "f": "2026-11-18",
       "d": "Funcionalidades que no pertenecen a un único módulo y que conviene que haga una sola persona de punta a punta (servicio, endpoint, pantalla y tests). Las deseables se hacen solo si queda tiempo.",
+      "f": "2026-11-18",
       "c": [
        {
         "n": "Bandeja de actividades pendientes del Administrativo",
+        "d": "Firme (D-17). Pantalla inicial del Administrativo: actividades pendientes agrupadas por tipo, con cantidad, acceso a los elementos y al detalle del Estudio con su circuito. Solo «Generación de presupuesto» tiene ejemplo confirmado; el resto del catálogo, si es compartida o asignada y la intervención ministerial son P-23. Lee datos de estudios, gestion_economica y logistica mediante operaciones explícitas. Pantalla: Prototipo/Admin_Bandeja.dc.html.",
         "f": "2026-11-18",
-        "p": true,
         "esc": [
          "ESC-70"
         ],
@@ -1734,24 +1655,23 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "O47",
          "S05"
         ],
-        "d": "Firme (D-17). Pantalla inicial del Administrativo: actividades pendientes agrupadas por tipo, con cantidad, acceso a los elementos y al detalle del Estudio con su circuito. Solo «Generación de presupuesto» tiene ejemplo confirmado; el resto del catálogo, si es compartida o asignada y la intervención ministerial son P-23. Lee datos de estudios, gestion_economica y logistica mediante operaciones explícitas. Pantalla: Prototipo/Admin_Bandeja.dc.html."
+        "p": true
        },
        {
         "n": "Integración con el Chatbot de pacientes",
+        "d": "Firme como integración con el servicio externo; desarrollar el chatbot está fuera de alcance. Derivación a una persona y límites: zona gris 29 (ESC-34 y Análisis v1.1 §2.9 se contradicen; no implementar ni prohibir la derivación). Sin pantalla en el prototipo. Módulo donde vive el endpoint: lo decide el equipo.",
         "f": "2026-11-18",
-        "p": true,
         "esc": [
          "ESC-34"
         ],
         "lel": [
          "S20"
         ],
-        "d": "Firme como integración con el servicio externo; desarrollar el chatbot está fuera de alcance. Derivación a una persona y límites: zona gris 29 (ESC-34 y Análisis v1.1 §2.9 se contradicen; no implementar ni prohibir la derivación). Sin pantalla en el prototipo. Módulo donde vive el endpoint: lo decide el equipo."
+        "p": true
        },
        {
         "n": "Lista de avisos internos",
-        "t": "deseable",
-        "p": true,
+        "d": "Deseable. Aviso interno visible para el usuario destinatario. Contenido de la lista: P-12.",
         "f": "2026-11-18",
         "esc": [
          "ESC-48"
@@ -1759,63 +1679,65 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
         "lel": [
          "O41"
         ],
-        "d": "Deseable. Aviso interno visible para el usuario destinatario. Contenido de la lista: P-12."
+        "p": true,
+        "t": "deseable"
        },
        {
         "n": "Dictado por voz del resumen de historia clínica",
-        "t": "deseable",
+        "d": "Deseable; no reemplaza la escritura. Motor de transcripción no definido.",
         "f": "2026-11-18",
         "esc": [
          "ESC-64"
         ],
-        "d": "Deseable; no reemplaza la escritura. Motor de transcripción no definido."
+        "t": "deseable"
        },
        {
         "n": "Segundo factor por correo ante dispositivo nuevo",
-        "t": "deseable",
-        "p": true,
+        "d": "Deseable (Análisis v1.1 §§2.9 y 3). Alcance por rol y pacientes sin correo: zona gris 24.",
         "f": "2026-11-18",
-        "d": "Deseable (Análisis v1.1 §§2.9 y 3). Alcance por rol y pacientes sin correo: zona gris 24."
+        "p": true,
+        "t": "deseable"
        },
        {
         "n": "Recordatorio de turno",
-        "t": "deseable",
-        "p": true,
+        "d": "Deseable (Análisis v1.1 §§2.5 y 3). Momentos, anticipación y canal: zona gris 27.",
         "f": "2026-11-18",
-        "d": "Deseable (Análisis v1.1 §§2.5 y 3). Momentos, anticipación y canal: zona gris 27."
+        "p": true,
+        "t": "deseable"
        },
        {
         "n": "Cupón presentado con QR",
-        "t": "deseable",
+        "d": "Deseable; el código numérico es la alternativa (ESC-33).",
         "f": "2026-11-18",
         "lel": [
          "O29"
         ],
-        "d": "Deseable; el código numérico es la alternativa (ESC-33)."
+        "t": "deseable"
        },
        {
         "n": "Mapa de seguimiento de muestras",
-        "t": "deseable",
-        "p": true,
+        "d": "Deseable (Análisis v1.1 §2.6). Distinto del mapa de centros, que es firme. Quién lo ve y con qué precisión: zona gris 18.",
         "f": "2026-11-18",
-        "d": "Deseable (Análisis v1.1 §2.6). Distinto del mapa de centros, que es firme. Quién lo ve y con qué precisión: zona gris 18."
+        "p": true,
+        "t": "deseable"
        },
        {
         "n": "Optimización de recorridos del Transportista",
-        "t": "deseable",
-        "p": true,
+        "d": "Deseable (P-11), con una API externa de rutas. No puede alterar el orden fijo de la Orden del día (ESC-19).",
         "f": "2026-11-18",
-        "d": "Deseable (P-11), con una API externa de rutas. No puede alterar el orden fijo de la Orden del día (ESC-19)."
+        "p": true,
+        "t": "deseable"
        }
       ]
      },
      {
       "n": "Integración y calidad",
-      "f": "2026-11-22",
       "d": "Pruebas de punta a punta y revisión transversal antes de la entrega.",
+      "f": "2026-11-22",
       "c": [
        {
         "n": "Pruebas del recorrido completo por actor",
+        "d": "Desde el alta del paciente hasta el informe descargado, recorriendo cada actor y los estados del Estudio, la Muestra y el Sample set.",
         "f": "2026-11-21",
         "esc": [
          "ESC-03",
@@ -1831,11 +1753,11 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-25",
          "ESC-26",
          "ESC-28"
-        ],
-        "d": "Desde el alta del paciente hasta el informe descargado, recorriendo cada actor y los estados del Estudio, la Muestra y el Sample set."
+        ]
        },
        {
         "n": "Pruebas de los escenarios de excepción",
+        "d": "Cada escenario de excepción es independiente (D-04): datos incompletos, rechazos, cancelación, remuestreo, Pompe urgente, cupón no válido y controles de integridad.",
         "f": "2026-11-21",
         "esc": [
          "ESC-36",
@@ -1849,41 +1771,40 @@ svg.radial{display:block;width:100%;height:auto;margin:0 auto}
          "ESC-68",
          "ESC-69",
          "ESC-74"
-        ],
-        "d": "Cada escenario de excepción es independiente (D-04): datos incompletos, rechazos, cancelación, remuestreo, Pompe urgente, cupón no válido y controles de integridad."
+        ]
        },
        {
         "n": "Revisión de seguridad y datos de salud",
+        "d": "Control de acceso por rol en cada endpoint, validación de entradas, protección de datos de salud y ausencia de secretos versionados. Retención, consentimiento de uso y auditoría siguen pendientes (zona gris 23, Análisis v1.1 §5).",
         "f": "2026-11-22",
-        "p": true,
-        "d": "Control de acceso por rol en cada endpoint, validación de entradas, protección de datos de salud y ausencia de secretos versionados. Retención, consentimiento de uso y auditoría siguen pendientes (zona gris 23, Análisis v1.1 §5)."
+        "p": true
        },
        {
         "n": "Revisión de consistencia con la documentación",
-        "f": "2026-11-22",
-        "d": "Rótulos y estados exactos del LEL v3.2, reglas de DECISIONES.md y pantallas del prototipo. Ante una diferencia, se corrige el código."
+        "d": "Rótulos y estados exactos del LEL v3.2, reglas de DECISIONES.md y pantallas del prototipo. Ante una diferencia, se corrige el código.",
+        "f": "2026-11-22"
        }
       ]
      },
      {
       "n": "Despliegue y entrega del Sistema core",
-      "f": "2026-11-24",
       "d": "Material para la entrega final.",
+      "f": "2026-11-24",
       "c": [
        {
         "n": "Datos de demostración",
-        "f": "2026-11-23",
-        "d": "Pacientes, estudios y lotes de ejemplo que recorran todos los estados, incluido un caso Pompe urgente."
+        "d": "Pacientes, estudios y lotes de ejemplo que recorran todos los estados, incluido un caso Pompe urgente.",
+        "f": "2026-11-23"
        },
        {
         "n": "Manual de instalación y uso",
-        "f": "2026-11-24",
-        "d": "Instalación con Poetry, variables de entorno, migraciones y uso por rol."
+        "d": "Instalación con Poetry, variables de entorno, migraciones y uso por rol.",
+        "f": "2026-11-24"
        },
        {
         "n": "Presentación del sistema",
-        "f": "2026-11-24",
-        "d": "Demostración del recorrido completo por actor."
+        "d": "Demostración del recorrido completo por actor.",
+        "f": "2026-11-24"
        }
       ]
      }

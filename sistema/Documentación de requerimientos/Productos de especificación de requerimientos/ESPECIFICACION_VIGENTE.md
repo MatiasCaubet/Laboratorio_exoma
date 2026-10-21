@@ -13,7 +13,7 @@
 | [Trazabilidad](TRAZABILIDAD_CAMBIOS_2026-10-21.md) | Episodios, símbolos/impactos, fuente y comprobaciones | Identificadores históricos conservados |
 | [Instrucciones v1.1](../../AGENTS.md) | Reglas de trabajo y precedencia actualizadas | [v1.0](../../historial/AGENTS_v1.0_2026-10-08.md) |
 | [Guion v1.2](../Prototipo/GUION_VIDEO_BIOINFORMATICO_GERENTE_MEDICO.md) | Narración y referencias actualizadas | Historial de cambios al pie |
-| [WBS v2.0 compartido](https://claude.ai/artifact/88rDUvbdJ2Wj6KfiVuyd1R) | Desglose del trabajo restante por módulos y capas ([Estructura del repositorio](../../app/Estructura_Repositorio_Exoma.md)), API SNOMED en tres capas, plazos con control jerárquico y vínculos a escenarios y LEL embebidos. Lo edita el equipo en vivo; [WBS.html](WBS.html) es una copia estática del 21/10/2026 | [v1.0](../../historial/WBS_v1.0_2026-10-21.html) |
+| [WBS v2.0 compartido](https://claude.ai/artifact/88rDUvbdJ2Wj6KfiVuyd1R) | Desglose del trabajo restante por módulos y capas ([Estructura del repositorio](../../app/Estructura_Repositorio_Exoma.md)), API SNOMED en tres capas, plazos con control jerárquico y vínculos a escenarios y LEL embebidos. Lo edita el equipo en vivo e incluye el gráfico de progreso semanal programado contra real; [WBS.html](WBS.html) es una copia estática del 21/10/2026, sin ese gráfico | [v1.0](../../historial/WBS_v1.0_2026-10-21.html) |
 
 ## Fuentes disponibles y límites
 
