@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Administrativo · Presupuestos y obras sociales</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F6F5}
+a{color:#0F5F63}a:hover{color:#0A4245}
+.tag{display:inline-flex;align-items:center;gap:6px;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:500;line-height:1.3;padding:4px 8px;border-radius:4px;border:1px solid}
+.api{color:#1B4AA6;background:#EAF0FB;border-color:#8FAAE0}
+.bd{color:#2C3644;background:#ECEFF2;border-color:#7E8897;border-style:dashed}
+.out{color:#8F3E07;background:#FCEEE2;border-color:#E3A877}
+.src{color:#5E3290;background:#F2ECFA;border-color:#BBA0DE}
+.pend{color:#6B4F00;background:#FFF4CC;border-color:#D9B84A}
+.card{background:#fff;border:1px solid #D9DEDC;border-radius:8px;padding:20px}
+.sec{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#4A5563;margin:0}
+.lbl{display:block;font-size:13px;font-weight:500;color:#2B3440;margin-bottom:6px}
+.in{box-sizing:border-box;width:100%;font-family:inherit;font-size:14px;padding:9px 11px;border:1px solid #B9C1BF;border-radius:6px;background:#fff;color:#1B2430;min-height:40px}
+.btn{font-family:inherit;font-size:14px;font-weight:500;padding:10px 16px;border-radius:6px;border:1px solid #9AA6A3;background:#fff;color:#1B2430;min-height:44px}
+.btnp{background:#0F5F63;border-color:#0F5F63;color:#fff}
+.nav{display:block;padding:10px 12px;border-radius:6px;color:#2B3440;text-decoration:none;font-size:14px}
+.on{background:#E1EEED;color:#0A4245;font-weight:600}
+.fl{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid #ECEFEE;font-size:13px;line-height:1.45;color:#2B3440}
+.st{display:inline-block;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#DCEBEA;color:#0A4245;white-space:nowrap}
+.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #ECEFEE;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;font-weight:600;color:#4A5563;padding:10px;border-bottom:1px solid #D9DEDC;background:#F7F9F8;white-space:nowrap}
+td{padding:10px;border-bottom:1px solid #ECEFEE;vertical-align:middle}
+</style>
+</helmet>
+<div style="min-height: 100vh; font-family: 'IBM Plex Sans', sans-serif; color: #1B2430; background: #F4F6F5">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; background: #12313A; color: #FFFFFF">
+<div style="display: flex; align-items: center; gap: 12px">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#9FD6D2" stroke-width="1.8" stroke-linecap="round"><path d="M7 3c0 6 10 6 10 12s-10 0-10 6"></path><path d="M17 3c0 6-10 6-10 12s10 0 10 6"></path><path d="M9 7h6M9 17h6"></path></svg>
+<div><div style="font-weight: 600; font-size: 16px">Laboratorio Central · Exoma Clínico</div><div style="font-size: 12px; color: #C9DEDC">Rol: Administrativo del laboratorio central</div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; padding: 5px 10px; border: 1px solid #9FD6D2; border-radius: 4px; color: #DFF1EF">MAQUETA · SIN FUNCIONALIDAD</span>
+<span style="font-size: 14px">[Nombre Apellido]</span>
+</div>
+</header>
+<div style="max-width: 1440px; margin: 0 auto; padding: 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<nav aria-label="Menú del administrativo" style="flex: 1 1 200px; max-width: 260px; display: flex; flex-direction: column; gap: 4px">
+<a class="nav" href="#">Bandeja de actividades pendientes</a>
+<a class="nav on" href="#">Presupuestos y obras sociales</a>
+<a class="nav" href="#">Muestras y sample sets</a>
+<a class="nav" href="#">Ministerio, FedEx y Facility de secuenciación</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 28px; font-weight: 700">Presupuestos y obras sociales</h1>
+<p style="margin: 0; font-size: 14px; color: #4A5563">Estudios en estado Creado pendientes de presupuesto y decisiones de obra social por registrar.</p>
+</div>
+
+<section class="card" style="padding: 0; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 20px"><h2 class="sec">Estudios</h2><span class="tag bd">1 · BD: estudios + genes + paciente</span></div>
+<div style="overflow-x: auto">
+<table>
+<thead><tr><th>Estudio</th><th>Paciente</th><th>Patologías</th><th>Genes</th><th>Solicitud de hallazgos secundarios</th><th>Estado del estudio</th><th>Decisión de obra social</th><th>Acción</th></tr></thead>
+<tbody>
+<tr style="background: #F2F8F7"><td>[EST-0001]</td><td>[Apellido, Nombre]</td><td>Fabry</td><td>[7]</td><td>Sí</td><td><span class="st">Creado</span></td><td>—</td><td><a href="#">Armar presupuesto</a></td></tr>
+<tr><td>[EST-0008]</td><td>[Apellido, Nombre]</td><td>Pompe</td><td>[4]</td><td>No</td><td><span class="st">Creado</span></td><td>—</td><td><a href="#">Armar presupuesto</a></td></tr>
+<tr><td>[EST-0009]</td><td>[Apellido, Nombre]</td><td>ASMD</td><td>[5]</td><td>No</td><td><span class="st">Pendiente de autorización</span></td><td>Sin decisión registrada</td><td><a href="#">Registrar decisión</a></td></tr>
+<tr><td>[EST-0010]</td><td>[Apellido, Nombre]</td><td>Gaucher</td><td>[5]</td><td>No</td><td><span class="st">Pendiente de autorización</span></td><td>Rechazada</td><td><a href="#">Registrar nueva decisión</a></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px">
+<section class="card" style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><h2 class="sec">Presupuesto · [EST-0001]</h2><span class="tag src">2 · FUENTE: administrativo</span></div>
+<div class="row"><span>Estudio base (hasta 5 genes)</span><span>USD 500</span></div>
+<div class="row"><span>Genes adicionales: [2] × USD 30</span><span>USD [60]</span></div>
+<div class="row"><span>Hallazgos secundarios</span><span><span class="tag pend">P-04 · sin precio</span></span></div>
+<div class="row" style="font-weight: 600; border-bottom: 0"><span>Total</span><span>USD [560]</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center"><button class="btn btnp" type="button">Emitir presupuesto</button><span class="tag bd">3 · BD: presupuesto</span><span class="tag out">4 · SALIDA: visible al paciente</span></div>
+</section>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><h2 class="sec">Decisión de obra social · [EST-0009]</h2><span class="tag api">5 · Módulo de obras sociales</span></div>
+<p style="margin: 0; font-size: 13px; color: #4A5563">El trámite se hace por teléfono, fuera del sistema. Aquí se carga la decisión.</p>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px">
+<div><label class="lbl" for="os">Obra social</label><input class="in" id="os" value="[Obra social]"></div>
+<div><label class="lbl" for="na">Nº afiliado</label><input class="in" id="na" value="[Nº afiliado]"></div>
+</div>
+<fieldset style="border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 16px">
+<legend class="lbl">Decisión</legend>
+<label style="display: flex; gap: 8px; align-items: center; font-size: 14px; min-height: 44px"><input type="radio" name="d" checked=""> Autorizada</label>
+<label style="display: flex; gap: 8px; align-items: center; font-size: 14px; min-height: 44px"><input type="radio" name="d"> Rechazada</label>
+</fieldset>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: #4A5563"><span class="tag pend">P-06</span> Cobertura parcial sin política definida: no se ofrece como opción.</div>
+<div><label class="lbl" for="ob">Observaciones del trámite</label><textarea class="in" id="ob" rows="2">[Observaciones]</textarea></div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center"><button class="btn btnp" type="button">Registrar decisión</button><span class="tag bd">6 · BD: autorización</span></div>
+<p style="margin: 0; font-size: 13px; color: #4A5563">Ante un rechazo, el paciente reclama directamente ante su obra social; el administrativo no intermedia. Si después obtiene una decisión favorable, la registra como nueva decisión.</p>
+</section>
+</div>
+</main>
+
+<aside class="card" style="flex: 1 1 300px; max-width: 380px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+<h2 class="sec" style="margin-bottom: 8px">Flujo de datos de esta pantalla</h2>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">1 · BD ⇄ Estudios / Genes</span>Lectura de estudios en Creado o Pendiente de autorización, con la última decisión de obra social registrada (Autorizada o Rechazada, estados de la autorización y no del estudio), la cantidad de genes y si solicitan hallazgos secundarios.</div>
+<div class="fl"><span class="tag src" style="align-self: flex-start">2 · FUENTE</span>El administrativo revisa y emite el presupuesto.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">3 · BD ⇄ Presupuestos</span>Escritura: USD 500 hasta 5 genes más USD 30 por gen adicional.</div>
+<div class="fl"><span class="tag out" style="align-self: flex-start">4 · SALIDA → Paciente</span>El presupuesto queda visible en la pantalla del paciente.</div>
+<div class="fl"><span class="tag api" style="align-self: flex-start">5 · API ← Obras sociales</span>Lista de obras sociales y porcentajes. La autorización se gestiona por teléfono y se registra aquí.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">6 · BD ⇄ Autorizaciones</span>Escritura de la decisión Autorizada o Rechazada: habilita o no el turno.</div>
+<div class="fl"><span class="tag pend" style="align-self: flex-start">P-04 · P-06 · P-09 · P-25</span>Precio de hallazgos secundarios, cobertura parcial, seguridad del autoregistro y canal del reclamo del paciente: pendientes.</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

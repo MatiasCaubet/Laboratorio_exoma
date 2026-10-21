@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WBS Laboratorio Exoma</title>
+<style>
+:root{
+  --bg:#f7f7f5; --panel:#ffffff; --ink:#1d1f21; --muted:#6b6f75; --line:#e4e4e0;
+  --accent:#2f5d8a; --accent-soft:#e8eff6; --api:#7a4fa3; --api-soft:#f1ebf7;
+  --sys:#2f7a5d; --sys-soft:#e6f3ed; --done:#2f7a5d; --doing:#b07a12; --todo:#9aa0a6;
+  --pend:#a2462f; --pend-soft:#f7ebe7; --link:#b4b8bd;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#16181b; --panel:#1e2125; --ink:#e7e7e4; --muted:#9a9fa6; --line:#30343a;
+    --accent:#7fb0de; --accent-soft:#22303d; --api:#b79ad6; --api-soft:#2c2436;
+    --sys:#7cc4a5; --sys-soft:#1f2f29; --done:#7cc4a5; --doing:#e0b45a; --todo:#6f757c;
+    --pend:#e39a85; --pend-soft:#35241f; --link:#4c535b;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#16181b; --panel:#1e2125; --ink:#e7e7e4; --muted:#9a9fa6; --line:#30343a;
+  --accent:#7fb0de; --accent-soft:#22303d; --api:#b79ad6; --api-soft:#2c2436;
+  --sys:#7cc4a5; --sys-soft:#1f2f29; --done:#7cc4a5; --doing:#e0b45a; --todo:#6f757c;
+  --pend:#e39a85; --pend-soft:#35241f; --link:#4c535b;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:20px 24px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:18px;margin:0 0 2px;font-weight:600}
+.sub{color:var(--muted);font-size:13px}
+.milestones{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.ms{border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12.5px;display:flex;gap:8px;align-items:center}
+.ms b{font-weight:600}
+.bar{height:6px;width:90px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--done)}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 24px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:2}
+.toolbar input,.toolbar select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.toolbar input{min-width:180px;flex:1;max-width:280px}
+button{font:inherit;font-size:13px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.spacer{flex:1}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0;min-height:calc(100vh - 160px)}
+#tree{padding:12px 16px 40px 16px;overflow:auto}
+#detail{border-left:1px solid var(--line);background:var(--panel);padding:18px 20px;position:sticky;top:50px;align-self:start;max-height:calc(100vh - 60px);overflow:auto}
+ul{list-style:none;margin:0;padding:0}
+ul ul{margin-left:18px;border-left:1px solid var(--line);padding-left:6px}
+.row{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;cursor:pointer;min-height:30px}
+.row:hover{background:var(--accent-soft)}
+.row.sel{background:var(--accent-soft);outline:1px solid var(--accent)}
+.tw{width:16px;flex:none;color:var(--muted);text-align:center;font-size:11px;user-select:none}
+.code{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px;flex:none;min-width:44px}
+.name{flex:1;min-width:0}
+.lvl1>.row .name{font-weight:600}
+.lvl0>.row .name{font-weight:700;font-size:15px}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--todo)}
+.dot.hecho{background:var(--done)} .dot.curso{background:var(--doing)}
+.chip{font-size:11px;padding:1px 7px;border-radius:10px;flex:none;white-space:nowrap}
+.chip.api{background:var(--api-soft);color:var(--api)}
+.chip.sistema{background:var(--sys-soft);color:var(--sys)}
+.chip.pend{background:var(--pend-soft);color:var(--pend)}
+.chip.des{border:1px dashed var(--muted);color:var(--muted)}
+.who{color:var(--muted);font-size:12px;flex:none;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dim>.row{opacity:.35}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12px;padding:6px 6px 12px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+#detail h2{font-size:15px;margin:0 0 4px}
+#detail .path{color:var(--muted);font-size:12px;margin-bottom:14px}
+#detail label{display:block;font-size:12px;color:var(--muted);margin:12px 0 4px}
+#detail input,#detail select,#detail textarea{width:100%;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+#detail textarea{min-height:90px;resize:vertical}
+.actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.actions button.danger{color:var(--pend)}
+.empty{color:var(--muted)}
+.hint{color:var(--muted);font-size:12px;margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+.conflict-wrap{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:5;display:flex;align-items:center;padding:16px}
+.conflict-wrap[hidden]{display:none}
+.conflict{max-width:560px;margin:0 auto;background:var(--panel);border:1px solid var(--pend);border-radius:8px;padding:12px 14px;box-shadow:0 4px 18px rgba(0,0,0,.15);z-index:5}
+.conflict p{margin:0 0 10px}
+.conflict button{margin:0 6px 6px 0}
+.row:focus-visible{outline:2px solid var(--accent)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+/* Vista árbol (raíz arriba) */
+.org{width:max-content;margin:0 auto;padding:8px 8px 32px}
+.oroot{display:flex;justify-content:center;position:relative;padding-bottom:22px}
+.oroot.has::after{content:"";position:absolute;left:50%;bottom:0;height:22px;border-left:1px solid var(--link)}
+.oroot .obox{width:340px;justify-content:center}
+.l1row{display:flex;align-items:flex-start}
+.col{position:relative;width:260px;padding:22px 8px 0}
+.col::before{content:"";position:absolute;top:0;left:0;right:0;border-top:1px solid var(--link)}
+.col:first-child::before{left:50%}
+.col:last-child::before{right:50%}
+.col:only-child::before{display:none}
+.col::after{content:"";position:absolute;top:0;left:50%;height:22px;border-left:1px solid var(--link)}
+.obox{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;align-items:flex-start;gap:6px;min-height:0;font-size:12.5px;line-height:1.35}
+.obox:hover{background:var(--accent-soft)}
+.obox.l0 .name{font-weight:700;font-size:14px;flex:none}
+.obox.l1{border-top:3px solid var(--sys)}
+.obox.l1.e-api{border-top-color:var(--api)}
+.obox.l1 .name{font-weight:600}
+.obox .tw{width:12px}
+.obox .dot{margin-top:5px}
+.obox .code{min-width:0;margin-right:2px}
+.obox .chip{font-size:10px;padding:0 5px}
+.obox .who{display:block;max-width:none}
+.obox.dim{opacity:.35}
+#tree ul.stack{margin:0 0 0 12px;padding:0;border:0}
+.stack li{position:relative;padding:6px 0 0 14px}
+.stack li::before{content:"";position:absolute;left:0;top:0;width:12px;height:21px;border-left:1px solid var(--link);border-bottom:1px solid var(--link)}
+.stack li::after{content:"";position:absolute;left:0;top:21px;bottom:0;border-left:1px solid var(--link)}
+.stack li:last-child::after{display:none}
+/* Vista radial (raíz al centro) */
+.vhint{color:var(--muted);font-size:12px;margin:0 6px 4px}
+svg.radial{display:block;width:100%;height:auto;margin:0 auto}
+.rlink{fill:none;stroke:var(--link);stroke-width:1.2}
+.rlink.e-api{stroke:var(--api);stroke-opacity:.45}
+.rlink.e-sistema{stroke:var(--sys);stroke-opacity:.45}
+.rn{cursor:pointer;outline:none}
+.rn circle{fill:var(--todo);stroke:var(--bg);stroke-width:2}
+.rn.curso circle{fill:var(--doing)}
+.rn.hecho circle{fill:var(--done)}
+.rn.more circle{stroke:var(--ink);stroke-width:1.6}
+.rn.sel circle,.rn:focus-visible circle{stroke:var(--accent);stroke-width:3.5}
+.rn text{font-size:12px;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round}
+.rn.l1 text{font-size:13px;font-weight:600}
+.rn.l0 text{font-size:14px;font-weight:700}
+.rn.sel text{fill:var(--accent)}
+.rn:hover text{text-decoration:underline}
+.rn.dim{opacity:.3}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:7px 14px;border-radius:6px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media (max-width:820px){
+  header,.toolbar{padding-left:16px;padding-right:16px}
+  main{grid-template-columns:1fr}
+  #detail{position:static;border-left:0;border-top:1px solid var(--line);max-height:none}
+  #tree{padding:10px 8px 20px}
+  .who{display:none}
+  ul ul{margin-left:10px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>WBS — Proyecto Laboratorio de exoma clínico</h1>
+  <p class="sub">Revisión documental 21/10/2026 · <a href="ESPECIFICACION_VIGENTE.md">Especificación vigente</a> · <a href="ACLARACIONES_PO_2026-10-21.md">Aclaraciones posteriores del PO</a>. Los criterios derivados y pendientes se distinguen de las confirmaciones. Las fechas de entrega previas siguen sujetas a confirmación.</p>
+  <div class="sub">Grupo 4 · TTPS Opción E · Estructura de desglose del trabajo (regla del 100 %: cada nivel descompone por completo a su padre; sin dependencias ni cronograma)</div>
+  <div class="milestones" id="milestones"></div>
+</header>
+
+<div class="toolbar">
+  <div class="seg" role="group" aria-label="Vista">
+    <button data-v="lista" aria-pressed="true">Lista</button><button data-v="arbol" aria-pressed="false">Árbol</button><button data-v="radial" aria-pressed="false">Radial</button>
+  </div>
+  <input id="q" type="search" placeholder="Buscar…" aria-label="Buscar">
+  <select id="fEntrega" aria-label="Filtrar por entrega">
+    <option value="">Todas las entregas</option>
+    <option value="api">Entrega API SNOMED</option>
+    <option value="sistema">Entrega Sistema</option>
+  </select>
+  <select id="fResp" aria-label="Filtrar por responsable"></select>
+  <button id="bExpand">Expandir</button>
+  <button id="bCollapse">Contraer</button>
+  <span class="spacer"></span>
+  <span id="localFlag" class="chip pend" hidden title="Hay cambios guardados solo en este navegador">cambios locales sin guardar en el archivo</span>
+  <button id="bReset" title="Descartar cambios locales y volver a la versión del archivo">Descartar cambios</button>
+  <button id="bSave" class="primary" title="Descarga WBS.html con los cambios, para reemplazar el del repositorio">Guardar HTML</button>
+</div>
+
+<main>
+  <section id="tree" aria-label="Estructura"></section>
+  <aside id="detail" aria-label="Detalle"><p class="empty">Seleccioná un elemento para ver y editar su detalle.</p></aside>
+</main>
+<div class="toast" id="toast"></div>
+<div id="conflict" class="conflict-wrap" hidden><div class="conflict" role="alertdialog" aria-modal="true" aria-label="Copia local desactualizada">
+  <p>Hay una copia local en este navegador que partió de otra versión del archivo. Si seguís con la copia local y guardás, podés pisar cambios de otros; si usás el archivo, se pierden los cambios locales.</p>
+  <button id="cFile" class="primary">Usar el archivo (descarta la copia local)</button>
+  <button id="cLocal">Seguir con mi copia local</button>
+</div></div>
+
+<!--
+  DATOS DEL WBS — se pueden editar a mano en este bloque o desde la página (botón "Guardar HTML").
+  Campos por elemento:
+    n: nombre del entregable/paquete de trabajo
+    r: responsable (vacío = sin asignar)
+    e: entrega -> "api" | "sistema" (se hereda de los padres si se omite)
+    s: estado -> "pendiente" | "curso" | "hecho" (en elementos con hijos se calcula)
+    p: true si depende de una definición pendiente (P-xx / zona gris); no se resuelve por suposición
+    t: "deseable" si no es requisito firme
+    d: nota breve
+    c: hijos
+-->
+<script id="wbs-data" type="application/json">
+{
+  "meta": {
+    "version": "1.0",
+    "fecha": "2026-10-20",
+    "entregas": {
+      "api": {"nombre": "API SNOMED", "fecha": "2026-11-03", "nota": "≈ 2 semanas desde 20/10/2026; fecha exacta a confirmar por la cátedra"},
+      "sistema": {"nombre": "Sistema core", "fecha": "2026-11-24", "nota": "≈ poco más de un mes; fecha exacta a confirmar por la cátedra"}
+    },
+    "equipo": ["Hans Niggli", "Matías Caubet", "Joaquín Gimenez Ruiz", "Luciano Varalli"]
+  },
+  "root": {
+    "n": "Proyecto Laboratorio de exoma clínico",
+    "c": [
+      {"n": "Gestión del proyecto", "e": "sistema", "c": [
+        {"n": "Planificación", "c": [
+          {"n": "WBS del proyecto (este documento)", "s": "curso"},
+          {"n": "Asignación de responsables por paquete de trabajo", "d": "El paper exige un responsable por elemento; completar el campo responsable."},
+          {"n": "Cronograma derivado del WBS", "d": "El WBS no expresa precedencias; el cronograma se arma a partir de sus hojas."}
+        ]},
+        {"n": "Seguimiento", "c": [
+          {"n": "Repositorio y ramas de trabajo", "s": "hecho"},
+          {"n": "Registro de avance por entrega"}
+        ]},
+        {"n": "Coordinación con la cátedra y el PO", "c": [
+          {"n": "Confirmación de fechas de entrega", "p": true},
+          {"n": "Consultas de pendientes P-01 a P-18 y zonas grises", "p": true, "d": "P-01 a P-12 en DECISIONES.md; P-13 a P-18 solo en el LEL v3.1, todavía no registrados en DECISIONES.md. Zonas grises: §5 del análisis de requerimientos."}
+        ]}
+      ]},
+
+      {"n": "Ingeniería de requerimientos", "e": "sistema", "c": [
+        {"n": "Relevamiento", "c": [
+          {"n": "Entrevista al Product Owner", "s": "hecho"},
+          {"n": "Análisis de requerimientos", "s": "hecho"}
+        ]},
+        {"n": "Especificación", "c": [
+          {"n": "LEL del laboratorio (v3.2)", "s": "hecho", "d": "Revisión documental del 21/10/2026; 108 símbolos, conserva 105 IDs previos y agrega S22/O46/O47. PDF v3.1 preservado. No certifica EBNF mientras falte su fuente."},
+          {"n": "Escenarios v1.1 (alternativas independientes y episodios secuenciales)", "d": "74 escenarios en Escenarios_Leite_v1.1.md; conserva los 64 del PDF accesible y agrega diez. Denominación El sistema. Fuente metodológica original ausente; no certificar conformidad formal."},
+          {"n": "Aclaraciones posteriores y trazabilidad (D-10–D-20)", "s": "hecho", "d": "ACLARACIONES_PO_2026-10-21.md y TRAZABILIDAD_CAMBIOS_2026-10-21.md. Fecha de incorporación, no fecha confirmada de reunión. Análisis completo v1.1."},
+          {"n": "Registro de decisiones y contexto de dominio", "s": "hecho", "d": "DECISIONES.md, CONTEXTO_DOMINIO.md, AGENTS.md"}
+        ]},
+        {"n": "Validación", "c": [
+          {"n": "Prototipo histórico de pantallas por actor", "s": "hecho", "d": "Antecedente visual; adecuación a D-10–D-20 pendiente. Ver Prototipo/README.md. No se modifica lógica de maquetas ni aplicación en esta revisión documental."},
+          {"n": "Videos de recorrido del prototipo", "s": "hecho"},
+          {"n": "Validación con el PO de pendientes abiertos", "p": true}
+        ]}
+      ]},
+
+      {"n": "API SNOMED CT", "e": "api", "c": [
+        {"n": "Análisis y contrato", "c": [
+          {"n": "Registro de la decisión (D-09)", "s": "hecho", "d": "Las fuentes tratan a SNOMED como sistema externo a simular; que el equipo desarrolle la API es una aclaración del proyecto del 20/10/2026, registrada en DECISIONES.md y CONTEXTO_DOMINIO.md."},
+          {"n": "Actualización documental de SNOMED por D-09", "s": "hecho", "d": "S13 actualizado en LEL v3.2 y Análisis v1.1 §§1 y 2.2. Se preserva el PDF anterior. El contrato sigue pendiente y D-10 no atribuye a SNOMED la sugerencia de Patologías."},
+          {"n": "Casos de uso del core", "d": "Firme: autocompletado de terminología de Síntomas y denominaciones normalizadas; catálogo del gerente. API de Patologías por Síntomas es función separada D-10, identidad pendiente P-19. LEL S13/S22 y V01."},
+          {"n": "Contrato de la API (OpenAPI)", "p": true, "d": "Endpoints, formato de respuesta, errores y cantidad mínima de letras para buscar. No está definido en las fuentes (zona gris 26): lo fija el equipo."},
+          {"n": "Subconjunto de terminología a exponer", "p": true, "d": "Jerarquía, idioma, refsets y uso de sinónimos no están definidos en las fuentes. La release trae el refset de lenguaje castellano para América Latina (450828004)."}
+        ]},
+        {"n": "Ingesta de la release RF2", "c": [
+          {"n": "Selección de archivos Snapshot", "d": "Concept, Description, Relationship y Language refset de la Argentina Edition 20260820.", "s": "curso"},
+          {"n": "Modelo de datos", "d": "Concepto, descripción (FSN / sinónimo, aceptabilidad), relación es-un."},
+          {"n": "Comando de importación con carga masiva", "d": "El Snapshot tiene ≈ 600 mil filas de conceptos y 3,3 millones de descripciones (activas e inactivas, todos los idiomas): carga por lotes."},
+          {"n": "Normalización de texto para búsqueda", "d": "Minúsculas y sin acentos, para que «vómito» y «vomito» den el mismo resultado."},
+          {"n": "Índices de búsqueda por prefijo"},
+          {"n": "Verificación de la carga", "d": "Conteos contra los archivos fuente."}
+        ]},
+        {"n": "Servicios", "c": [
+          {"n": "Búsqueda por texto (autocompletado)", "d": "Firme: a partir de las primeras letras (Análisis §2.2)."},
+          {"n": "Consulta de concepto por identificador", "p": true, "d": "Propuesta del equipo, sujeta al contrato. Las fuentes exigen solo la búsqueda por texto y las denominaciones normalizadas."},
+          {"n": "Navegación jerárquica (padres / hijos)", "p": true, "d": "Propuesta del equipo, sujeta al contrato."},
+          {"n": "Validación de código SNOMED (existe y activo)", "p": true, "d": "Propuesta del equipo, sujeta al contrato."},
+          {"n": "Paginación, límites y manejo de errores", "p": true, "d": "Propuesta del equipo, sujeta al contrato."}
+        ]},
+        {"n": "Calidad", "c": [
+          {"n": "Pruebas de importación"},
+          {"n": "Pruebas de los servicios"},
+          {"n": "Medición del tiempo de respuesta del autocompletado", "d": "Requerimiento: respuesta ágil. El umbral no está documentado; lo fija el equipo."},
+          {"n": "Control de acceso a la API", "p": true, "d": "Mecanismo no definido en las fuentes."}
+        ]},
+        {"n": "Documentación y entrega", "c": [
+          {"n": "Documentación interactiva de la API"},
+          {"n": "Guía de instalación e importación de datos"},
+          {"n": "Entorno de demostración"},
+          {"n": "Presentación de la API"}
+        ]}
+      ]},
+
+      {"n": "Sistema core", "e": "sistema", "c": [
+        {"n": "Base técnica", "c": [
+          {"n": "Proyecto backend (Django + django-ninja)", "s": "curso", "d": "sistema/app: config y app usuarios creada, sin modelos ni registrada en INSTALLED_APPS. SECRET_KEY está como lista literal en settings.py: leerla del entorno."},
+          {"n": "Proyecto frontend", "d": "Carpeta sistema/frontend sin contenido."},
+          {"n": "Modelo de datos del dominio", "d": "Paciente, Estudio, Muestra, Sample set y demás objetos del LEL."},
+          {"n": "Estados por entidad y registro de cambios con tiempo", "d": "LEL v3.2: Estudio, Muestra, Sample set y Autorización con dimensiones distintas; Pompe urgente y Muestra insuficiente coexistentes. Viaje, procesamiento en Facility de secuenciación, datos recibidos y toma separados (D-02/D-14; etiquetas N-01). Transiciones restantes P-13/P-14; sexta inasistencia resuelta por D-16."},
+          {"n": "Registro financiero y temporal", "p": true, "d": "Por paciente y por obra social, incluida deuda. Los tiempos de cada cambio de estado se registran en «Estados por entidad y registro de cambios con tiempo». Eventos y granularidad: P-15. El tablero de control queda fuera de alcance."},
+          {"n": "Identidad visual y diseño responsive", "d": "Logo con la molécula de ADN; uso en computadora y celular."}
+        ]},
+        {"n": "Usuarios y seguridad", "c": [
+          {"n": "Roles y vistas por rol", "d": "Médico tratante, paciente/tutor, administrativo del laboratorio central, bioinformático, transportista, gerente médico."},
+          {"n": "Autoregistro de médico tratante (con especialidades) y administrativo del laboratorio central", "p": true, "d": "Seguridad del autoregistro de administrativos sin definir (P-09)."},
+          {"n": "Alta de transportistas, bioinformáticos y gerentes médicos", "p": true, "d": "Quién los da de alta: P-09. Administrador general optativo (P-11)."},
+          {"n": "Credenciales del paciente por mail y cambio obligatorio de contraseña"},
+          {"n": "Segundo factor por mail ante dispositivo nuevo", "t": "deseable", "p": true, "d": "Exigido en Análisis §3, deseable en CONTEXTO; alcance por rol a confirmar (zona gris 24)."}
+        ]},
+        {"n": "Alta de paciente y estudio", "c": [
+          {"n": "Alta de paciente (V01)", "d": "Campos obligatorios; tutor si es menor de 18; selección si ya existe."},
+          {"n": "Síntomas con autocompletado SNOMED", "d": "Consume la API SNOMED a través de un adaptador."},
+          {"n": "Patología sospechada autocompletada por API desde Síntomas (D-10)", "p": true, "d": "Médico ingresa Síntomas; El sistema consulta API y recibe Patología sospechada, sin escritura manual obligatoria. No diagnóstico definitivo. Identidad/endpoint/respuesta, cero o múltiples coincidencias y confirmación/descarte pendientes P-19; no atribuir a SNOMED."},
+          {"n": "Validación síntoma cardinal o dos secundarios", "p": true, "d": "Tensión con sospecha familiar asintomática (P-01)."},
+          {"n": "Actualidad del Familiograma frente a cambios de Información familiar (D-11)", "p": true, "d": "Detectar desactualización y obtener representación actual antes de mostrarla como tal; agregar pariente está incluido. Consulta inmediata o al visualizar P-20. Marca/versiones CT-01, sin tecnología impuesta."},
+          {"n": "Alta de estudio y Genes obligatorios (V02; D-12)", "p": true, "d": "Todos los Genes de Patologías incluidas son obligatorios, adicionales opcionales. Impedir desmarcado; integridad backend y Gen compartido CT-02. Estado Creado. Retiro de Patología y tratamiento de Genes P-21."},
+          {"n": "Solicitud global de Hallazgos secundarios (D-13)", "p": true, "d": "Incluir/excluir el conjunto completo; no selección individual. Retirar solicitud conserva Genes requeridos por Patologías. Solicitud distinta de hallazgos encontrados; costo P-04 y catálogo P-22."},
+          {"n": "Estudios de mis pacientes (D-15)", "d": "Etiqueta para navegación y títulos del Médico; no cambia entidad Estudio ni permisos."},
+          {"n": "Dictado de voz de la historia clínica", "t": "deseable", "d": "El Análisis §2.2 lo exige; LEL y CONTEXTO lo tratan como deseable: confirmar con el PO."}
+        ]},
+        {"n": "Presupuesto y habilitación económica", "c": [
+          {"n": "Emisión de presupuesto (V03)", "d": "USD 500 hasta 5 genes + USD 30 por gen adicional."},
+          {"n": "Costo de hallazgos secundarios", "p": true, "d": "P-04."},
+          {"n": "Selección de modalidad: particular u obra social", "d": "El paciente elige sobre el presupuesto emitido; el estudio pasa de Creado a Por pagar o Pendiente de autorización."},
+          {"n": "Pago particular simulado, una operación por instancia (V04)", "d": "D-16 confirma nueva instancia tras > 5 inasistencias. No borrar el registro previo; importe y tratamiento P-10."},
+          {"n": "Estado posterior a la habilitación económica y anterior al turno", "p": true, "d": "Denominación sin definir (P-13). Vigentes: Estudio Por pagar / Pendiente de autorización; Autorización de obra social Autorizada / Rechazada."},
+          {"n": "Autorización de obra social (V05)", "d": "Consulta al módulo de obras sociales (simulado); el administrativo del laboratorio central registra autorizado / rechazado."},
+          {"n": "Reclamo directo del Paciente ante Obra social (V06; D-20)", "p": true, "d": "Administrativo conserva autorización inicial, no recibe ni remite reclamo. Canal, existencia de endpoint, documento y gestión dentro/fuera de aplicación P-25. No imponer carga de PDF."},
+          {"n": "Cobertura parcial", "p": true, "d": "P-06."},
+          {"n": "Creación conjunta y distribución digital de Cupones (D-19)", "p": true, "d": "Gerente indica cantidad/porcentaje; asigna grupo/cantidad a Médico de lista interna sin Ministerio. Médico asigna unidad al Paciente y reduce disponibilidad, sin aplicarla aún al Pago. Integridad CT-06/07; límites/fijo adicional/obra social/vigencias P-07. No código reutilizable treinta veces."},
+          {"n": "Aplicación del cupón por PDF con QR", "t": "deseable", "p": true, "d": "Exigida en Análisis §2.4; deseable en LEL O29 (zona gris 30): confirmar con el PO. El código numérico es la alternativa."}
+        ]},
+        {"n": "Turnos de extracción", "c": [
+          {"n": "Mapa de centros de extracción"},
+          {"n": "Agenda por centro: 15 min, lunes a viernes 9–18, sin feriados", "d": "Una persona por turno."},
+          {"n": "Sacar turno (V07) con orden de extracción y consentimiento en PDF"},
+          {"n": "Cancelar turno sin penalidad (V08)"},
+          {"n": "Recordatorio de turno", "t": "deseable", "p": true, "d": "Exigido en Análisis §2.5; deseable en CONTEXTO: confirmar con el PO. Momentos y anticipación: zona gris 27."},
+          {"n": "Retorno a pago por cantidad de inasistencias > 5 (D-16)", "p": true, "d": "Cinco no dispara; sexta sí y bloquea continuación por habilitación anterior. Cancelación distinta. P-10: alcance/actor/reinicio del contador, obra social, registro del pago anterior e importe. Umbral y retorno ya confirmados."}
+        ]},
+        {"n": "Muestras y logística", "c": [
+          {"n": "Recepción del aviso de muestra tomada (V09)", "p": true, "d": "El core recibe el aviso del bot (simulado) y pasa a Listo para retirar. Señal externa que lo dispara: P-16."},
+          {"n": "Registro de mililitros y remuestreo bajo 2 ml (V19)", "p": true, "d": "Estado Muestra insuficiente. Actor que carga el volumen: P-02. Quién comunica una muestra inutilizable: P-17."},
+          {"n": "Orden del día por transportista y provincia", "d": "Orden fijo. El orden lo da el módulo de optimización de recorridos según Análisis §2.6; LEL y P-11 lo tratan como deseable: confirmar con el PO."},
+          {"n": "Recogida (V10) y llegada al central (V11)", "d": "Estados En transporte al laboratorio central y Recibida en laboratorio central. Reflejo en el estudio durante la logística: P-14."},
+          {"n": "Mapa de seguimiento de muestras", "t": "deseable", "p": true, "d": "Exigido en Análisis §2.6, deseable en CONTEXTO: confirmar con el PO. Quién lo ve y con qué precisión: zona gris 18."}
+        ]},
+        {"n": "Sample sets y envío a la Facility de secuenciación", "c": [
+          {"n": "Armado/completado automático por llegada registrada (V12; D-18)", "p": true, "d": "Sin botón Administrativo; mezcla Transportistas y conserva origen. Capacidad normal diez: 32 sin lotes previos produce 10+10+10+2; tres más siete de otro Transportista completa diez. Lotes sellados no se reabren; Pompe conservado. Orden/múltiples incompletos P-24; integridad CT-04/05. Pérdida por Transportista fuera de alcance."},
+          {"n": "Pompe urgente: paciente menor de 4 meses (D-08)", "p": true, "d": "Sale el lote como esté, con las muestras disponibles; no omite pago, Ministerio ni retiro ordinario de FedEx. Primero en la bandeja del bioinformático. Momento de cálculo de la edad y quién lo detecta: zona gris 10."},
+          {"n": "CSV al Ministerio y PDF de autorización (V13)", "p": true, "d": "API del Ministerio simulada. Rechazo del Ministerio o fallo de FedEx: zona gris 17."},
+          {"n": "Programación del retiro de FedEx (V14) y endpoint de la URL", "p": true, "d": "Día, hora 9–18 y URL que FedEx (simulado) impacta. Lote sellado no se reabre. Registro del cierre físico del lote: P-18."},
+          {"n": "En viaje y Siendo procesado en la Facility de secuenciación", "p": true, "d": "D-14 confirma nombre genérico; etiquetas completas N-01. Señal de recepción/inicio P-03. Revisar contratos antes de futuros cambios técnicos CT-03; no migrar valores indiscriminadamente."}
+        ]},
+        {"n": "Análisis bioinformático e informe", "c": [
+          {"n": "Recepción de datos crudos ACTG por estudio (V15)", "d": "Estado Datos crudos recibidos desde la Facility de secuenciación; distinto de toma por Bioinformático (D-02/D-14)."},
+          {"n": "Bandeja y toma del estudio (V16)", "d": "Aviso a todos los bioinformáticos; estado En análisis de un bioinformático."},
+          {"n": "Registro de variantes por gen (V17)", "p": true, "d": "Variantes vía Bioinformática API (simulada). Benigna / inocua: P-08."},
+          {"n": "Informe PDF y aviso a médico y paciente (V18)", "d": "Estado Informado."},
+          {"n": "Reanálisis sin nueva extracción (V20)", "p": true, "d": "Precio y actor iniciador: P-05. Estado durante el reanálisis: P-14."}
+        ]},
+        {"n": "Funciones transversales", "c": [
+          {"n": "Bandeja inicial del Administrativo por actividades (D-17)", "p": true, "d": "Grupos por tipo con cantidades y acceso a elementos/detalle/circuito. Mostrar lotes ya generados. Catálogo, compartida/asignada e intervención ministerial P-23; Ministerio conserva integración automática. Sin reparto, prioridades o vencimientos supuestos; Administrador general sigue pendiente."},
+          {"n": "Notificaciones por mail y lista de avisos", "p": true, "d": "Mail firme. Lista de avisos internos: deseable, con firmeza dispar (P-12)."},
+          {"n": "Catálogo de patologías y síntomas del gerente médico", "d": "Cinco patologías (D-01); síntoma cardinal y secundarios con códigos SNOMED."},
+          {"n": "Historial de estudios del paciente"},
+          {"n": "Chatbot de pacientes", "p": true, "d": "Solo la integración con el servicio externo. Derivación a un humano y límite de uso: zona gris 29."}
+        ]},
+        {"n": "Simulaciones de sistemas externos", "d": "Solo mocks del lado del core; no se implementa al tercero.", "c": [
+          {"n": "Bioinformática API"},
+          {"n": "Módulo de obras sociales"},
+          {"n": "Módulo de familiograma"},
+          {"n": "Módulo de cupones"},
+          {"n": "Ministerio de Salud"},
+          {"n": "FedEx (impacto de la URL)"},
+          {"n": "Bot de mensajería y chatbot"},
+          {"n": "Pago particular"},
+          {"n": "Datos crudos de la Facility de secuenciación (texto ACTG)"},
+          {"n": "API de Patologías por Síntomas (identidad pendiente P-19)", "p": true, "d": "D-10 confirma la consulta funcional, no la identidad del módulo ni su contrato. No asumir que sea SNOMED."},
+          {"n": "API SNOMED, hasta integrar la propia"},
+          {"n": "Optimización de recorridos", "t": "deseable", "p": true, "d": "Exigida en Análisis §2.6; deseable en LEL y P-11: confirmar con el PO."}
+        ]},
+        {"n": "Calidad", "c": [
+          {"n": "Pruebas unitarias y de integración"},
+          {"n": "Pruebas del recorrido completo por actor"},
+          {"n": "Revisión de seguridad de datos de salud"}
+        ]},
+        {"n": "Despliegue y entrega", "c": [
+          {"n": "Datos de demostración"},
+          {"n": "Manual de instalación y uso"},
+          {"n": "Presentación del sistema"}
+        ]}
+      ]}
+    ]
+  }
+}
+</script>
+
+<script>
+(function(){
+  "use strict";
+  var KEY = "wbs-exoma-v1";
+  var ESTADOS = {pendiente:"Pendiente", curso:"En curso", hecho:"Hecho"};
+  var original = JSON.parse(document.getElementById("wbs-data").textContent);
+  var FP = fingerprint(original);
+  var data = clone(original), localDiffers = false;
+  var collapsed = {};
+  var selected = null;
+  var VKEY = "wbs-exoma-vista", view = "lista";
+  try{ view = localStorage.getItem(VKEY) || "lista"; }catch(e){}
+  if(["lista", "arbol", "radial"].indexOf(view) < 0) view = "lista";
+  var uid = 0;
+
+  function clone(o){ return JSON.parse(JSON.stringify(o)); }
+  function fingerprint(o){ return JSON.stringify(o); }
+  // Mismo contenido salvo la fecha de guardado.
+  function sameContent(a, b){ var x = clone(a), y = clone(b); delete x.meta.fecha; delete y.meta.fecha; return JSON.stringify(x) === JSON.stringify(y); }
+  // La copia local guarda la huella del archivo del que partió; si el archivo cambió, no se usa sin avisar.
+  function load(){ try{ var s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; }catch(e){ return null; } }
+  function serialize(o){ return JSON.parse(JSON.stringify(o, function(k, v){ return k.charAt(0) === "_" ? undefined : v; })); }
+  function persist(){ localDiffers = true; showLocal(); try{ localStorage.setItem(KEY, JSON.stringify({base: FP, data: serialize(data)})); }catch(e){} }
+  function showLocal(){ var el = document.getElementById("localFlag"); if(el) el.hidden = !localDiffers; }
+  function toast(msg){ var t = document.getElementById("toast"); t.textContent = msg; t.classList.add("on"); setTimeout(function(){ t.classList.remove("on"); }, 1800); }
+  function fold(s){ return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+  // Recorre el árbol asignando código jerárquico, entrega heredada y estado calculado.
+  function annotate(node, code, entrega, parent){
+    if(!node._id) node._id = "n" + (++uid);
+    node._code = code; node._parent = parent;
+    node._e = node.e || entrega || "";
+    var kids = node.c || [];
+    kids.forEach(function(k, i){ annotate(k, code ? code + "." + (i + 1) : String(i + 1), node._e, node); });
+    if(kids.length){
+      var leaves = [], done = 0;
+      collectLeaves(node, leaves);
+      leaves.forEach(function(l){ if(l.s === "hecho") done++; });
+      node._s = done === leaves.length ? "hecho" : (done > 0 || leaves.some(function(l){ return l.s === "curso"; })) ? "curso" : "pendiente";
+    } else node._s = node.s || "pendiente";
+  }
+  function collectLeaves(n, out){ if(!n.c || !n.c.length) out.push(n); else n.c.forEach(function(k){ collectLeaves(k, out); }); }
+  function find(id, n){ n = n || data.root; if(n._id === id) return n; for(var i = 0; n.c && i < n.c.length; i++){ var r = find(id, n.c[i]); if(r) return r; } return null; }
+
+  function matches(n, f){
+    if(f.e && n._e !== f.e) return false;
+    if(f.r === "_none" && n.r) return false;
+    if(f.r && f.r !== "_none" && n.r !== f.r) return false;
+    if(f.q && fold(n.n + " " + (n.d || "")).indexOf(f.q) < 0) return false;
+    return true;
+  }
+  function anyMatch(n, f){ if(matches(n, f)) return true; return (n.c || []).some(function(k){ return anyMatch(k, f); }); }
+
+  function filters(){
+    return { q: fold(document.getElementById("q").value.trim()),
+             e: document.getElementById("fEntrega").value,
+             r: document.getElementById("fResp").value };
+  }
+
+  function render(){
+    renderTree();
+    renderMilestones();
+    renderResp();
+    renderDetail();
+    showLocal();
+  }
+
+  function nodeHtml(n, lvl, f, active){
+    if(active && !anyMatch(n, f)) return "";
+    var kids = n.c || [], has = kids.length > 0;
+    var open = active ? true : !collapsed[n._id];
+    var cls = "lvl" + Math.min(lvl, 2) + (active && !matches(n, f) ? " dim" : "");
+    var ent = data.meta.entregas[n._e];
+    var chip = (lvl === 1 && ent) ? '<span class="chip ' + esc(n._e) + '">' + esc(ent.nombre) + "</span>" : "";
+    var h = '<li class="' + cls + '"><div class="row' + (selected === n._id ? " sel" : "") + '" data-id="' + n._id + '" tabindex="0" role="treeitem"' + (has ? ' aria-expanded="' + open + '"' : "") + '>';
+    h += '<span class="tw" data-tg="' + n._id + '">' + (has ? (open ? "▾" : "▸") : "") + "</span>";
+    h += '<span class="code">' + esc(n._code || "0") + "</span>";
+    h += '<i class="dot ' + esc(n._s) + '" title="' + esc(ESTADOS[n._s] || n._s) + '"></i>';
+    h += '<span class="name">' + esc(n.n) + "</span>";
+    if(n.t === "deseable") h += '<span class="chip des" title="No es requisito firme">deseable</span>';
+    if(n.p) h += '<span class="chip pend" title="Depende de una definición pendiente">a definir</span>';
+    h += chip;
+    if(n.r) h += '<span class="who">' + esc(n.r) + "</span>";
+    h += "</div>";
+    if(has && open) h += "<ul>" + kids.map(function(k){ return nodeHtml(k, lvl + 1, f, active); }).join("") + "</ul>";
+    return h + "</li>";
+  }
+
+  // Arma el área principal según la vista elegida: lista (outline), árbol (raíz arriba) o radial (raíz al centro).
+  function renderTree(){
+    annotate(data.root, "", "", null);
+    var f = filters(), active = f.q || f.e || f.r;
+    var html = '<div class="legend"><span><i class="dot"></i>Pendiente</span><span><i class="dot curso"></i>En curso</span><span><i class="dot hecho"></i>Hecho</span><span><i class="chip pend">a definir</i>depende de un pendiente</span><span><i class="chip des">deseable</i>no es requisito firme</span></div>';
+    if(view === "arbol") html += orgHtml(f, active);
+    else if(view === "radial") html += radialHtml(f, active);
+    else html += '<ul role="tree">' + nodeHtml(data.root, 0, f, active) + "</ul>";
+    var tree = document.getElementById("tree"), sx = tree.scrollLeft, sy = tree.scrollTop;
+    tree.innerHTML = html;
+    tree.scrollLeft = sx; tree.scrollTop = sy;
+    Array.prototype.forEach.call(document.querySelectorAll(".seg button"), function(b){ b.setAttribute("aria-pressed", b.getAttribute("data-v") === view); });
+  }
+
+  function visKids(n, f, active){
+    var k = n.c || [];
+    if(active) return k.filter(function(x){ return anyMatch(x, f); });
+    return collapsed[n._id] ? [] : k;
+  }
+
+  function boxHtml(n, lvl, f, active){
+    var has = (n.c || []).length > 0, open = active ? true : !collapsed[n._id];
+    var cls = "row obox l" + Math.min(lvl, 2) + (lvl === 1 ? " e-" + esc(n._e) : "") + (selected === n._id ? " sel" : "") + (active && !matches(n, f) ? " dim" : "");
+    var h = '<div class="' + cls + '" data-id="' + n._id + '" tabindex="0" role="treeitem"' + (has ? ' aria-expanded="' + open + '"' : "") + ">";
+    h += '<span class="tw" data-tg="' + n._id + '">' + (has ? (open ? "▾" : "▸") : "") + "</span>";
+    h += '<i class="dot ' + esc(n._s) + '" title="' + esc(ESTADOS[n._s] || n._s) + '"></i>';
+    h += '<span class="name"><span class="code">' + esc(n._code || "0") + "</span> " + esc(n.n);
+    if(n.t === "deseable") h += ' <span class="chip des">deseable</span>';
+    if(n.p) h += ' <span class="chip pend">a definir</span>';
+    if(n.r) h += '<span class="who">' + esc(n.r) + "</span>";
+    return h + "</span></div>";
+  }
+
+  // Árbol jerárquico: raíz arriba, primer nivel en columnas y niveles inferiores apilados debajo de cada padre.
+  function orgHtml(f, active){
+    var root = data.root, l1 = visKids(root, f, active);
+    var h = '<div class="org" role="tree"><div class="oroot' + (l1.length ? " has" : "") + '">' + boxHtml(root, 0, f, active) + "</div>";
+    if(l1.length) h += '<div class="l1row">' + l1.map(function(k){ return '<div class="col">' + boxHtml(k, 1, f, active) + stackHtml(k, 2, f, active) + "</div>"; }).join("") + "</div>";
+    return h + "</div>";
+  }
+  function stackHtml(n, lvl, f, active){
+    var ks = visKids(n, f, active);
+    if(!ks.length) return "";
+    return '<ul class="stack">' + ks.map(function(k){ return "<li>" + boxHtml(k, lvl, f, active) + stackHtml(k, lvl + 1, f, active) + "</li>"; }).join("") + "</ul>";
+  }
+
+  // Árbol radial: raíz en el centro y cada nivel en un anillo; las hojas visibles se reparten en ángulos iguales.
+  function radialHtml(f, active){
+    var leaves = [], maxD = 0;
+    (function walk(n, d){
+      n._d = d; n._vk = visKids(n, f, active); if(d > maxD) maxD = d;
+      if(!n._vk.length) leaves.push(n); else n._vk.forEach(function(k){ walk(k, d + 1); });
+    })(data.root, 0);
+    var L = leaves.length;
+    leaves.forEach(function(l, i){ l._a = (i + 0.5) / L * 2 * Math.PI; });
+    (function setA(n){ if(n._vk.length){ n._vk.forEach(setA); n._a = (n._vk[0]._a + n._vk[n._vk.length - 1]._a) / 2; } })(data.root);
+    function rad(d){ return d === 0 ? 0 : 170 + (d - 1) * 150; }
+    function pt(a, r){ return [r * Math.cos(a - Math.PI / 2), r * Math.sin(a - Math.PI / 2)]; }
+    function cut(s, k){ return s.length > k ? s.slice(0, k - 1) + "…" : s; }
+    var links = "", nodes = "", ext = 260;
+    (function draw(n){
+      var r = rad(n._d), p = pt(n._a, r), leaf = !n._vk.length && n !== data.root;
+      if(n._parent){
+        var pr = rad(n._parent._d), rm = (pr + r) / 2, p0 = pt(n._parent._a, pr), c1 = pt(n._parent._a, rm), c2 = pt(n._a, rm);
+        links += '<path class="rlink e-' + esc(n._e) + '" d="M' + p0 + "C" + c1 + " " + c2 + " " + p + '"/>';
+      }
+      var more = (n.c || []).length && !n._vk.length;
+      var cls = "rn " + esc(n._s) + " l" + Math.min(n._d, 2) + (more ? " more" : "") + (selected === n._id ? " sel" : "") + (active && !matches(n, f) ? " dim" : "");
+      var lab = (n._code ? n._code + " " : "") + n.n, t;
+      if(n === data.root){
+        var w = n.n.split(" "), half = Math.ceil(w.length / 2);
+        t = '<text x="0" y="28" text-anchor="middle">' + esc(w.slice(0, half).join(" ")) + '</text><text x="0" y="45" text-anchor="middle">' + esc(w.slice(half).join(" ")) + "</text>";
+      } else if(leaf){
+        var deg = n._a * 180 / Math.PI - 90, flip = deg > 90 && deg < 270;
+        t = '<text transform="rotate(' + deg.toFixed(2) + ") translate(" + (r + 10) + ",0)" + (flip ? " rotate(180)" : "") + '" text-anchor="' + (flip ? "end" : "start") + '" dy="4">' + esc(cut(lab, 38)) + "</text>";
+        ext = Math.max(ext, r + 250);
+      } else {
+        var cx = Math.cos(n._a - Math.PI / 2), cy = Math.sin(n._a - Math.PI / 2);
+        var anchor = cx > 0.25 ? "start" : cx < -0.25 ? "end" : "middle";
+        var lx = p[0] + cx * 12, ly = p[1] + cy * 12 + (anchor === "middle" ? (cy > 0 ? 14 : -6) : 4);
+        t = '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor + '">' + esc(cut(lab, 30)) + "</text>";
+        ext = Math.max(ext, r + 200);
+      }
+      var rr = n === data.root ? 10 : n._d === 1 ? 7 : 5;
+      nodes += '<g class="' + cls + '" data-rid="' + n._id + '" tabindex="0" role="treeitem"><title>' + esc(lab) + "</title>" +
+               '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + rr + '"/>' + t + "</g>";
+      n._vk.forEach(draw);
+    })(data.root);
+    var w = 2 * ext;
+    return '<p class="vhint">Clic en un nodo: lo selecciona y, si tiene hijos, los despliega o contrae. Anillo oscuro: tiene elementos plegados.</p>' +
+           '<svg class="radial" role="tree" viewBox="' + (-ext) + " " + (-ext) + " " + w + " " + w + '" style="max-width:' + w + "px;min-width:" + Math.round(w * 0.7) + 'px">' +
+           links + nodes + "</svg>";
+  }
+
+  function renderMilestones(){
+    var out = "";
+    Object.keys(data.meta.entregas).forEach(function(k){
+      var m = data.meta.entregas[k], leaves = [];
+      (function walk(n){ if(n.c && n.c.length) n.c.forEach(walk); else if(n._e === k) leaves.push(n); })(data.root);
+      var done = leaves.filter(function(l){ return l.s === "hecho"; }).length;
+      var pct = leaves.length ? Math.round(done * 100 / leaves.length) : 0;
+      var d = m.fecha.split("-");
+      out += '<div class="ms" title="' + esc(m.nota) + '"><span class="chip ' + esc(k) + '">' + esc(m.nombre) + "</span><b>≈ " + d[2] + "/" + d[1] + " · a confirmar</b>" +
+             '<span class="bar"><i style="width:' + pct + '%"></i></span><span>' + done + "/" + leaves.length + "</span></div>";
+    });
+    document.getElementById("milestones").innerHTML = out;
+  }
+
+  function renderResp(){
+    var sel = document.getElementById("fResp"), cur = sel.value;
+    var opts = '<option value="">Todos los responsables</option><option value="_none">Sin asignar</option>';
+    data.meta.equipo.forEach(function(p){ opts += '<option value="' + esc(p) + '">' + esc(p) + "</option>"; });
+    sel.innerHTML = opts; sel.value = cur;
+  }
+
+  function renderDetail(){
+    var box = document.getElementById("detail");
+    var n = selected && find(selected);
+    if(!n){ box.innerHTML = '<p class="empty">Seleccioná un elemento para ver y editar su detalle.</p>' + hint(); return; }
+    var path = [], p = n._parent; while(p){ path.unshift(p.n); p = p._parent; }
+    var leaf = !(n.c && n.c.length), isRoot = n === data.root;
+    var h = "<h2>" + esc((n._code ? n._code + " " : "") + n.n) + "</h2>";
+    h += '<div class="path">' + esc(path.join(" › ") || "Raíz") + "</div>";
+    h += '<label for="dN">Nombre</label><input id="dN" value="' + esc(n.n) + '">';
+    h += '<label for="dR">Responsable</label><select id="dR"><option value="">Sin asignar</option>' +
+         data.meta.equipo.map(function(x){ return '<option' + (n.r === x ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("") + "</select>";
+    if(!isRoot){
+      h += '<label for="dE">Entrega</label><select id="dE"><option value="">Heredada (' + esc(n._parent && data.meta.entregas[n._parent._e] ? data.meta.entregas[n._parent._e].nombre : "ninguna") + ')</option>' +
+           Object.keys(data.meta.entregas).map(function(k){ return '<option value="' + esc(k) + '"' + (n.e === k ? " selected" : "") + ">" + esc(data.meta.entregas[k].nombre) + "</option>"; }).join("") + "</select>";
+    }
+    if(leaf){
+      h += '<label for="dS">Estado</label><select id="dS">' + Object.keys(ESTADOS).map(function(k){ return '<option value="' + k + '"' + ((n.s || "pendiente") === k ? " selected" : "") + ">" + ESTADOS[k] + "</option>"; }).join("") + "</select>";
+    } else {
+      h += '<label>Estado</label><div>' + esc(ESTADOS[n._s] || n._s) + ' <span class="empty">(calculado a partir de sus hijos)</span></div>';
+    }
+    h += '<label><input type="checkbox" id="dP" style="width:auto"' + (n.p ? " checked" : "") + '> Depende de una definición pendiente</label>';
+    h += '<label><input type="checkbox" id="dT" style="width:auto"' + (n.t === "deseable" ? " checked" : "") + '> Deseable (no es requisito firme)</label>';
+    h += '<label for="dD">Nota</label><textarea id="dD">' + esc(n.d || "") + "</textarea>";
+    h += '<div class="actions"><button data-a="child">+ Hijo</button>';
+    if(!isRoot) h += '<button data-a="sib">+ Hermano</button><button data-a="up" title="Subir">↑</button><button data-a="down" title="Bajar">↓</button><button data-a="out" title="Subir un nivel">←</button><button data-a="in" title="Bajar un nivel (pasa a hijo del anterior)">→</button><button data-a="del" class="danger">Eliminar</button>';
+    h += "</div>" + hint();
+    box.innerHTML = h;
+  }
+  function hint(){ return '<div class="hint">Los cambios se guardan en este navegador. Para dejarlos en el repositorio usá <b>Guardar HTML</b> y reemplazá <code>sistema/WBS.html</code> por el archivo descargado. También se puede editar a mano el bloque JSON del archivo.</div>'; }
+
+  function bindDetail(){
+    var box = document.getElementById("detail");
+    box.addEventListener("input", function(ev){
+      var n = find(selected); if(!n) return;
+      var id = ev.target.id;
+      if(id === "dN") n.n = ev.target.value;
+      else if(id === "dD"){ if(ev.target.value) n.d = ev.target.value; else delete n.d; }
+      else return;
+      persist(); refreshTree();
+    });
+    box.addEventListener("change", function(ev){
+      var n = find(selected); if(!n) return;
+      var id = ev.target.id, v = ev.target.value;
+      if(id === "dR"){ if(v) n.r = v; else delete n.r; }
+      else if(id === "dE"){ if(v) n.e = v; else delete n.e; }
+      else if(id === "dS"){ if(v && v !== "pendiente") n.s = v; else delete n.s; }
+      else if(id === "dP"){ if(ev.target.checked) n.p = true; else delete n.p; }
+      else if(id === "dT"){ if(ev.target.checked) n.t = "deseable"; else delete n.t; }
+      else return;
+      persist(); render();
+    });
+    box.addEventListener("click", function(ev){
+      var a = ev.target.getAttribute && ev.target.getAttribute("data-a"); if(!a) return;
+      var n = find(selected), par = n._parent, sibs = par ? par.c : null, i = sibs ? sibs.indexOf(n) : -1;
+      if(a === "child"){ var c = {n:"Nuevo elemento"}; if(!(n.c && n.c.length) && n.s){ c.s = n.s; } (n.c = n.c || []).push(c); delete n.s; collapsed[n._id] = false; annotate(data.root, "", "", null); selected = c._id; }
+      else if(a === "sib"){ var s = {n:"Nuevo elemento"}; sibs.splice(i + 1, 0, s); annotate(data.root, "", "", null); selected = s._id; }
+      else if(a === "up" && i > 0){ sibs.splice(i - 1, 0, sibs.splice(i, 1)[0]); }
+      else if(a === "down" && i < sibs.length - 1){ sibs.splice(i + 1, 0, sibs.splice(i, 1)[0]); }
+      else if(a === "up" || a === "down" || (a === "out" && !par._parent) || (a === "in" && i === 0)){ return; }
+      else if(a === "out"){ sibs.splice(i, 1); var gp = par._parent.c; gp.splice(gp.indexOf(par) + 1, 0, n); if(!sibs.length) delete par.c; }
+      else if(a === "in" && i > 0){ var prev = sibs[i - 1]; sibs.splice(i, 1); (prev.c = prev.c || []).push(n); delete prev.s; collapsed[prev._id] = false; }
+      else if(a === "del"){
+        var count = 0; (function w(x){ count++; (x.c || []).forEach(w); })(n);
+        if(count > 1 && !ev.target.dataset.confirm){ ev.target.dataset.confirm = "1"; ev.target.textContent = "Confirmar: elimina " + count + " elementos"; return; }
+        sibs.splice(i, 1); if(!sibs.length) delete par.c; selected = par._id;
+      }
+      persist(); render();
+      var nn = document.getElementById("dN"); if(nn && (a === "child" || a === "sib")){ nn.focus(); nn.select(); }
+    });
+  }
+
+  function refreshTree(){
+    renderTree();
+    var n = find(selected), h2 = document.querySelector("#detail h2");
+    if(n && h2) h2.textContent = (n._code ? n._code + " " : "") + n.n;
+  }
+
+  function radialPick(id){
+    var n = find(id), f = filters();
+    selected = id;
+    if(n.c && n.c.length && !(f.q || f.e || f.r) && (n !== data.root || collapsed[id])) collapsed[id] = !collapsed[id];
+    render();
+    var g = document.querySelector('#tree [data-rid="' + id + '"]'); if(g) g.focus();
+  }
+  document.getElementById("tree").addEventListener("click", function(ev){
+    var rn = ev.target.closest && ev.target.closest("[data-rid]");
+    if(rn){ radialPick(rn.getAttribute("data-rid")); return; }
+    var tg = ev.target.getAttribute("data-tg");
+    if(tg && find(tg) && find(tg).c && find(tg).c.length){ collapsed[tg] = !collapsed[tg]; render(); return; }
+    var row = ev.target.closest(".row"); if(!row) return;
+    selected = row.getAttribute("data-id"); render();
+  });
+  document.getElementById("tree").addEventListener("keydown", function(ev){
+    var rn = ev.target.closest && ev.target.closest("[data-rid]");
+    if(rn && (ev.key === "Enter" || ev.key === " ")){ ev.preventDefault(); radialPick(rn.getAttribute("data-rid")); return; }
+    var row = ev.target.closest && ev.target.closest(".row"); if(!row) return;
+    var id = row.getAttribute("data-id"), n = find(id);
+    if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); selected = id; render(); focusRow(id); }
+    else if((ev.key === "ArrowRight" || ev.key === "ArrowLeft") && n.c && n.c.length){ ev.preventDefault(); collapsed[id] = ev.key === "ArrowLeft"; render(); focusRow(id); }
+    else if(ev.key === "ArrowDown" || ev.key === "ArrowUp"){
+      ev.preventDefault(); var rows = Array.prototype.slice.call(document.querySelectorAll("#tree .row"));
+      var j = rows.indexOf(row) + (ev.key === "ArrowDown" ? 1 : -1); if(rows[j]) rows[j].focus();
+    }
+  });
+  function focusRow(id){ var r = document.querySelector('#tree .row[data-id="' + id + '"]'); if(r) r.focus(); }
+  ["q", "fEntrega", "fResp"].forEach(function(id){ document.getElementById(id).addEventListener("input", render); });
+  Array.prototype.forEach.call(document.querySelectorAll(".seg button"), function(b){
+    b.onclick = function(){ view = b.getAttribute("data-v"); try{ localStorage.setItem(VKEY, view); }catch(e){} renderTree(); };
+  });
+  document.getElementById("bExpand").onclick = function(){ collapsed = {}; render(); };
+  document.getElementById("bCollapse").onclick = function(){
+    collapsed = {}; (data.root.c || []).forEach(function(k){ collapsed[k._id] = true; }); render();
+  };
+  document.getElementById("bReset").onclick = function(){
+    if(this.dataset.confirm){ try{ localStorage.removeItem(KEY); }catch(e){} data = clone(original); selected = null; localDiffers = false; collapseDefault(); delete this.dataset.confirm; this.textContent = "Descartar cambios"; render(); toast("Se restauró la versión del archivo"); return; }
+    this.dataset.confirm = "1"; this.textContent = "Confirmar descarte";
+    var b = this; setTimeout(function(){ delete b.dataset.confirm; b.textContent = "Descartar cambios"; }, 3000);
+  };
+  document.getElementById("bSave").onclick = function(){
+    var clean = serialize(data);
+    var now = new Date();
+    clean.meta.fecha = now.getFullYear() + "-" + ("0" + (now.getMonth() + 1)).slice(-2) + "-" + ("0" + now.getDate()).slice(-2);
+    var json = JSON.stringify(clean, null, 2).replace(/</g, "\\u003c");
+    // Reconstruye a partir del HTML original para no arrastrar el estado renderizado.
+    var out = ORIGINAL_SRC.replace(/(<script id="wbs-data" type="application\/json">)[\s\S]*?(<\/script>)/, function(_, a, b){ return a + "\n" + json + "\n" + b; });
+    var blob = new Blob([out], {type: "text/html"});
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "WBS.html";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+    localDiffers = false; showLocal();
+    // Lo guardado pasa a ser la versión de referencia, tanto para la huella como para "Descartar cambios".
+    original = clone(clean); FP = fingerprint(clean);
+    try{ localStorage.setItem(KEY, JSON.stringify({base: FP, data: clean})); }catch(e){}
+    toast("Descargado WBS.html: reemplazalo en sistema/");
+  };
+
+  var ORIGINAL_SRC = "<!doctype html>\n" + document.documentElement.outerHTML;
+  // Por defecto cada rama arranca contraída en su segundo nivel para no sobrecargar la vista.
+  function collapseDefault(){
+    annotate(data.root, "", "", null); collapsed = {};
+    (data.root.c || []).forEach(function(k){ (k.c || []).forEach(function(g){ collapsed[g._id] = true; }); });
+  }
+  bindDetail();
+  (function(){
+    var saved = load();
+    if(!saved || !saved.data || !saved.data.meta || !saved.data.root){ if(saved){ try{ localStorage.removeItem(KEY); }catch(e){} } return; }
+    if(sameContent(saved.data, original)){ try{ localStorage.removeItem(KEY); }catch(e){} return; }
+    if(saved.base === FP){ data = saved.data; localDiffers = true; return; }
+    var box = document.getElementById("conflict"), behind = document.querySelectorAll("header, .toolbar, main");
+    function block(on){ Array.prototype.forEach.call(behind, function(el){ if(on) el.setAttribute("inert", ""); else el.removeAttribute("inert"); }); }
+    box.hidden = false; block(true); setTimeout(function(){ document.getElementById("cFile").focus(); }, 0);
+    document.getElementById("cFile").onclick = function(){ try{ localStorage.removeItem(KEY); }catch(e){} box.hidden = true; block(false); toast("Se usa la versión del archivo"); };
+    document.getElementById("cLocal").onclick = function(){ data = saved.data; localDiffers = true; box.hidden = true; block(false); collapseDefault(); render(); };
+  })();
+  collapseDefault();
+  render();
+})();
+</script>
+</body>
+</html>

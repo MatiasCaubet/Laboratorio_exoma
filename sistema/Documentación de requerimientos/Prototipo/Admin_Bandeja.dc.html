@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Administrativo · Bandeja de actividades pendientes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F6F5}
+a{color:#0F5F63}a:hover{color:#0A4245}
+.tag{display:inline-flex;align-items:center;gap:6px;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:500;line-height:1.3;padding:4px 8px;border-radius:4px;border:1px solid}
+.api{color:#1B4AA6;background:#EAF0FB;border-color:#8FAAE0}
+.bd{color:#2C3644;background:#ECEFF2;border-color:#7E8897;border-style:dashed}
+.out{color:#8F3E07;background:#FCEEE2;border-color:#E3A877}
+.src{color:#5E3290;background:#F2ECFA;border-color:#BBA0DE}
+.pend{color:#6B4F00;background:#FFF4CC;border-color:#D9B84A}
+.card{background:#fff;border:1px solid #D9DEDC;border-radius:8px;padding:20px}
+.sec{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#4A5563;margin:0}
+.lbl{display:block;font-size:13px;font-weight:500;color:#2B3440;margin-bottom:6px}
+.in{box-sizing:border-box;width:100%;font-family:inherit;font-size:14px;padding:9px 11px;border:1px solid #B9C1BF;border-radius:6px;background:#fff;color:#1B2430;min-height:40px}
+.btn{font-family:inherit;font-size:14px;font-weight:500;padding:10px 16px;border-radius:6px;border:1px solid #9AA6A3;background:#fff;color:#1B2430;min-height:44px}
+.btnp{background:#0F5F63;border-color:#0F5F63;color:#fff}
+.nav{display:block;padding:10px 12px;border-radius:6px;color:#2B3440;text-decoration:none;font-size:14px}
+.on{background:#E1EEED;color:#0A4245;font-weight:600}
+.fl{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid #ECEFEE;font-size:13px;line-height:1.45;color:#2B3440}
+.st{display:inline-block;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#DCEBEA;color:#0A4245;white-space:nowrap}
+.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #ECEFEE;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;font-weight:600;color:#4A5563;padding:10px;border-bottom:1px solid #D9DEDC;background:#F7F9F8;white-space:nowrap}
+td{padding:10px;border-bottom:1px solid #ECEFEE;vertical-align:middle}
+</style>
+</helmet>
+<div style="min-height: 100vh; font-family: 'IBM Plex Sans', sans-serif; color: #1B2430; background: #F4F6F5">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; background: #12313A; color: #FFFFFF">
+<div style="display: flex; align-items: center; gap: 12px">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#9FD6D2" stroke-width="1.8" stroke-linecap="round"><path d="M7 3c0 6 10 6 10 12s-10 0-10 6"></path><path d="M17 3c0 6-10 6-10 12s10 0 10 6"></path><path d="M9 7h6M9 17h6"></path></svg>
+<div><div style="font-weight: 600; font-size: 16px">Laboratorio Central · Exoma Clínico</div><div style="font-size: 12px; color: #C9DEDC">Rol: Administrativo del laboratorio central</div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; padding: 5px 10px; border: 1px solid #9FD6D2; border-radius: 4px; color: #DFF1EF">MAQUETA · SIN FUNCIONALIDAD</span>
+<span style="font-size: 14px">[Nombre Apellido]</span>
+</div>
+</header>
+<div style="max-width: 1440px; margin: 0 auto; padding: 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<nav aria-label="Menú del administrativo" style="flex: 1 1 200px; max-width: 260px; display: flex; flex-direction: column; gap: 4px">
+<a class="nav on" href="#">Bandeja de actividades pendientes</a>
+<a class="nav" href="#">Presupuestos y obras sociales</a>
+<a class="nav" href="#">Muestras y sample sets</a>
+<a class="nav" href="#">Ministerio, FedEx y Facility de secuenciación</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 28px; font-weight: 700">Bandeja de actividades pendientes</h1>
+<p style="margin: 0; font-size: 14px; color: #4A5563">Pantalla inicial del administrativo del laboratorio central: actividades pendientes agrupadas por tipo, con su cantidad.</p>
+</div>
+
+<section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+<a href="#" class="card" style="display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit; border: 2px solid #0F5F63; background: #F2F8F7"><span class="sec">Generación de presupuesto</span><span style="font-size: 32px; font-weight: 700">[n]</span><span style="font-size: 13px; color: #4A5563">Estudios en estado Creado</span></a>
+<a href="#" class="card" style="display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit"><span class="sec">Registro de decisión de obra social</span><span style="font-size: 32px; font-weight: 700">[n]</span><span style="font-size: 13px; color: #4A5563">Estudios en Pendiente de autorización</span><span class="tag pend" style="align-self: flex-start">Ejemplo · catálogo P-23</span></a>
+<a href="#" class="card" style="display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit"><span class="sec">Programación de retiro de FedEx</span><span style="font-size: 32px; font-weight: 700">[n]</span><span style="font-size: 13px; color: #4A5563">Sample sets sellados sin retiro programado</span><span class="tag pend" style="align-self: flex-start">Ejemplo · catálogo P-23</span></a>
+</section>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: #4A5563"><span class="tag bd">1 · BD: actividades agrupadas por tipo</span><span class="tag pend">P-23</span> Catálogo definitivo de actividades, bandeja compartida o asignada y eventual intervención en la autorización ministerial: a definir. La autorización del Ministerio sigue siendo automática y no figura como tarea.</div>
+
+<section class="card" style="padding: 0; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 20px"><h2 class="sec">Generación de presupuesto · [n] elementos</h2><span class="tag bd">2 · BD: elementos del grupo</span></div>
+<div style="overflow-x: auto">
+<table>
+<thead><tr><th>Estudio</th><th>Paciente</th><th>Patologías</th><th>Genes</th><th>Solicitud de hallazgos secundarios</th><th>Acción</th></tr></thead>
+<tbody>
+<tr style="background: #F2F8F7"><td>[EST-0001]</td><td>[Apellido, Nombre]</td><td>Fabry</td><td>[7]</td><td>Sí</td><td><a href="#">Ver detalle</a></td></tr>
+<tr><td>[EST-0008]</td><td>[Apellido, Nombre]</td><td>Pompe</td><td>[4]</td><td>No</td><td><a href="#">Ver detalle</a></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><h2 class="sec">Detalle · [EST-0001]</h2><span class="tag out">3 · SALIDA: detalle y circuito del estudio</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; font-size: 14px">
+<div><div class="lbl">Paciente</div>[Apellido, Nombre] · DNI [DNI]</div>
+<div><div class="lbl">Médico tratante</div>Dr/a. [Nombre Apellido]</div>
+<div><div class="lbl">Estado actual</div><span class="st">Creado</span></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid #ECEFEE">
+<div class="lbl" style="margin: 0">Circuito del estudio</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px"><span class="st">Creado</span> → <span class="st" style="background: #ECEFEE; color: #4A5563">Por pagar / Pendiente de autorización</span> → <span class="st" style="background: #ECEFEE; color: #4A5563">Turno sacado</span> → <span class="st" style="background: #ECEFEE; color: #4A5563">Listo para retirar</span> → <span class="st" style="background: #ECEFEE; color: #4A5563">En viaje a la Facility de secuenciación</span> → <span class="st" style="background: #ECEFEE; color: #4A5563">Siendo procesado en la Facility de secuenciación</span> → <span class="st" style="background: #ECEFEE; color: #4A5563">Datos crudos recibidos desde la Facility de secuenciación</span> → <span class="st" style="background: #ECEFEE; color: #4A5563">En análisis de un bioinformático</span> → <span class="st" style="background: #ECEFEE; color: #4A5563">Informado</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: #4A5563">Los estados de la Muestra y del Sample set se registran aparte. <span class="tag pend">P-13</span> Nombre del estado entre la habilitación y el turno. <span class="tag pend">P-14</span> Destinos tras cancelación, inasistencia, logística, remuestreo y reanálisis: a definir.</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center"><a class="btn btnp" href="#" style="text-decoration: none; display: inline-flex; align-items: center">Ir a Presupuestos y obras sociales</a></div>
+</section>
+</main>
+
+<aside class="card" style="flex: 1 1 300px; max-width: 380px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+<h2 class="sec" style="margin-bottom: 8px">Flujo de datos de esta pantalla</h2>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">1 · BD ⇄ Actividades pendientes</span>Lectura de las actividades del rol agrupadas por tipo con su cantidad (D-17). Las cantidades son marcadores, no valores fijos.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">2 · BD ⇄ Estudios / Sample sets</span>Lectura de los elementos del grupo elegido.</div>
+<div class="fl"><span class="tag out" style="align-self: flex-start">3 · SALIDA interna</span>Acceso al detalle del estudio y su circuito de estados, y a la pantalla donde se realiza la actividad.</div>
+<div class="fl"><span class="tag pend" style="align-self: flex-start">P-09 · P-23</span>Seguridad del autoregistro del administrativo; catálogo, distribución e intervención ministerial de la bandeja: pendientes.</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

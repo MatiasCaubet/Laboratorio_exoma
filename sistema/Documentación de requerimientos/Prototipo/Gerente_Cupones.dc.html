@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Gerente médico · Cupones</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F6F5}
+a{color:#0F5F63}a:hover{color:#0A4245}
+.tag{display:inline-flex;align-items:center;gap:6px;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:500;line-height:1.3;padding:4px 8px;border-radius:4px;border:1px solid}
+.api{color:#1B4AA6;background:#EAF0FB;border-color:#8FAAE0}
+.bd{color:#2C3644;background:#ECEFF2;border-color:#7E8897;border-style:dashed}
+.out{color:#8F3E07;background:#FCEEE2;border-color:#E3A877}
+.src{color:#5E3290;background:#F2ECFA;border-color:#BBA0DE}
+.pend{color:#6B4F00;background:#FFF4CC;border-color:#D9B84A}
+.card{background:#fff;border:1px solid #D9DEDC;border-radius:8px;padding:20px}
+.sec{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#4A5563;margin:0}
+.lbl{display:block;font-size:13px;font-weight:500;color:#2B3440;margin-bottom:6px}
+.in{box-sizing:border-box;width:100%;font-family:inherit;font-size:14px;padding:9px 11px;border:1px solid #B9C1BF;border-radius:6px;background:#fff;color:#1B2430;min-height:40px}
+.btn{font-family:inherit;font-size:14px;font-weight:500;padding:10px 16px;border-radius:6px;border:1px solid #9AA6A3;background:#fff;color:#1B2430;min-height:44px}
+.btnp{background:#0F5F63;border-color:#0F5F63;color:#fff}
+.nav{display:block;padding:10px 12px;border-radius:6px;color:#2B3440;text-decoration:none;font-size:14px}
+.on{background:#E1EEED;color:#0A4245;font-weight:600}
+.fl{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid #ECEFEE;font-size:13px;line-height:1.45;color:#2B3440}
+.st{display:inline-block;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#DCEBEA;color:#0A4245;white-space:nowrap}
+.off{background:#ECEFEE;color:#4A5563}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;font-weight:600;color:#4A5563;padding:10px;border-bottom:1px solid #D9DEDC;background:#F7F9F8;white-space:nowrap}
+td{padding:10px;border-bottom:1px solid #ECEFEE;vertical-align:middle}
+</style>
+</helmet>
+<div style="min-height: 100vh; font-family: 'IBM Plex Sans', sans-serif; color: #1B2430; background: #F4F6F5">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; background: #12313A; color: #FFFFFF">
+<div style="display: flex; align-items: center; gap: 12px">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#9FD6D2" stroke-width="1.8" stroke-linecap="round"><path d="M7 3c0 6 10 6 10 12s-10 0-10 6"></path><path d="M17 3c0 6-10 6-10 12s10 0 10 6"></path><path d="M9 7h6M9 17h6"></path></svg>
+<div><div style="font-weight: 600; font-size: 16px">Laboratorio Central · Exoma Clínico</div><div style="font-size: 12px; color: #C9DEDC">Rol: Gerente médico</div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; padding: 5px 10px; border: 1px solid #9FD6D2; border-radius: 4px; color: #DFF1EF">MAQUETA · SIN FUNCIONALIDAD</span>
+<span style="font-size: 14px">[Nombre Apellido]</span>
+</div>
+</header>
+<div style="max-width: 1440px; margin: 0 auto; padding: 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<nav aria-label="Menú del gerente médico" style="flex: 1 1 200px; max-width: 260px; display: flex; flex-direction: column; gap: 4px">
+<a class="nav" href="#">Patologías y síntomas</a>
+<a class="nav on" href="#">Cupones</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 28px; font-weight: 700">Cupones</h1>
+<p style="margin: 0; font-size: 14px; color: #4A5563">Creación conjunta de unidades de Cupón con descuento porcentual y asignación a médicos tratantes registrados.</p>
+</div>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><h2 class="sec">Creación conjunta de Cupones</h2><span class="tag src">1 · FUENTE: gerente médico</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+<div><label class="lbl" for="cq">Cantidad de unidades</label><input class="in" id="cq" value="[100]"></div>
+<div><label class="lbl" for="cp">Descuento porcentual (%)</label><input class="in" id="cp" value="[20]"></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: #4A5563"><span class="tag pend">P-07</span> Límites de generación, soporte adicional de importe fijo, compatibilidad con obra social y vigencias: a definir. Por eso no se dibujan como campos.</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center"><button class="btn btnp" type="button">Crear unidades</button><span class="tag api">2 · Módulo de cupones</span><span class="tag bd">3 · BD: grupos de Cupones</span></div>
+</section>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><h2 class="sec">Asignar Cupones a un médico tratante</h2><span class="tag bd">4 · BD: médicos registrados</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+<div><label class="lbl" for="md">Médico tratante</label><select class="in" id="md"><option>Dr/a. [Nombre Apellido] · Mat. [n]</option></select></div>
+<div><label class="lbl" for="gr">Grupo por descuento</label><select class="in" id="gr"><option>[20] % · [90] disponibles</option><option>[30] % · [40] disponibles</option></select></div>
+<div><label class="lbl" for="qa">Cantidad a asignar</label><input class="in" id="qa" value="[10]"></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center"><button class="btn btnp" type="button">Asignar</button><span class="tag bd">5 · BD: asignación gerente → médico</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 6px; background: #FCE4D2; font-size: 13px; color: #7A3306">No se puede asignar una cantidad mayor que las unidades disponibles del grupo.</div>
+<p style="margin: 0; font-size: 13px; color: #4A5563">La selección del médico usa la lista interna de médicos registrados; no consulta al Ministerio.</p>
+</section>
+
+<section class="card" style="padding: 0; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 20px"><h2 class="sec">Grupos de Cupones por descuento</h2><span class="tag bd">6 · BD: unidades creadas, asignadas y disponibles</span></div>
+<div style="overflow-x: auto">
+<table>
+<thead><tr><th>Descuento</th><th>Unidades creadas</th><th>Asignadas a médicos</th><th>Disponibles</th></tr></thead>
+<tbody>
+<tr><td>[20] %</td><td>[100]</td><td>[10]</td><td>[90]</td></tr>
+<tr><td>[30] %</td><td>[50]</td><td>[10]</td><td>[40]</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="card" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between">
+<div style="font-size: 14px; color: #2B3440; flex: 1 1 320px">Tablero gerencial con registros económicos y temporales: <strong>fuera de alcance actual</strong>. Los datos se guardan para un análisis futuro.</div>
+<span class="tag bd">BD: registros económicos y temporales</span>
+</section>
+</main>
+
+<aside class="card" style="flex: 1 1 300px; max-width: 380px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+<h2 class="sec" style="margin-bottom: 8px">Flujo de datos de esta pantalla</h2>
+<div class="fl"><span class="tag src" style="align-self: flex-start">1 · FUENTE</span>El gerente médico indica cantidad y descuento porcentual (D-19).</div>
+<div class="fl"><span class="tag api" style="align-self: flex-start">2 · API ⇄ Módulo de cupones</span>Creación conjunta de las unidades en el módulo externo, que luego valida vigencia y uso previo al pagar.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">3 · BD ⇄ Cupones</span>Registro de las unidades agrupadas por descuento.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">4 · BD ⇄ Médicos</span>Lectura de los médicos tratantes registrados. Sin consulta al Ministerio.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">5 · BD ⇄ Asignaciones</span>Asignación por grupo y cantidad al médico; no supera la disponibilidad (CT-06).</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">6 · BD ⇄ Cupones / Asignaciones</span>Lectura de unidades creadas, asignadas y disponibles.</div>
+<div class="fl"><span class="tag pend" style="align-self: flex-start">P-07</span>Límites, importe fijo adicional, obra social y vigencias pendientes con el Product Owner.</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

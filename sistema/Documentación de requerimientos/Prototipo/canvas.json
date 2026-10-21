@@ -1,0 +1,254 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Admin_Envios.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Administrativo · Ministerio, FedEx y Facility de secuenciación",
+      "w": 1440,
+      "x": 4560,
+      "y": 5800
+    },
+    "Admin_Muestras.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Administrativo · Muestras y sample sets",
+      "w": 1440,
+      "x": 3040,
+      "y": 5800
+    },
+    "Admin_Presupuestos.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Administrativo · Presupuestos y obras sociales",
+      "w": 1440,
+      "x": 1520,
+      "y": 5800
+    },
+    "Bio_Bandeja.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Bioinformático · Bandeja de estudios",
+      "w": 1440,
+      "x": 0,
+      "y": 8900
+    },
+    "Bio_Variantes.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Bioinformático · Registro de variantes e informe",
+      "w": 1440,
+      "x": 1520,
+      "y": 8900
+    },
+    "Gerente_Catalogo.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Gerente médico · Patologías y síntomas",
+      "w": 1440,
+      "x": 0,
+      "y": 10800
+    },
+    "Gerente_Cupones.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Gerente médico · Cupones",
+      "w": 1440,
+      "x": 1520,
+      "y": 10800
+    },
+    "Main.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Índice, leyenda y mapa de integraciones",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "Medico_AltaEstudio.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Médico tratante · Alta de estudio",
+      "w": 1440,
+      "x": 1520,
+      "y": 2000
+    },
+    "Medico_AltaPaciente.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Médico tratante · Alta de paciente",
+      "w": 1440,
+      "x": 0,
+      "y": 2000
+    },
+    "Medico_MisEstudios.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Médico tratante · Estudios de mis pacientes",
+      "w": 1440,
+      "x": 3040,
+      "y": 2000
+    },
+    "Paciente_Historial.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Paciente · Historial e informe",
+      "w": 1440,
+      "x": 3040,
+      "y": 3900
+    },
+    "Paciente_Presupuesto.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Paciente · Presupuesto y habilitación económica",
+      "w": 1440,
+      "x": 0,
+      "y": 3900
+    },
+    "Paciente_Turno.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Paciente · Turno de extracción",
+      "w": 1440,
+      "x": 1520,
+      "y": 3900
+    },
+    "Transportista_Parada.dc.html": {
+      "h": 844,
+      "title": "Transportista · Detalle de parada (mobile)",
+      "w": 390,
+      "x": 470,
+      "y": 7700
+    },
+    "Transportista_Ruta.dc.html": {
+      "h": 844,
+      "title": "Transportista · Orden del día (mobile)",
+      "w": 390,
+      "x": 0,
+      "y": 7700
+    },
+    "Paciente_Perfil.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Paciente · Mi perfil",
+      "w": 1440,
+      "x": 4560,
+      "y": 3900
+    },
+    "Bio_Informados.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Bioinformático · Informados",
+      "w": 1440,
+      "x": 3040,
+      "y": 8900
+    },
+    "Admin_Bandeja.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Administrativo · Bandeja de actividades pendientes",
+      "w": 1440,
+      "x": 0,
+      "y": 5800
+    },
+    "Medico_Cupones.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "title": "Médico tratante · Cupones",
+      "w": 1440,
+      "x": 4560,
+      "y": 2000
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-10-08T12:00:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "t0": {
+      "kind": "title1",
+      "maxW": 1440,
+      "text": "Prototipo de solución · Laboratorio Central de Exoma Clínico",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "t1": {
+      "kind": "title1",
+      "maxW": 6000,
+      "text": "Médico tratante",
+      "w": 240,
+      "x": 0,
+      "y": 1740
+    },
+    "t2": {
+      "kind": "title1",
+      "maxW": 6000,
+      "text": "Paciente / Tutor",
+      "w": 240,
+      "x": 0,
+      "y": 3640
+    },
+    "t3": {
+      "kind": "title1",
+      "maxW": 6000,
+      "text": "Administrativo del laboratorio central",
+      "w": 240,
+      "x": 0,
+      "y": 5540
+    },
+    "t4": {
+      "kind": "title1",
+      "maxW": 1800,
+      "text": "Transportista (mobile first)",
+      "w": 240,
+      "x": 0,
+      "y": 7440
+    },
+    "t5": {
+      "kind": "title1",
+      "maxW": 4480,
+      "text": "Bioinformático",
+      "w": 240,
+      "x": 0,
+      "y": 8640
+    },
+    "t6": {
+      "kind": "title1",
+      "maxW": 2960,
+      "text": "Gerente médico",
+      "w": 240,
+      "x": 0,
+      "y": 10540
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Medico_AltaPaciente.dc.html",
+    "Medico_AltaEstudio.dc.html",
+    "Medico_MisEstudios.dc.html",
+    "Medico_Cupones.dc.html",
+    "Paciente_Presupuesto.dc.html",
+    "Paciente_Turno.dc.html",
+    "Paciente_Historial.dc.html",
+    "Paciente_Perfil.dc.html",
+    "Admin_Bandeja.dc.html",
+    "Admin_Presupuestos.dc.html",
+    "Admin_Muestras.dc.html",
+    "Admin_Envios.dc.html",
+    "Transportista_Ruta.dc.html",
+    "Transportista_Parada.dc.html",
+    "Bio_Bandeja.dc.html",
+    "Bio_Variantes.dc.html",
+    "Bio_Informados.dc.html",
+    "Gerente_Catalogo.dc.html",
+    "Gerente_Cupones.dc.html"
+  ],
+  "pages": [],
+  "title": "Prototipo Laboratorio Exoma"
+}

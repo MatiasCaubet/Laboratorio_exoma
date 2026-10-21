@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Médico · Cupones</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F6F5}
+a{color:#0F5F63}a:hover{color:#0A4245}
+.tag{display:inline-flex;align-items:center;gap:6px;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:500;line-height:1.3;padding:4px 8px;border-radius:4px;border:1px solid}
+.api{color:#1B4AA6;background:#EAF0FB;border-color:#8FAAE0}
+.bd{color:#2C3644;background:#ECEFF2;border-color:#7E8897;border-style:dashed}
+.out{color:#8F3E07;background:#FCEEE2;border-color:#E3A877}
+.src{color:#5E3290;background:#F2ECFA;border-color:#BBA0DE}
+.pend{color:#6B4F00;background:#FFF4CC;border-color:#D9B84A}
+.card{background:#fff;border:1px solid #D9DEDC;border-radius:8px;padding:20px}
+.sec{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#4A5563;margin:0}
+.lbl{display:block;font-size:13px;font-weight:500;color:#2B3440;margin-bottom:6px}
+.in{box-sizing:border-box;width:100%;font-family:inherit;font-size:14px;padding:9px 11px;border:1px solid #B9C1BF;border-radius:6px;background:#fff;color:#1B2430;min-height:40px}
+.btn{font-family:inherit;font-size:14px;font-weight:500;padding:10px 16px;border-radius:6px;border:1px solid #9AA6A3;background:#fff;color:#1B2430;min-height:44px}
+.btnp{background:#0F5F63;border-color:#0F5F63;color:#fff}
+.nav{display:block;padding:10px 12px;border-radius:6px;color:#2B3440;text-decoration:none;font-size:14px}
+.on{background:#E1EEED;color:#0A4245;font-weight:600}
+.fl{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid #ECEFEE;font-size:13px;line-height:1.45;color:#2B3440}
+.st{display:inline-block;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#DCEBEA;color:#0A4245;white-space:nowrap}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;font-weight:600;color:#4A5563;padding:10px;border-bottom:1px solid #D9DEDC;background:#F7F9F8;white-space:nowrap}
+td{padding:10px;border-bottom:1px solid #ECEFEE;vertical-align:middle}
+</style>
+</helmet>
+<div style="min-height: 100vh; font-family: 'IBM Plex Sans', sans-serif; color: #1B2430; background: #F4F6F5">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; background: #12313A; color: #FFFFFF">
+<div style="display: flex; align-items: center; gap: 12px">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#9FD6D2" stroke-width="1.8" stroke-linecap="round"><path d="M7 3c0 6 10 6 10 12s-10 0-10 6"></path><path d="M17 3c0 6-10 6-10 12s10 0 10 6"></path><path d="M9 7h6M9 17h6"></path></svg>
+<div><div style="font-weight: 600; font-size: 16px">Laboratorio Central · Exoma Clínico</div><div style="font-size: 12px; color: #C9DEDC">Rol: Médico tratante</div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; padding: 5px 10px; border: 1px solid #9FD6D2; border-radius: 4px; color: #DFF1EF">MAQUETA · SIN FUNCIONALIDAD</span>
+<span style="font-size: 14px">Dr/a. [Nombre Apellido]</span>
+</div>
+</header>
+<div style="max-width: 1440px; margin: 0 auto; padding: 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<nav aria-label="Menú del médico" style="flex: 1 1 200px; max-width: 260px; display: flex; flex-direction: column; gap: 4px">
+<a class="nav" href="#">Alta de paciente</a>
+<a class="nav" href="#">Alta de estudio</a>
+<a class="nav" href="#">Estudios de mis pacientes</a>
+<a class="nav on" href="#">Cupones</a>
+<a class="nav" href="#">Mi perfil</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 28px; font-weight: 700">Cupones</h1>
+<p style="margin: 0; font-size: 14px; color: #4A5563">Unidades de Cupón que el gerente médico le asignó. Cada unidad se asigna digitalmente a un paciente. <span class="tag pend">Rótulo de menú no confirmado</span></p>
+</div>
+
+<section class="card" style="padding: 0; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 20px"><h2 class="sec">Mi disponibilidad por descuento</h2><span class="tag bd">1 · BD: asignaciones gerente → médico</span></div>
+<div style="overflow-x: auto">
+<table>
+<thead><tr><th>Descuento porcentual</th><th>Unidades asignadas</th><th>Asignadas a pacientes</th><th>Disponibles</th></tr></thead>
+<tbody>
+<tr style="background: #F2F8F7"><td>[20] %</td><td>[10]</td><td>[1]</td><td><strong>[9]</strong></td></tr>
+<tr><td>[30] %</td><td>[5]</td><td>[0]</td><td>[5]</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><h2 class="sec">Asignar una unidad a un paciente</h2><span class="tag src">2 · FUENTE: médico tratante</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+<div><label class="lbl" for="gd">Descuento</label><select class="in" id="gd"><option>[20] % · [9] disponibles</option><option>[30] % · [5] disponibles</option></select></div>
+<div><label class="lbl" for="pa">Paciente</label><select class="in" id="pa"><option>[Apellido, Nombre] · DNI [DNI]</option></select></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center"><button class="btn btnp" type="button">Asignar unidad</button><span class="tag bd">3 · BD: asignación médico → paciente</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 6px; background: #E6F2F1; font-size: 13px; color: #0A4245">Unidad de [20] % asignada a [Apellido, Nombre]. Disponibilidad: [10] → [9].</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 6px; background: #FCE4D2; font-size: 13px; color: #7A3306">No se puede asignar: no quedan unidades disponibles de ese descuento, o la unidad ya fue asignada a otro paciente.</div>
+<p style="margin: 0; font-size: 13px; color: #4A5563">Asignar la unidad no la aplica al pago: el paciente la aplica después en su pago particular.</p>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: #4A5563"><span class="tag pend">P-07</span> Límites de asignación, vigencias y compatibilidad con obra social: a definir.</div>
+</section>
+</main>
+
+<aside class="card" style="flex: 1 1 300px; max-width: 380px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+<h2 class="sec" style="margin-bottom: 8px">Flujo de datos de esta pantalla</h2>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">1 · BD ⇄ Asignaciones de Cupones</span>Lectura de las unidades que el gerente asignó a este médico, agrupadas por descuento porcentual (D-19).</div>
+<div class="fl"><span class="tag src" style="align-self: flex-start">2 · FUENTE</span>El médico elige un descuento y un paciente.</div>
+<div class="fl"><span class="tag bd" style="align-self: flex-start">3 · BD ⇄ Asignaciones de Cupones</span>Escritura de la asignación de una unidad al paciente y reducción de la disponibilidad del médico. No supera las unidades disponibles ni asigna una unidad a dos pacientes (CT-06/07).</div>
+<div class="fl"><span class="tag pend" style="align-self: flex-start">P-07</span>Reglas de límites, vigencias y obra social pendientes con el Product Owner.</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+# Release RF2 de SNOMED CT Argentina Edition (≈ 5,4 GB). No se versiona por licencia SNOMED y
+# tamaño (API - SNOMED/snomed_api_prototipo/AGENTS.md; la API es la decisión D-09). Cada integrante la obtiene por separado.
+API - SNOMED/SnomedCT_*/
+API - SNOMED/**/*.zip
