@@ -18,10 +18,8 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path
 from ninja import NinjaAPI
-from terminologia.api import router as terminologia_router
 
 api = NinjaAPI(title="Laboratorio Exoma API", version="1.0.0")
-api.add_router("/terminologia/", terminologia_router)
 
 urlpatterns = [
     path("admin/", admin.site.urls),
