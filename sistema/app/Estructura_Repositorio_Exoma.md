@@ -33,7 +33,7 @@ sistema/
 │   └── Prototipo/               # Maquetas .dc.html por actor, canvas.json, README, guion y videos
 │
 ├── API - SNOMED/
-│   ├── snomed_api_prototipo/    # Proyecto de la API SNOMED (D-09): README, AGENTS, docs y modelos
+│   ├── API_SNOMED/              # Proyecto de la API SNOMED (D-09): README, AGENTS, docs y modelos
 │   └── SnomedCT_Argentina-EditionRelease_PRODUCTION_…/   # Release RF2 (≈ 5,4 GB); no se versiona
 │
 ├── historial/                   # Versiones anteriores de AGENTS, CONTEXTO, DECISIONES y WBS

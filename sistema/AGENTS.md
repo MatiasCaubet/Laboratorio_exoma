@@ -30,7 +30,7 @@ Leer los documentos disponibles **antes** de crear o modificar artefactos. `PROD
 - `DECISIONES.md`: aclaraciones y acuerdos vigentes, distinguiendo su procedencia y grado de certeza.
 - `CONTEXTO_DOMINIO.md`: mapa de conceptos, flujo y alcance; documento derivado de consulta rápida.
 
-Fuentes primarias y metodológicas. Su lugar es `FUENTES/`; hoy solo están el audio de la entrevista (`Entrevista_Product Owner.m4a`, no transcrito) y el artículo de WBS. Las seis siguientes **no están en el repositorio**:
+Fuentes primarias y metodológicas. Su lugar es `FUENTES/`; hoy están el audio de la entrevista (`Entrevista_Product Owner.m4a`), su transcripción automática sin revisar en `Transcripcion_entrevista/` (WhisperX: .txt/.srt/.vtt/.tsv/.json y versiones `_roles` con hablantes renombrados; incorporada el 2026-10-23, no es la entrevista etiquetada F3) y el artículo de WBS. Las seis siguientes **no están en el repositorio**:
 
 - `FUENTES/download.pdf`: fuente metodológica proporcionada para **escenarios de Leite**; consultar directamente formato, definiciones y restricciones antes de redactar escenarios. No presumir que este AGENTS.md transcribe toda su gramática.
 - `FUENTES/EBNF LEL (2).pdf`: artículo Roldán Valdiviezo y Antonelli (2024), gramática para símbolos del LEL (sujeto, objeto, verbo y estado).

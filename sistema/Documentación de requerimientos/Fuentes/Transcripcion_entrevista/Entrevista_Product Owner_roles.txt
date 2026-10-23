@@ -1,0 +1,821 @@
+[PRODUCT OWNER]: Bueno, el partido estuvo complicado.
+[ENTREVISTADOR]: Bueno, te presento a los que te van a entrevistar.
+[ENTREVISTADOR]: Vamos a hacer primero dos preguntas de ellos y después en algún momento abrimos para que el resto también te pregunte así.
+[PRODUCT OWNER]: Bueno, perfecto.
+[ENTREVISTADOR]: Vamos a aprovechar.
+[PRODUCT OWNER]: Dale.
+[PRODUCT OWNER]: Bueno, buenas tardes.
+[PRODUCT OWNER]: No se escuchó.
+[PRODUCT OWNER]: ¿Quién arranca con las preguntas?
+[ENTREVISTADOR]: Yo soy Nibiraz.
+[ENTREVISTADOR]: Y para empezar, te vamos a preguntar cuál es el nombre del laboratorio.
+[PRODUCT OWNER]: No lo definí todavía, así que lo pueden definir ustedes.
+[ENTREVISTADOR]: Bien.
+[ENTREVISTADOR]: Yo le quería consultar si tiene algún logo que los identifique.
+[PRODUCT OWNER]: No lo tenemos definido todavía, pero tiene que contener sí o sí la molécula de ADN.
+[ENTREVISTADOR]: Perfecto.
+[ENTREVISTADOR]: ¿Tienen definida una paleta de colores?
+[PRODUCT OWNER]: Tampoco, pero ponganla.
+[ENTREVISTADOR]: ¿Cómo va, Agustín?
+[ENTREVISTADOR]: ¿Y los horarios en que trabaja el laboratorio?
+[PRODUCT OWNER]: El horario depende de la actividad que les voy a contar después que estemos haciendo, pero para la toma de muestras, o sea, para las extracciones, es de 9 a 18 horas.
+[PRODUCT OWNER]: De todas maneras, la toma de la muestra se puede realizar en 100 laboratorios de extracción que están distribuidos a lo largo de todo el país.
+[PRODUCT OWNER]: Y todos manejan el mismo horario.
+[ENTREVISTADOR]: ¿Quiénes interactúan con el sistema?
+[PRODUCT OWNER]: Varios roles.
+[PRODUCT OWNER]: Les voy a ir diciendo lo que me acuerdo ahora, después, mientras charlemos, seguramente aparezcan otros.
+[PRODUCT OWNER]: Por lo pronto, los médicos que nos derivan los estudios, a los cuales llamamos médicos tratantes.
+[PRODUCT OWNER]: Son los médicos que tienen la consulta inicial con un paciente, sospechan una de las enfermedades con las que trabajamos, que son enfermedades genéticas,
+[PRODUCT OWNER]: Y en tal caso nos derivan al paciente.
+[ENTREVISTADOR]: ¿Y qué estudio realizan ahora todavía?
+[PRODUCT OWNER]: Nos vamos a concentrar en este sistema, porque es lo que tenemos que resolver hoy en día, en el exoma clínico.
+[PRODUCT OWNER]: El exoma clínico nos permite analizar el ADN del paciente.
+[PRODUCT OWNER]: El ADN...
+[PRODUCT OWNER]: Es como una palabra muy larga, de 3.000 millones de letras, donde cada letra, cada posición, puede tomar cuatro posibles valores.
+[PRODUCT OWNER]: Una A, una C, una T o una G, que son las bases nucleotídicas.
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: Y dentro de esa gran palabra, dentro de esa gran palabra, tenemos regiones distinguidas que se llaman genes.
+[PRODUCT OWNER]: Es decir que un gen es una subsecuencia de esa gran palabra.
+[PRODUCT OWNER]: También utilizando las mismas letras A, C, T, G. ¿Y por qué digo que son regiones distinguidas?
+[PRODUCT OWNER]: Porque en esta subsecuencia están codificadas las instrucciones para generar determinadas proteínas.
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: Por ende, si yo tengo una...
+[PRODUCT OWNER]: variante patogénica una mutación en este gen esta instrucción va a ser incorrecta y por ende la proteína podría llegar a ser incorrecta o no funcional ¿si?
+[PRODUCT OWNER]: entonces lo que hacemos en el estudio respondiendo a tu pregunta es poder leer todos los genes del ADN ¿si?
+[PRODUCT OWNER]: tomamos una muestra de sangre a partir de la muestra de sangre se lee este ADN ¿va?
+[ENTREVISTADOR]: Bien.
+[ENTREVISTADOR]: Antes habíamos mencionado que los estudios llegan a través de los médicos tratantes.
+[ENTREVISTADOR]: ¿Esa es la única manera que tienen de llegar o tienen alguna otra manera?
+[PRODUCT OWNER]: Es la única manera.
+[PRODUCT OWNER]: Siempre tiene que haber un médico tratante que dé de alta el estudio.
+[PRODUCT OWNER]: Perfecto.
+[ENTREVISTADOR]: ¿Hay alguna prioridad en el estudio?
+[PRODUCT OWNER]: No.
+[PRODUCT OWNER]: Es por orden de llegada.
+[ENTREVISTADOR]: Bien.
+[ENTREVISTADOR]: ¿Y qué etapas tendrían cada estudio?
+[ENTREVISTADOR]: ¿Se le inicia al médico...?
+[ENTREVISTADOR]: ¿Llena el laboratorio?
+[PRODUCT OWNER]: Sí.
+[ENTREVISTADOR]: ¿Y ahí?
+[PRODUCT OWNER]: Y después se hace todo el procesamiento.
+[ENTREVISTADOR]: ¿Y qué datos involucra ese procesamiento?
+[PRODUCT OWNER]: Bien.
+[PRODUCT OWNER]: Una vez que se da de alta el estudio...
+[PRODUCT OWNER]: Los datos que va a completar el médico para dar de alta el estudio son el paciente, o sea, tiene que elegir el paciente para el cual se hace el estudio, se pide el estudio.
+[PRODUCT OWNER]: Si el paciente no existe, lo tiene que dar de alta.
+[PRODUCT OWNER]: Y además va a elegir la lista de genes que quiere evaluar y si quiere evaluar o no hallazgos secundarios.
+[PRODUCT OWNER]: la lista de genes va a depender de la patología que esté sospechando ¿está bien?
+[PRODUCT OWNER]: ¿por qué?
+[PRODUCT OWNER]: porque cada patología está determinada por un mal funcionamiento de una proteína específica y por ende si yo estoy sospechando que hay un problema en el ADN tengo que ir a buscar si hay una mutación en el gen que corresponde a esa proteína que está funcionando mal
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: ¿Alguna pregunta de eso?
+[PRODUCT OWNER]: Se entendió.
+[PRODUCT OWNER]: Una vez que se da de alta el estudio, tenemos que emitir el presupuesto para que le aparezca al paciente.
+[PRODUCT OWNER]: Eso lo va a hacer el administrativo del laboratorio.
+[PRODUCT OWNER]: Ahí me acordé que ahora aparece otro rol.
+[PRODUCT OWNER]: Entonces, hasta ahora apareció el médico y el administrativo.
+[ENTREVISTADOR]: El paciente también tiene una vinculación con el sistema.
+[PRODUCT OWNER]: El paciente también tiene una vinculación con el sistema.
+[PRODUCT OWNER]: En el momento que el médico derivante lo da de alta, le va a llegar un mail...
+[PRODUCT OWNER]: con un usuario y una contraseña para poder acceder al sistema con un perfil, con una vista específica para paciente.
+[PRODUCT OWNER]: Lo primero que tiene que suceder es pedirle el cambio de contraseña.
+[ENTREVISTADOR]: ¿Se le puede hacer más un estudio a un mismo paciente entonces?
+[ENTREVISTADOR]: ¿Podría pasar?
+[PRODUCT OWNER]: Podría pasar si hay alguna falla o alguna sospecha de algo que no se detectó, pero el ADN con el que venimos es el mismo en todas las células de nuestro organismo, excepto en algún tejido que haya sufrido una mutación, pero no este tipo de enfermedades.
+[PRODUCT OWNER]: En las enfermedades genéticas, la modificación en el gen está en todas nuestras células.
+[PRODUCT OWNER]: ¿Está bien?
+[ENTREVISTADOR]: Una pregunta sobre eso.
+[ENTREVISTADOR]: Cuando...
+[ENTREVISTADOR]: El médico selecciona los genes en los que van a buscar y tiene la opción de marcar los secundarios.
+[ENTREVISTADOR]: ¿Hay algún delay temporal entre la entrega de unos resultados y los otros?
+[ENTREVISTADOR]: ¿O se entrega todo junto?
+[ENTREVISTADOR]: ¿Es el mismo proceso?
+[ENTREVISTADOR]: ¿O en qué lo diferencia?
+[PRODUCT OWNER]: Bien, es una buena pregunta.
+[PRODUCT OWNER]: La información del ADN llega toda junta, ¿está bien?,
+[PRODUCT OWNER]: O sea que tenemos la información de todos los genes de nuestro ADN.
+[PRODUCT OWNER]: Y el análisis posterior que se hace, que ya les voy a explicar más adelante, se hace todo junto.
+[PRODUCT OWNER]: O sea que se van a analizar los genes que corresponden a la patología sospechada y en caso de que el médico haya marcado hallazgos secundarios, los genes que correspondan a los hallazgos secundarios.
+[PRODUCT OWNER]: Para determinar cuáles son los genes que hay que estudiar según la patología y para detectar cuáles son los genes de los hallazgos secundarios, hay un módulo específico al cual puedo consultar con una API.
+[ENTREVISTADOR]: ¿Cuál sería ese módulo?
+[PRODUCT OWNER]: Se llama Bioinformática API.
+[PRODUCT OWNER]: Y lo vamos a discutir en detalle en una próxima sesión.
+[PRODUCT OWNER]: Probablemente hay un equipo que está pensando en desarrollarlo.
+[PRODUCT OWNER]: Así que por ahora no se tienen que preocupar.
+[PRODUCT OWNER]: Asuman que existe y después lo ven.
+[ENTREVISTADOR]: ¿Y cómo finaliza todo este exoma clínico?
+[ENTREVISTADOR]: ¿En qué momento se termina?
+[ENTREVISTADOR]: ¿Ya no hay más investigaciones?
+[ENTREVISTADOR]: ¿Libera el paciente?
+[PRODUCT OWNER]: El exoma...
+[PRODUCT OWNER]: Se analiza y se informa al médico y se envía el resultado.
+[PRODUCT OWNER]: También queda disponible para que el paciente lo pueda bajar.
+[PRODUCT OWNER]: ¿Sería dentro de la misma página o por mail?
+[PRODUCT OWNER]: No, en la misma página.
+[PRODUCT OWNER]: Y le tendría que llegar un mail con un aviso diciendo que ya está el resultado de su exoma.
+[ENTREVISTADOR]: ¿Tiene algún formato específico el resultado?
+[PRODUCT OWNER]: Es en formato PDF.
+[PRODUCT OWNER]: Después yo tengo una plantilla, se las puedo pasar.
+[PRODUCT OWNER]: Lo que va a contener es si el resultado dio positivo o dio negativo, cuál fue la variante genética que presentaba el paciente.
+[PRODUCT OWNER]: Una variante genética se define como cualquier producto
+[PRODUCT OWNER]: Letra del genoma del paciente que sea diferente al genoma de referencia, al genoma humano.
+[PRODUCT OWNER]: El genoma humano lo que me dice es para cada posición de esas 3.000 millones de posiciones, ¿cuál es la letra más representativa?
+[PRODUCT OWNER]: en la especie humana, que es la que nos interesa a nosotros.
+[PRODUCT OWNER]: Entonces, teniendo el genoma de referencia y teniendo el ADN del paciente, yo puedo conocer cuáles son las variantes que presenta el paciente.
+[PRODUCT OWNER]: No necesariamente todas esas variantes son patogénicas, es decir, que causan enfermedad.
+[PRODUCT OWNER]: Algunas pueden ser benignas, algunas pueden ser inocuas y algunas pueden ser patogénicas.
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: O sea que las variantes las podemos clasificar en esas tres categorías.
+[PRODUCT OWNER]: Y voy a agregar una cuarta categoría que se llama...
+[PRODUCT OWNER]: VUS que quiere decir variante significado incierto es decir que no hay evidencia médica y científica suficiente para decir que es patogénica o que es benigna volviendo un poco para atrás para poder armar un poco la cronología de cómo funciona en un primer momento dijiste que es el médico el que da de alta sí
+[ENTREVISTADOR]: Y después dijiste que se manda un presupuesto al paciente.
+[ENTREVISTADOR]: ¿Qué sigue después de eso?
+[ENTREVISTADOR]: Bien.
+[ENTREVISTADOR]: El pago.
+[PRODUCT OWNER]: El pago.
+[PRODUCT OWNER]: Bien.
+[PRODUCT OWNER]: Ahí está.
+[PRODUCT OWNER]: Perfecto.
+[PRODUCT OWNER]: ¿Qué querés saber del presupuesto?
+[ENTREVISTADOR]: O sea, ¿cómo se lo mandás?
+[ENTREVISTADOR]: ¿Trabajas con obras sociales?
+[ENTREVISTADOR]: ¿Se lo financia el paciente?
+[PRODUCT OWNER]: Bien.
+[PRODUCT OWNER]: Perfecto.
+[PRODUCT OWNER]: Están las dos modalidades.
+[PRODUCT OWNER]: Lo puede cubrir la obra social...
+[PRODUCT OWNER]: O lo puede pagar de manera particular.
+[PRODUCT OWNER]: Cada obra social tiene un porcentaje de cobertura diferente.
+[PRODUCT OWNER]: La lista de obras sociales con las que trabajamos y los porcentajes están definidos en una API, en un módulo que ya tenemos armado, que va a armar un equipo con el cual vamos a incorporar.
+[PRODUCT OWNER]: Así que pueden utilizar esa API para poder consumirlo y mostrárselo al usuario.
+[PRODUCT OWNER]: Y en el caso de que sea particular, el usuario va a acceder a la página para poder realizar el pago.
+[PRODUCT OWNER]: El pago en principio va a ser simulado, porque todavía no tenemos Mercado Libre puesto a punto, así que por ahora me alcanza con que simulen que pagó X plato.
+[PRODUCT OWNER]: Lo que sí es importante es que quede un registro financiero de todas las operaciones porque más adelante voy a querer desarrollar un tablero de control y quiero saber cuánta plata tengo, cuánta deuda tengo por obra social, por paciente.
+[PRODUCT OWNER]: Así que esa es la información que necesito registrar desde el principio.
+[ENTREVISTADOR]: ¿Con respecto?
+[ENTREVISTADOR]: No, seguí desarrollando.
+[ENTREVISTADOR]: O sea, después de que el paciente paga, ¿qué pasa?
+[PRODUCT OWNER]: Bien.
+[PRODUCT OWNER]: ¿Nada más sobre eso?
+[PRODUCT OWNER]: Bueno, voy a decir con vos.
+[PRODUCT OWNER]: Una vez que el paciente paga, va a tener que elegir un turno en alguna de los 100 centros de extracción que tenemos a lo largo de todo el país.
+[PRODUCT OWNER]: ¿Está bien?
+[ENTREVISTADOR]: ¿cómo funciona el sistema de turnos?
+[PRODUCT OWNER]: bien, perfecto los turnos se dan cada 15 minutos cada centro de extracción tiene su propio turnero entonces el usuario va a tener que poder visualizar en un mapa todos los centros de extracción y una vez que elige un centro de extracción que sea el que más cercano le quede va a tener que elegir alguno de los turnos libres que tiene
+[ENTREVISTADOR]: Por turno es una sola persona en cada centro.
+[PRODUCT OWNER]: Exacto, exactamente.
+[PRODUCT OWNER]: Y el horario es de 9 a 18, como les dije al principio.
+[ENTREVISTADOR]: Yo me quería hacer una consulta respecto al paso en el que un médico da de alta a un cliente, en caso de que todavía no exista en el sistema.
+[PRODUCT OWNER]: ¿Un paciente decís?
+[ENTREVISTADOR]: A un paciente, perdón.
+[ENTREVISTADOR]: ¿Da de alta al paciente utilizando cuáles datos?
+[PRODUCT OWNER]: Muy bien.
+[PRODUCT OWNER]: El DNI, el nombre, el apellido...
+[PRODUCT OWNER]: el teléfono de contacto, el mail, el diagnóstico presuntivo, que puede ser alguna de las cinco patologías que manejamos, el resumen de la historia clínica del paciente, que me contaron que hay una tecnología nueva que yo puedo grabar,
+[PRODUCT OWNER]: ...y que automáticamente me transcriba el texto... ...eso me gustaría tenerlo dentro del sistema... ...si puede ser... ...porque me resulta más cómodo poder grabar... ...que poder escribirlo... ...la lista de síntomas... ...que tiene el paciente... ...está bien... ...y la lista de síntomas... ...no quiero que las escriba a mano... ...las quiero...
+[PRODUCT OWNER]: utilizando un estándar de terminología médica que se llama SNOMED.
+[PRODUCT OWNER]: Entonces, la idea es que no pase que un médico ponga dolor de cabeza y otro ponga cefalea.
+[PRODUCT OWNER]: Sino que todos codifiquen el mismo síntoma de la misma manera para después poder sacar estadísticas.
+[PRODUCT OWNER]: Pero también tengo un equipito que ya está trabajando en eso que se va a encargar de toda la parte de Snow.
+[PRODUCT OWNER]: Entonces si quieren consultar todos los términos médicos ya van a estar importados en esa base de datos y lo van a poder mostrar.
+[PRODUCT OWNER]: Ese equipo ya se está rompiendo la cabeza en ver cómo incorpora a la base de datos los términos médicos.
+[PRODUCT OWNER]: Está investigando el tema.
+[ENTREVISTADOR]: Hablaste sobre cinco patologías.
+[ENTREVISTADOR]: ¿Tienen distintas formas de tratarse?
+[PRODUCT OWNER]: Sí, eso es importante, cuáles son las cinco patologías, porque es un dato que va a tener que elegir.
+[PRODUCT OWNER]: Y en base a la patología que sospeche, como les dije recién, va a ser el gen que se va a evaluar.
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: Entonces...
+[PRODUCT OWNER]: Las patologías que podemos atender se llaman patologías lisosomales.
+[PRODUCT OWNER]: En una célula tenemos el núcleo y tenemos estos lisosomas que se encargan de degradar y de reciclar desechos internos de la célula.
+[PRODUCT OWNER]: Cuando esos misosomas funcionan mal, porque hay alguna proteína que los compone que funcionan mal, esos desechos se acumulan y se produce una patología.
+[ENTREVISTADOR]: ¿Está bien?
+[PRODUCT OWNER]: Entonces, dependiendo de cuál es la proteína que está funcionando mal, será la patología que se produce.
+[PRODUCT OWNER]: Entonces, las cinco con las que queremos trabajar son enfermedad de Fabry, enfermedad de Pompe, mucopolisacaridosis 1, mucopolisacaridosis
+[PRODUCT OWNER]: y ASMD cada una de estas provoca difunción en uno o más órganos que no son exactamente los mismos ¿un paciente solo puede tener una de esas cinco patologías o puede tener más de una?
+[PRODUCT OWNER]: podría tener mala suerte de tener más de una con lo cual podría sospechar más de una y podría llegar a pedir que se analice más de un gen eso se debería analizar en el mismo turno que analizar el paciente
+[PRODUCT OWNER]: Podría pasar que el médico no lo pidió pensando que era cantado que iba a ser Fabri, le dio negativo y después a los dos años dice, che, me parece que es bucopolisacaridosis, voy a volver a pedir el exome.
+[PRODUCT OWNER]: Eso podría pasar.
+[PRODUCT OWNER]: Es una buena pregunta y en realidad se me ocurre ahora una funcionalidad que en realidad no se hace todo el proceso completo.
+[PRODUCT OWNER]: se hace solamente un reanálisis de su estudio.
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: Porque no tenemos que volver a sacar sangre, ni tenemos que volver a hacer la lectura del ADN, porque el ADN, como les comenté, es exactamente el mismo.
+[PRODUCT OWNER]: Lo que hay que hacer es volver a analizar otros genes de ese mismo exoma, que no se hicieron en esa oportunidad.
+[ENTREVISTADOR]: Entonces cada paciente va a tener un historial de todos los estudios que se le hicieron, accesible en el mismo exoma.
+Sí, sí.
+[PRODUCT OWNER]: Va a ser poco probable que tenga más de uno, pero podría pasar.
+[PRODUCT OWNER]: Y, si me permiten, cierro una pregunta que me han hecho sobre los datos que tenemos que registrar del paciente.
+[PRODUCT OWNER]: Les comenté entonces la lista de síntomas en diagnóstico presuntivo.
+[PRODUCT OWNER]: Y...
+[PRODUCT OWNER]: Algo que nos interesa mucho en estos tipos de patologías es el familiograma.
+[PRODUCT OWNER]: Es decir, un dibujo, también se conoce como genograma, un dibujo sobre la familia.
+[PRODUCT OWNER]: ¿Por qué?
+[PRODUCT OWNER]: Porque como es una enfermedad genética hay un patrón de herencia específico.
+[PRODUCT OWNER]: Entonces podría pasar de que haya familiares con riesgo aumentado para esta patología.
+[PRODUCT OWNER]: Entonces queremos registrar cuando damos de alta a un paciente cómo está conformada su familia.
+[PRODUCT OWNER]: Pero tengo un equipo trabajando en armado de familiograma.
+[PRODUCT OWNER]: Así que ustedes van a tener que hablar con esa API y pasarle cada uno de los parentescos y van a recibir como resultado, se están rompiendo la cabeza los que están haciendo familiograma, van a recibir como resultado un PDF con el familiograma.
+[PRODUCT OWNER]: Entonces para cada uno de estos familiares van a tener que indicar
+[PRODUCT OWNER]: el parentesco, el nombre de ese pariente, la lista de síntomas y si ya tiene o no tiene un diagnóstico hecho de alguna de estas patologías.
+[PRODUCT OWNER]: Para cada familiar.
+[PRODUCT OWNER]: Entonces el médico va a tener que dar de alta cada uno de los familiares y cuando termine de cargar a todos los familiares se lo van a mandar a esta API y la API le va a devolver un PDF que lo van a asociar al paciente.
+[ENTREVISTADOR]: Eso último no es necesario para la creación y para la realidad del paciente, que el paciente pueda pedir turnos, que exista la plataforma.
+[PRODUCT OWNER]: No, no, no, se hace cuando se da alta paciente.
+[PRODUCT OWNER]: En la misma consulta yo le interrogo sobre su vida y sobre su familia, sobre su salud y sobre su familia.
+[PRODUCT OWNER]: El turno es algo que está afuera del consultorio.
+[ENTREVISTADOR]: Claro, pero para que exista el paciente y que salga el turno, ese paciente va a tener que ir con su familia.
+[PRODUCT OWNER]: Totalmente, porque acuérdense que el inicio de todo esto, el contexto de inicio es una consulta médica.
+[PRODUCT OWNER]: entonces vamos a aprovechar esa consulta médica porque capaz que el paciente después no vuelve entonces quiero aprovechar esa consulta médica para ver si tiene otros familiares a los cuales yo tendría que escrinear escrinear es hacerle el test cuando yo tengo una sospecha perdón ahí voy con cierro esto y voy con tu pregunta
+[PRODUCT OWNER]: Y el último dato que registramos del paciente, por lo menos de los datos que se me vienen ahora, es si la sospecha de esta patología es una sospecha clínica, porque yo estoy viendo los síntomas del paciente, o si es una sospecha familiar.
+[PRODUCT OWNER]: Por ejemplo...
+[PRODUCT OWNER]: Viniste vos como paciente, me dijiste que tenés un primo y por el patrón de herencia tu primo tiene riesgo aumentado, entonces yo te voy a sugerir, ¿por qué no le decías a tu primo que me venga a ver?
+[PRODUCT OWNER]: Viene tu primo sin ningún tipo de síntoma, pero con tu diagnóstico confirmado.
+[PRODUCT OWNER]: Si hicimos el estudio te dio positivo.
+[PRODUCT OWNER]: Entonces viene tu primo y yo no veo una sospecha clínica, pero veo una sospecha familiar.
+[PRODUCT OWNER]: entonces tenemos que marcar si es una sospecha clínica o si es una sospecha familiar en el caso del familiograma eso es obligatorio subirlo cuando se da de alta a un paciente pero si el paciente no puede dar esa información queda sin nada no va a saber de alta a ningún familiar va a haber una sección de familiares esa sección va a estar vacía
+[PRODUCT OWNER]: eso nos pasa con frecuencia porque los pacientes a veces no quieren brindar la información de sus familiares o dicen yo no sé si mi primo quiere que yo cuente o no quiere que lo contacte para que venga al médico eso nos pasa seguido ¿el estudio?
+[PRODUCT OWNER]: no nada más que eso
+[PRODUCT OWNER]: Una cosa importante es que si bien la lista de genes viene determinada por esta API que les comenté, yo les dije que les voy a pasar la patología y me va a devolver el gen que está asociado, el médico podría manualmente agregar genes nuevos.
+[PRODUCT OWNER]: Porque puede ser que sospeche algo por afuera de estas 5, igual lo quiere analizar.
+[PRODUCT OWNER]: más costo para el paciente, pero quizá vale la pena, porque el análisis es más caro.
+[ENTREVISTADOR]: Hablando de los costos, una vez que paga el paciente y asiste al turno, antes del informe médico, ¿el único paso es hacer el estudio o tienen algún paso intermedio?
+[PRODUCT OWNER]: No, tenemos todo el tema de logística.
+[PRODUCT OWNER]: es bastante complicada la logística pero está todo en el medio ¿podés contarnos más sobre eso?
+[PRODUCT OWNER]: bien si te hace más fácil poner un ejemplo capaz nos sirve para poder entenderlo bueno, perfecto una vez que el paciente eligió el turno
+[PRODUCT OWNER]: José, para ponerte el ejemplo, va a acudir al laboratorio.
+[PRODUCT OWNER]: Nosotros en este sistema no vamos a tener un control de...
+[PRODUCT OWNER]: de toda la previa a que el paciente acuda al laboratorio a tomarse la muestra.
+[PRODUCT OWNER]: Reservó el turno y es responsabilidad de él.
+[PRODUCT OWNER]: Bueno, me podrían agregar ahí un recordatorio.
+[PRODUCT OWNER]: Estaría bueno eso, que haya un recordatorio para el paciente de que tiene un turno para tal fecha.
+[PRODUCT OWNER]: Y una vez que se tomó la muestra...
+[PRODUCT OWNER]: Quiero, porque tengo un problema con los administrativos de que se olvidan de registrar que un paciente fue a tomarse la muestra o el laboratorio de extracción no le avisa a la gente del área central.
+[PRODUCT OWNER]: Entonces me dijeron que se pueden hacer los bots, que son más o menos sencillos.
+[PRODUCT OWNER]: Entonces yo quiero tener un número en el laboratorio y que automáticamente cuando...
+[PRODUCT OWNER]: se registra que el paciente ya se tomó la muestra, automáticamente me llega un mensaje a ese número y que el estado del estudio pase a listo para retirar.
+[PRODUCT OWNER]: Lo que hacía hasta ahora era que una persona del laboratorio me llamaba por teléfono a la secretaria mía y le decía, recién vino José, ya está la muestra lista para retirar.
+[PRODUCT OWNER]: Pero me ha pasado varias veces que se olvidan de avisar y tengo cuatro días la muestra parada en el laboratorio de extracción.
+[PRODUCT OWNER]: Entonces quiero automatizar ese proceso.
+[PRODUCT OWNER]: ¿Está bien?
+Mencionaste el estado listo para retirar.
+[ENTREVISTADOR]: ¿Existen otro tipo de estados para el estudio?
+[PRODUCT OWNER]: Bueno, hasta acá son todos los estados que les fui mencionando.
+[PRODUCT OWNER]: Siempre un estudio está en un estado puntual.
+[PRODUCT OWNER]: Arrancamos con el estado creado, después pasa en estado para turno sacado y después tenemos este estado de listo para retirar.
+[ENTREVISTADOR]: Recién mencionaste el área central.
+[PRODUCT OWNER]: Sí.
+[PRODUCT OWNER]: Si bien estamos distribuidos en todo el país para tomar muestras de sangre, tenemos un laboratorio central donde vienen todas las muestras.
+[PRODUCT OWNER]: Porque la lectura del ADN la hacemos en Corea.
+[PRODUCT OWNER]: Entonces no podemos mandar de cada punto del país a Corea.
+[PRODUCT OWNER]: Unificamos todo en un solo lugar y después de ahí salen todas las muestras juntas.
+[PRODUCT OWNER]: ...no salen todas juntas... ...salen de alotes... ...exactamente... ...y eso lo maneja el sistema también... ...o queda por fuera... ...sí, eso lo maneja el sistema... ...cuando... ...las muestras van llegando... ...al laboratorio central... ...se van armando lotes... ...de a 10 muestras... ...y se envían de a 10 muestras... ...si no se llega a 10 muestras...
+[PRODUCT OWNER]: aún si terminó el día hay que esperar al día siguiente para completar ese lote de 10 porque si no nos cobran carísimo el shipping en cambio cuando tenemos 10 muestras el shipping es gratis entonces no podemos pagar ese costo bien
+[PRODUCT OWNER]: llega directamente un PDF por mail que lo va a recibir la secretaria por fuera del sistema para cada uno de los pacientes donde se indican las variantes que presenta el paciente y el diagnóstico presuntivo.
+[PRODUCT OWNER]: Ese dato, esa información, la va a cargar en el sistema el administrativo del laboratorio.
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: O sea, no necesito que automaticen nada, sino que el paso siguiente, una vez que se envió a Corea, es cargar el resultado.
+[ENTREVISTADOR]: ¿Entonces lo carga una secretaria?
+[PRODUCT OWNER]: No quiero hablar de secretaria, sino el administrativo.
+[PRODUCT OWNER]: El administrativo laboratorio, que es el que les vengo mencionando anteriormente.
+[ENTREVISTADOR]: Se encarga de cargar a cada paciente.
+[PRODUCT OWNER]: Exactamente.
+[ENTREVISTADOR]: No hay carga automática.
+[PRODUCT OWNER]: Eso sí puede venir de manera separada.
+[PRODUCT OWNER]: Se arman lotes de 10, pero los resultados, una vez que llegó a Corea, ese lote se separa y cada estudio vuelve a ser individual.
+[PRODUCT OWNER]: Porque puede ser que un estudio demore más que otro, puede ser que el ADN de uno no esté correcto y haya que pedir...
+[PRODUCT OWNER]: Bueno, esa parte no es necesaria que la modenen, pero quiero que se queden con esa idea de que no necesitamos manejar como lote los resultados.
+[PRODUCT OWNER]: Los resultados son individuales de cada estudio.
+[ENTREVISTADOR]: ¿En el momento en el que se carga ese resultado se le avisa al médico, al paciente, a los dos?
+[PRODUCT OWNER]: A los dos.
+[ENTREVISTADOR]: ¿Hay alguna posibilidad de volver a un estadio previo en todo ese flujo del estudio?
+[ENTREVISTADOR]: Una vez que se avanza a un siguiente paso, ya no es posible volver a... Sí.
+[PRODUCT OWNER]: En algunos casos, la muestra, por alguna razón de mal mantenimiento, el ADN se puede haber desnaturalizado.
+[PRODUCT OWNER]: Entonces, cuando se intenta hacer el estudio, no hay ADN suficiente.
+[PRODUCT OWNER]: En ese caso, hay que volver a tomar la muestra para ese paciente.
+[ENTREVISTADOR]: ¿Y el costo?
+[PRODUCT OWNER]: No tiene costo para el paciente, porque fue un error nuestro, básicamente.
+[ENTREVISTADOR]: En un tema de presupuestos, ¿cómo funciona el sacar un turno?
+[ENTREVISTADOR]: ¿Se puede cancelar el turno?
+[ENTREVISTADOR]: Se puede cancelar el turno.
+[ENTREVISTADOR]: ¿En el caso de atenderse, cómo funciona?
+[PRODUCT OWNER]: No pasa nada, porque es como si fueras a hacerte un hemograma.
+[PRODUCT OWNER]: Lo que hacen los laboratorios de extracción, que en realidad son tercerizados,
+[PRODUCT OWNER]: es tomar la muestra de sangre.
+[PRODUCT OWNER]: No es que pierden un espacio, sino que no pasa nada.
+[ENTREVISTADOR]: ¿Se identifica por mail al paciente en caso de tener que volver a realizar un estudio?
+[PRODUCT OWNER]: Y al médico, exactamente.
+[PRODUCT OWNER]: Y el paciente va a tener que volver a sacar un turno.
+[ENTREVISTADOR]: ¿Y en el sistema se registra como un nuevo estudio?
+[PRODUCT OWNER]: No, es el mismo estudio.
+Respecto al turno, ¿se tiene que pagar para sacarlo el paciente?
+[PRODUCT OWNER]: No, no, se paga, a ver, sí, perdóname, no te doy un turno si no pagas, tenés que pagar si así.
+[ENTREVISTADOR]: Pero se paga el presupuesto en el turno, el presupuesto general, o sea, el presupuesto de la operación y no el turno que estás sacando.
+[PRODUCT OWNER]: Se paga, no, no, el turno de la extracción está incluido en el estudio.
+[PRODUCT OWNER]: el costo del estudio ya incluye la extracción es decir que una vez que el cliente paga recién ahí está habilitado para empezar el turno y no tiene más otro costo exactamente y de hecho cuando es por obra social el trámite tiene que ser autorizado hasta que no sea autorizado no avanza con el turno
+[PRODUCT OWNER]: La autorización la hace el administrativo.
+[PRODUCT OWNER]: Lo gestiona por afuera, por teléfono.
+[PRODUCT OWNER]: Le avisan y él carga directamente que ya fue autorizado ese estudio.
+[PRODUCT OWNER]: O rechazado.
+[PRODUCT OWNER]: Y en caso de que sea rechazado, se puede volver a... Bueno, ahí estaría bueno...
+[PRODUCT OWNER]: que el paciente pueda cargar una demanda asociada a ese estudio y pedir la reautorización.
+[PRODUCT OWNER]: Eso nos pasa muy seguido, porque las obras sociales nunca quieren pagar estos estudios, entonces nos rechazan o le rechazan al paciente el estudio, después va a juicio y el juicio lo suelen ganar, entonces ahí avanzan con el estudio.
+[ENTREVISTADOR]: ¿El estudio solo se puede pagar en un solo pago o se puede en cuotas?
+[PRODUCT OWNER]: No, un solo pago.
+[ENTREVISTADOR]: ¿El paciente podría apuntar documentación o algo relacionado al estudio que fue rechazado por la obra social, la cobertura?
+[PRODUCT OWNER]: En caso de que salga rechazado, siempre te va a venir un escrito de por qué.
+[PRODUCT OWNER]: Te va a decir, no hay evidencia suficiente de que este estudio sirve para mejorar la salud del paciente.
+[PRODUCT OWNER]: Ah, vos me preguntabas si el paciente tiene que subir documentación.
+[ENTREVISTADOR]: Claro, en ese caso podría subir documentación para... Claro, es que es eso que te decía recién.
+[PRODUCT OWNER]: Lo que va a hacer ahí es, cuando le viene rechazado, sube documentación de un...
+[PRODUCT OWNER]: de una decisión favorable de la justicia y a partir de ahí se destraba el trámite esa sería la documentación es un pdf con texto diciendo el juez me dijo que me lo tenés que hacer básicamente eso así como a los pacientes lo dan de alta a los doctores, a los médicos a los médicos y a los administrativos tienen autorización bien, los médicos se auto dan de alta y los administrativos
+[PRODUCT OWNER]: También se auto dan de alta.
+[ENTREVISTADOR]: ¿Con qué información tienen que cargar?
+[PRODUCT OWNER]: Bien, el médico, una matrícula, las especialidades que tiene, el nombre, apellido, teléfono de contacto y el mail.
+[ENTREVISTADOR]: ¿Las especialidades ya las tenemos fijadas?
+[ENTREVISTADOR]: ¿Es algo que tienen que elegir?
+[PRODUCT OWNER]: Eso está estandarizado, lo pueden buscar que sea lo más completo posible.
+[PRODUCT OWNER]: Si no, después los médicos se quejan de que no está su especialidad.
+[ENTREVISTADOR]: ¿Y los administrativos?
+[PRODUCT OWNER]: Los administrativos, nombre, apellido, teléfono, contacto y mail.
+[PRODUCT OWNER]: Con eso alcanza.
+[ENTREVISTADOR]: Con respecto a la cantidad de datos, si nos juntan 10 muestras para enviar, ¿el volumen que manejan tiene alguna otra restricción?
+[ENTREVISTADOR]: ¿En qué cantidad llegan los datos?
+[PRODUCT OWNER]: No, no hay restricción.
+[PRODUCT OWNER]: Cuanto más, mejor.
+[PRODUCT OWNER]: Tenemos capacidad de escalar sin problemas.
+[ENTREVISTADOR]: Volviendo un poco al momento en el que llegan los resultados de Corea.
+[ENTREVISTADOR]: Esos resultados llegan al área central donde hay un administrativo que carga los datos y a partir de ahí se envían en un mail al médico y al paciente.
+[PRODUCT OWNER]: ¿Es así?
+[PRODUCT OWNER]: Sí.
+[PRODUCT OWNER]: Sabés que ahora estoy pensando que vamos a cambiar la modalidad a partir del mes que viene.
+[PRODUCT OWNER]: Entonces vamos a agregar un paso en el medio.
+[PRODUCT OWNER]: Porque antes nos mandaba el reporte, el informe, el análisis, lo hacía Corea.
+[PRODUCT OWNER]: Pero ahora yo quiero empezar a guardar los datos crudos que salen del equipo biotecnológico y que nuestro equipo de bioinformática sea el que haga el análisis de las variantes.
+[PRODUCT OWNER]: El análisis bioinformático.
+[PRODUCT OWNER]: Entonces, lo que va a llegar de Corea es...
+[PRODUCT OWNER]: los datos crudos, que por ahora los pueden simular como un archivo de texto con ACTG.
+[PRODUCT OWNER]: Lo importante ahí es que cuando llega el resultado de Corea, el estudio pasa a estado en análisis por bioinformática.
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: Y una vez que el bioinformático termina el análisis, va a cargar cuáles son las variantes que encontró.
+[PRODUCT OWNER]: ¿Está bien?
+[ENTREVISTADOR]: ¿El informático lo carga también al sistema?
+[ENTREVISTADOR]: Lo carga en el sistema.
+[ENTREVISTADOR]: ¿Es otro rol aparte?
+[ENTREVISTADOR]: Sí.
+[ENTREVISTADOR]: ¿Y qué datos necesita?
+[PRODUCT OWNER]: Nombre, apellido, mail y teléfono.
+[PRODUCT OWNER]: Perdón, no necesito para nada que simulen...
+[PRODUCT OWNER]: el trabajo que hace el bioinformático, porque eso lo hace con un pipeline por afuera, todo con scripts, no va a estar en el sistema.
+[PRODUCT OWNER]: Lo importante es que el bioinformático se entere, que en realidad lo pueden pensar como que es un equipo de bioinformática con una dirección de mail, o se tienen que enterar todos los bioinformáticos, todos los bioinformáticos estén dados de alta, cuando llega un resultado se tienen que enterar, y ahí ingresan al sistema y para el estudio registran cuáles son las variantes
+[PRODUCT OWNER]: que encontraron para los genes para los cuales se pidió el análisis.
+[ENTREVISTADOR]: ¿Cualquiera puede cargar los datos?
+[PRODUCT OWNER]: Cualquiera de los informáticos.
+[PRODUCT OWNER]: Se organizan entre ellos.
+[ENTREVISTADOR]: como mencionaste y durante toda la charla mencionaste el tema de registrar y obtener datos y en un momento mencionaste un tablero si podías especificar más para qué es la funcionalidad en la que le van a dar al tablero qué es lo que ustedes necesitan registrar hablamos de costos, hablamos de valores si necesitas
+[ENTREVISTADOR]: o necesitan el hecho de registrar los datos, valores, para hacer, no sé, cierre de caja, etc. en cuanto a...
+[PRODUCT OWNER]: bien todavía no lo definimos eso lo vamos a charlar más en detalle para adelante pero yo lo que necesito es que la gerencia pueda tomar decisiones en base a los datos que vean en el tablero con lo cual tengo que poder ver tiempos tengo que ver cuáles son los cuellos de botella en el proceso tengo que poder ver caja tengo que poder ver retrasos en los pagos deudas esas son un poco las dimensiones que
+[PRODUCT OWNER]: que vamos a querer analizar pero todavía tenemos que trabajar tenemos algunas reuniones pendientes y cuando terminemos esas reuniones ahí ya se los voy a especificar vamos a tener otra reunión con ustedes para contarles sobre el tablero ¿esa gerencia sería un nuevo rol?
+[PRODUCT OWNER]: no, por ahora no la gerencia lo único que va a hacer es acceder al tablero pero como todavía el tablero no se los pido por ahora no es necesario en el sistema y quizás hasta sea de un sistema aparte el tablero así que no necesitamos preocuparnos
+¿Sentiste algún detalle más que nos quieras contar?
+[PRODUCT OWNER]: ¿Algo que hayamos ignorado hasta el momento?
+[ENTREVISTADOR]: Sí.
+[ENTREVISTADOR]: Si querés abrimos preguntas para esto.
+[ENTREVISTADOR]: Dale, dale.
+[ENTREVISTADOR]: Así agarremos preguntas.
+[ENTREVISTADOR]: Porque fuerte así se graba.
+[ENTREVISTADOR]: Sí.
+[ENTREVISTADOR]: Vos mencionaste el rol del administrativo.
+[PRODUCT OWNER]: Sí.
+[ENTREVISTADOR]: ¿Hay un administrativo por laboratorio?
+[PRODUCT OWNER]: No, es el administrativo del laboratorio central.
+[PRODUCT OWNER]: Acordate que los laboratorios de extracción básicamente no operan en el sistema.
+[PRODUCT OWNER]: Lo único que necesitamos es que nos manden un mensaje al número que les dije del laboratorio central
+[PRODUCT OWNER]: pero no necesitan entrar al sistema.
+[PRODUCT OWNER]: Piensen que los laboratorios de extracción no son todos nuestros.
+[PRODUCT OWNER]: Por ejemplo, tercerizamos en Rossi, en Buenos Aires.
+[PRODUCT OWNER]: Acá, en Dagostino.
+[PRODUCT OWNER]: Y en Tucumán, en mi laboratorio.
+[PRODUCT OWNER]: Son distintos laboratorios, así que no es un rol del sistema.
+[ENTREVISTADOR]: Y de la muestra de sangre, cuando se hizo toda la análisis y demás, ¿esa muestra queda asociada, en términos de la base de datos, queda asociada al
+[ENTREVISTADOR]: ¿hay algo que prefiera guardar de eso?
+[PRODUCT OWNER]: bien, es una buena pregunta vamos a registrar la cantidad de mililitros que tiene el tubo de hecho
+[PRODUCT OWNER]: Si viene con menos de 2 mililitros, hay que remuestrear.
+[PRODUCT OWNER]: No, no, todo incluido por nosotros.
+[ENTREVISTADOR]: Yo tenía una duda sobre las restricciones o las limitaciones que tiene el paciente en caso de no asistir muchas veces o, por ejemplo, enloquearse mal, si existe algún tipo de limitación con eso.
+[PRODUCT OWNER]: Mirá, pensá que él ya pagó, con lo cual si saca el turno y no va, el que se perjudica es él, va a sacar el turno porque son estudios caros.
+[PRODUCT OWNER]: Así que si no lo sacó en ese momento, va a volver a sacarlo y no nos afecta en lo más mínimo que no vaya a un turno.
+[PRODUCT OWNER]: Bueno, ahora que me lo decís, podríamos poner la restricción de que si a la quinta vez no va, pierde el pago.
+[PRODUCT OWNER]: Es bastante violento, pero bueno.
+[ENTREVISTADOR]: No quiero preguntar también relacionado a esto, o sea, creo que hay que...
+[ENTREVISTADOR]: en caso de que no asista, darle la posibilidad de que sea retorno o no hasta la quinta vez.
+[PRODUCT OWNER]: Exacto, exactamente.
+[ENTREVISTADOR]: Estaría buena esa información tenerla en el recordatorio.
+[PRODUCT OWNER]: Perdóname, ahí te contesto.
+[PRODUCT OWNER]: Alguien me había preguntado si podías volver para atrás, ahí tenés otro caso donde podés volver para atrás, porque volvés a A por pagar.
+[PRODUCT OWNER]: Sí, ¿qué decía?
+[ENTREVISTADOR]: Estaría buena tener esa información de que el límite de turnos en los que se puede faltar es 5, que se agrega al recordatorio del turno.
+[PRODUCT OWNER]: Sí, claro, sí, exactamente.
+[PRODUCT OWNER]: El recordatorio va a ser por cada turno que sale.
+[PRODUCT OWNER]: Sí, sí, falló.
+[ENTREVISTADOR]: Sí, bueno, no importa, cualquiera.
+[PRODUCT OWNER]: ¿Para la extracción del sangre es necesario el paciente ayuno o no?
+[PRODUCT OWNER]: No es necesario.
+[PRODUCT OWNER]: De hecho...
+[PRODUCT OWNER]: Es una buena pregunta también.
+[PRODUCT OWNER]: Cuando saque el turno, le va a quedar en la plataforma, porque por men después lo terminan perdiendo o van a spam, le va a llegar a la plataforma dos cosas.
+[PRODUCT OWNER]: Le va a llegar la orden de extracción que tiene la fecha, la hora y determinados datos.
+[PRODUCT OWNER]: como por ejemplo que no necesita ningún tipo de preparación especial.
+[PRODUCT OWNER]: Y por otro lado le va a llegar el consentimiento informado.
+[PRODUCT OWNER]: El consentimiento informado lo tiene que imprimir, completar, firmar y entregar.
+[PRODUCT OWNER]: También tengo una plantilla de consentimiento informado, así que después se las paso.
+[PRODUCT OWNER]: Eso no se tienen que preocupar porque es papeles que viajan después a Corea pero no quedan en el sistema, no hay que escanearlo ni nada.
+[ENTREVISTADOR]: Con respecto a hablar de alta en pacientes, se hablaba que se necesitaba el NMI, el teléfono, apellido, mail, diagnóstico, resumen, historia clínica y el familiograma.
+[PRODUCT OWNER]: ¿Familiograma?
+[ENTREVISTADOR]: Sí.
+[ENTREVISTADOR]: ¿La lista de síntomas?
+[ENTREVISTADOR]: La lista de síntomas.
+[PRODUCT OWNER]: ¿Y quería saber si... Ah, fecha de nacimiento, perdón, que no les dije.
+[ENTREVISTADOR]: ¿Se puede dejar pareciendo un poco vacío solamente el familiograma?
+[PRODUCT OWNER]: Ah, y la sospecha te faltó, si era sospecha puntual o, perdón, si era sospecha clínica o familiar.
+[PRODUCT OWNER]: No, solamente podés dejar el familiograma, el resto son todos obligatorios.
+[ENTREVISTADOR]: Igual, y respecto a dar de alta el miedo informático, ¿es obligatorio entrenar todos los campos también?
+[PRODUCT OWNER]: ¿Cómo, cómo?
+[PRODUCT OWNER]: ¿Dar de alta?
+[ENTREVISTADOR]: El miedo informático cuando va de alta.
+[PRODUCT OWNER]: Sí.
+[ENTREVISTADOR]: Y hace las clases.
+[PRODUCT OWNER]: Sí.
+[PRODUCT OWNER]: pero ¿cuáles campos va a completar?
+[PRODUCT OWNER]: el bioinformático nombre, apellido no, eso es los datos, ah, cuando se da de alta el bioinformático decís pero son cuatro datos nombre, apellido, mail y teléfono pero cuando vaya a hacer el informe tiene que completar cuáles son las variantes que encontró y todo lo va haciendo sobre el mismo estudio ¿sí?
+[ENTREVISTADOR]: Sí, con respecto a los roles, habían mencionado entonces...
+[ENTREVISTADOR]: al paciente y también está el administrativo del laboratorio ¿en el laboratorio normalmente hay un extraccionista?
+[PRODUCT OWNER]: no, porque los extraccionistas no están en el laboratorio central nosotros estamos acá en La Plata y recibimos la muestra de todo el país pero los laboratorios de extracción son tercerizados nosotros ni sabemos quiénes son los que toman la muestra confiamos en esos laboratorios y no tienen acceso al sistema no tienen por qué ¿está bien?
+[ENTREVISTADOR]: O sea, el sistema solo va a operar en el laboratorio.
+[PRODUCT OWNER]: Exacto.
+[PRODUCT OWNER]: Hay una parte de logística que todavía no me han preguntado, que después se los voy a contar, si no, pero que tiene que pensar cómo llegan... Bueno, nosotros mandamos de aquí a esa corea, pero cómo llegan las muestras... Muy bien, perfecto, muy bien.
+[PRODUCT OWNER]: Bueno, para eso aparece un rol nuevo...
+[PRODUCT OWNER]: que es el transportista.
+[PRODUCT OWNER]: Para el transportista, a mí me gustaría que sea una app, pero no sé, ahora me dijeron que con IA se puede hacer más fácil.
+[PRODUCT OWNER]: Ustedes después me dicen si es muy costoso o no, pero vemos.
+[PRODUCT OWNER]: El transportista...
+[PRODUCT OWNER]: tiene que, todas las mañanas, recibe la orden del día.
+[PRODUCT OWNER]: Es decir, por qué laboratorios de extracción tiene que pasar.
+[PRODUCT OWNER]: Hay un extraccionista por... Hay un, perdón, un transportista por provincia.
+[PRODUCT OWNER]: ¿Sí?
+[PRODUCT OWNER]: Y entonces, en esa orden, lo que le está... lo que le aparece es cada uno de los laboratorios por los que tiene que pasar de su provincia.
+[PRODUCT OWNER]: ¿Sí?
+[PRODUCT OWNER]: Con lo cual, cuando sale de ese laboratorio, de uno de los laboratorios, imaginemos que tiene que pasar por el laboratorio 1, 2 y 3 de Formosa, pasa por el laboratorio 1 y lo marca diciendo ya me estoy llevando las muestras de acá.
+[PRODUCT OWNER]: Automáticamente todas esas muestras que se está llevando tienen que cambiar de estado.
+[PRODUCT OWNER]: Tienen que decir la tienen transportista o está en camino hacia el laboratorio central.
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: y me gustaría que podamos tener como un mapa donde se vaya mostrando por donde van las muestras o sea que yo pueda preguntar la muestra de Josecito por donde viene y que yo pueda ver, ah la tiene este motoquero que viene por este lugar
+[PRODUCT OWNER]: Hay un módulo que estamos evaluando, a ver si lo contratamos porque me quieren cobrar medio caro, pero que hace optimización de recorridos.
+[PRODUCT OWNER]: Entonces, eso después se los voy a confirmar, pero en principio ustedes le van a, para armar la orden del día, le van a pasar todas las direcciones que le competan a ese transportista y este módulo les va a devolver el orden en el cual tiene que hacer el recorrido.
+[ENTREVISTADOR]: ¿Se pueden modificar esos órdenes del día o arranca y tiene un recorrido fijado, digamos?
+[ENTREVISTADOR]: ¿Puede ir al laboratorio 1?
+[PRODUCT OWNER]: No, no, no.
+[PRODUCT OWNER]: Está fijado.
+[PRODUCT OWNER]: No se va a cambiar.
+[PRODUCT OWNER]: No lo puede cambiar.
+[PRODUCT OWNER]: Lo único que puede hacer es marcar como recogida en principio y después cuando llega al laboratorio central vuelve a indicar que llegó con todas las muestras que trajo de todos los laboratorios por los que pasó.
+[PRODUCT OWNER]: Con lo cual vuelven a cambiar las muestras de estado.
+[PRODUCT OWNER]: Y ahí, en ese momento, automáticamente, sin que nadie opere, tiene que dispararse la lógica de que le conté de los lotes, que a los lotes le vamos a llamar sample sets.
+[PRODUCT OWNER]: Los estudios son samples.
+[ENTREVISTADOR]: Pónganle como quieran, no importa.
+[ENTREVISTADOR]: Perdón, respecto a las muestras.
+[ENTREVISTADOR]: para que al transportista que le dé la orden del día, cada laboratorio debería informar que tiene muestras listas.
+[PRODUCT OWNER]: ¿También se ingresa en el sistema?
+[PRODUCT OWNER]: No, es lo que les había comentado hace un ratito, de que por cada muestra que se toma llega un mensaje al Telegram de la institución nuestra, al número de teléfono, y eso automáticamente dispara el cambio de estado de esa muestra diciendo que ya está para recolectar.
+[PRODUCT OWNER]: Eso lo negociamos, y es muy caro también.
+[ENTREVISTADOR]: Sí, una vez que, por ejemplo, un bioinformático toma una muestra, ¿no?
+[ENTREVISTADOR]: Entiendo que un bioinformático puede tomar una muestra individual de las que llegó, de las que tiene disponibles.
+[PRODUCT OWNER]: De las que vinieron de Corea, sí.
+[PRODUCT OWNER]: De las que ya tienen resultado de Corea, sí, exacto.
+[ENTREVISTADOR]: Claro, cuando toma la muestra, ¿cómo es el proceso por el cual indica a los demás bioinformáticos que él ya la tomó y demás?
+[PRODUCT OWNER]: Está buena la pregunta y que haya un estado que lo cambie como en análisis.
+[PRODUCT OWNER]: Ahí tendrían que distinguir esos dos estados.
+[PRODUCT OWNER]: Uno es en el área de bioinformática y el otro es en análisis de un bioinformático.
+[ENTREVISTADOR]: El transportista para transportar muestras, ¿tiene algún límite de muestras?
+[PRODUCT OWNER]: No, son tubitos así que los puede transportar sin problema.
+[ENTREVISTADOR]: una consulta con los estudios que pasan por la obra social una vez que el paciente selecciona que va a ir por la obra social tiene que esperar la autorización siempre y una vez que el administrativo carga que se autorizó se asume que también está el pago de la obra social ya está, el pago de las obras sociales vamos a asumir una vez que yo digo autorizado es autorizado o pagado
+[PRODUCT OWNER]: En general, como estos entran como trámite de excepción, cuando la obra social nos avisa que ya está el estudio aprobado, a las 24 horas ya está la transferencia.
+[PRODUCT OWNER]: Y nunca falla eso.
+[PRODUCT OWNER]: Entonces, cuando lo marquen, asuman de que está autorizado y pagado.
+[PRODUCT OWNER]: Está bien, muy bien la pregunta esa.
+[ENTREVISTADOR]: Se le debería notificar al paciente que... Exacto.
+[PRODUCT OWNER]: Y se le habilita para que pueda sacar el turno.
+[PRODUCT OWNER]: No, no, solamente si hubo, si había variantes en los genes analizados, que son los genes que le indicaron, ¿está bien?
+[PRODUCT OWNER]: Y, eso también está bien la pregunta...
+[PRODUCT OWNER]: ¿cuál es la variante que se encontró?
+[PRODUCT OWNER]: porque por este dibujito que les hice la variante puede ser que esta A cambió por una C o que esta C cambió por una T o que esta T cambió por una A no es que se pueda dar un cambio en cualquier letra en la especie humana se han visto en tres posibles letras de miles de letras que tiene gente cada una de esas letras tiene como un nombre que le identifica
+[PRODUCT OWNER]: entonces el bioinformático va a tener que tener un selector de las posibles variantes una vez que elije el gen.
+[PRODUCT OWNER]: Gen, elige el selector y para eso ese mismo módulo de bioinformática que les conté, la API de bioinformática les va a devolver las variantes relacionadas con un gen determinado.
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: ¿Entendieron eso?
+[PRODUCT OWNER]: Porque lo vi con cara.
+[PRODUCT OWNER]: ¿Se entendió?
+[ENTREVISTADOR]: Sí.
+[ENTREVISTADOR]: Otra consulta es el tema de los precios para cada estudio.
+[PRODUCT OWNER]: Ahí va, muy bien.
+[PRODUCT OWNER]: Faltaba eso.
+[PRODUCT OWNER]: Bien.
+[PRODUCT OWNER]: El estudio sale 500 dólares hasta 5 genes.
+[PRODUCT OWNER]: Y cada gen adicional 30 dólares.
+[ENTREVISTADOR]: ¿Se va a poder modificar ese precio después?
+[ENTREVISTADOR]: ¿Tiene que tener la posibilidad de modificarlo?
+[PRODUCT OWNER]: No, no, no.
+[PRODUCT OWNER]: Está fijo.
+[ENTREVISTADOR]: En términos de seguridad de los datos...
+[ENTREVISTADOR]: ¿Hay algo para tener en cuenta?
+[PRODUCT OWNER]: Es clave, porque si se filtran los datos genéticos de un paciente, una variante le podría afectar al paciente y nos podría hacer un juicio.
+[PRODUCT OWNER]: Así que máxima atención en la parte de seguridad.
+[PRODUCT OWNER]: Así que bueno, todo lo que sea autenticación tiene que ser con...
+[PRODUCT OWNER]: con contraseñas, o ahora creo que se implementa algo del segundo factor de autenticación, eso también estaría bueno, que mande un código a mi mail cuando me leo por primera vez de una máquina que no me lo vi nunca, algo así estaría bueno.
+[ENTREVISTADOR]: Habías hablado en un momento de hacer una transcripción por audio.
+[ENTREVISTADOR]: Yo lo que te quería preguntar en general del sistema es si todo se utiliza por computadora, si los médicos, pacientes, lo que sea, también lo pueden llegar a usar por el celular.
+[PRODUCT OWNER]: Totalmente, totalmente.
+[PRODUCT OWNER]: Tiene que ser responsivo.
+[PRODUCT OWNER]: Exacto.
+[PRODUCT OWNER]: Bueno...
+[ENTREVISTADOR]: Si el médico crea al paciente, ¿cómo se da esa doble autenticación?
+[ENTREVISTADOR]: Porque el médico va a crear al paciente, el paciente va a recibir un usuario y una contraseña, va a cambiar la contraseña y después va a volver a autenticarlo directamente en el sistema.
+[PRODUCT OWNER]: No, no, con el cambio de contraseña ya puede ingresar.
+[PRODUCT OWNER]: Lo que te digo es que si después entra desde otra computadora el paciente o con otra IP, porque está conectando de otra red, que es como suele funcionar, ahí me levante... Bueno, no sé, ustedes son los que saben bien de informática, así que implementen que sea bien seguro el sistema.
+[PRODUCT OWNER]: Si me hacen un juicio a mí, yo les voy a hacer un juicio a ustedes.
+[PRODUCT OWNER]: Así que... Hay una cosa más que... Ah, perdón, ¿alguna pregunta más?
+[ENTREVISTADOR]: Sí.
+[PRODUCT OWNER]: Sí, eso es una buena pregunta.
+[PRODUCT OWNER]: Lo único que tenemos que garantizar es que cuando las muestras salen para Corea tenemos que tener un permiso
+[PRODUCT OWNER]: del Ministerio de Salud entonces antes de que la muestra viaje a Corea tengo que emitir un CSV un archivito Excel con cada uno de los pacientes que yo voy a estar mandando eso lo mando al Ministerio de Salud y me devuelven un PDF con la autorización que incluye a esos pacientes eso después va a viajar a Corea
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: Para eso pueden asumir que también va a haber una API de Ministerio de Salud.
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: Que vuelve a pasarse el CC20 y vuelve el PF.
+[ENTREVISTADOR]: ¿Quién es la persona que le pasa el CSB?
+[ENTREVISTADOR]: ¿Qué, qué?
+[ENTREVISTADOR]: ¿Quién es la persona que le pasa el CSB?
+[ENTREVISTADOR]: ¿Es un administrativo?
+[PRODUCT OWNER]: El administrativo, sí.
+[PRODUCT OWNER]: Sí, que en realidad cuanto más automático se puede hacer, o sea, las cosas que no necesiten intervención humana se pueden hacer automáticas, ¿sí?
+[PRODUCT OWNER]: O sea, cuando yo cuando llego a 10 con el lote ya estoy en condiciones de poder generar el CSB, mandárselo al ministerio, asociar el CSB al estudio, que me devuelvan el PDF y que el PDF quede asociado al estudio.
+[PRODUCT OWNER]: ¿Sí?
+[PRODUCT OWNER]: Me está faltando... Sí.
+[ENTREVISTADOR]: Sí, en relación a cuando el médico se registra, que tiene que poner una matrícula, entiendo que hay servicios que están, que se asocian a través de API y demás, del Ministerio de Salud, del Provincia de Nación, donde directamente consulta y para validar una matrícula, donde aparece el selector del médico según la matrícula.
+[PRODUCT OWNER]: Sí.
+[PRODUCT OWNER]: No, vamos a asumir que el médico lo ingresa bien.
+[PRODUCT OWNER]: No, no te preocupes con eso.
+[PRODUCT OWNER]: Sí.
+[PRODUCT OWNER]: Sí.
+[PRODUCT OWNER]: Está bien la pregunta, pero no es necesaria.
+[ENTREVISTADOR]: en el CCB se envía una lista de pacientes al Ministerio de Salud?
+[PRODUCT OWNER]: Se genera, el CCB se genera automáticamente con la lista de pacientes.
+[ENTREVISTADOR]: ¿Puede hacer caso de que en el PDF que devuelve el Ministerio haya menos pacientes y que capaz uno no esté variado por el día?
+[ENTREVISTADOR]: No.
+[PRODUCT OWNER]: además no tiene potestad el ministerio para saber lo que yo estoy mandando la idea del pdf es que cuando llegue a la aduana las muestras de sangre que se están enviando en el paquete coincida con el pdf autorizado eso es
+[PRODUCT OWNER]: ¿Les voy a contar algo o no me preguntan?
+[PRODUCT OWNER]: A ver si vienen las preguntas.
+[PRODUCT OWNER]: Van saliendo, van saliendo.
+[ENTREVISTADOR]: Con el tema del transportista, sobre el tema del camión, si llega a tener un percance con el tema...
+[PRODUCT OWNER]: No, eso también está tercerizado, con lo cual no tenemos que resolverlo en el sistema.
+[PRODUCT OWNER]: Asuman que llegan.
+[PRODUCT OWNER]: La muestra una vez levantada, llegan.
+[PRODUCT OWNER]: Sí, allá.
+[ENTREVISTADOR]: Allá tenemos.
+[PRODUCT OWNER]: Por ahora, el pago lo vamos a hacer, cuando es pago particular, lo vamos a hacer simulado.
+[PRODUCT OWNER]: Porque todavía no definimos cómo van a ser los medios de pago.
+[PRODUCT OWNER]: Así que, por ahora, yo lo que sí necesito es que quede registrado financieramente el pago para poder saber el crédito que tengo.
+[PRODUCT OWNER]: Entonces, el pago simplemente se simula que el paciente pone un precio y pone pagar.
+[PRODUCT OWNER]: Y ahí...
+[PRODUCT OWNER]: ahora que preguntaste eso me hiciste acordar que tenemos cupones de descuento ¿está bien?
+[PRODUCT OWNER]: entonces el paciente cuando va a pagar le aparece el precio y tiene el botón pagar puede decir aplicar cupón ¿sí?
+[ENTREVISTADOR]: Bien, perfecto.
+[PRODUCT OWNER]: Ahí aparece un nuevo, el circuito es el gerente médico, que es un nuevo rol, es el que puede generar los cupones y asignárselos.
+[PRODUCT OWNER]: a los médicos que perdón perdón a los APM que son como los comerciales que es otro rol más son los que salen se les llama los valijas que son los que van a visitar a los médicos derivantes sí sí
+[PRODUCT OWNER]: Bien.
+[PRODUCT OWNER]: Vamos a simplificarlo esto.
+[PRODUCT OWNER]: Sí.
+[PRODUCT OWNER]: Vamos a sacar los APM del medio.
+[PRODUCT OWNER]: Hay un gerente médico que puede asignar a los médicos directamente los cupones.
+Bien.
+[PRODUCT OWNER]: Cada cupón tiene un descuento determinado que lo definió el gerente médico.
+[PRODUCT OWNER]: Y después el médico se los va a asignar al paciente que quiera asignárselo.
+[PRODUCT OWNER]: Como cuando van al dermatólogo y les dice acá tengo una muestra o acá tengo un cupón de descuento para comprarse la crema, acá lo mismo.
+[PRODUCT OWNER]: Tiene una cantidad limitada y él definirá a quién se lo pasa y a quién no se lo pasa.
+[PRODUCT OWNER]: Para manejar todo eso de cupones, también tengo un equipo trabajando que genera el cupón con un QR.
+[PRODUCT OWNER]: Es un PDF, después les voy a contar con más detalle.
+[PRODUCT OWNER]: Y cuando voy a aplicar, cuando voy a hacer el pago y utilizar ese cupón, tengo que...
+[PRODUCT OWNER]: Subir el PDF con ese QR.
+[PRODUCT OWNER]: Entonces, el que va a saber si el cupón es válido o no es válido, fue utilizado o no fue utilizado, es este módulo aparte que les estoy contando.
+[PRODUCT OWNER]: Entonces, cuando el gerente médico quiera crear un cupón, se lo va a pedir a este módulo.
+[PRODUCT OWNER]: Y cuando un paciente quiere usar un cupón, le va a preguntar al módulo si todavía ese cupón está vigente y cuando lo use...
+[PRODUCT OWNER]: le va a avisar al módulo para que lo venza y no se pueda volver a usar.
+[PRODUCT OWNER]: ¿Sí?
+[PRODUCT OWNER]: Lo del QR lo podemos ver.
+[PRODUCT OWNER]: Eso no sé muy bien cómo se maneja.
+[PRODUCT OWNER]: Si se puede hacer bárbaro, si no, lo pueden hacer con un código numérico y listo.
+[PRODUCT OWNER]: ¿Sí?
+Sí.
+[ENTREVISTADOR]: En una consulta, ¿los usuarios del sistema, o en general, van a poder dar rebates a sus perfiles?
+[ENTREVISTADOR]: ¿Van a dar su información?
+[PRODUCT OWNER]: No.
+No.
+No.
+No.
+[ENTREVISTADOR]: bueno, alguien había levantado la mano y lo corté yo tengo una consulta con respecto al médico cuando carga los síntomas que mencionaste a través de una app me imagino el médico tipiaría los síntomas
+[ENTREVISTADOR]: ¿Sale a través de esta API ya directamente los resultados con la tecnología?
+[PRODUCT OWNER]: En realidad, yo como me lo imagino, empiezo a escribir tres letras, eso consulta la API y me trae solamente los síntomas que cumplen con esas tres letras que completé.
+[ENTREVISTADOR]: Sería una lista con distintas opciones que seleccionar.
+[PRODUCT OWNER]: una especie de ranking de coincidencia algo así pero estaría bueno, no sé si dará performance confío mucho en el equipo que está haciendo los nombres pero no sé si dará performance si dará performance que consulte online a ese otro módulo, a la API yo escribo CEF y automáticamente me aparece cefalea y cualquier otra cosa que empiece con CEF pero vas consultando ahí la API en todo momento
+[ENTREVISTADOR]: A mí me quedó una duda como de patologías, variantes, y gen.
+[ENTREVISTADOR]: Las veces no son las patologías.
+[ENTREVISTADOR]: No.
+[ENTREVISTADOR]: Tienen nombres cada una.
+[PRODUCT OWNER]: Claro.
+[PRODUCT OWNER]: Las patologías, esas patologías están asociadas a un gen puntual.
+[PRODUCT OWNER]: Hay una relación patología-gen, que lo vas a ver en el módulo de bioinformática.
+[PRODUCT OWNER]: Desde el core no se tienen que preocupar.
+[PRODUCT OWNER]: Ahora...
+[PRODUCT OWNER]: en un gen puede haber distintas variantes patológicas o variantes patogénicas ¿por qué?
+[PRODUCT OWNER]: porque si vos cambiaste una A por una C la forma de la proteína en vez de ser así va a ser así y si cambiaste una C por una T en vez de ser así va a ser así en cualquiera de los dos casos es disfuncional y me trae la misma patología porque no es posible la proteína con la estructura que tiene que tener esa sería ¿y cuáles son?
+[PRODUCT OWNER]: eso lo vas a ver en el módulo de bioinformática pero pueden ser varias
+[PRODUCT OWNER]: Entonces cuando yo dijo un gen, el bioinformático le va a aparecer la lista de todas las variantes para ese gen puntual.
+[ENTREVISTADOR]: ¿El gerente médico, cómo se da de alta?
+[ENTREVISTADOR]: ¿Cómo se diferencia?
+[PRODUCT OWNER]: Se auto da de alta.
+[ENTREVISTADOR]: ¿También con los mismos datos que los médicos?
+[PRODUCT OWNER]: Con lo mismo, sí.
+[ENTREVISTADOR]: ¿Cómo lo diferenciamos?
+[ENTREVISTADOR]: ¿Porque se crea de la misma manera?
+[PRODUCT OWNER]: Eh...
+[PRODUCT OWNER]: Bueno, ahí pueden elegir dos opciones.
+[PRODUCT OWNER]: O él dice qué rol es, o si quieren esto que yo les dije, que ese auto da de alta, hay un usuario administrativo general que da de alta a todos estos.
+[PRODUCT OWNER]: Cualquiera de las dos opciones me viene bien.
+[ENTREVISTADOR]: ¿El médico puede cancelar un turno?
+[PRODUCT OWNER]: No.
+[PRODUCT OWNER]: Igual acordate que no manejamos el turnero de los médicos acá.
+[PRODUCT OWNER]: acá ya asumimos que el circuito empieza cuando el paciente está sentado adelante del médico porque además los médicos no son nuestros los médicos son los médicos de la ciudad de La Plata que reciben pacientes y sospechan esta patología aparte de los cupones los gerentes médicos tienen otra funcionalidad no no ah sí
+[PRODUCT OWNER]: bien, ¿qué preguntaste?
+[PRODUCT OWNER]: los gerentes médicos son los que van a dar de alta las patologías ¿sí?
+[PRODUCT OWNER]: y para cada patología se va a indicar cuál es el síntoma cardinal o sea, el síntoma principal de la patología y síntomas secundarios esa información va a estar en la patología ¿sí?
+[ENTREVISTADOR]: ¿Puede modificarlo un gerente médico?
+[PRODUCT OWNER]: Lo puede modificar, siempre un gerente médico.
+[ENTREVISTADOR]: ¿Existe algún otro rol que no hayamos explorado?
+[PRODUCT OWNER]: El médico, el admin del laboratorio, el paciente, el transportista y el gerente médico.
+[ENTREVISTADOR]: ¿Y el informático?
+[PRODUCT OWNER]: Y el informático, sí.
+[PRODUCT OWNER]: Y en caso de que quieran tener gestión de usuarios pueden tener un AMBI en general.
+[PRODUCT OWNER]: Este dato último que les dije de que para cada patología se define el síntoma cardinal y la lista de síntomas se usa para validar cuando estoy dando de alta al paciente
+[PRODUCT OWNER]: que el diagnóstico presuntivo que tengo del paciente coincida con la lista de los síntomas que estoy dando.
+[PRODUCT OWNER]: ¿Está bien?
+[PRODUCT OWNER]: Entonces, la regla es que al menos que tiene que tener el síntoma cardinal o bien...
+[PRODUCT OWNER]: Dos síntomas no cardinales, o sea, no secundarios, pero de dos sistemas biológicos distintos.
+[PRODUCT OWNER]: O sea, puede tener un problema en el corazón y un problema en el riñón.
+[PRODUCT OWNER]: Pero eso no lo van a poder saber porque no van a saber síntoma órgano.
+[PRODUCT OWNER]: Entonces, alcanza con que sean dos síntomas secundarios.
+[PRODUCT OWNER]: Si no se da eso, no me tiene que permitir darle alta al paciente, porque algo mal estoy haciendo.
+[PRODUCT OWNER]: Es como que me está dando una sospecha, un diagnóstico presuntivo que no corresponde.
+[ENTREVISTADOR]: ¿Y no pueden coincidir dos síntomas secundarios entre ellos?
+[PRODUCT OWNER]: Sí, sí, sí, puede haber.
+[PRODUCT OWNER]: Pero no pasa nada.
+[PRODUCT OWNER]: O sea, porque lo que vos querés impedir acá es que te digan que el diagnóstico presuntivo es Fabry si no tiene dos síntomas secundarios de Fabry.
+[PRODUCT OWNER]: No es que yo quiero que infieras la patología.
+[PRODUCT OWNER]: Yo quiero que valides que la patología que sospechó el médico tenga coincidencia con la sintomatología que trae el paciente.
+[PRODUCT OWNER]: Eso es.
+[ENTREVISTADOR]: ¿En cuanto al vídeo informático tiene que comparar la secuencia de ADN genérica o estándar con la que recibe la muestra?
+[ENTREVISTADOR]: ¿En genoma de referencia así es?
+[ENTREVISTADOR]: En genoma de referencia, sí.
+[ENTREVISTADOR]: Vos habías mencionado que le tiene que aparecer el desplegable de las posibles variaciones de esa secuencia.
+[ENTREVISTADOR]: Cada secuencia eran cinco letras, ¿no?
+[ENTREVISTADOR]: Cinco letras posibles por un gen, digamos.
+[PRODUCT OWNER]: No.
+[PRODUCT OWNER]: Acá puede haber miles de letras.
+[PRODUCT OWNER]: Yo acá dibujé con cinco, pero los genes son más grandes.
+[PRODUCT OWNER]: Pueden ser miles de letras que hagan un gen.
+[PRODUCT OWNER]: Y podés tener tantas variantes como se hayan visto en algún humano en la Tierra.
+[ENTREVISTADOR]: ¿Para que le aparezca eso como una combinatoria muy alta?
+[PRODUCT OWNER]: No, no, no.
+[PRODUCT OWNER]: Las variantes genéticas de un gen ya son conocidas.
+[PRODUCT OWNER]: Ya son conocidas.
+[PRODUCT OWNER]: están en una base de datos de informática se van actualizando porque siempre se descubre alguna mutación nueva en el mundo pero de eso se nos va a encargar la API de bioinformática vos no te tenés que preocupar imaginate así que el bioinformático va a entrar y va a decir voy a cargar una variante que encontré elige el gen y cuando elige el gen en el select le aparece la lista de todas las variantes de ese gen particular para determinar esa lista de variantes se le van a preguntar la API de bioinformática
+[ENTREVISTADOR]: ¿y la gravedad de esa variante tipo si es benigna o lo demás?
+[ENTREVISTADOR]: ¿la gravedad?
+[PRODUCT OWNER]: no, está bien esa es una buena pregunta tiene que indicar eso te lo va a dar la data informática si es patogénica si es si es patogénica, si es benigna o si es uso alguna de esas tres opciones ¿está bien?
+[PRODUCT OWNER]: Recuerden que yo hago diagnóstico de la patología y la variante que me presentan es patogénica.
+[ENTREVISTADOR]: En caso de que el estudio dé negativo y se tenga que tratar con urgencia la patología...
+[ENTREVISTADOR]: ¿Se va a comunicar con algún otro servicio médico?
+[PRODUCT OWNER]: Nosotros no manejamos la parte de los servicios médicos, con lo cual cuando el médico reciba el resultado, hará lo que tenga que hacer.
+[PRODUCT OWNER]: En general no son patologías urgentes, salvo esta, que sí es urgente en recién nacido, porque puede provocar la muerte.
+[PRODUCT OWNER]: ¿no es fácil?
+[ENTREVISTADOR]: ¿puede ser de todas las ciudades?
+[ENTREVISTADOR]: sí ¿y cómo se maneja?
+[PRODUCT OWNER]: de hecho hay algo que me preguntaste que ahora estoy recapitulando en caso de que el estudio sea de Pompe
+[PRODUCT OWNER]: en un niño o niña menor a 4 meses, se puede mandar solo el estudio, sin esperar el lote 10.
+[PRODUCT OWNER]: Si entra el lote 10, bárbaro, si no tiene que salir solo, porque es urgente.
+[PRODUCT OWNER]: Después no podemos manejar en Corea si se hace más rápido o no, pero en la lista de los bioinformáticos, cuando el bioinformático le aparecen todas las tareas que tiene que hacer, un pompe menor tiene que aparecer como primero en la lista de las cosas que tiene que hacer.
+[ENTREVISTADOR]: ¿Y el coste es el mismo?
+[PRODUCT OWNER]: Sí.
+[ENTREVISTADOR]: A pesar de esa prioridad, si no existió pago, todavía no se le puede asignar turno ni nada por elegir, incluso se está esperando la hora social.
+[ENTREVISTADOR]: el proceso es el mismo ahí la obra social se va a despedir más rápido volviendo a los lotes si querés en los lotes 5 aparece este pompe se manda en este lote aprovechando o se manda solo?
+[PRODUCT OWNER]: no, se manda todo el lote el único caso que se manda sin que sean 10 es que aparezca un pompe urgente le llamamos así, pompe urgente
+[ENTREVISTADOR]: Sí, es el mismo, lo único que cambia es que el consentimiento informado lo firma el padre en vez del niño.
+[ENTREVISTADOR]: El mail asociado al de los padres, digamos.
+[PRODUCT OWNER]: Para el sistema es como si fuera el padre el paciente.
+[PRODUCT OWNER]: Perdón, no.
+[PRODUCT OWNER]: Los datos son los datos del paciente.
+[PRODUCT OWNER]: Pero el que hace el proceso es el padre.
+[ENTREVISTADOR]: En el caso de los lotes, más allá del caso especial de que haya un estudio de pompe para un menor de 4 meses, ¿se envían apenas se consigue un lote de 10 y ya se envía a Corea?
+[PRODUCT OWNER]: No.
+[PRODUCT OWNER]: Cuando llega un pompe urgente...
+[PRODUCT OWNER]: Se manda el lote aunque no esté completo.
+[ENTREVISTADOR]: Claro, en el caso de que haya un pompe.
+[ENTREVISTADOR]: Y en el caso estándar de que no haya un pompe.
+[PRODUCT OWNER]: Se espera que se completen 10.
+[PRODUCT OWNER]: Porque si no nos mata FedEx.
+[ENTREVISTADOR]: Son 10 envíen de una.
+[PRODUCT OWNER]: Sí.
+[PRODUCT OWNER]: No.
+[PRODUCT OWNER]: Hay que hacer todo el proceso de envío a Corea.
+[ENTREVISTADOR]: Claro, se mandan de una a Corea.
+[PRODUCT OWNER]: Sí.
+[ENTREVISTADOR]: Perfecto.
+[ENTREVISTADOR]: ¿Hay más detalles sobre eso?
+[PRODUCT OWNER]: Bueno, ya está el trono, así que... Sí, sí, faltaba.
+[PRODUCT OWNER]: Es la partidita que faltaba.
+[PRODUCT OWNER]: La pieza que faltaba del rompecabezas.
+[PRODUCT OWNER]: Sí, FedEx tiene un módulo al cual yo le mando un programa, una hora de retiro para que lo pase a retirar mi paquete.
+[PRODUCT OWNER]: Un día y una hora de retiro
+[PRODUCT OWNER]: y lo que me pide FedEx es que yo le pase una URL donde tiene que impactar para que esas muestras pasen al próximo estado como que están en viaje a Corea entonces van a hablar con este módulo le van a decir día, hora, URL del sample set y automáticamente eso va a impactar a esa hora
+[PRODUCT OWNER]: Simulando que lo pasaron a buscar y va a cambiar de estado todos los samples de ese sample set y el sample set también.
+[ENTREVISTADOR]: ¿Puede llevar más un sample set?
+[PRODUCT OWNER]: No.
+[PRODUCT OWNER]: Cada uno es un paquete aparte.
+[ENTREVISTADOR]: ¿El programa de eso debe ser administrativo?
+[PRODUCT OWNER]: Sí.
+[PRODUCT OWNER]: Lo va a definir.
+[PRODUCT OWNER]: Y eso no es por turnos.
+[PRODUCT OWNER]: directamente lo definen.
+[PRODUCT OWNER]: Bien.
+[ENTREVISTADOR]: Con el tema de las prioridades, igual llega el pompe, mando luego RL, mando todo, pero tengo que esperar de igual forma que llegue... Que pase FedEx, sí, eso sí, lo mismo, ahí no cambia nada.
+[ENTREVISTADOR]: Y si en el medio llegase otra sample...
+[ENTREVISTADOR]: ¿Lo tengo que agregar al lote?
+[ENTREVISTADOR]: No, no, no.
+[PRODUCT OWNER]: Una vez que el lote ya cambió de estado, porque imagínate que ahí lo que hacemos nosotros es metemos todo dentro de la bolsa, la bolsa va con la autorización, se sella y ya no se puede abrir.
+[PRODUCT OWNER]: Sí.
+[ENTREVISTADOR]: Con esto de que un administrativo tiene que darle la información a FedEx, ¿es empleable?
+[ENTREVISTADOR]: sella con los 10, tienen que ahora esperar que un administrativo cargue, le dé la información a la API de FedEx.
+[PRODUCT OWNER]: Sí, es como que organiza el retiro, programa el retiro.
+[ENTREVISTADOR]: O sea que sería un estado más donde se espera el retiro.
+[ENTREVISTADOR]: Con respecto al horario que da el administrador al testigo, ¿hay alguna restricción de horarios o puede ser...?
+[PRODUCT OWNER]: Es la misma, de 9 a 18, porque es el horario en el que atendemos.
+[ENTREVISTADOR]: Funciona igual para los transportistas.
+[PRODUCT OWNER]: Sí.
+[ENTREVISTADOR]: Perdón, esto es en esa viernes, ¿no?
+[ENTREVISTADOR]: Sí, en esa viernes.
+[PRODUCT OWNER]: Sí, no, nosotros trabajamos en una viernes.
+[PRODUCT OWNER]: Podríamos complicarlo con un pompe urgente sábado, pero lo vamos a dejar.
+[PRODUCT OWNER]: Va a haber un chatbot para pacientes, pero también hay un equipo trabajando en eso.
+[PRODUCT OWNER]: Así que ustedes, desde el sistema central, van a poder hablar, van a poder mostrar la pantallita y cuando les haga la pregunta el paciente, lo van a delegar en este chatbot.
+[PRODUCT OWNER]: Porque es un chatbot que está preparado para dar respuestas sobre estas cinco patologías.
+[PRODUCT OWNER]: ¿Qué es mejor que ChatGPT?
+[ENTREVISTADOR]: No, mamón, porque allá hemos consultado días de la semana que trabajan y qué pasa con los feriados.
+[PRODUCT OWNER]: Lunes a viernes y los feriados no tienen que aparecer como turnos de extracción.
+[PRODUCT OWNER]: Ni tampoco hay orden del día para el extracionista, para el motoquero, el transportista.
+[ENTREVISTADOR]: ¿Para este chatbot puede delegarte a hablar con alguna persona o algo?
+[PRODUCT OWNER]: No, no, no, no.
+[PRODUCT OWNER]: Y por ese estado no se preocupen porque está el equipo este trabajando.
+[PRODUCT OWNER]: Ustedes le van a tirar la pregunta y van a recibir una respuesta.
+[PRODUCT OWNER]: Y se la van a mostrar en la interfaz gráfica al usuario.
+[PRODUCT OWNER]: No más que eso.
+[PRODUCT OWNER]: Si alguno quiere hacer por WhatsApp, lo puede hacer también.
+[ENTREVISTADOR]: ¿Todos los recordatorios y los resultados, o sea, la comunicación con el paciente siempre vía mail?
+[PRODUCT OWNER]: Estaría bueno, creo que en algún pasado se los comenté, que le aparezcan avisos en el mismo sistema al paciente o a cualquiera de estos roles de que tiene algo pendiente.
+[PRODUCT OWNER]: Eso estaría bueno.
+[PRODUCT OWNER]: O sea, una lista de avisos.
+[ENTREVISTADOR]: ¿Nunca al número celular del paciente?
+[PRODUCT OWNER]: ¿Nunca al número celular del paciente?
+[ENTREVISTADOR]: Claro, nunca al WhatsApp del paciente.
+[PRODUCT OWNER]: Como opcional, sí.
+[PRODUCT OWNER]: Pero sí que me vas a cobrar carísimo, así que no.
+[ENTREVISTADOR]: Todo incrementa los costos.
+[PRODUCT OWNER]: Así que esa parte la dejamos.
+[PRODUCT OWNER]: Sí, la del teléfono que les dije del laboratorio central, donde se va a avisar de que una muestra fue tomada.
+[PRODUCT OWNER]: Eso sí.
+[PRODUCT OWNER]: Eso necesita automatizarlo porque los administrativos con los
+[PRODUCT OWNER]: los administrativos del laboratorio de extracción no se comunican, se comunican mal.
+[PRODUCT OWNER]: Entonces, necesito automatizar esa parte.
+[PRODUCT OWNER]: Si se lo juro de otra manera, bienvenida.
+[PRODUCT OWNER]: No quiero que haya intervención de personas.
+[PRODUCT OWNER]: Una pregunta más.
+[PRODUCT OWNER]: Creo que ya abrimos todo.
+[ENTREVISTADOR]: ¿Se faltó algo más por comentar?
+[PRODUCT OWNER]: Estoy tentado, pero no.
+[PRODUCT OWNER]: Por ahora eso es lo que sé.
+[PRODUCT OWNER]: Después capaz aparece algo más y les aviso.
+[PRODUCT OWNER]: Sobre los módulos...
+[PRODUCT OWNER]: Los equipos estos ya vamos a profundizar en una nueva reunión.
+[PRODUCT OWNER]: Ahí les vamos a dar más detalle de cada uno de los módulos.
+[PRODUCT OWNER]: Pero se los comenté acá para que sepan que ustedes desde el core van a tener que interactuar con todos ellos.
+[ENTREVISTADOR]: Bueno, perfecto.
+[ENTREVISTADOR]: Muy bien.
+[PRODUCT OWNER]: Gracias.
