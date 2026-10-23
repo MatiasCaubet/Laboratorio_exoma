@@ -1,0 +1,821 @@
+[SPEAKER_01]: Bueno, el partido estuvo complicado.
+[SPEAKER_05]: Bueno, te presento a los que te van a entrevistar.
+[SPEAKER_05]: Vamos a hacer primero dos preguntas de ellos y después en algún momento abrimos para que el resto también te pregunte así.
+[SPEAKER_01]: Bueno, perfecto.
+[SPEAKER_05]: Vamos a aprovechar.
+[SPEAKER_01]: Dale.
+[SPEAKER_01]: Bueno, buenas tardes.
+[SPEAKER_01]: No se escuchó.
+[SPEAKER_01]: ¿Quién arranca con las preguntas?
+[SPEAKER_11]: Yo soy Nibiraz.
+[SPEAKER_11]: Y para empezar, te vamos a preguntar cuál es el nombre del laboratorio.
+[SPEAKER_01]: No lo definí todavía, así que lo pueden definir ustedes.
+[SPEAKER_10]: Bien.
+[SPEAKER_10]: Yo le quería consultar si tiene algún logo que los identifique.
+[SPEAKER_01]: No lo tenemos definido todavía, pero tiene que contener sí o sí la molécula de ADN.
+[SPEAKER_11]: Perfecto.
+[SPEAKER_11]: ¿Tienen definida una paleta de colores?
+[SPEAKER_01]: Tampoco, pero ponganla.
+[SPEAKER_02]: ¿Cómo va, Agustín?
+[SPEAKER_02]: ¿Y los horarios en que trabaja el laboratorio?
+[SPEAKER_01]: El horario depende de la actividad que les voy a contar después que estemos haciendo, pero para la toma de muestras, o sea, para las extracciones, es de 9 a 18 horas.
+[SPEAKER_01]: De todas maneras, la toma de la muestra se puede realizar en 100 laboratorios de extracción que están distribuidos a lo largo de todo el país.
+[SPEAKER_01]: Y todos manejan el mismo horario.
+[SPEAKER_07]: ¿Quiénes interactúan con el sistema?
+[SPEAKER_01]: Varios roles.
+[SPEAKER_01]: Les voy a ir diciendo lo que me acuerdo ahora, después, mientras charlemos, seguramente aparezcan otros.
+[SPEAKER_01]: Por lo pronto, los médicos que nos derivan los estudios, a los cuales llamamos médicos tratantes.
+[SPEAKER_01]: Son los médicos que tienen la consulta inicial con un paciente, sospechan una de las enfermedades con las que trabajamos, que son enfermedades genéticas,
+[SPEAKER_01]: Y en tal caso nos derivan al paciente.
+[SPEAKER_12]: ¿Y qué estudio realizan ahora todavía?
+[SPEAKER_01]: Nos vamos a concentrar en este sistema, porque es lo que tenemos que resolver hoy en día, en el exoma clínico.
+[SPEAKER_01]: El exoma clínico nos permite analizar el ADN del paciente.
+[SPEAKER_01]: El ADN...
+[SPEAKER_01]: Es como una palabra muy larga, de 3.000 millones de letras, donde cada letra, cada posición, puede tomar cuatro posibles valores.
+[SPEAKER_01]: Una A, una C, una T o una G, que son las bases nucleotídicas.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: Y dentro de esa gran palabra, dentro de esa gran palabra, tenemos regiones distinguidas que se llaman genes.
+[SPEAKER_01]: Es decir que un gen es una subsecuencia de esa gran palabra.
+[SPEAKER_01]: También utilizando las mismas letras A, C, T, G. ¿Y por qué digo que son regiones distinguidas?
+[SPEAKER_01]: Porque en esta subsecuencia están codificadas las instrucciones para generar determinadas proteínas.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: Por ende, si yo tengo una...
+[SPEAKER_01]: variante patogénica una mutación en este gen esta instrucción va a ser incorrecta y por ende la proteína podría llegar a ser incorrecta o no funcional ¿si?
+[SPEAKER_01]: entonces lo que hacemos en el estudio respondiendo a tu pregunta es poder leer todos los genes del ADN ¿si?
+[SPEAKER_01]: tomamos una muestra de sangre a partir de la muestra de sangre se lee este ADN ¿va?
+[SPEAKER_00]: Bien.
+[SPEAKER_00]: Antes habíamos mencionado que los estudios llegan a través de los médicos tratantes.
+[SPEAKER_00]: ¿Esa es la única manera que tienen de llegar o tienen alguna otra manera?
+[SPEAKER_01]: Es la única manera.
+[SPEAKER_01]: Siempre tiene que haber un médico tratante que dé de alta el estudio.
+[SPEAKER_01]: Perfecto.
+[SPEAKER_09]: ¿Hay alguna prioridad en el estudio?
+[SPEAKER_01]: No.
+[SPEAKER_01]: Es por orden de llegada.
+[SPEAKER_11]: Bien.
+[SPEAKER_11]: ¿Y qué etapas tendrían cada estudio?
+[SPEAKER_11]: ¿Se le inicia al médico...?
+[SPEAKER_11]: ¿Llena el laboratorio?
+[SPEAKER_01]: Sí.
+[SPEAKER_11]: ¿Y ahí?
+[SPEAKER_01]: Y después se hace todo el procesamiento.
+[SPEAKER_04]: ¿Y qué datos involucra ese procesamiento?
+[SPEAKER_01]: Bien.
+[SPEAKER_01]: Una vez que se da de alta el estudio...
+[SPEAKER_01]: Los datos que va a completar el médico para dar de alta el estudio son el paciente, o sea, tiene que elegir el paciente para el cual se hace el estudio, se pide el estudio.
+[SPEAKER_01]: Si el paciente no existe, lo tiene que dar de alta.
+[SPEAKER_01]: Y además va a elegir la lista de genes que quiere evaluar y si quiere evaluar o no hallazgos secundarios.
+[SPEAKER_01]: la lista de genes va a depender de la patología que esté sospechando ¿está bien?
+[SPEAKER_01]: ¿por qué?
+[SPEAKER_01]: porque cada patología está determinada por un mal funcionamiento de una proteína específica y por ende si yo estoy sospechando que hay un problema en el ADN tengo que ir a buscar si hay una mutación en el gen que corresponde a esa proteína que está funcionando mal
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: ¿Alguna pregunta de eso?
+[SPEAKER_01]: Se entendió.
+[SPEAKER_01]: Una vez que se da de alta el estudio, tenemos que emitir el presupuesto para que le aparezca al paciente.
+[SPEAKER_01]: Eso lo va a hacer el administrativo del laboratorio.
+[SPEAKER_01]: Ahí me acordé que ahora aparece otro rol.
+[SPEAKER_01]: Entonces, hasta ahora apareció el médico y el administrativo.
+[SPEAKER_12]: El paciente también tiene una vinculación con el sistema.
+[SPEAKER_01]: El paciente también tiene una vinculación con el sistema.
+[SPEAKER_01]: En el momento que el médico derivante lo da de alta, le va a llegar un mail...
+[SPEAKER_01]: con un usuario y una contraseña para poder acceder al sistema con un perfil, con una vista específica para paciente.
+[SPEAKER_01]: Lo primero que tiene que suceder es pedirle el cambio de contraseña.
+[SPEAKER_12]: ¿Se le puede hacer más un estudio a un mismo paciente entonces?
+[SPEAKER_12]: ¿Podría pasar?
+[SPEAKER_01]: Podría pasar si hay alguna falla o alguna sospecha de algo que no se detectó, pero el ADN con el que venimos es el mismo en todas las células de nuestro organismo, excepto en algún tejido que haya sufrido una mutación, pero no este tipo de enfermedades.
+[SPEAKER_01]: En las enfermedades genéticas, la modificación en el gen está en todas nuestras células.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_02]: Una pregunta sobre eso.
+[SPEAKER_02]: Cuando...
+[SPEAKER_02]: El médico selecciona los genes en los que van a buscar y tiene la opción de marcar los secundarios.
+[SPEAKER_02]: ¿Hay algún delay temporal entre la entrega de unos resultados y los otros?
+[SPEAKER_02]: ¿O se entrega todo junto?
+[SPEAKER_02]: ¿Es el mismo proceso?
+[SPEAKER_02]: ¿O en qué lo diferencia?
+[SPEAKER_01]: Bien, es una buena pregunta.
+[SPEAKER_01]: La información del ADN llega toda junta, ¿está bien?,
+[SPEAKER_01]: O sea que tenemos la información de todos los genes de nuestro ADN.
+[SPEAKER_01]: Y el análisis posterior que se hace, que ya les voy a explicar más adelante, se hace todo junto.
+[SPEAKER_01]: O sea que se van a analizar los genes que corresponden a la patología sospechada y en caso de que el médico haya marcado hallazgos secundarios, los genes que correspondan a los hallazgos secundarios.
+[SPEAKER_01]: Para determinar cuáles son los genes que hay que estudiar según la patología y para detectar cuáles son los genes de los hallazgos secundarios, hay un módulo específico al cual puedo consultar con una API.
+[SPEAKER_00]: ¿Cuál sería ese módulo?
+[SPEAKER_01]: Se llama Bioinformática API.
+[SPEAKER_01]: Y lo vamos a discutir en detalle en una próxima sesión.
+[SPEAKER_01]: Probablemente hay un equipo que está pensando en desarrollarlo.
+[SPEAKER_01]: Así que por ahora no se tienen que preocupar.
+[SPEAKER_01]: Asuman que existe y después lo ven.
+[SPEAKER_12]: ¿Y cómo finaliza todo este exoma clínico?
+[SPEAKER_12]: ¿En qué momento se termina?
+[SPEAKER_12]: ¿Ya no hay más investigaciones?
+[SPEAKER_12]: ¿Libera el paciente?
+[SPEAKER_01]: El exoma...
+[SPEAKER_01]: Se analiza y se informa al médico y se envía el resultado.
+[SPEAKER_01]: También queda disponible para que el paciente lo pueda bajar.
+[SPEAKER_01]: ¿Sería dentro de la misma página o por mail?
+[SPEAKER_01]: No, en la misma página.
+[SPEAKER_01]: Y le tendría que llegar un mail con un aviso diciendo que ya está el resultado de su exoma.
+[SPEAKER_04]: ¿Tiene algún formato específico el resultado?
+[SPEAKER_01]: Es en formato PDF.
+[SPEAKER_01]: Después yo tengo una plantilla, se las puedo pasar.
+[SPEAKER_01]: Lo que va a contener es si el resultado dio positivo o dio negativo, cuál fue la variante genética que presentaba el paciente.
+[SPEAKER_01]: Una variante genética se define como cualquier producto
+[SPEAKER_01]: Letra del genoma del paciente que sea diferente al genoma de referencia, al genoma humano.
+[SPEAKER_01]: El genoma humano lo que me dice es para cada posición de esas 3.000 millones de posiciones, ¿cuál es la letra más representativa?
+[SPEAKER_01]: en la especie humana, que es la que nos interesa a nosotros.
+[SPEAKER_01]: Entonces, teniendo el genoma de referencia y teniendo el ADN del paciente, yo puedo conocer cuáles son las variantes que presenta el paciente.
+[SPEAKER_01]: No necesariamente todas esas variantes son patogénicas, es decir, que causan enfermedad.
+[SPEAKER_01]: Algunas pueden ser benignas, algunas pueden ser inocuas y algunas pueden ser patogénicas.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: O sea que las variantes las podemos clasificar en esas tres categorías.
+[SPEAKER_01]: Y voy a agregar una cuarta categoría que se llama...
+[SPEAKER_01]: VUS que quiere decir variante significado incierto es decir que no hay evidencia médica y científica suficiente para decir que es patogénica o que es benigna volviendo un poco para atrás para poder armar un poco la cronología de cómo funciona en un primer momento dijiste que es el médico el que da de alta sí
+[SPEAKER_09]: Y después dijiste que se manda un presupuesto al paciente.
+[SPEAKER_09]: ¿Qué sigue después de eso?
+[SPEAKER_09]: Bien.
+[SPEAKER_09]: El pago.
+[SPEAKER_01]: El pago.
+[SPEAKER_01]: Bien.
+[SPEAKER_01]: Ahí está.
+[SPEAKER_01]: Perfecto.
+[SPEAKER_01]: ¿Qué querés saber del presupuesto?
+[SPEAKER_09]: O sea, ¿cómo se lo mandás?
+[SPEAKER_09]: ¿Trabajas con obras sociales?
+[SPEAKER_09]: ¿Se lo financia el paciente?
+[SPEAKER_01]: Bien.
+[SPEAKER_01]: Perfecto.
+[SPEAKER_01]: Están las dos modalidades.
+[SPEAKER_01]: Lo puede cubrir la obra social...
+[SPEAKER_01]: O lo puede pagar de manera particular.
+[SPEAKER_01]: Cada obra social tiene un porcentaje de cobertura diferente.
+[SPEAKER_01]: La lista de obras sociales con las que trabajamos y los porcentajes están definidos en una API, en un módulo que ya tenemos armado, que va a armar un equipo con el cual vamos a incorporar.
+[SPEAKER_01]: Así que pueden utilizar esa API para poder consumirlo y mostrárselo al usuario.
+[SPEAKER_01]: Y en el caso de que sea particular, el usuario va a acceder a la página para poder realizar el pago.
+[SPEAKER_01]: El pago en principio va a ser simulado, porque todavía no tenemos Mercado Libre puesto a punto, así que por ahora me alcanza con que simulen que pagó X plato.
+[SPEAKER_01]: Lo que sí es importante es que quede un registro financiero de todas las operaciones porque más adelante voy a querer desarrollar un tablero de control y quiero saber cuánta plata tengo, cuánta deuda tengo por obra social, por paciente.
+[SPEAKER_01]: Así que esa es la información que necesito registrar desde el principio.
+[SPEAKER_04]: ¿Con respecto?
+[SPEAKER_09]: No, seguí desarrollando.
+[SPEAKER_09]: O sea, después de que el paciente paga, ¿qué pasa?
+[SPEAKER_01]: Bien.
+[SPEAKER_01]: ¿Nada más sobre eso?
+[SPEAKER_01]: Bueno, voy a decir con vos.
+[SPEAKER_01]: Una vez que el paciente paga, va a tener que elegir un turno en alguna de los 100 centros de extracción que tenemos a lo largo de todo el país.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_04]: ¿cómo funciona el sistema de turnos?
+[SPEAKER_01]: bien, perfecto los turnos se dan cada 15 minutos cada centro de extracción tiene su propio turnero entonces el usuario va a tener que poder visualizar en un mapa todos los centros de extracción y una vez que elige un centro de extracción que sea el que más cercano le quede va a tener que elegir alguno de los turnos libres que tiene
+[SPEAKER_12]: Por turno es una sola persona en cada centro.
+[SPEAKER_01]: Exacto, exactamente.
+[SPEAKER_01]: Y el horario es de 9 a 18, como les dije al principio.
+[SPEAKER_10]: Yo me quería hacer una consulta respecto al paso en el que un médico da de alta a un cliente, en caso de que todavía no exista en el sistema.
+[SPEAKER_01]: ¿Un paciente decís?
+[SPEAKER_10]: A un paciente, perdón.
+[SPEAKER_10]: ¿Da de alta al paciente utilizando cuáles datos?
+[SPEAKER_01]: Muy bien.
+[SPEAKER_01]: El DNI, el nombre, el apellido...
+[SPEAKER_01]: el teléfono de contacto, el mail, el diagnóstico presuntivo, que puede ser alguna de las cinco patologías que manejamos, el resumen de la historia clínica del paciente, que me contaron que hay una tecnología nueva que yo puedo grabar,
+[SPEAKER_01]: ...y que automáticamente me transcriba el texto... ...eso me gustaría tenerlo dentro del sistema... ...si puede ser... ...porque me resulta más cómodo poder grabar... ...que poder escribirlo... ...la lista de síntomas... ...que tiene el paciente... ...está bien... ...y la lista de síntomas... ...no quiero que las escriba a mano... ...las quiero...
+[SPEAKER_01]: utilizando un estándar de terminología médica que se llama SNOMED.
+[SPEAKER_01]: Entonces, la idea es que no pase que un médico ponga dolor de cabeza y otro ponga cefalea.
+[SPEAKER_01]: Sino que todos codifiquen el mismo síntoma de la misma manera para después poder sacar estadísticas.
+[SPEAKER_01]: Pero también tengo un equipito que ya está trabajando en eso que se va a encargar de toda la parte de Snow.
+[SPEAKER_01]: Entonces si quieren consultar todos los términos médicos ya van a estar importados en esa base de datos y lo van a poder mostrar.
+[SPEAKER_01]: Ese equipo ya se está rompiendo la cabeza en ver cómo incorpora a la base de datos los términos médicos.
+[SPEAKER_01]: Está investigando el tema.
+[SPEAKER_07]: Hablaste sobre cinco patologías.
+[SPEAKER_07]: ¿Tienen distintas formas de tratarse?
+[SPEAKER_01]: Sí, eso es importante, cuáles son las cinco patologías, porque es un dato que va a tener que elegir.
+[SPEAKER_01]: Y en base a la patología que sospeche, como les dije recién, va a ser el gen que se va a evaluar.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: Entonces...
+[SPEAKER_01]: Las patologías que podemos atender se llaman patologías lisosomales.
+[SPEAKER_01]: En una célula tenemos el núcleo y tenemos estos lisosomas que se encargan de degradar y de reciclar desechos internos de la célula.
+[SPEAKER_01]: Cuando esos misosomas funcionan mal, porque hay alguna proteína que los compone que funcionan mal, esos desechos se acumulan y se produce una patología.
+[SPEAKER_11]: ¿Está bien?
+[SPEAKER_01]: Entonces, dependiendo de cuál es la proteína que está funcionando mal, será la patología que se produce.
+[SPEAKER_01]: Entonces, las cinco con las que queremos trabajar son enfermedad de Fabry, enfermedad de Pompe, mucopolisacaridosis 1, mucopolisacaridosis
+[SPEAKER_01]: y ASMD cada una de estas provoca difunción en uno o más órganos que no son exactamente los mismos ¿un paciente solo puede tener una de esas cinco patologías o puede tener más de una?
+[SPEAKER_01]: podría tener mala suerte de tener más de una con lo cual podría sospechar más de una y podría llegar a pedir que se analice más de un gen eso se debería analizar en el mismo turno que analizar el paciente
+[SPEAKER_01]: Podría pasar que el médico no lo pidió pensando que era cantado que iba a ser Fabri, le dio negativo y después a los dos años dice, che, me parece que es bucopolisacaridosis, voy a volver a pedir el exome.
+[SPEAKER_01]: Eso podría pasar.
+[SPEAKER_01]: Es una buena pregunta y en realidad se me ocurre ahora una funcionalidad que en realidad no se hace todo el proceso completo.
+[SPEAKER_01]: se hace solamente un reanálisis de su estudio.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: Porque no tenemos que volver a sacar sangre, ni tenemos que volver a hacer la lectura del ADN, porque el ADN, como les comenté, es exactamente el mismo.
+[SPEAKER_01]: Lo que hay que hacer es volver a analizar otros genes de ese mismo exoma, que no se hicieron en esa oportunidad.
+[SPEAKER_12]: Entonces cada paciente va a tener un historial de todos los estudios que se le hicieron, accesible en el mismo exoma.
+Sí, sí.
+[SPEAKER_01]: Va a ser poco probable que tenga más de uno, pero podría pasar.
+[SPEAKER_01]: Y, si me permiten, cierro una pregunta que me han hecho sobre los datos que tenemos que registrar del paciente.
+[SPEAKER_01]: Les comenté entonces la lista de síntomas en diagnóstico presuntivo.
+[SPEAKER_01]: Y...
+[SPEAKER_01]: Algo que nos interesa mucho en estos tipos de patologías es el familiograma.
+[SPEAKER_01]: Es decir, un dibujo, también se conoce como genograma, un dibujo sobre la familia.
+[SPEAKER_01]: ¿Por qué?
+[SPEAKER_01]: Porque como es una enfermedad genética hay un patrón de herencia específico.
+[SPEAKER_01]: Entonces podría pasar de que haya familiares con riesgo aumentado para esta patología.
+[SPEAKER_01]: Entonces queremos registrar cuando damos de alta a un paciente cómo está conformada su familia.
+[SPEAKER_01]: Pero tengo un equipo trabajando en armado de familiograma.
+[SPEAKER_01]: Así que ustedes van a tener que hablar con esa API y pasarle cada uno de los parentescos y van a recibir como resultado, se están rompiendo la cabeza los que están haciendo familiograma, van a recibir como resultado un PDF con el familiograma.
+[SPEAKER_01]: Entonces para cada uno de estos familiares van a tener que indicar
+[SPEAKER_01]: el parentesco, el nombre de ese pariente, la lista de síntomas y si ya tiene o no tiene un diagnóstico hecho de alguna de estas patologías.
+[SPEAKER_01]: Para cada familiar.
+[SPEAKER_01]: Entonces el médico va a tener que dar de alta cada uno de los familiares y cuando termine de cargar a todos los familiares se lo van a mandar a esta API y la API le va a devolver un PDF que lo van a asociar al paciente.
+[SPEAKER_12]: Eso último no es necesario para la creación y para la realidad del paciente, que el paciente pueda pedir turnos, que exista la plataforma.
+[SPEAKER_01]: No, no, no, se hace cuando se da alta paciente.
+[SPEAKER_01]: En la misma consulta yo le interrogo sobre su vida y sobre su familia, sobre su salud y sobre su familia.
+[SPEAKER_01]: El turno es algo que está afuera del consultorio.
+[SPEAKER_12]: Claro, pero para que exista el paciente y que salga el turno, ese paciente va a tener que ir con su familia.
+[SPEAKER_01]: Totalmente, porque acuérdense que el inicio de todo esto, el contexto de inicio es una consulta médica.
+[SPEAKER_01]: entonces vamos a aprovechar esa consulta médica porque capaz que el paciente después no vuelve entonces quiero aprovechar esa consulta médica para ver si tiene otros familiares a los cuales yo tendría que escrinear escrinear es hacerle el test cuando yo tengo una sospecha perdón ahí voy con cierro esto y voy con tu pregunta
+[SPEAKER_01]: Y el último dato que registramos del paciente, por lo menos de los datos que se me vienen ahora, es si la sospecha de esta patología es una sospecha clínica, porque yo estoy viendo los síntomas del paciente, o si es una sospecha familiar.
+[SPEAKER_01]: Por ejemplo...
+[SPEAKER_01]: Viniste vos como paciente, me dijiste que tenés un primo y por el patrón de herencia tu primo tiene riesgo aumentado, entonces yo te voy a sugerir, ¿por qué no le decías a tu primo que me venga a ver?
+[SPEAKER_01]: Viene tu primo sin ningún tipo de síntoma, pero con tu diagnóstico confirmado.
+[SPEAKER_01]: Si hicimos el estudio te dio positivo.
+[SPEAKER_01]: Entonces viene tu primo y yo no veo una sospecha clínica, pero veo una sospecha familiar.
+[SPEAKER_01]: entonces tenemos que marcar si es una sospecha clínica o si es una sospecha familiar en el caso del familiograma eso es obligatorio subirlo cuando se da de alta a un paciente pero si el paciente no puede dar esa información queda sin nada no va a saber de alta a ningún familiar va a haber una sección de familiares esa sección va a estar vacía
+[SPEAKER_01]: eso nos pasa con frecuencia porque los pacientes a veces no quieren brindar la información de sus familiares o dicen yo no sé si mi primo quiere que yo cuente o no quiere que lo contacte para que venga al médico eso nos pasa seguido ¿el estudio?
+[SPEAKER_01]: no nada más que eso
+[SPEAKER_01]: Una cosa importante es que si bien la lista de genes viene determinada por esta API que les comenté, yo les dije que les voy a pasar la patología y me va a devolver el gen que está asociado, el médico podría manualmente agregar genes nuevos.
+[SPEAKER_01]: Porque puede ser que sospeche algo por afuera de estas 5, igual lo quiere analizar.
+[SPEAKER_01]: más costo para el paciente, pero quizá vale la pena, porque el análisis es más caro.
+[SPEAKER_02]: Hablando de los costos, una vez que paga el paciente y asiste al turno, antes del informe médico, ¿el único paso es hacer el estudio o tienen algún paso intermedio?
+[SPEAKER_01]: No, tenemos todo el tema de logística.
+[SPEAKER_01]: es bastante complicada la logística pero está todo en el medio ¿podés contarnos más sobre eso?
+[SPEAKER_01]: bien si te hace más fácil poner un ejemplo capaz nos sirve para poder entenderlo bueno, perfecto una vez que el paciente eligió el turno
+[SPEAKER_01]: José, para ponerte el ejemplo, va a acudir al laboratorio.
+[SPEAKER_01]: Nosotros en este sistema no vamos a tener un control de...
+[SPEAKER_01]: de toda la previa a que el paciente acuda al laboratorio a tomarse la muestra.
+[SPEAKER_01]: Reservó el turno y es responsabilidad de él.
+[SPEAKER_01]: Bueno, me podrían agregar ahí un recordatorio.
+[SPEAKER_01]: Estaría bueno eso, que haya un recordatorio para el paciente de que tiene un turno para tal fecha.
+[SPEAKER_01]: Y una vez que se tomó la muestra...
+[SPEAKER_01]: Quiero, porque tengo un problema con los administrativos de que se olvidan de registrar que un paciente fue a tomarse la muestra o el laboratorio de extracción no le avisa a la gente del área central.
+[SPEAKER_01]: Entonces me dijeron que se pueden hacer los bots, que son más o menos sencillos.
+[SPEAKER_01]: Entonces yo quiero tener un número en el laboratorio y que automáticamente cuando...
+[SPEAKER_01]: se registra que el paciente ya se tomó la muestra, automáticamente me llega un mensaje a ese número y que el estado del estudio pase a listo para retirar.
+[SPEAKER_01]: Lo que hacía hasta ahora era que una persona del laboratorio me llamaba por teléfono a la secretaria mía y le decía, recién vino José, ya está la muestra lista para retirar.
+[SPEAKER_01]: Pero me ha pasado varias veces que se olvidan de avisar y tengo cuatro días la muestra parada en el laboratorio de extracción.
+[SPEAKER_01]: Entonces quiero automatizar ese proceso.
+[SPEAKER_01]: ¿Está bien?
+Mencionaste el estado listo para retirar.
+[SPEAKER_07]: ¿Existen otro tipo de estados para el estudio?
+[SPEAKER_01]: Bueno, hasta acá son todos los estados que les fui mencionando.
+[SPEAKER_01]: Siempre un estudio está en un estado puntual.
+[SPEAKER_01]: Arrancamos con el estado creado, después pasa en estado para turno sacado y después tenemos este estado de listo para retirar.
+[SPEAKER_09]: Recién mencionaste el área central.
+[SPEAKER_01]: Sí.
+[SPEAKER_01]: Si bien estamos distribuidos en todo el país para tomar muestras de sangre, tenemos un laboratorio central donde vienen todas las muestras.
+[SPEAKER_01]: Porque la lectura del ADN la hacemos en Corea.
+[SPEAKER_01]: Entonces no podemos mandar de cada punto del país a Corea.
+[SPEAKER_01]: Unificamos todo en un solo lugar y después de ahí salen todas las muestras juntas.
+[SPEAKER_01]: ...no salen todas juntas... ...salen de alotes... ...exactamente... ...y eso lo maneja el sistema también... ...o queda por fuera... ...sí, eso lo maneja el sistema... ...cuando... ...las muestras van llegando... ...al laboratorio central... ...se van armando lotes... ...de a 10 muestras... ...y se envían de a 10 muestras... ...si no se llega a 10 muestras...
+[SPEAKER_01]: aún si terminó el día hay que esperar al día siguiente para completar ese lote de 10 porque si no nos cobran carísimo el shipping en cambio cuando tenemos 10 muestras el shipping es gratis entonces no podemos pagar ese costo bien
+[SPEAKER_01]: llega directamente un PDF por mail que lo va a recibir la secretaria por fuera del sistema para cada uno de los pacientes donde se indican las variantes que presenta el paciente y el diagnóstico presuntivo.
+[SPEAKER_01]: Ese dato, esa información, la va a cargar en el sistema el administrativo del laboratorio.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: O sea, no necesito que automaticen nada, sino que el paso siguiente, una vez que se envió a Corea, es cargar el resultado.
+[SPEAKER_09]: ¿Entonces lo carga una secretaria?
+[SPEAKER_01]: No quiero hablar de secretaria, sino el administrativo.
+[SPEAKER_01]: El administrativo laboratorio, que es el que les vengo mencionando anteriormente.
+[SPEAKER_12]: Se encarga de cargar a cada paciente.
+[SPEAKER_01]: Exactamente.
+[SPEAKER_12]: No hay carga automática.
+[SPEAKER_01]: Eso sí puede venir de manera separada.
+[SPEAKER_01]: Se arman lotes de 10, pero los resultados, una vez que llegó a Corea, ese lote se separa y cada estudio vuelve a ser individual.
+[SPEAKER_01]: Porque puede ser que un estudio demore más que otro, puede ser que el ADN de uno no esté correcto y haya que pedir...
+[SPEAKER_01]: Bueno, esa parte no es necesaria que la modenen, pero quiero que se queden con esa idea de que no necesitamos manejar como lote los resultados.
+[SPEAKER_01]: Los resultados son individuales de cada estudio.
+[SPEAKER_12]: ¿En el momento en el que se carga ese resultado se le avisa al médico, al paciente, a los dos?
+[SPEAKER_01]: A los dos.
+[SPEAKER_02]: ¿Hay alguna posibilidad de volver a un estadio previo en todo ese flujo del estudio?
+[SPEAKER_02]: Una vez que se avanza a un siguiente paso, ya no es posible volver a... Sí.
+[SPEAKER_01]: En algunos casos, la muestra, por alguna razón de mal mantenimiento, el ADN se puede haber desnaturalizado.
+[SPEAKER_01]: Entonces, cuando se intenta hacer el estudio, no hay ADN suficiente.
+[SPEAKER_01]: En ese caso, hay que volver a tomar la muestra para ese paciente.
+[SPEAKER_02]: ¿Y el costo?
+[SPEAKER_01]: No tiene costo para el paciente, porque fue un error nuestro, básicamente.
+[SPEAKER_12]: En un tema de presupuestos, ¿cómo funciona el sacar un turno?
+[SPEAKER_12]: ¿Se puede cancelar el turno?
+[SPEAKER_12]: Se puede cancelar el turno.
+[SPEAKER_12]: ¿En el caso de atenderse, cómo funciona?
+[SPEAKER_01]: No pasa nada, porque es como si fueras a hacerte un hemograma.
+[SPEAKER_01]: Lo que hacen los laboratorios de extracción, que en realidad son tercerizados,
+[SPEAKER_01]: es tomar la muestra de sangre.
+[SPEAKER_01]: No es que pierden un espacio, sino que no pasa nada.
+[SPEAKER_04]: ¿Se identifica por mail al paciente en caso de tener que volver a realizar un estudio?
+[SPEAKER_01]: Y al médico, exactamente.
+[SPEAKER_01]: Y el paciente va a tener que volver a sacar un turno.
+[SPEAKER_10]: ¿Y en el sistema se registra como un nuevo estudio?
+[SPEAKER_01]: No, es el mismo estudio.
+Respecto al turno, ¿se tiene que pagar para sacarlo el paciente?
+[SPEAKER_01]: No, no, se paga, a ver, sí, perdóname, no te doy un turno si no pagas, tenés que pagar si así.
+[SPEAKER_12]: Pero se paga el presupuesto en el turno, el presupuesto general, o sea, el presupuesto de la operación y no el turno que estás sacando.
+[SPEAKER_01]: Se paga, no, no, el turno de la extracción está incluido en el estudio.
+[SPEAKER_01]: el costo del estudio ya incluye la extracción es decir que una vez que el cliente paga recién ahí está habilitado para empezar el turno y no tiene más otro costo exactamente y de hecho cuando es por obra social el trámite tiene que ser autorizado hasta que no sea autorizado no avanza con el turno
+[SPEAKER_01]: La autorización la hace el administrativo.
+[SPEAKER_01]: Lo gestiona por afuera, por teléfono.
+[SPEAKER_01]: Le avisan y él carga directamente que ya fue autorizado ese estudio.
+[SPEAKER_01]: O rechazado.
+[SPEAKER_01]: Y en caso de que sea rechazado, se puede volver a... Bueno, ahí estaría bueno...
+[SPEAKER_01]: que el paciente pueda cargar una demanda asociada a ese estudio y pedir la reautorización.
+[SPEAKER_01]: Eso nos pasa muy seguido, porque las obras sociales nunca quieren pagar estos estudios, entonces nos rechazan o le rechazan al paciente el estudio, después va a juicio y el juicio lo suelen ganar, entonces ahí avanzan con el estudio.
+[SPEAKER_10]: ¿El estudio solo se puede pagar en un solo pago o se puede en cuotas?
+[SPEAKER_01]: No, un solo pago.
+[SPEAKER_04]: ¿El paciente podría apuntar documentación o algo relacionado al estudio que fue rechazado por la obra social, la cobertura?
+[SPEAKER_01]: En caso de que salga rechazado, siempre te va a venir un escrito de por qué.
+[SPEAKER_01]: Te va a decir, no hay evidencia suficiente de que este estudio sirve para mejorar la salud del paciente.
+[SPEAKER_01]: Ah, vos me preguntabas si el paciente tiene que subir documentación.
+[SPEAKER_04]: Claro, en ese caso podría subir documentación para... Claro, es que es eso que te decía recién.
+[SPEAKER_01]: Lo que va a hacer ahí es, cuando le viene rechazado, sube documentación de un...
+[SPEAKER_01]: de una decisión favorable de la justicia y a partir de ahí se destraba el trámite esa sería la documentación es un pdf con texto diciendo el juez me dijo que me lo tenés que hacer básicamente eso así como a los pacientes lo dan de alta a los doctores, a los médicos a los médicos y a los administrativos tienen autorización bien, los médicos se auto dan de alta y los administrativos
+[SPEAKER_01]: También se auto dan de alta.
+[SPEAKER_12]: ¿Con qué información tienen que cargar?
+[SPEAKER_01]: Bien, el médico, una matrícula, las especialidades que tiene, el nombre, apellido, teléfono de contacto y el mail.
+[SPEAKER_12]: ¿Las especialidades ya las tenemos fijadas?
+[SPEAKER_12]: ¿Es algo que tienen que elegir?
+[SPEAKER_01]: Eso está estandarizado, lo pueden buscar que sea lo más completo posible.
+[SPEAKER_01]: Si no, después los médicos se quejan de que no está su especialidad.
+[SPEAKER_12]: ¿Y los administrativos?
+[SPEAKER_01]: Los administrativos, nombre, apellido, teléfono, contacto y mail.
+[SPEAKER_01]: Con eso alcanza.
+[SPEAKER_02]: Con respecto a la cantidad de datos, si nos juntan 10 muestras para enviar, ¿el volumen que manejan tiene alguna otra restricción?
+[SPEAKER_02]: ¿En qué cantidad llegan los datos?
+[SPEAKER_01]: No, no hay restricción.
+[SPEAKER_01]: Cuanto más, mejor.
+[SPEAKER_01]: Tenemos capacidad de escalar sin problemas.
+[SPEAKER_09]: Volviendo un poco al momento en el que llegan los resultados de Corea.
+[SPEAKER_09]: Esos resultados llegan al área central donde hay un administrativo que carga los datos y a partir de ahí se envían en un mail al médico y al paciente.
+[SPEAKER_01]: ¿Es así?
+[SPEAKER_01]: Sí.
+[SPEAKER_01]: Sabés que ahora estoy pensando que vamos a cambiar la modalidad a partir del mes que viene.
+[SPEAKER_01]: Entonces vamos a agregar un paso en el medio.
+[SPEAKER_01]: Porque antes nos mandaba el reporte, el informe, el análisis, lo hacía Corea.
+[SPEAKER_01]: Pero ahora yo quiero empezar a guardar los datos crudos que salen del equipo biotecnológico y que nuestro equipo de bioinformática sea el que haga el análisis de las variantes.
+[SPEAKER_01]: El análisis bioinformático.
+[SPEAKER_01]: Entonces, lo que va a llegar de Corea es...
+[SPEAKER_01]: los datos crudos, que por ahora los pueden simular como un archivo de texto con ACTG.
+[SPEAKER_01]: Lo importante ahí es que cuando llega el resultado de Corea, el estudio pasa a estado en análisis por bioinformática.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: Y una vez que el bioinformático termina el análisis, va a cargar cuáles son las variantes que encontró.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_12]: ¿El informático lo carga también al sistema?
+[SPEAKER_12]: Lo carga en el sistema.
+[SPEAKER_02]: ¿Es otro rol aparte?
+[SPEAKER_02]: Sí.
+[SPEAKER_02]: ¿Y qué datos necesita?
+[SPEAKER_01]: Nombre, apellido, mail y teléfono.
+[SPEAKER_01]: Perdón, no necesito para nada que simulen...
+[SPEAKER_01]: el trabajo que hace el bioinformático, porque eso lo hace con un pipeline por afuera, todo con scripts, no va a estar en el sistema.
+[SPEAKER_01]: Lo importante es que el bioinformático se entere, que en realidad lo pueden pensar como que es un equipo de bioinformática con una dirección de mail, o se tienen que enterar todos los bioinformáticos, todos los bioinformáticos estén dados de alta, cuando llega un resultado se tienen que enterar, y ahí ingresan al sistema y para el estudio registran cuáles son las variantes
+[SPEAKER_01]: que encontraron para los genes para los cuales se pidió el análisis.
+[SPEAKER_12]: ¿Cualquiera puede cargar los datos?
+[SPEAKER_01]: Cualquiera de los informáticos.
+[SPEAKER_01]: Se organizan entre ellos.
+[SPEAKER_00]: como mencionaste y durante toda la charla mencionaste el tema de registrar y obtener datos y en un momento mencionaste un tablero si podías especificar más para qué es la funcionalidad en la que le van a dar al tablero qué es lo que ustedes necesitan registrar hablamos de costos, hablamos de valores si necesitas
+[SPEAKER_00]: o necesitan el hecho de registrar los datos, valores, para hacer, no sé, cierre de caja, etc. en cuanto a...
+[SPEAKER_01]: bien todavía no lo definimos eso lo vamos a charlar más en detalle para adelante pero yo lo que necesito es que la gerencia pueda tomar decisiones en base a los datos que vean en el tablero con lo cual tengo que poder ver tiempos tengo que ver cuáles son los cuellos de botella en el proceso tengo que poder ver caja tengo que poder ver retrasos en los pagos deudas esas son un poco las dimensiones que
+[SPEAKER_01]: que vamos a querer analizar pero todavía tenemos que trabajar tenemos algunas reuniones pendientes y cuando terminemos esas reuniones ahí ya se los voy a especificar vamos a tener otra reunión con ustedes para contarles sobre el tablero ¿esa gerencia sería un nuevo rol?
+[SPEAKER_01]: no, por ahora no la gerencia lo único que va a hacer es acceder al tablero pero como todavía el tablero no se los pido por ahora no es necesario en el sistema y quizás hasta sea de un sistema aparte el tablero así que no necesitamos preocuparnos
+¿Sentiste algún detalle más que nos quieras contar?
+[SPEAKER_01]: ¿Algo que hayamos ignorado hasta el momento?
+[SPEAKER_05]: Sí.
+[SPEAKER_05]: Si querés abrimos preguntas para esto.
+[SPEAKER_00]: Dale, dale.
+[SPEAKER_00]: Así agarremos preguntas.
+[SPEAKER_03]: Porque fuerte así se graba.
+[SPEAKER_03]: Sí.
+[SPEAKER_03]: Vos mencionaste el rol del administrativo.
+[SPEAKER_01]: Sí.
+[SPEAKER_03]: ¿Hay un administrativo por laboratorio?
+[SPEAKER_01]: No, es el administrativo del laboratorio central.
+[SPEAKER_01]: Acordate que los laboratorios de extracción básicamente no operan en el sistema.
+[SPEAKER_01]: Lo único que necesitamos es que nos manden un mensaje al número que les dije del laboratorio central
+[SPEAKER_01]: pero no necesitan entrar al sistema.
+[SPEAKER_01]: Piensen que los laboratorios de extracción no son todos nuestros.
+[SPEAKER_01]: Por ejemplo, tercerizamos en Rossi, en Buenos Aires.
+[SPEAKER_01]: Acá, en Dagostino.
+[SPEAKER_01]: Y en Tucumán, en mi laboratorio.
+[SPEAKER_01]: Son distintos laboratorios, así que no es un rol del sistema.
+[SPEAKER_03]: Y de la muestra de sangre, cuando se hizo toda la análisis y demás, ¿esa muestra queda asociada, en términos de la base de datos, queda asociada al
+[SPEAKER_03]: ¿hay algo que prefiera guardar de eso?
+[SPEAKER_01]: bien, es una buena pregunta vamos a registrar la cantidad de mililitros que tiene el tubo de hecho
+[SPEAKER_01]: Si viene con menos de 2 mililitros, hay que remuestrear.
+[SPEAKER_01]: No, no, todo incluido por nosotros.
+[SPEAKER_11]: Yo tenía una duda sobre las restricciones o las limitaciones que tiene el paciente en caso de no asistir muchas veces o, por ejemplo, enloquearse mal, si existe algún tipo de limitación con eso.
+[SPEAKER_01]: Mirá, pensá que él ya pagó, con lo cual si saca el turno y no va, el que se perjudica es él, va a sacar el turno porque son estudios caros.
+[SPEAKER_01]: Así que si no lo sacó en ese momento, va a volver a sacarlo y no nos afecta en lo más mínimo que no vaya a un turno.
+[SPEAKER_01]: Bueno, ahora que me lo decís, podríamos poner la restricción de que si a la quinta vez no va, pierde el pago.
+[SPEAKER_01]: Es bastante violento, pero bueno.
+[SPEAKER_08]: No quiero preguntar también relacionado a esto, o sea, creo que hay que...
+[SPEAKER_08]: en caso de que no asista, darle la posibilidad de que sea retorno o no hasta la quinta vez.
+[SPEAKER_01]: Exacto, exactamente.
+[SPEAKER_10]: Estaría buena esa información tenerla en el recordatorio.
+[SPEAKER_01]: Perdóname, ahí te contesto.
+[SPEAKER_01]: Alguien me había preguntado si podías volver para atrás, ahí tenés otro caso donde podés volver para atrás, porque volvés a A por pagar.
+[SPEAKER_01]: Sí, ¿qué decía?
+[SPEAKER_10]: Estaría buena tener esa información de que el límite de turnos en los que se puede faltar es 5, que se agrega al recordatorio del turno.
+[SPEAKER_01]: Sí, claro, sí, exactamente.
+[SPEAKER_01]: El recordatorio va a ser por cada turno que sale.
+[SPEAKER_01]: Sí, sí, falló.
+[SPEAKER_05]: Sí, bueno, no importa, cualquiera.
+[SPEAKER_01]: ¿Para la extracción del sangre es necesario el paciente ayuno o no?
+[SPEAKER_01]: No es necesario.
+[SPEAKER_01]: De hecho...
+[SPEAKER_01]: Es una buena pregunta también.
+[SPEAKER_01]: Cuando saque el turno, le va a quedar en la plataforma, porque por men después lo terminan perdiendo o van a spam, le va a llegar a la plataforma dos cosas.
+[SPEAKER_01]: Le va a llegar la orden de extracción que tiene la fecha, la hora y determinados datos.
+[SPEAKER_01]: como por ejemplo que no necesita ningún tipo de preparación especial.
+[SPEAKER_01]: Y por otro lado le va a llegar el consentimiento informado.
+[SPEAKER_01]: El consentimiento informado lo tiene que imprimir, completar, firmar y entregar.
+[SPEAKER_01]: También tengo una plantilla de consentimiento informado, así que después se las paso.
+[SPEAKER_01]: Eso no se tienen que preocupar porque es papeles que viajan después a Corea pero no quedan en el sistema, no hay que escanearlo ni nada.
+[SPEAKER_11]: Con respecto a hablar de alta en pacientes, se hablaba que se necesitaba el NMI, el teléfono, apellido, mail, diagnóstico, resumen, historia clínica y el familiograma.
+[SPEAKER_01]: ¿Familiograma?
+[SPEAKER_11]: Sí.
+[SPEAKER_11]: ¿La lista de síntomas?
+[SPEAKER_11]: La lista de síntomas.
+[SPEAKER_01]: ¿Y quería saber si... Ah, fecha de nacimiento, perdón, que no les dije.
+[SPEAKER_11]: ¿Se puede dejar pareciendo un poco vacío solamente el familiograma?
+[SPEAKER_01]: Ah, y la sospecha te faltó, si era sospecha puntual o, perdón, si era sospecha clínica o familiar.
+[SPEAKER_01]: No, solamente podés dejar el familiograma, el resto son todos obligatorios.
+[SPEAKER_11]: Igual, y respecto a dar de alta el miedo informático, ¿es obligatorio entrenar todos los campos también?
+[SPEAKER_01]: ¿Cómo, cómo?
+[SPEAKER_01]: ¿Dar de alta?
+[SPEAKER_11]: El miedo informático cuando va de alta.
+[SPEAKER_01]: Sí.
+[SPEAKER_11]: Y hace las clases.
+[SPEAKER_01]: Sí.
+[SPEAKER_01]: pero ¿cuáles campos va a completar?
+[SPEAKER_01]: el bioinformático nombre, apellido no, eso es los datos, ah, cuando se da de alta el bioinformático decís pero son cuatro datos nombre, apellido, mail y teléfono pero cuando vaya a hacer el informe tiene que completar cuáles son las variantes que encontró y todo lo va haciendo sobre el mismo estudio ¿sí?
+[SPEAKER_13]: Sí, con respecto a los roles, habían mencionado entonces...
+[SPEAKER_13]: al paciente y también está el administrativo del laboratorio ¿en el laboratorio normalmente hay un extraccionista?
+[SPEAKER_01]: no, porque los extraccionistas no están en el laboratorio central nosotros estamos acá en La Plata y recibimos la muestra de todo el país pero los laboratorios de extracción son tercerizados nosotros ni sabemos quiénes son los que toman la muestra confiamos en esos laboratorios y no tienen acceso al sistema no tienen por qué ¿está bien?
+[SPEAKER_13]: O sea, el sistema solo va a operar en el laboratorio.
+[SPEAKER_01]: Exacto.
+[SPEAKER_01]: Hay una parte de logística que todavía no me han preguntado, que después se los voy a contar, si no, pero que tiene que pensar cómo llegan... Bueno, nosotros mandamos de aquí a esa corea, pero cómo llegan las muestras... Muy bien, perfecto, muy bien.
+[SPEAKER_01]: Bueno, para eso aparece un rol nuevo...
+[SPEAKER_01]: que es el transportista.
+[SPEAKER_01]: Para el transportista, a mí me gustaría que sea una app, pero no sé, ahora me dijeron que con IA se puede hacer más fácil.
+[SPEAKER_01]: Ustedes después me dicen si es muy costoso o no, pero vemos.
+[SPEAKER_01]: El transportista...
+[SPEAKER_01]: tiene que, todas las mañanas, recibe la orden del día.
+[SPEAKER_01]: Es decir, por qué laboratorios de extracción tiene que pasar.
+[SPEAKER_01]: Hay un extraccionista por... Hay un, perdón, un transportista por provincia.
+[SPEAKER_01]: ¿Sí?
+[SPEAKER_01]: Y entonces, en esa orden, lo que le está... lo que le aparece es cada uno de los laboratorios por los que tiene que pasar de su provincia.
+[SPEAKER_01]: ¿Sí?
+[SPEAKER_01]: Con lo cual, cuando sale de ese laboratorio, de uno de los laboratorios, imaginemos que tiene que pasar por el laboratorio 1, 2 y 3 de Formosa, pasa por el laboratorio 1 y lo marca diciendo ya me estoy llevando las muestras de acá.
+[SPEAKER_01]: Automáticamente todas esas muestras que se está llevando tienen que cambiar de estado.
+[SPEAKER_01]: Tienen que decir la tienen transportista o está en camino hacia el laboratorio central.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: y me gustaría que podamos tener como un mapa donde se vaya mostrando por donde van las muestras o sea que yo pueda preguntar la muestra de Josecito por donde viene y que yo pueda ver, ah la tiene este motoquero que viene por este lugar
+[SPEAKER_01]: Hay un módulo que estamos evaluando, a ver si lo contratamos porque me quieren cobrar medio caro, pero que hace optimización de recorridos.
+[SPEAKER_01]: Entonces, eso después se los voy a confirmar, pero en principio ustedes le van a, para armar la orden del día, le van a pasar todas las direcciones que le competan a ese transportista y este módulo les va a devolver el orden en el cual tiene que hacer el recorrido.
+[SPEAKER_12]: ¿Se pueden modificar esos órdenes del día o arranca y tiene un recorrido fijado, digamos?
+[SPEAKER_12]: ¿Puede ir al laboratorio 1?
+[SPEAKER_01]: No, no, no.
+[SPEAKER_01]: Está fijado.
+[SPEAKER_01]: No se va a cambiar.
+[SPEAKER_01]: No lo puede cambiar.
+[SPEAKER_01]: Lo único que puede hacer es marcar como recogida en principio y después cuando llega al laboratorio central vuelve a indicar que llegó con todas las muestras que trajo de todos los laboratorios por los que pasó.
+[SPEAKER_01]: Con lo cual vuelven a cambiar las muestras de estado.
+[SPEAKER_01]: Y ahí, en ese momento, automáticamente, sin que nadie opere, tiene que dispararse la lógica de que le conté de los lotes, que a los lotes le vamos a llamar sample sets.
+[SPEAKER_01]: Los estudios son samples.
+[SPEAKER_07]: Pónganle como quieran, no importa.
+[SPEAKER_07]: Perdón, respecto a las muestras.
+[SPEAKER_07]: para que al transportista que le dé la orden del día, cada laboratorio debería informar que tiene muestras listas.
+[SPEAKER_01]: ¿También se ingresa en el sistema?
+[SPEAKER_01]: No, es lo que les había comentado hace un ratito, de que por cada muestra que se toma llega un mensaje al Telegram de la institución nuestra, al número de teléfono, y eso automáticamente dispara el cambio de estado de esa muestra diciendo que ya está para recolectar.
+[SPEAKER_01]: Eso lo negociamos, y es muy caro también.
+[SPEAKER_03]: Sí, una vez que, por ejemplo, un bioinformático toma una muestra, ¿no?
+[SPEAKER_03]: Entiendo que un bioinformático puede tomar una muestra individual de las que llegó, de las que tiene disponibles.
+[SPEAKER_01]: De las que vinieron de Corea, sí.
+[SPEAKER_01]: De las que ya tienen resultado de Corea, sí, exacto.
+[SPEAKER_03]: Claro, cuando toma la muestra, ¿cómo es el proceso por el cual indica a los demás bioinformáticos que él ya la tomó y demás?
+[SPEAKER_01]: Está buena la pregunta y que haya un estado que lo cambie como en análisis.
+[SPEAKER_01]: Ahí tendrían que distinguir esos dos estados.
+[SPEAKER_01]: Uno es en el área de bioinformática y el otro es en análisis de un bioinformático.
+[SPEAKER_11]: El transportista para transportar muestras, ¿tiene algún límite de muestras?
+[SPEAKER_01]: No, son tubitos así que los puede transportar sin problema.
+[SPEAKER_03]: una consulta con los estudios que pasan por la obra social una vez que el paciente selecciona que va a ir por la obra social tiene que esperar la autorización siempre y una vez que el administrativo carga que se autorizó se asume que también está el pago de la obra social ya está, el pago de las obras sociales vamos a asumir una vez que yo digo autorizado es autorizado o pagado
+[SPEAKER_01]: En general, como estos entran como trámite de excepción, cuando la obra social nos avisa que ya está el estudio aprobado, a las 24 horas ya está la transferencia.
+[SPEAKER_01]: Y nunca falla eso.
+[SPEAKER_01]: Entonces, cuando lo marquen, asuman de que está autorizado y pagado.
+[SPEAKER_01]: Está bien, muy bien la pregunta esa.
+[SPEAKER_12]: Se le debería notificar al paciente que... Exacto.
+[SPEAKER_01]: Y se le habilita para que pueda sacar el turno.
+[SPEAKER_01]: No, no, solamente si hubo, si había variantes en los genes analizados, que son los genes que le indicaron, ¿está bien?
+[SPEAKER_01]: Y, eso también está bien la pregunta...
+[SPEAKER_01]: ¿cuál es la variante que se encontró?
+[SPEAKER_01]: porque por este dibujito que les hice la variante puede ser que esta A cambió por una C o que esta C cambió por una T o que esta T cambió por una A no es que se pueda dar un cambio en cualquier letra en la especie humana se han visto en tres posibles letras de miles de letras que tiene gente cada una de esas letras tiene como un nombre que le identifica
+[SPEAKER_01]: entonces el bioinformático va a tener que tener un selector de las posibles variantes una vez que elije el gen.
+[SPEAKER_01]: Gen, elige el selector y para eso ese mismo módulo de bioinformática que les conté, la API de bioinformática les va a devolver las variantes relacionadas con un gen determinado.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: ¿Entendieron eso?
+[SPEAKER_01]: Porque lo vi con cara.
+[SPEAKER_01]: ¿Se entendió?
+[SPEAKER_02]: Sí.
+[SPEAKER_11]: Otra consulta es el tema de los precios para cada estudio.
+[SPEAKER_01]: Ahí va, muy bien.
+[SPEAKER_01]: Faltaba eso.
+[SPEAKER_01]: Bien.
+[SPEAKER_01]: El estudio sale 500 dólares hasta 5 genes.
+[SPEAKER_01]: Y cada gen adicional 30 dólares.
+[SPEAKER_03]: ¿Se va a poder modificar ese precio después?
+[SPEAKER_03]: ¿Tiene que tener la posibilidad de modificarlo?
+[SPEAKER_01]: No, no, no.
+[SPEAKER_01]: Está fijo.
+[SPEAKER_03]: En términos de seguridad de los datos...
+[SPEAKER_03]: ¿Hay algo para tener en cuenta?
+[SPEAKER_01]: Es clave, porque si se filtran los datos genéticos de un paciente, una variante le podría afectar al paciente y nos podría hacer un juicio.
+[SPEAKER_01]: Así que máxima atención en la parte de seguridad.
+[SPEAKER_01]: Así que bueno, todo lo que sea autenticación tiene que ser con...
+[SPEAKER_01]: con contraseñas, o ahora creo que se implementa algo del segundo factor de autenticación, eso también estaría bueno, que mande un código a mi mail cuando me leo por primera vez de una máquina que no me lo vi nunca, algo así estaría bueno.
+[SPEAKER_12]: Habías hablado en un momento de hacer una transcripción por audio.
+[SPEAKER_12]: Yo lo que te quería preguntar en general del sistema es si todo se utiliza por computadora, si los médicos, pacientes, lo que sea, también lo pueden llegar a usar por el celular.
+[SPEAKER_01]: Totalmente, totalmente.
+[SPEAKER_01]: Tiene que ser responsivo.
+[SPEAKER_01]: Exacto.
+[SPEAKER_01]: Bueno...
+[SPEAKER_11]: Si el médico crea al paciente, ¿cómo se da esa doble autenticación?
+[SPEAKER_11]: Porque el médico va a crear al paciente, el paciente va a recibir un usuario y una contraseña, va a cambiar la contraseña y después va a volver a autenticarlo directamente en el sistema.
+[SPEAKER_01]: No, no, con el cambio de contraseña ya puede ingresar.
+[SPEAKER_01]: Lo que te digo es que si después entra desde otra computadora el paciente o con otra IP, porque está conectando de otra red, que es como suele funcionar, ahí me levante... Bueno, no sé, ustedes son los que saben bien de informática, así que implementen que sea bien seguro el sistema.
+[SPEAKER_01]: Si me hacen un juicio a mí, yo les voy a hacer un juicio a ustedes.
+[SPEAKER_01]: Así que... Hay una cosa más que... Ah, perdón, ¿alguna pregunta más?
+[SPEAKER_11]: Sí.
+[SPEAKER_01]: Sí, eso es una buena pregunta.
+[SPEAKER_01]: Lo único que tenemos que garantizar es que cuando las muestras salen para Corea tenemos que tener un permiso
+[SPEAKER_01]: del Ministerio de Salud entonces antes de que la muestra viaje a Corea tengo que emitir un CSV un archivito Excel con cada uno de los pacientes que yo voy a estar mandando eso lo mando al Ministerio de Salud y me devuelven un PDF con la autorización que incluye a esos pacientes eso después va a viajar a Corea
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: Para eso pueden asumir que también va a haber una API de Ministerio de Salud.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: Que vuelve a pasarse el CC20 y vuelve el PF.
+[SPEAKER_12]: ¿Quién es la persona que le pasa el CSB?
+[SPEAKER_12]: ¿Qué, qué?
+[SPEAKER_12]: ¿Quién es la persona que le pasa el CSB?
+[SPEAKER_12]: ¿Es un administrativo?
+[SPEAKER_01]: El administrativo, sí.
+[SPEAKER_01]: Sí, que en realidad cuanto más automático se puede hacer, o sea, las cosas que no necesiten intervención humana se pueden hacer automáticas, ¿sí?
+[SPEAKER_01]: O sea, cuando yo cuando llego a 10 con el lote ya estoy en condiciones de poder generar el CSB, mandárselo al ministerio, asociar el CSB al estudio, que me devuelvan el PDF y que el PDF quede asociado al estudio.
+[SPEAKER_01]: ¿Sí?
+[SPEAKER_01]: Me está faltando... Sí.
+[SPEAKER_03]: Sí, en relación a cuando el médico se registra, que tiene que poner una matrícula, entiendo que hay servicios que están, que se asocian a través de API y demás, del Ministerio de Salud, del Provincia de Nación, donde directamente consulta y para validar una matrícula, donde aparece el selector del médico según la matrícula.
+[SPEAKER_01]: Sí.
+[SPEAKER_01]: No, vamos a asumir que el médico lo ingresa bien.
+[SPEAKER_01]: No, no te preocupes con eso.
+[SPEAKER_01]: Sí.
+[SPEAKER_01]: Sí.
+[SPEAKER_01]: Está bien la pregunta, pero no es necesaria.
+[SPEAKER_08]: en el CCB se envía una lista de pacientes al Ministerio de Salud?
+[SPEAKER_01]: Se genera, el CCB se genera automáticamente con la lista de pacientes.
+[SPEAKER_08]: ¿Puede hacer caso de que en el PDF que devuelve el Ministerio haya menos pacientes y que capaz uno no esté variado por el día?
+[SPEAKER_08]: No.
+[SPEAKER_01]: además no tiene potestad el ministerio para saber lo que yo estoy mandando la idea del pdf es que cuando llegue a la aduana las muestras de sangre que se están enviando en el paquete coincida con el pdf autorizado eso es
+[SPEAKER_01]: ¿Les voy a contar algo o no me preguntan?
+[SPEAKER_01]: A ver si vienen las preguntas.
+[SPEAKER_01]: Van saliendo, van saliendo.
+[SPEAKER_11]: Con el tema del transportista, sobre el tema del camión, si llega a tener un percance con el tema...
+[SPEAKER_01]: No, eso también está tercerizado, con lo cual no tenemos que resolverlo en el sistema.
+[SPEAKER_01]: Asuman que llegan.
+[SPEAKER_01]: La muestra una vez levantada, llegan.
+[SPEAKER_01]: Sí, allá.
+[SPEAKER_09]: Allá tenemos.
+[SPEAKER_01]: Por ahora, el pago lo vamos a hacer, cuando es pago particular, lo vamos a hacer simulado.
+[SPEAKER_01]: Porque todavía no definimos cómo van a ser los medios de pago.
+[SPEAKER_01]: Así que, por ahora, yo lo que sí necesito es que quede registrado financieramente el pago para poder saber el crédito que tengo.
+[SPEAKER_01]: Entonces, el pago simplemente se simula que el paciente pone un precio y pone pagar.
+[SPEAKER_01]: Y ahí...
+[SPEAKER_01]: ahora que preguntaste eso me hiciste acordar que tenemos cupones de descuento ¿está bien?
+[SPEAKER_01]: entonces el paciente cuando va a pagar le aparece el precio y tiene el botón pagar puede decir aplicar cupón ¿sí?
+[SPEAKER_00]: Bien, perfecto.
+[SPEAKER_01]: Ahí aparece un nuevo, el circuito es el gerente médico, que es un nuevo rol, es el que puede generar los cupones y asignárselos.
+[SPEAKER_01]: a los médicos que perdón perdón a los APM que son como los comerciales que es otro rol más son los que salen se les llama los valijas que son los que van a visitar a los médicos derivantes sí sí
+[SPEAKER_01]: Bien.
+[SPEAKER_01]: Vamos a simplificarlo esto.
+[SPEAKER_01]: Sí.
+[SPEAKER_01]: Vamos a sacar los APM del medio.
+[SPEAKER_01]: Hay un gerente médico que puede asignar a los médicos directamente los cupones.
+Bien.
+[SPEAKER_01]: Cada cupón tiene un descuento determinado que lo definió el gerente médico.
+[SPEAKER_01]: Y después el médico se los va a asignar al paciente que quiera asignárselo.
+[SPEAKER_01]: Como cuando van al dermatólogo y les dice acá tengo una muestra o acá tengo un cupón de descuento para comprarse la crema, acá lo mismo.
+[SPEAKER_01]: Tiene una cantidad limitada y él definirá a quién se lo pasa y a quién no se lo pasa.
+[SPEAKER_01]: Para manejar todo eso de cupones, también tengo un equipo trabajando que genera el cupón con un QR.
+[SPEAKER_01]: Es un PDF, después les voy a contar con más detalle.
+[SPEAKER_01]: Y cuando voy a aplicar, cuando voy a hacer el pago y utilizar ese cupón, tengo que...
+[SPEAKER_01]: Subir el PDF con ese QR.
+[SPEAKER_01]: Entonces, el que va a saber si el cupón es válido o no es válido, fue utilizado o no fue utilizado, es este módulo aparte que les estoy contando.
+[SPEAKER_01]: Entonces, cuando el gerente médico quiera crear un cupón, se lo va a pedir a este módulo.
+[SPEAKER_01]: Y cuando un paciente quiere usar un cupón, le va a preguntar al módulo si todavía ese cupón está vigente y cuando lo use...
+[SPEAKER_01]: le va a avisar al módulo para que lo venza y no se pueda volver a usar.
+[SPEAKER_01]: ¿Sí?
+[SPEAKER_01]: Lo del QR lo podemos ver.
+[SPEAKER_01]: Eso no sé muy bien cómo se maneja.
+[SPEAKER_01]: Si se puede hacer bárbaro, si no, lo pueden hacer con un código numérico y listo.
+[SPEAKER_01]: ¿Sí?
+Sí.
+[SPEAKER_03]: En una consulta, ¿los usuarios del sistema, o en general, van a poder dar rebates a sus perfiles?
+[SPEAKER_03]: ¿Van a dar su información?
+[SPEAKER_01]: No.
+No.
+No.
+No.
+[SPEAKER_04]: bueno, alguien había levantado la mano y lo corté yo tengo una consulta con respecto al médico cuando carga los síntomas que mencionaste a través de una app me imagino el médico tipiaría los síntomas
+[SPEAKER_04]: ¿Sale a través de esta API ya directamente los resultados con la tecnología?
+[SPEAKER_01]: En realidad, yo como me lo imagino, empiezo a escribir tres letras, eso consulta la API y me trae solamente los síntomas que cumplen con esas tres letras que completé.
+[SPEAKER_04]: Sería una lista con distintas opciones que seleccionar.
+[SPEAKER_01]: una especie de ranking de coincidencia algo así pero estaría bueno, no sé si dará performance confío mucho en el equipo que está haciendo los nombres pero no sé si dará performance si dará performance que consulte online a ese otro módulo, a la API yo escribo CEF y automáticamente me aparece cefalea y cualquier otra cosa que empiece con CEF pero vas consultando ahí la API en todo momento
+[SPEAKER_06]: A mí me quedó una duda como de patologías, variantes, y gen.
+[SPEAKER_06]: Las veces no son las patologías.
+[SPEAKER_06]: No.
+[SPEAKER_06]: Tienen nombres cada una.
+[SPEAKER_01]: Claro.
+[SPEAKER_01]: Las patologías, esas patologías están asociadas a un gen puntual.
+[SPEAKER_01]: Hay una relación patología-gen, que lo vas a ver en el módulo de bioinformática.
+[SPEAKER_01]: Desde el core no se tienen que preocupar.
+[SPEAKER_01]: Ahora...
+[SPEAKER_01]: en un gen puede haber distintas variantes patológicas o variantes patogénicas ¿por qué?
+[SPEAKER_01]: porque si vos cambiaste una A por una C la forma de la proteína en vez de ser así va a ser así y si cambiaste una C por una T en vez de ser así va a ser así en cualquiera de los dos casos es disfuncional y me trae la misma patología porque no es posible la proteína con la estructura que tiene que tener esa sería ¿y cuáles son?
+[SPEAKER_01]: eso lo vas a ver en el módulo de bioinformática pero pueden ser varias
+[SPEAKER_01]: Entonces cuando yo dijo un gen, el bioinformático le va a aparecer la lista de todas las variantes para ese gen puntual.
+[SPEAKER_11]: ¿El gerente médico, cómo se da de alta?
+[SPEAKER_11]: ¿Cómo se diferencia?
+[SPEAKER_01]: Se auto da de alta.
+[SPEAKER_11]: ¿También con los mismos datos que los médicos?
+[SPEAKER_01]: Con lo mismo, sí.
+[SPEAKER_11]: ¿Cómo lo diferenciamos?
+[SPEAKER_11]: ¿Porque se crea de la misma manera?
+[SPEAKER_01]: Eh...
+[SPEAKER_01]: Bueno, ahí pueden elegir dos opciones.
+[SPEAKER_01]: O él dice qué rol es, o si quieren esto que yo les dije, que ese auto da de alta, hay un usuario administrativo general que da de alta a todos estos.
+[SPEAKER_01]: Cualquiera de las dos opciones me viene bien.
+[SPEAKER_07]: ¿El médico puede cancelar un turno?
+[SPEAKER_01]: No.
+[SPEAKER_01]: Igual acordate que no manejamos el turnero de los médicos acá.
+[SPEAKER_01]: acá ya asumimos que el circuito empieza cuando el paciente está sentado adelante del médico porque además los médicos no son nuestros los médicos son los médicos de la ciudad de La Plata que reciben pacientes y sospechan esta patología aparte de los cupones los gerentes médicos tienen otra funcionalidad no no ah sí
+[SPEAKER_01]: bien, ¿qué preguntaste?
+[SPEAKER_01]: los gerentes médicos son los que van a dar de alta las patologías ¿sí?
+[SPEAKER_01]: y para cada patología se va a indicar cuál es el síntoma cardinal o sea, el síntoma principal de la patología y síntomas secundarios esa información va a estar en la patología ¿sí?
+[SPEAKER_12]: ¿Puede modificarlo un gerente médico?
+[SPEAKER_01]: Lo puede modificar, siempre un gerente médico.
+[SPEAKER_10]: ¿Existe algún otro rol que no hayamos explorado?
+[SPEAKER_01]: El médico, el admin del laboratorio, el paciente, el transportista y el gerente médico.
+[SPEAKER_10]: ¿Y el informático?
+[SPEAKER_01]: Y el informático, sí.
+[SPEAKER_01]: Y en caso de que quieran tener gestión de usuarios pueden tener un AMBI en general.
+[SPEAKER_01]: Este dato último que les dije de que para cada patología se define el síntoma cardinal y la lista de síntomas se usa para validar cuando estoy dando de alta al paciente
+[SPEAKER_01]: que el diagnóstico presuntivo que tengo del paciente coincida con la lista de los síntomas que estoy dando.
+[SPEAKER_01]: ¿Está bien?
+[SPEAKER_01]: Entonces, la regla es que al menos que tiene que tener el síntoma cardinal o bien...
+[SPEAKER_01]: Dos síntomas no cardinales, o sea, no secundarios, pero de dos sistemas biológicos distintos.
+[SPEAKER_01]: O sea, puede tener un problema en el corazón y un problema en el riñón.
+[SPEAKER_01]: Pero eso no lo van a poder saber porque no van a saber síntoma órgano.
+[SPEAKER_01]: Entonces, alcanza con que sean dos síntomas secundarios.
+[SPEAKER_01]: Si no se da eso, no me tiene que permitir darle alta al paciente, porque algo mal estoy haciendo.
+[SPEAKER_01]: Es como que me está dando una sospecha, un diagnóstico presuntivo que no corresponde.
+[SPEAKER_06]: ¿Y no pueden coincidir dos síntomas secundarios entre ellos?
+[SPEAKER_01]: Sí, sí, sí, puede haber.
+[SPEAKER_01]: Pero no pasa nada.
+[SPEAKER_01]: O sea, porque lo que vos querés impedir acá es que te digan que el diagnóstico presuntivo es Fabry si no tiene dos síntomas secundarios de Fabry.
+[SPEAKER_01]: No es que yo quiero que infieras la patología.
+[SPEAKER_01]: Yo quiero que valides que la patología que sospechó el médico tenga coincidencia con la sintomatología que trae el paciente.
+[SPEAKER_01]: Eso es.
+[SPEAKER_03]: ¿En cuanto al vídeo informático tiene que comparar la secuencia de ADN genérica o estándar con la que recibe la muestra?
+[SPEAKER_03]: ¿En genoma de referencia así es?
+[SPEAKER_03]: En genoma de referencia, sí.
+[SPEAKER_03]: Vos habías mencionado que le tiene que aparecer el desplegable de las posibles variaciones de esa secuencia.
+[SPEAKER_03]: Cada secuencia eran cinco letras, ¿no?
+[SPEAKER_03]: Cinco letras posibles por un gen, digamos.
+[SPEAKER_01]: No.
+[SPEAKER_01]: Acá puede haber miles de letras.
+[SPEAKER_01]: Yo acá dibujé con cinco, pero los genes son más grandes.
+[SPEAKER_01]: Pueden ser miles de letras que hagan un gen.
+[SPEAKER_01]: Y podés tener tantas variantes como se hayan visto en algún humano en la Tierra.
+[SPEAKER_03]: ¿Para que le aparezca eso como una combinatoria muy alta?
+[SPEAKER_01]: No, no, no.
+[SPEAKER_01]: Las variantes genéticas de un gen ya son conocidas.
+[SPEAKER_01]: Ya son conocidas.
+[SPEAKER_01]: están en una base de datos de informática se van actualizando porque siempre se descubre alguna mutación nueva en el mundo pero de eso se nos va a encargar la API de bioinformática vos no te tenés que preocupar imaginate así que el bioinformático va a entrar y va a decir voy a cargar una variante que encontré elige el gen y cuando elige el gen en el select le aparece la lista de todas las variantes de ese gen particular para determinar esa lista de variantes se le van a preguntar la API de bioinformática
+[SPEAKER_06]: ¿y la gravedad de esa variante tipo si es benigna o lo demás?
+[SPEAKER_06]: ¿la gravedad?
+[SPEAKER_01]: no, está bien esa es una buena pregunta tiene que indicar eso te lo va a dar la data informática si es patogénica si es si es patogénica, si es benigna o si es uso alguna de esas tres opciones ¿está bien?
+[SPEAKER_01]: Recuerden que yo hago diagnóstico de la patología y la variante que me presentan es patogénica.
+[SPEAKER_11]: En caso de que el estudio dé negativo y se tenga que tratar con urgencia la patología...
+[SPEAKER_11]: ¿Se va a comunicar con algún otro servicio médico?
+[SPEAKER_01]: Nosotros no manejamos la parte de los servicios médicos, con lo cual cuando el médico reciba el resultado, hará lo que tenga que hacer.
+[SPEAKER_01]: En general no son patologías urgentes, salvo esta, que sí es urgente en recién nacido, porque puede provocar la muerte.
+[SPEAKER_01]: ¿no es fácil?
+[SPEAKER_09]: ¿puede ser de todas las ciudades?
+[SPEAKER_09]: sí ¿y cómo se maneja?
+[SPEAKER_01]: de hecho hay algo que me preguntaste que ahora estoy recapitulando en caso de que el estudio sea de Pompe
+[SPEAKER_01]: en un niño o niña menor a 4 meses, se puede mandar solo el estudio, sin esperar el lote 10.
+[SPEAKER_01]: Si entra el lote 10, bárbaro, si no tiene que salir solo, porque es urgente.
+[SPEAKER_01]: Después no podemos manejar en Corea si se hace más rápido o no, pero en la lista de los bioinformáticos, cuando el bioinformático le aparecen todas las tareas que tiene que hacer, un pompe menor tiene que aparecer como primero en la lista de las cosas que tiene que hacer.
+[SPEAKER_12]: ¿Y el coste es el mismo?
+[SPEAKER_01]: Sí.
+[SPEAKER_12]: A pesar de esa prioridad, si no existió pago, todavía no se le puede asignar turno ni nada por elegir, incluso se está esperando la hora social.
+[SPEAKER_11]: el proceso es el mismo ahí la obra social se va a despedir más rápido volviendo a los lotes si querés en los lotes 5 aparece este pompe se manda en este lote aprovechando o se manda solo?
+[SPEAKER_01]: no, se manda todo el lote el único caso que se manda sin que sean 10 es que aparezca un pompe urgente le llamamos así, pompe urgente
+[SPEAKER_09]: Sí, es el mismo, lo único que cambia es que el consentimiento informado lo firma el padre en vez del niño.
+[SPEAKER_09]: El mail asociado al de los padres, digamos.
+[SPEAKER_01]: Para el sistema es como si fuera el padre el paciente.
+[SPEAKER_01]: Perdón, no.
+[SPEAKER_01]: Los datos son los datos del paciente.
+[SPEAKER_01]: Pero el que hace el proceso es el padre.
+[SPEAKER_10]: En el caso de los lotes, más allá del caso especial de que haya un estudio de pompe para un menor de 4 meses, ¿se envían apenas se consigue un lote de 10 y ya se envía a Corea?
+[SPEAKER_01]: No.
+[SPEAKER_01]: Cuando llega un pompe urgente...
+[SPEAKER_01]: Se manda el lote aunque no esté completo.
+[SPEAKER_10]: Claro, en el caso de que haya un pompe.
+[SPEAKER_10]: Y en el caso estándar de que no haya un pompe.
+[SPEAKER_01]: Se espera que se completen 10.
+[SPEAKER_01]: Porque si no nos mata FedEx.
+[SPEAKER_10]: Son 10 envíen de una.
+[SPEAKER_01]: Sí.
+[SPEAKER_01]: No.
+[SPEAKER_01]: Hay que hacer todo el proceso de envío a Corea.
+[SPEAKER_10]: Claro, se mandan de una a Corea.
+[SPEAKER_01]: Sí.
+[SPEAKER_10]: Perfecto.
+[SPEAKER_09]: ¿Hay más detalles sobre eso?
+[SPEAKER_01]: Bueno, ya está el trono, así que... Sí, sí, faltaba.
+[SPEAKER_01]: Es la partidita que faltaba.
+[SPEAKER_01]: La pieza que faltaba del rompecabezas.
+[SPEAKER_01]: Sí, FedEx tiene un módulo al cual yo le mando un programa, una hora de retiro para que lo pase a retirar mi paquete.
+[SPEAKER_01]: Un día y una hora de retiro
+[SPEAKER_01]: y lo que me pide FedEx es que yo le pase una URL donde tiene que impactar para que esas muestras pasen al próximo estado como que están en viaje a Corea entonces van a hablar con este módulo le van a decir día, hora, URL del sample set y automáticamente eso va a impactar a esa hora
+[SPEAKER_01]: Simulando que lo pasaron a buscar y va a cambiar de estado todos los samples de ese sample set y el sample set también.
+[SPEAKER_12]: ¿Puede llevar más un sample set?
+[SPEAKER_01]: No.
+[SPEAKER_01]: Cada uno es un paquete aparte.
+[SPEAKER_03]: ¿El programa de eso debe ser administrativo?
+[SPEAKER_01]: Sí.
+[SPEAKER_01]: Lo va a definir.
+[SPEAKER_01]: Y eso no es por turnos.
+[SPEAKER_01]: directamente lo definen.
+[SPEAKER_01]: Bien.
+[SPEAKER_12]: Con el tema de las prioridades, igual llega el pompe, mando luego RL, mando todo, pero tengo que esperar de igual forma que llegue... Que pase FedEx, sí, eso sí, lo mismo, ahí no cambia nada.
+[SPEAKER_12]: Y si en el medio llegase otra sample...
+[SPEAKER_12]: ¿Lo tengo que agregar al lote?
+[SPEAKER_12]: No, no, no.
+[SPEAKER_01]: Una vez que el lote ya cambió de estado, porque imagínate que ahí lo que hacemos nosotros es metemos todo dentro de la bolsa, la bolsa va con la autorización, se sella y ya no se puede abrir.
+[SPEAKER_01]: Sí.
+[SPEAKER_08]: Con esto de que un administrativo tiene que darle la información a FedEx, ¿es empleable?
+[SPEAKER_08]: sella con los 10, tienen que ahora esperar que un administrativo cargue, le dé la información a la API de FedEx.
+[SPEAKER_01]: Sí, es como que organiza el retiro, programa el retiro.
+[SPEAKER_08]: O sea que sería un estado más donde se espera el retiro.
+[SPEAKER_11]: Con respecto al horario que da el administrador al testigo, ¿hay alguna restricción de horarios o puede ser...?
+[SPEAKER_01]: Es la misma, de 9 a 18, porque es el horario en el que atendemos.
+[SPEAKER_03]: Funciona igual para los transportistas.
+[SPEAKER_01]: Sí.
+[SPEAKER_03]: Perdón, esto es en esa viernes, ¿no?
+[SPEAKER_03]: Sí, en esa viernes.
+[SPEAKER_01]: Sí, no, nosotros trabajamos en una viernes.
+[SPEAKER_01]: Podríamos complicarlo con un pompe urgente sábado, pero lo vamos a dejar.
+[SPEAKER_01]: Va a haber un chatbot para pacientes, pero también hay un equipo trabajando en eso.
+[SPEAKER_01]: Así que ustedes, desde el sistema central, van a poder hablar, van a poder mostrar la pantallita y cuando les haga la pregunta el paciente, lo van a delegar en este chatbot.
+[SPEAKER_01]: Porque es un chatbot que está preparado para dar respuestas sobre estas cinco patologías.
+[SPEAKER_01]: ¿Qué es mejor que ChatGPT?
+[SPEAKER_11]: No, mamón, porque allá hemos consultado días de la semana que trabajan y qué pasa con los feriados.
+[SPEAKER_01]: Lunes a viernes y los feriados no tienen que aparecer como turnos de extracción.
+[SPEAKER_01]: Ni tampoco hay orden del día para el extracionista, para el motoquero, el transportista.
+[SPEAKER_12]: ¿Para este chatbot puede delegarte a hablar con alguna persona o algo?
+[SPEAKER_01]: No, no, no, no.
+[SPEAKER_01]: Y por ese estado no se preocupen porque está el equipo este trabajando.
+[SPEAKER_01]: Ustedes le van a tirar la pregunta y van a recibir una respuesta.
+[SPEAKER_01]: Y se la van a mostrar en la interfaz gráfica al usuario.
+[SPEAKER_01]: No más que eso.
+[SPEAKER_01]: Si alguno quiere hacer por WhatsApp, lo puede hacer también.
+[SPEAKER_09]: ¿Todos los recordatorios y los resultados, o sea, la comunicación con el paciente siempre vía mail?
+[SPEAKER_01]: Estaría bueno, creo que en algún pasado se los comenté, que le aparezcan avisos en el mismo sistema al paciente o a cualquiera de estos roles de que tiene algo pendiente.
+[SPEAKER_01]: Eso estaría bueno.
+[SPEAKER_01]: O sea, una lista de avisos.
+[SPEAKER_09]: ¿Nunca al número celular del paciente?
+[SPEAKER_01]: ¿Nunca al número celular del paciente?
+[SPEAKER_09]: Claro, nunca al WhatsApp del paciente.
+[SPEAKER_01]: Como opcional, sí.
+[SPEAKER_01]: Pero sí que me vas a cobrar carísimo, así que no.
+[SPEAKER_08]: Todo incrementa los costos.
+[SPEAKER_01]: Así que esa parte la dejamos.
+[SPEAKER_01]: Sí, la del teléfono que les dije del laboratorio central, donde se va a avisar de que una muestra fue tomada.
+[SPEAKER_01]: Eso sí.
+[SPEAKER_01]: Eso necesita automatizarlo porque los administrativos con los
+[SPEAKER_01]: los administrativos del laboratorio de extracción no se comunican, se comunican mal.
+[SPEAKER_01]: Entonces, necesito automatizar esa parte.
+[SPEAKER_01]: Si se lo juro de otra manera, bienvenida.
+[SPEAKER_01]: No quiero que haya intervención de personas.
+[SPEAKER_01]: Una pregunta más.
+[SPEAKER_01]: Creo que ya abrimos todo.
+[SPEAKER_09]: ¿Se faltó algo más por comentar?
+[SPEAKER_01]: Estoy tentado, pero no.
+[SPEAKER_01]: Por ahora eso es lo que sé.
+[SPEAKER_01]: Después capaz aparece algo más y les aviso.
+[SPEAKER_01]: Sobre los módulos...
+[SPEAKER_01]: Los equipos estos ya vamos a profundizar en una nueva reunión.
+[SPEAKER_01]: Ahí les vamos a dar más detalle de cada uno de los módulos.
+[SPEAKER_01]: Pero se los comenté acá para que sepan que ustedes desde el core van a tener que interactuar con todos ellos.
+[SPEAKER_05]: Bueno, perfecto.
+[SPEAKER_05]: Muy bien.
+[SPEAKER_01]: Gracias.

@@ -1,0 +1,2465 @@
+WEBVTT
+
+00:01.047 --> 00:14.010
+[PRODUCT OWNER]: Bueno, el partido estuvo complicado.
+
+00:14.050 --> 00:18.231
+[ENTREVISTADOR]: Bueno, te presento a los que te van a entrevistar.
+
+00:18.511 --> 00:23.852
+[ENTREVISTADOR]: Vamos a hacer primero dos preguntas de ellos y después en algún momento abrimos para que el resto también te pregunte así.
+
+00:24.032 --> 00:24.892
+[PRODUCT OWNER]: Bueno, perfecto.
+
+00:24.912 --> 00:25.792
+[ENTREVISTADOR]: Vamos a aprovechar.
+
+00:26.613 --> 00:26.873
+[PRODUCT OWNER]: Dale.
+
+00:32.486 --> 00:34.468
+[PRODUCT OWNER]: Bueno, buenas tardes.
+
+00:36.670 --> 00:37.250
+[PRODUCT OWNER]: No se escuchó.
+
+00:37.270 --> 00:39.072
+[PRODUCT OWNER]: ¿Quién arranca con las preguntas?
+
+00:39.092 --> 00:40.773
+[ENTREVISTADOR]: Yo soy Nibiraz.
+
+00:41.794 --> 00:45.617
+[ENTREVISTADOR]: Y para empezar, te vamos a preguntar cuál es el nombre del laboratorio.
+
+00:47.078 --> 00:49.220
+[PRODUCT OWNER]: No lo definí todavía, así que lo pueden definir ustedes.
+
+00:50.541 --> 00:51.502
+[ENTREVISTADOR]: Bien.
+
+00:51.522 --> 00:54.644
+[ENTREVISTADOR]: Yo le quería consultar si tiene algún logo que los identifique.
+
+00:56.806 --> 01:00.209
+[PRODUCT OWNER]: No lo tenemos definido todavía, pero tiene que contener sí o sí la molécula de ADN.
+
+01:00.749 --> 01:01.350
+[ENTREVISTADOR]: Perfecto.
+
+01:02.350 --> 01:06.654
+[ENTREVISTADOR]: ¿Tienen definida una paleta de colores?
+
+01:06.674 --> 01:07.775
+[PRODUCT OWNER]: Tampoco, pero ponganla.
+
+01:07.795 --> 01:10.317
+[ENTREVISTADOR]: ¿Cómo va, Agustín?
+
+01:10.557 --> 01:13.760
+[ENTREVISTADOR]: ¿Y los horarios en que trabaja el laboratorio?
+
+01:15.061 --> 01:25.550
+[PRODUCT OWNER]: El horario depende de la actividad que les voy a contar después que estemos haciendo, pero para la toma de muestras, o sea, para las extracciones, es de 9 a 18 horas.
+
+01:27.359 --> 01:36.483
+[PRODUCT OWNER]: De todas maneras, la toma de la muestra se puede realizar en 100 laboratorios de extracción que están distribuidos a lo largo de todo el país.
+
+01:37.724 --> 01:38.784
+[PRODUCT OWNER]: Y todos manejan el mismo horario.
+
+01:40.225 --> 01:44.367
+[ENTREVISTADOR]: ¿Quiénes interactúan con el sistema?
+
+01:48.458 --> 01:48.978
+[PRODUCT OWNER]: Varios roles.
+
+01:49.859 --> 01:53.760
+[PRODUCT OWNER]: Les voy a ir diciendo lo que me acuerdo ahora, después, mientras charlemos, seguramente aparezcan otros.
+
+01:54.021 --> 02:01.324
+[PRODUCT OWNER]: Por lo pronto, los médicos que nos derivan los estudios, a los cuales llamamos médicos tratantes.
+
+02:02.084 --> 02:14.410
+[PRODUCT OWNER]: Son los médicos que tienen la consulta inicial con un paciente, sospechan una de las enfermedades con las que trabajamos, que son enfermedades genéticas,
+
+02:15.795 --> 02:18.936
+[PRODUCT OWNER]: Y en tal caso nos derivan al paciente.
+
+02:19.056 --> 02:26.238
+[ENTREVISTADOR]: ¿Y qué estudio realizan ahora todavía?
+
+02:26.278 --> 02:33.281
+[PRODUCT OWNER]: Nos vamos a concentrar en este sistema, porque es lo que tenemos que resolver hoy en día, en el exoma clínico.
+
+02:34.161 --> 02:41.884
+[PRODUCT OWNER]: El exoma clínico nos permite analizar el ADN del paciente.
+
+02:42.444 --> 02:43.144
+[PRODUCT OWNER]: El ADN...
+
+02:44.142 --> 02:53.829
+[PRODUCT OWNER]: Es como una palabra muy larga, de 3.000 millones de letras, donde cada letra, cada posición, puede tomar cuatro posibles valores.
+
+02:54.229 --> 02:58.352
+[PRODUCT OWNER]: Una A, una C, una T o una G, que son las bases nucleotídicas.
+
+02:58.372 --> 02:59.412
+[PRODUCT OWNER]: ¿Está bien?
+
+03:00.373 --> 03:13.642
+[PRODUCT OWNER]: Y dentro de esa gran palabra, dentro de esa gran palabra, tenemos regiones distinguidas que se llaman genes.
+
+03:15.203 --> 03:19.527
+[PRODUCT OWNER]: Es decir que un gen es una subsecuencia de esa gran palabra.
+
+03:20.027 --> 03:26.592
+[PRODUCT OWNER]: También utilizando las mismas letras A, C, T, G. ¿Y por qué digo que son regiones distinguidas?
+
+03:28.134 --> 03:37.081
+[PRODUCT OWNER]: Porque en esta subsecuencia están codificadas las instrucciones para generar determinadas proteínas.
+
+03:37.101 --> 03:39.122
+[PRODUCT OWNER]: ¿Está bien?
+
+03:39.683 --> 03:42.185
+[PRODUCT OWNER]: Por ende, si yo tengo una...
+
+03:42.852 --> 03:55.318
+[PRODUCT OWNER]: variante patogénica una mutación en este gen esta instrucción va a ser incorrecta y por ende la proteína podría llegar a ser incorrecta o no funcional ¿si?
+
+03:55.878 --> 04:05.782
+[PRODUCT OWNER]: entonces lo que hacemos en el estudio respondiendo a tu pregunta es poder leer todos los genes del ADN ¿si?
+
+04:05.842 --> 04:11.245
+[PRODUCT OWNER]: tomamos una muestra de sangre a partir de la muestra de sangre se lee este ADN ¿va?
+
+04:14.275 --> 04:14.595
+[ENTREVISTADOR]: Bien.
+
+04:15.136 --> 04:20.178
+[ENTREVISTADOR]: Antes habíamos mencionado que los estudios llegan a través de los médicos tratantes.
+
+04:20.198 --> 04:23.239
+[ENTREVISTADOR]: ¿Esa es la única manera que tienen de llegar o tienen alguna otra manera?
+
+04:23.379 --> 04:24.020
+[PRODUCT OWNER]: Es la única manera.
+
+04:24.200 --> 04:26.821
+[PRODUCT OWNER]: Siempre tiene que haber un médico tratante que dé de alta el estudio.
+
+04:26.841 --> 04:27.061
+[PRODUCT OWNER]: Perfecto.
+
+04:27.081 --> 04:34.284
+[ENTREVISTADOR]: ¿Hay alguna prioridad en el estudio?
+
+04:34.845 --> 04:34.905
+[PRODUCT OWNER]: No.
+
+04:34.945 --> 04:35.845
+[PRODUCT OWNER]: Es por orden de llegada.
+
+04:37.946 --> 04:38.086
+[ENTREVISTADOR]: Bien.
+
+04:38.166 --> 04:39.667
+[ENTREVISTADOR]: ¿Y qué etapas tendrían cada estudio?
+
+04:40.787 --> 04:42.008
+[ENTREVISTADOR]: ¿Se le inicia al médico...?
+
+04:42.491 --> 04:43.632
+[ENTREVISTADOR]: ¿Llena el laboratorio?
+
+04:44.212 --> 04:44.412
+[PRODUCT OWNER]: Sí.
+
+04:44.432 --> 04:45.493
+[ENTREVISTADOR]: ¿Y ahí?
+
+04:46.134 --> 04:52.238
+[PRODUCT OWNER]: Y después se hace todo el procesamiento.
+
+04:52.258 --> 04:59.843
+[ENTREVISTADOR]: ¿Y qué datos involucra ese procesamiento?
+
+04:59.883 --> 05:00.184
+[PRODUCT OWNER]: Bien.
+
+05:05.447 --> 05:07.989
+[PRODUCT OWNER]: Una vez que se da de alta el estudio...
+
+05:12.024 --> 05:24.126
+[PRODUCT OWNER]: Los datos que va a completar el médico para dar de alta el estudio son el paciente, o sea, tiene que elegir el paciente para el cual se hace el estudio, se pide el estudio.
+
+05:26.987 --> 05:30.348
+[PRODUCT OWNER]: Si el paciente no existe, lo tiene que dar de alta.
+
+05:31.368 --> 05:41.350
+[PRODUCT OWNER]: Y además va a elegir la lista de genes que quiere evaluar y si quiere evaluar o no hallazgos secundarios.
+
+05:46.485 --> 05:54.550
+[PRODUCT OWNER]: la lista de genes va a depender de la patología que esté sospechando ¿está bien?
+
+05:54.571 --> 05:55.971
+[PRODUCT OWNER]: ¿por qué?
+
+05:56.412 --> 06:12.603
+[PRODUCT OWNER]: porque cada patología está determinada por un mal funcionamiento de una proteína específica y por ende si yo estoy sospechando que hay un problema en el ADN tengo que ir a buscar si hay una mutación en el gen que corresponde a esa proteína que está funcionando mal
+
+06:14.217 --> 06:14.597
+[PRODUCT OWNER]: ¿Está bien?
+
+06:16.259 --> 06:17.039
+[PRODUCT OWNER]: ¿Alguna pregunta de eso?
+
+06:17.980 --> 06:18.421
+[PRODUCT OWNER]: Se entendió.
+
+06:24.526 --> 06:38.077
+[PRODUCT OWNER]: Una vez que se da de alta el estudio, tenemos que emitir el presupuesto para que le aparezca al paciente.
+
+06:40.311 --> 06:43.074
+[PRODUCT OWNER]: Eso lo va a hacer el administrativo del laboratorio.
+
+06:43.114 --> 06:44.815
+[PRODUCT OWNER]: Ahí me acordé que ahora aparece otro rol.
+
+06:47.137 --> 06:51.201
+[PRODUCT OWNER]: Entonces, hasta ahora apareció el médico y el administrativo.
+
+06:52.482 --> 06:55.465
+[ENTREVISTADOR]: El paciente también tiene una vinculación con el sistema.
+
+06:55.485 --> 06:58.748
+[PRODUCT OWNER]: El paciente también tiene una vinculación con el sistema.
+
+06:58.868 --> 07:04.753
+[PRODUCT OWNER]: En el momento que el médico derivante lo da de alta, le va a llegar un mail...
+
+07:05.726 --> 07:12.310
+[PRODUCT OWNER]: con un usuario y una contraseña para poder acceder al sistema con un perfil, con una vista específica para paciente.
+
+07:13.571 --> 07:17.834
+[PRODUCT OWNER]: Lo primero que tiene que suceder es pedirle el cambio de contraseña.
+
+07:17.854 --> 07:23.278
+[ENTREVISTADOR]: ¿Se le puede hacer más un estudio a un mismo paciente entonces?
+
+07:23.678 --> 07:24.379
+[ENTREVISTADOR]: ¿Podría pasar?
+
+07:25.206 --> 07:42.339
+[PRODUCT OWNER]: Podría pasar si hay alguna falla o alguna sospecha de algo que no se detectó, pero el ADN con el que venimos es el mismo en todas las células de nuestro organismo, excepto en algún tejido que haya sufrido una mutación, pero no este tipo de enfermedades.
+
+07:42.399 --> 07:48.664
+[PRODUCT OWNER]: En las enfermedades genéticas, la modificación en el gen está en todas nuestras células.
+
+07:48.684 --> 07:50.165
+[PRODUCT OWNER]: ¿Está bien?
+
+07:50.605 --> 07:52.466
+[ENTREVISTADOR]: Una pregunta sobre eso.
+
+07:52.526 --> 07:53.127
+[ENTREVISTADOR]: Cuando...
+
+07:53.656 --> 07:59.781
+[ENTREVISTADOR]: El médico selecciona los genes en los que van a buscar y tiene la opción de marcar los secundarios.
+
+07:59.801 --> 08:05.545
+[ENTREVISTADOR]: ¿Hay algún delay temporal entre la entrega de unos resultados y los otros?
+
+08:05.565 --> 08:06.846
+[ENTREVISTADOR]: ¿O se entrega todo junto?
+
+08:06.866 --> 08:07.966
+[ENTREVISTADOR]: ¿Es el mismo proceso?
+
+08:07.986 --> 08:09.267
+[ENTREVISTADOR]: ¿O en qué lo diferencia?
+
+08:09.287 --> 08:11.129
+[PRODUCT OWNER]: Bien, es una buena pregunta.
+
+08:14.191 --> 08:18.314
+[PRODUCT OWNER]: La información del ADN llega toda junta, ¿está bien?,
+
+08:18.815 --> 08:24.616
+[PRODUCT OWNER]: O sea que tenemos la información de todos los genes de nuestro ADN.
+
+08:25.817 --> 08:32.058
+[PRODUCT OWNER]: Y el análisis posterior que se hace, que ya les voy a explicar más adelante, se hace todo junto.
+
+08:32.798 --> 08:44.741
+[PRODUCT OWNER]: O sea que se van a analizar los genes que corresponden a la patología sospechada y en caso de que el médico haya marcado hallazgos secundarios, los genes que correspondan a los hallazgos secundarios.
+
+08:47.995 --> 09:05.550
+[PRODUCT OWNER]: Para determinar cuáles son los genes que hay que estudiar según la patología y para detectar cuáles son los genes de los hallazgos secundarios, hay un módulo específico al cual puedo consultar con una API.
+
+09:05.570 --> 09:10.615
+[ENTREVISTADOR]: ¿Cuál sería ese módulo?
+
+09:10.655 --> 09:13.097
+[PRODUCT OWNER]: Se llama Bioinformática API.
+
+09:15.008 --> 09:17.890
+[PRODUCT OWNER]: Y lo vamos a discutir en detalle en una próxima sesión.
+
+09:19.971 --> 09:24.273
+[PRODUCT OWNER]: Probablemente hay un equipo que está pensando en desarrollarlo.
+
+09:24.293 --> 09:27.355
+[PRODUCT OWNER]: Así que por ahora no se tienen que preocupar.
+
+09:27.375 --> 09:30.656
+[PRODUCT OWNER]: Asuman que existe y después lo ven.
+
+09:31.597 --> 09:33.758
+[ENTREVISTADOR]: ¿Y cómo finaliza todo este exoma clínico?
+
+09:34.018 --> 09:35.799
+[ENTREVISTADOR]: ¿En qué momento se termina?
+
+09:35.819 --> 09:37.320
+[ENTREVISTADOR]: ¿Ya no hay más investigaciones?
+
+09:37.340 --> 09:38.501
+[ENTREVISTADOR]: ¿Libera el paciente?
+
+09:39.701 --> 09:40.302
+[PRODUCT OWNER]: El exoma...
+
+09:43.584 --> 09:49.748
+[PRODUCT OWNER]: Se analiza y se informa al médico y se envía el resultado.
+
+09:50.208 --> 09:53.370
+[PRODUCT OWNER]: También queda disponible para que el paciente lo pueda bajar.
+
+09:57.893 --> 10:00.454
+[PRODUCT OWNER]: ¿Sería dentro de la misma página o por mail?
+
+10:00.574 --> 10:01.355
+[PRODUCT OWNER]: No, en la misma página.
+
+10:01.375 --> 10:08.059
+[PRODUCT OWNER]: Y le tendría que llegar un mail con un aviso diciendo que ya está el resultado de su exoma.
+
+10:10.988 --> 10:12.770
+[ENTREVISTADOR]: ¿Tiene algún formato específico el resultado?
+
+10:14.371 --> 10:15.591
+[PRODUCT OWNER]: Es en formato PDF.
+
+10:16.992 --> 10:18.993
+[PRODUCT OWNER]: Después yo tengo una plantilla, se las puedo pasar.
+
+10:19.334 --> 10:29.500
+[PRODUCT OWNER]: Lo que va a contener es si el resultado dio positivo o dio negativo, cuál fue la variante genética que presentaba el paciente.
+
+10:30.020 --> 10:38.125
+[PRODUCT OWNER]: Una variante genética se define como cualquier producto
+
+10:39.340 --> 10:47.287
+[PRODUCT OWNER]: Letra del genoma del paciente que sea diferente al genoma de referencia, al genoma humano.
+
+10:47.727 --> 10:55.894
+[PRODUCT OWNER]: El genoma humano lo que me dice es para cada posición de esas 3.000 millones de posiciones, ¿cuál es la letra más representativa?
+
+10:56.608 --> 10:59.130
+[PRODUCT OWNER]: en la especie humana, que es la que nos interesa a nosotros.
+
+10:59.650 --> 11:07.997
+[PRODUCT OWNER]: Entonces, teniendo el genoma de referencia y teniendo el ADN del paciente, yo puedo conocer cuáles son las variantes que presenta el paciente.
+
+11:08.677 --> 11:14.181
+[PRODUCT OWNER]: No necesariamente todas esas variantes son patogénicas, es decir, que causan enfermedad.
+
+11:14.481 --> 11:19.165
+[PRODUCT OWNER]: Algunas pueden ser benignas, algunas pueden ser inocuas y algunas pueden ser patogénicas.
+
+11:19.185 --> 11:20.286
+[PRODUCT OWNER]: ¿Está bien?
+
+11:20.446 --> 11:23.948
+[PRODUCT OWNER]: O sea que las variantes las podemos clasificar en esas tres categorías.
+
+11:23.968 --> 11:25.870
+[PRODUCT OWNER]: Y voy a agregar una cuarta categoría que se llama...
+
+11:27.073 --> 11:52.915
+[PRODUCT OWNER]: VUS que quiere decir variante significado incierto es decir que no hay evidencia médica y científica suficiente para decir que es patogénica o que es benigna volviendo un poco para atrás para poder armar un poco la cronología de cómo funciona en un primer momento dijiste que es el médico el que da de alta sí
+
+11:53.135 --> 12:00.077
+[ENTREVISTADOR]: Y después dijiste que se manda un presupuesto al paciente.
+
+12:04.097 --> 12:06.258
+[ENTREVISTADOR]: ¿Qué sigue después de eso?
+
+12:06.278 --> 12:06.378
+[ENTREVISTADOR]: Bien.
+
+12:06.398 --> 12:06.558
+[ENTREVISTADOR]: El pago.
+
+12:06.598 --> 12:06.998
+[PRODUCT OWNER]: El pago.
+
+12:07.238 --> 12:07.458
+[PRODUCT OWNER]: Bien.
+
+12:07.598 --> 12:07.898
+[PRODUCT OWNER]: Ahí está.
+
+12:08.098 --> 12:08.698
+[PRODUCT OWNER]: Perfecto.
+
+12:08.718 --> 12:09.819
+[PRODUCT OWNER]: ¿Qué querés saber del presupuesto?
+
+12:10.279 --> 12:11.359
+[ENTREVISTADOR]: O sea, ¿cómo se lo mandás?
+
+12:11.379 --> 12:12.459
+[ENTREVISTADOR]: ¿Trabajas con obras sociales?
+
+12:12.519 --> 12:14.140
+[ENTREVISTADOR]: ¿Se lo financia el paciente?
+
+12:14.180 --> 12:14.580
+[PRODUCT OWNER]: Bien.
+
+12:14.620 --> 12:15.080
+[PRODUCT OWNER]: Perfecto.
+
+12:15.780 --> 12:16.900
+[PRODUCT OWNER]: Están las dos modalidades.
+
+12:18.281 --> 12:19.961
+[PRODUCT OWNER]: Lo puede cubrir la obra social...
+
+12:21.230 --> 12:22.931
+[PRODUCT OWNER]: O lo puede pagar de manera particular.
+
+12:25.572 --> 12:30.293
+[PRODUCT OWNER]: Cada obra social tiene un porcentaje de cobertura diferente.
+
+12:32.334 --> 12:43.417
+[PRODUCT OWNER]: La lista de obras sociales con las que trabajamos y los porcentajes están definidos en una API, en un módulo que ya tenemos armado, que va a armar un equipo con el cual vamos a incorporar.
+
+12:43.697 --> 12:48.519
+[PRODUCT OWNER]: Así que pueden utilizar esa API para poder consumirlo y mostrárselo al usuario.
+
+12:50.738 --> 13:00.826
+[PRODUCT OWNER]: Y en el caso de que sea particular, el usuario va a acceder a la página para poder realizar el pago.
+
+13:01.287 --> 13:14.317
+[PRODUCT OWNER]: El pago en principio va a ser simulado, porque todavía no tenemos Mercado Libre puesto a punto, así que por ahora me alcanza con que simulen que pagó X plato.
+
+13:15.775 --> 13:29.659
+[PRODUCT OWNER]: Lo que sí es importante es que quede un registro financiero de todas las operaciones porque más adelante voy a querer desarrollar un tablero de control y quiero saber cuánta plata tengo, cuánta deuda tengo por obra social, por paciente.
+
+13:29.699 --> 13:33.060
+[PRODUCT OWNER]: Así que esa es la información que necesito registrar desde el principio.
+
+13:33.080 --> 13:34.840
+[ENTREVISTADOR]: ¿Con respecto?
+
+13:34.860 --> 13:39.101
+[ENTREVISTADOR]: No, seguí desarrollando.
+
+13:39.161 --> 13:42.042
+[ENTREVISTADOR]: O sea, después de que el paciente paga, ¿qué pasa?
+
+13:42.062 --> 13:42.382
+[PRODUCT OWNER]: Bien.
+
+13:45.464 --> 13:46.205
+[PRODUCT OWNER]: ¿Nada más sobre eso?
+
+13:46.865 --> 13:49.928
+[PRODUCT OWNER]: Bueno, voy a decir con vos.
+
+13:49.968 --> 14:05.703
+[PRODUCT OWNER]: Una vez que el paciente paga, va a tener que elegir un turno en alguna de los 100 centros de extracción que tenemos a lo largo de todo el país.
+
+14:05.723 --> 14:08.065
+[PRODUCT OWNER]: ¿Está bien?
+
+14:12.455 --> 14:15.057
+[ENTREVISTADOR]: ¿cómo funciona el sistema de turnos?
+
+14:15.097 --> 14:39.712
+[PRODUCT OWNER]: bien, perfecto los turnos se dan cada 15 minutos cada centro de extracción tiene su propio turnero entonces el usuario va a tener que poder visualizar en un mapa todos los centros de extracción y una vez que elige un centro de extracción que sea el que más cercano le quede va a tener que elegir alguno de los turnos libres que tiene
+
+14:41.538 --> 14:44.639
+[ENTREVISTADOR]: Por turno es una sola persona en cada centro.
+
+14:44.859 --> 14:46.320
+[PRODUCT OWNER]: Exacto, exactamente.
+
+14:47.840 --> 14:50.421
+[PRODUCT OWNER]: Y el horario es de 9 a 18, como les dije al principio.
+
+14:52.462 --> 15:00.505
+[ENTREVISTADOR]: Yo me quería hacer una consulta respecto al paso en el que un médico da de alta a un cliente, en caso de que todavía no exista en el sistema.
+
+15:00.525 --> 15:01.265
+[PRODUCT OWNER]: ¿Un paciente decís?
+
+15:01.706 --> 15:04.427
+[ENTREVISTADOR]: A un paciente, perdón.
+
+15:04.447 --> 15:06.627
+[ENTREVISTADOR]: ¿Da de alta al paciente utilizando cuáles datos?
+
+15:07.007 --> 15:07.288
+[PRODUCT OWNER]: Muy bien.
+
+15:07.928 --> 15:10.649
+[PRODUCT OWNER]: El DNI, el nombre, el apellido...
+
+15:11.499 --> 15:35.783
+[PRODUCT OWNER]: el teléfono de contacto, el mail, el diagnóstico presuntivo, que puede ser alguna de las cinco patologías que manejamos, el resumen de la historia clínica del paciente, que me contaron que hay una tecnología nueva que yo puedo grabar,
+
+15:36.606 --> 16:04.242
+[PRODUCT OWNER]: ...y que automáticamente me transcriba el texto... ...eso me gustaría tenerlo dentro del sistema... ...si puede ser... ...porque me resulta más cómodo poder grabar... ...que poder escribirlo... ...la lista de síntomas... ...que tiene el paciente... ...está bien... ...y la lista de síntomas... ...no quiero que las escriba a mano... ...las quiero...
+
+16:05.339 --> 16:14.727
+[PRODUCT OWNER]: utilizando un estándar de terminología médica que se llama SNOMED.
+
+16:17.510 --> 16:24.857
+[PRODUCT OWNER]: Entonces, la idea es que no pase que un médico ponga dolor de cabeza y otro ponga cefalea.
+
+16:25.543 --> 16:31.287
+[PRODUCT OWNER]: Sino que todos codifiquen el mismo síntoma de la misma manera para después poder sacar estadísticas.
+
+16:31.807 --> 16:37.852
+[PRODUCT OWNER]: Pero también tengo un equipito que ya está trabajando en eso que se va a encargar de toda la parte de Snow.
+
+16:37.892 --> 16:45.977
+[PRODUCT OWNER]: Entonces si quieren consultar todos los términos médicos ya van a estar importados en esa base de datos y lo van a poder mostrar.
+
+16:45.997 --> 16:51.541
+[PRODUCT OWNER]: Ese equipo ya se está rompiendo la cabeza en ver cómo incorpora a la base de datos los términos médicos.
+
+16:51.581 --> 16:53.002
+[PRODUCT OWNER]: Está investigando el tema.
+
+16:54.424 --> 17:00.307
+[ENTREVISTADOR]: Hablaste sobre cinco patologías.
+
+17:00.327 --> 17:04.770
+[ENTREVISTADOR]: ¿Tienen distintas formas de tratarse?
+
+17:04.810 --> 17:10.753
+[PRODUCT OWNER]: Sí, eso es importante, cuáles son las cinco patologías, porque es un dato que va a tener que elegir.
+
+17:11.253 --> 17:16.996
+[PRODUCT OWNER]: Y en base a la patología que sospeche, como les dije recién, va a ser el gen que se va a evaluar.
+
+17:17.016 --> 17:18.898
+[PRODUCT OWNER]: ¿Está bien?
+
+17:20.759 --> 17:21.139
+[PRODUCT OWNER]: Entonces...
+
+17:22.538 --> 17:26.942
+[PRODUCT OWNER]: Las patologías que podemos atender se llaman patologías lisosomales.
+
+17:28.804 --> 17:41.174
+[PRODUCT OWNER]: En una célula tenemos el núcleo y tenemos estos lisosomas que se encargan de degradar y de reciclar desechos internos de la célula.
+
+17:47.593 --> 17:56.379
+[PRODUCT OWNER]: Cuando esos misosomas funcionan mal, porque hay alguna proteína que los compone que funcionan mal, esos desechos se acumulan y se produce una patología.
+
+17:56.399 --> 17:57.680
+[ENTREVISTADOR]: ¿Está bien?
+
+17:57.700 --> 18:02.424
+[PRODUCT OWNER]: Entonces, dependiendo de cuál es la proteína que está funcionando mal, será la patología que se produce.
+
+18:03.384 --> 18:16.634
+[PRODUCT OWNER]: Entonces, las cinco con las que queremos trabajar son enfermedad de Fabry, enfermedad de Pompe, mucopolisacaridosis 1, mucopolisacaridosis
+
+18:28.010 --> 18:45.276
+[PRODUCT OWNER]: y ASMD cada una de estas provoca difunción en uno o más órganos que no son exactamente los mismos ¿un paciente solo puede tener una de esas cinco patologías o puede tener más de una?
+
+18:45.296 --> 18:57.361
+[PRODUCT OWNER]: podría tener mala suerte de tener más de una con lo cual podría sospechar más de una y podría llegar a pedir que se analice más de un gen eso se debería analizar en el mismo turno que analizar el paciente
+
+18:58.397 --> 19:13.469
+[PRODUCT OWNER]: Podría pasar que el médico no lo pidió pensando que era cantado que iba a ser Fabri, le dio negativo y después a los dos años dice, che, me parece que es bucopolisacaridosis, voy a volver a pedir el exome.
+
+19:13.589 --> 19:15.171
+[PRODUCT OWNER]: Eso podría pasar.
+
+19:18.373 --> 19:27.381
+[PRODUCT OWNER]: Es una buena pregunta y en realidad se me ocurre ahora una funcionalidad que en realidad no se hace todo el proceso completo.
+
+19:29.460 --> 19:34.204
+[PRODUCT OWNER]: se hace solamente un reanálisis de su estudio.
+
+19:34.224 --> 19:36.025
+[PRODUCT OWNER]: ¿Está bien?
+
+19:36.445 --> 19:45.572
+[PRODUCT OWNER]: Porque no tenemos que volver a sacar sangre, ni tenemos que volver a hacer la lectura del ADN, porque el ADN, como les comenté, es exactamente el mismo.
+
+19:45.853 --> 19:51.017
+[PRODUCT OWNER]: Lo que hay que hacer es volver a analizar otros genes de ese mismo exoma, que no se hicieron en esa oportunidad.
+
+19:51.177 --> 19:57.922
+[ENTREVISTADOR]: Entonces cada paciente va a tener un historial de todos los estudios que se le hicieron, accesible en el mismo exoma.
+
+19:57.942 --> 19:58.102
+Sí, sí.
+
+19:58.759 --> 20:03.021
+[PRODUCT OWNER]: Va a ser poco probable que tenga más de uno, pero podría pasar.
+
+20:05.322 --> 20:13.786
+[PRODUCT OWNER]: Y, si me permiten, cierro una pregunta que me han hecho sobre los datos que tenemos que registrar del paciente.
+
+20:13.806 --> 20:19.148
+[PRODUCT OWNER]: Les comenté entonces la lista de síntomas en diagnóstico presuntivo.
+
+20:22.870 --> 20:23.010
+[PRODUCT OWNER]: Y...
+
+20:24.573 --> 20:28.495
+[PRODUCT OWNER]: Algo que nos interesa mucho en estos tipos de patologías es el familiograma.
+
+20:29.636 --> 20:35.659
+[PRODUCT OWNER]: Es decir, un dibujo, también se conoce como genograma, un dibujo sobre la familia.
+
+20:37.079 --> 20:37.459
+[PRODUCT OWNER]: ¿Por qué?
+
+20:38.120 --> 20:43.122
+[PRODUCT OWNER]: Porque como es una enfermedad genética hay un patrón de herencia específico.
+
+20:43.702 --> 20:48.785
+[PRODUCT OWNER]: Entonces podría pasar de que haya familiares con riesgo aumentado para esta patología.
+
+20:49.814 --> 20:54.255
+[PRODUCT OWNER]: Entonces queremos registrar cuando damos de alta a un paciente cómo está conformada su familia.
+
+20:55.115 --> 20:58.936
+[PRODUCT OWNER]: Pero tengo un equipo trabajando en armado de familiograma.
+
+20:59.316 --> 21:14.099
+[PRODUCT OWNER]: Así que ustedes van a tener que hablar con esa API y pasarle cada uno de los parentescos y van a recibir como resultado, se están rompiendo la cabeza los que están haciendo familiograma, van a recibir como resultado un PDF con el familiograma.
+
+21:14.479 --> 21:18.240
+[PRODUCT OWNER]: Entonces para cada uno de estos familiares van a tener que indicar
+
+21:18.894 --> 21:29.823
+[PRODUCT OWNER]: el parentesco, el nombre de ese pariente, la lista de síntomas y si ya tiene o no tiene un diagnóstico hecho de alguna de estas patologías.
+
+21:32.765 --> 21:33.686
+[PRODUCT OWNER]: Para cada familiar.
+
+21:33.826 --> 21:47.277
+[PRODUCT OWNER]: Entonces el médico va a tener que dar de alta cada uno de los familiares y cuando termine de cargar a todos los familiares se lo van a mandar a esta API y la API le va a devolver un PDF que lo van a asociar al paciente.
+
+21:48.941 --> 21:55.138
+[ENTREVISTADOR]: Eso último no es necesario para la creación y para la realidad del paciente, que el paciente pueda pedir turnos, que exista la plataforma.
+
+21:55.680 --> 21:59.643
+[PRODUCT OWNER]: No, no, no, se hace cuando se da alta paciente.
+
+21:59.783 --> 22:05.468
+[PRODUCT OWNER]: En la misma consulta yo le interrogo sobre su vida y sobre su familia, sobre su salud y sobre su familia.
+
+22:05.808 --> 22:08.130
+[PRODUCT OWNER]: El turno es algo que está afuera del consultorio.
+
+22:08.971 --> 22:12.954
+[ENTREVISTADOR]: Claro, pero para que exista el paciente y que salga el turno, ese paciente va a tener que ir con su familia.
+
+22:13.014 --> 22:18.298
+[PRODUCT OWNER]: Totalmente, porque acuérdense que el inicio de todo esto, el contexto de inicio es una consulta médica.
+
+22:18.578 --> 22:36.573
+[PRODUCT OWNER]: entonces vamos a aprovechar esa consulta médica porque capaz que el paciente después no vuelve entonces quiero aprovechar esa consulta médica para ver si tiene otros familiares a los cuales yo tendría que escrinear escrinear es hacerle el test cuando yo tengo una sospecha perdón ahí voy con cierro esto y voy con tu pregunta
+
+22:37.195 --> 22:53.051
+[PRODUCT OWNER]: Y el último dato que registramos del paciente, por lo menos de los datos que se me vienen ahora, es si la sospecha de esta patología es una sospecha clínica, porque yo estoy viendo los síntomas del paciente, o si es una sospecha familiar.
+
+22:53.992 --> 22:54.672
+[PRODUCT OWNER]: Por ejemplo...
+
+22:55.413 --> 23:07.203
+[PRODUCT OWNER]: Viniste vos como paciente, me dijiste que tenés un primo y por el patrón de herencia tu primo tiene riesgo aumentado, entonces yo te voy a sugerir, ¿por qué no le decías a tu primo que me venga a ver?
+
+23:07.724 --> 23:13.229
+[PRODUCT OWNER]: Viene tu primo sin ningún tipo de síntoma, pero con tu diagnóstico confirmado.
+
+23:13.849 --> 23:16.551
+[PRODUCT OWNER]: Si hicimos el estudio te dio positivo.
+
+23:16.632 --> 23:22.597
+[PRODUCT OWNER]: Entonces viene tu primo y yo no veo una sospecha clínica, pero veo una sospecha familiar.
+
+23:23.830 --> 23:45.235
+[PRODUCT OWNER]: entonces tenemos que marcar si es una sospecha clínica o si es una sospecha familiar en el caso del familiograma eso es obligatorio subirlo cuando se da de alta a un paciente pero si el paciente no puede dar esa información queda sin nada no va a saber de alta a ningún familiar va a haber una sección de familiares esa sección va a estar vacía
+
+23:46.756 --> 24:08.952
+[PRODUCT OWNER]: eso nos pasa con frecuencia porque los pacientes a veces no quieren brindar la información de sus familiares o dicen yo no sé si mi primo quiere que yo cuente o no quiere que lo contacte para que venga al médico eso nos pasa seguido ¿el estudio?
+
+24:13.535 --> 24:14.456
+[PRODUCT OWNER]: no nada más que eso
+
+24:15.676 --> 24:40.340
+[PRODUCT OWNER]: Una cosa importante es que si bien la lista de genes viene determinada por esta API que les comenté, yo les dije que les voy a pasar la patología y me va a devolver el gen que está asociado, el médico podría manualmente agregar genes nuevos.
+
+24:40.740 --> 24:44.541
+[PRODUCT OWNER]: Porque puede ser que sospeche algo por afuera de estas 5, igual lo quiere analizar.
+
+24:46.762 --> 24:54.646
+[PRODUCT OWNER]: más costo para el paciente, pero quizá vale la pena, porque el análisis es más caro.
+
+24:54.686 --> 25:09.172
+[ENTREVISTADOR]: Hablando de los costos, una vez que paga el paciente y asiste al turno, antes del informe médico, ¿el único paso es hacer el estudio o tienen algún paso intermedio?
+
+25:09.892 --> 25:13.754
+[PRODUCT OWNER]: No, tenemos todo el tema de logística.
+
+25:19.391 --> 25:24.313
+[PRODUCT OWNER]: es bastante complicada la logística pero está todo en el medio ¿podés contarnos más sobre eso?
+
+25:24.393 --> 25:46.222
+[PRODUCT OWNER]: bien si te hace más fácil poner un ejemplo capaz nos sirve para poder entenderlo bueno, perfecto una vez que el paciente eligió el turno
+
+25:46.826 --> 25:57.812
+[PRODUCT OWNER]: José, para ponerte el ejemplo, va a acudir al laboratorio.
+
+25:58.292 --> 26:03.915
+[PRODUCT OWNER]: Nosotros en este sistema no vamos a tener un control de...
+
+26:05.031 --> 26:11.278
+[PRODUCT OWNER]: de toda la previa a que el paciente acuda al laboratorio a tomarse la muestra.
+
+26:11.558 --> 26:13.660
+[PRODUCT OWNER]: Reservó el turno y es responsabilidad de él.
+
+26:14.281 --> 26:16.703
+[PRODUCT OWNER]: Bueno, me podrían agregar ahí un recordatorio.
+
+26:17.104 --> 26:21.868
+[PRODUCT OWNER]: Estaría bueno eso, que haya un recordatorio para el paciente de que tiene un turno para tal fecha.
+
+26:22.950 --> 26:28.155
+[PRODUCT OWNER]: Y una vez que se tomó la muestra...
+
+26:36.975 --> 26:51.909
+[PRODUCT OWNER]: Quiero, porque tengo un problema con los administrativos de que se olvidan de registrar que un paciente fue a tomarse la muestra o el laboratorio de extracción no le avisa a la gente del área central.
+
+26:51.949 --> 26:55.132
+[PRODUCT OWNER]: Entonces me dijeron que se pueden hacer los bots, que son más o menos sencillos.
+
+26:55.552 --> 27:01.718
+[PRODUCT OWNER]: Entonces yo quiero tener un número en el laboratorio y que automáticamente cuando...
+
+27:03.316 --> 27:20.236
+[PRODUCT OWNER]: se registra que el paciente ya se tomó la muestra, automáticamente me llega un mensaje a ese número y que el estado del estudio pase a listo para retirar.
+
+27:21.833 --> 27:31.596
+[PRODUCT OWNER]: Lo que hacía hasta ahora era que una persona del laboratorio me llamaba por teléfono a la secretaria mía y le decía, recién vino José, ya está la muestra lista para retirar.
+
+27:31.836 --> 27:38.598
+[PRODUCT OWNER]: Pero me ha pasado varias veces que se olvidan de avisar y tengo cuatro días la muestra parada en el laboratorio de extracción.
+
+27:38.898 --> 27:40.459
+[PRODUCT OWNER]: Entonces quiero automatizar ese proceso.
+
+27:41.959 --> 27:42.339
+[PRODUCT OWNER]: ¿Está bien?
+
+27:42.379 --> 27:43.200
+Mencionaste el estado listo para retirar.
+
+27:43.220 --> 27:46.921
+[ENTREVISTADOR]: ¿Existen otro tipo de estados para el estudio?
+
+27:49.791 --> 27:52.773
+[PRODUCT OWNER]: Bueno, hasta acá son todos los estados que les fui mencionando.
+
+27:53.053 --> 27:55.635
+[PRODUCT OWNER]: Siempre un estudio está en un estado puntual.
+
+27:55.975 --> 28:07.623
+[PRODUCT OWNER]: Arrancamos con el estado creado, después pasa en estado para turno sacado y después tenemos este estado de listo para retirar.
+
+28:07.663 --> 28:12.706
+[ENTREVISTADOR]: Recién mencionaste el área central.
+
+28:12.726 --> 28:12.806
+[PRODUCT OWNER]: Sí.
+
+28:18.899 --> 28:29.486
+[PRODUCT OWNER]: Si bien estamos distribuidos en todo el país para tomar muestras de sangre, tenemos un laboratorio central donde vienen todas las muestras.
+
+28:32.888 --> 28:36.570
+[PRODUCT OWNER]: Porque la lectura del ADN la hacemos en Corea.
+
+28:39.131 --> 28:42.694
+[PRODUCT OWNER]: Entonces no podemos mandar de cada punto del país a Corea.
+
+28:43.194 --> 28:48.097
+[PRODUCT OWNER]: Unificamos todo en un solo lugar y después de ahí salen todas las muestras juntas.
+
+28:49.664 --> 29:18.660
+[PRODUCT OWNER]: ...no salen todas juntas... ...salen de alotes... ...exactamente... ...y eso lo maneja el sistema también... ...o queda por fuera... ...sí, eso lo maneja el sistema... ...cuando... ...las muestras van llegando... ...al laboratorio central... ...se van armando lotes... ...de a 10 muestras... ...y se envían de a 10 muestras... ...si no se llega a 10 muestras...
+
+29:19.845 --> 29:40.512
+[PRODUCT OWNER]: aún si terminó el día hay que esperar al día siguiente para completar ese lote de 10 porque si no nos cobran carísimo el shipping en cambio cuando tenemos 10 muestras el shipping es gratis entonces no podemos pagar ese costo bien
+
+29:57.193 --> 30:16.546
+[PRODUCT OWNER]: llega directamente un PDF por mail que lo va a recibir la secretaria por fuera del sistema para cada uno de los pacientes donde se indican las variantes que presenta el paciente y el diagnóstico presuntivo.
+
+30:18.048 --> 30:25.853
+[PRODUCT OWNER]: Ese dato, esa información, la va a cargar en el sistema el administrativo del laboratorio.
+
+30:27.830 --> 30:28.190
+[PRODUCT OWNER]: ¿Está bien?
+
+30:28.971 --> 30:39.798
+[PRODUCT OWNER]: O sea, no necesito que automaticen nada, sino que el paso siguiente, una vez que se envió a Corea, es cargar el resultado.
+
+30:39.818 --> 30:46.082
+[ENTREVISTADOR]: ¿Entonces lo carga una secretaria?
+
+30:47.303 --> 30:49.365
+[PRODUCT OWNER]: No quiero hablar de secretaria, sino el administrativo.
+
+30:49.985 --> 30:52.827
+[PRODUCT OWNER]: El administrativo laboratorio, que es el que les vengo mencionando anteriormente.
+
+30:53.362 --> 30:56.444
+[ENTREVISTADOR]: Se encarga de cargar a cada paciente.
+
+30:56.464 --> 30:57.005
+[PRODUCT OWNER]: Exactamente.
+
+30:57.325 --> 30:59.287
+[ENTREVISTADOR]: No hay carga automática.
+
+30:59.807 --> 31:02.209
+[PRODUCT OWNER]: Eso sí puede venir de manera separada.
+
+31:02.769 --> 31:13.998
+[PRODUCT OWNER]: Se arman lotes de 10, pero los resultados, una vez que llegó a Corea, ese lote se separa y cada estudio vuelve a ser individual.
+
+31:14.418 --> 31:20.643
+[PRODUCT OWNER]: Porque puede ser que un estudio demore más que otro, puede ser que el ADN de uno no esté correcto y haya que pedir...
+
+31:21.902 --> 31:31.247
+[PRODUCT OWNER]: Bueno, esa parte no es necesaria que la modenen, pero quiero que se queden con esa idea de que no necesitamos manejar como lote los resultados.
+
+31:31.688 --> 31:33.609
+[PRODUCT OWNER]: Los resultados son individuales de cada estudio.
+
+31:34.329 --> 31:38.752
+[ENTREVISTADOR]: ¿En el momento en el que se carga ese resultado se le avisa al médico, al paciente, a los dos?
+
+31:39.912 --> 31:42.334
+[PRODUCT OWNER]: A los dos.
+
+31:44.575 --> 31:48.958
+[ENTREVISTADOR]: ¿Hay alguna posibilidad de volver a un estadio previo en todo ese flujo del estudio?
+
+31:51.898 --> 31:55.882
+[ENTREVISTADOR]: Una vez que se avanza a un siguiente paso, ya no es posible volver a... Sí.
+
+31:59.745 --> 32:13.155
+[PRODUCT OWNER]: En algunos casos, la muestra, por alguna razón de mal mantenimiento, el ADN se puede haber desnaturalizado.
+
+32:13.636 --> 32:16.878
+[PRODUCT OWNER]: Entonces, cuando se intenta hacer el estudio, no hay ADN suficiente.
+
+32:17.479 --> 32:20.421
+[PRODUCT OWNER]: En ese caso, hay que volver a tomar la muestra para ese paciente.
+
+32:21.753 --> 32:22.393
+[ENTREVISTADOR]: ¿Y el costo?
+
+32:23.793 --> 32:29.915
+[PRODUCT OWNER]: No tiene costo para el paciente, porque fue un error nuestro, básicamente.
+
+32:29.935 --> 32:33.235
+[ENTREVISTADOR]: En un tema de presupuestos, ¿cómo funciona el sacar un turno?
+
+32:33.255 --> 32:34.776
+[ENTREVISTADOR]: ¿Se puede cancelar el turno?
+
+32:34.996 --> 32:35.876
+[ENTREVISTADOR]: Se puede cancelar el turno.
+
+32:35.896 --> 32:38.996
+[ENTREVISTADOR]: ¿En el caso de atenderse, cómo funciona?
+
+32:39.016 --> 32:42.277
+[PRODUCT OWNER]: No pasa nada, porque es como si fueras a hacerte un hemograma.
+
+32:42.397 --> 32:46.098
+[PRODUCT OWNER]: Lo que hacen los laboratorios de extracción, que en realidad son tercerizados,
+
+32:48.084 --> 32:49.444
+[PRODUCT OWNER]: es tomar la muestra de sangre.
+
+32:49.985 --> 32:53.326
+[PRODUCT OWNER]: No es que pierden un espacio, sino que no pasa nada.
+
+32:53.346 --> 33:00.050
+[ENTREVISTADOR]: ¿Se identifica por mail al paciente en caso de tener que volver a realizar un estudio?
+
+33:00.850 --> 33:02.411
+[PRODUCT OWNER]: Y al médico, exactamente.
+
+33:02.811 --> 33:04.392
+[PRODUCT OWNER]: Y el paciente va a tener que volver a sacar un turno.
+
+33:04.412 --> 33:08.274
+[ENTREVISTADOR]: ¿Y en el sistema se registra como un nuevo estudio?
+
+33:09.294 --> 33:10.795
+[PRODUCT OWNER]: No, es el mismo estudio.
+
+33:10.815 --> 33:15.898
+Respecto al turno, ¿se tiene que pagar para sacarlo el paciente?
+
+33:17.115 --> 33:27.681
+[PRODUCT OWNER]: No, no, se paga, a ver, sí, perdóname, no te doy un turno si no pagas, tenés que pagar si así.
+
+33:27.901 --> 33:34.385
+[ENTREVISTADOR]: Pero se paga el presupuesto en el turno, el presupuesto general, o sea, el presupuesto de la operación y no el turno que estás sacando.
+
+33:38.287 --> 33:43.250
+[PRODUCT OWNER]: Se paga, no, no, el turno de la extracción está incluido en el estudio.
+
+33:44.348 --> 34:12.263
+[PRODUCT OWNER]: el costo del estudio ya incluye la extracción es decir que una vez que el cliente paga recién ahí está habilitado para empezar el turno y no tiene más otro costo exactamente y de hecho cuando es por obra social el trámite tiene que ser autorizado hasta que no sea autorizado no avanza con el turno
+
+34:19.262 --> 34:26.263
+[PRODUCT OWNER]: La autorización la hace el administrativo.
+
+34:26.843 --> 34:28.684
+[PRODUCT OWNER]: Lo gestiona por afuera, por teléfono.
+
+34:29.824 --> 34:34.625
+[PRODUCT OWNER]: Le avisan y él carga directamente que ya fue autorizado ese estudio.
+
+34:34.645 --> 34:36.385
+[PRODUCT OWNER]: O rechazado.
+
+34:36.845 --> 34:44.007
+[PRODUCT OWNER]: Y en caso de que sea rechazado, se puede volver a... Bueno, ahí estaría bueno...
+
+34:46.952 --> 34:53.516
+[PRODUCT OWNER]: que el paciente pueda cargar una demanda asociada a ese estudio y pedir la reautorización.
+
+34:53.536 --> 35:13.046
+[PRODUCT OWNER]: Eso nos pasa muy seguido, porque las obras sociales nunca quieren pagar estos estudios, entonces nos rechazan o le rechazan al paciente el estudio, después va a juicio y el juicio lo suelen ganar, entonces ahí avanzan con el estudio.
+
+35:14.333 --> 35:19.096
+[ENTREVISTADOR]: ¿El estudio solo se puede pagar en un solo pago o se puede en cuotas?
+
+35:23.359 --> 35:27.462
+[PRODUCT OWNER]: No, un solo pago.
+
+35:27.502 --> 35:36.408
+[ENTREVISTADOR]: ¿El paciente podría apuntar documentación o algo relacionado al estudio que fue rechazado por la obra social, la cobertura?
+
+35:39.050 --> 35:41.852
+[PRODUCT OWNER]: En caso de que salga rechazado, siempre te va a venir un escrito de por qué.
+
+35:43.075 --> 35:49.781
+[PRODUCT OWNER]: Te va a decir, no hay evidencia suficiente de que este estudio sirve para mejorar la salud del paciente.
+
+35:51.162 --> 35:53.804
+[PRODUCT OWNER]: Ah, vos me preguntabas si el paciente tiene que subir documentación.
+
+35:54.144 --> 35:59.408
+[ENTREVISTADOR]: Claro, en ese caso podría subir documentación para... Claro, es que es eso que te decía recién.
+
+35:59.448 --> 36:05.033
+[PRODUCT OWNER]: Lo que va a hacer ahí es, cuando le viene rechazado, sube documentación de un...
+
+36:08.556 --> 36:37.277
+[PRODUCT OWNER]: de una decisión favorable de la justicia y a partir de ahí se destraba el trámite esa sería la documentación es un pdf con texto diciendo el juez me dijo que me lo tenés que hacer básicamente eso así como a los pacientes lo dan de alta a los doctores, a los médicos a los médicos y a los administrativos tienen autorización bien, los médicos se auto dan de alta y los administrativos
+
+36:39.333 --> 36:40.994
+[PRODUCT OWNER]: También se auto dan de alta.
+
+36:41.014 --> 36:43.895
+[ENTREVISTADOR]: ¿Con qué información tienen que cargar?
+
+36:44.255 --> 36:53.638
+[PRODUCT OWNER]: Bien, el médico, una matrícula, las especialidades que tiene, el nombre, apellido, teléfono de contacto y el mail.
+
+36:53.658 --> 36:56.919
+[ENTREVISTADOR]: ¿Las especialidades ya las tenemos fijadas?
+
+36:57.059 --> 36:58.499
+[ENTREVISTADOR]: ¿Es algo que tienen que elegir?
+
+36:58.559 --> 37:02.540
+[PRODUCT OWNER]: Eso está estandarizado, lo pueden buscar que sea lo más completo posible.
+
+37:03.701 --> 37:05.881
+[PRODUCT OWNER]: Si no, después los médicos se quejan de que no está su especialidad.
+
+37:05.901 --> 37:07.302
+[ENTREVISTADOR]: ¿Y los administrativos?
+
+37:08.742 --> 37:13.144
+[PRODUCT OWNER]: Los administrativos, nombre, apellido, teléfono, contacto y mail.
+
+37:13.784 --> 37:14.405
+[PRODUCT OWNER]: Con eso alcanza.
+
+37:18.266 --> 37:25.489
+[ENTREVISTADOR]: Con respecto a la cantidad de datos, si nos juntan 10 muestras para enviar, ¿el volumen que manejan tiene alguna otra restricción?
+
+37:25.509 --> 37:28.471
+[ENTREVISTADOR]: ¿En qué cantidad llegan los datos?
+
+37:28.651 --> 37:30.051
+[PRODUCT OWNER]: No, no hay restricción.
+
+37:30.371 --> 37:31.012
+[PRODUCT OWNER]: Cuanto más, mejor.
+
+37:31.512 --> 37:33.633
+[PRODUCT OWNER]: Tenemos capacidad de escalar sin problemas.
+
+37:36.995 --> 37:39.677
+[ENTREVISTADOR]: Volviendo un poco al momento en el que llegan los resultados de Corea.
+
+37:39.717 --> 37:51.403
+[ENTREVISTADOR]: Esos resultados llegan al área central donde hay un administrativo que carga los datos y a partir de ahí se envían en un mail al médico y al paciente.
+
+37:51.423 --> 37:52.344
+[PRODUCT OWNER]: ¿Es así?
+
+37:52.364 --> 37:52.444
+[PRODUCT OWNER]: Sí.
+
+37:52.464 --> 37:58.807
+[PRODUCT OWNER]: Sabés que ahora estoy pensando que vamos a cambiar la modalidad a partir del mes que viene.
+
+37:59.007 --> 38:01.209
+[PRODUCT OWNER]: Entonces vamos a agregar un paso en el medio.
+
+38:02.668 --> 38:07.772
+[PRODUCT OWNER]: Porque antes nos mandaba el reporte, el informe, el análisis, lo hacía Corea.
+
+38:08.433 --> 38:18.942
+[PRODUCT OWNER]: Pero ahora yo quiero empezar a guardar los datos crudos que salen del equipo biotecnológico y que nuestro equipo de bioinformática sea el que haga el análisis de las variantes.
+
+38:19.242 --> 38:20.963
+[PRODUCT OWNER]: El análisis bioinformático.
+
+38:21.003 --> 38:24.226
+[PRODUCT OWNER]: Entonces, lo que va a llegar de Corea es...
+
+38:25.233 --> 38:31.256
+[PRODUCT OWNER]: los datos crudos, que por ahora los pueden simular como un archivo de texto con ACTG.
+
+38:31.296 --> 38:37.520
+[PRODUCT OWNER]: Lo importante ahí es que cuando llega el resultado de Corea, el estudio pasa a estado en análisis por bioinformática.
+
+38:37.540 --> 38:39.200
+[PRODUCT OWNER]: ¿Está bien?
+
+38:40.381 --> 38:47.685
+[PRODUCT OWNER]: Y una vez que el bioinformático termina el análisis, va a cargar cuáles son las variantes que encontró.
+
+38:49.111 --> 38:49.431
+[PRODUCT OWNER]: ¿Está bien?
+
+38:49.451 --> 38:53.952
+[ENTREVISTADOR]: ¿El informático lo carga también al sistema?
+
+38:53.992 --> 38:54.872
+[ENTREVISTADOR]: Lo carga en el sistema.
+
+38:55.692 --> 38:59.413
+[ENTREVISTADOR]: ¿Es otro rol aparte?
+
+38:59.513 --> 38:59.693
+[ENTREVISTADOR]: Sí.
+
+39:00.673 --> 39:04.614
+[ENTREVISTADOR]: ¿Y qué datos necesita?
+
+39:04.674 --> 39:12.275
+[PRODUCT OWNER]: Nombre, apellido, mail y teléfono.
+
+39:12.315 --> 39:16.416
+[PRODUCT OWNER]: Perdón, no necesito para nada que simulen...
+
+39:17.900 --> 39:23.582
+[PRODUCT OWNER]: el trabajo que hace el bioinformático, porque eso lo hace con un pipeline por afuera, todo con scripts, no va a estar en el sistema.
+
+39:23.922 --> 39:46.010
+[PRODUCT OWNER]: Lo importante es que el bioinformático se entere, que en realidad lo pueden pensar como que es un equipo de bioinformática con una dirección de mail, o se tienen que enterar todos los bioinformáticos, todos los bioinformáticos estén dados de alta, cuando llega un resultado se tienen que enterar, y ahí ingresan al sistema y para el estudio registran cuáles son las variantes
+
+39:47.238 --> 39:52.680
+[PRODUCT OWNER]: que encontraron para los genes para los cuales se pidió el análisis.
+
+39:52.740 --> 39:55.842
+[ENTREVISTADOR]: ¿Cualquiera puede cargar los datos?
+
+39:55.882 --> 39:57.002
+[PRODUCT OWNER]: Cualquiera de los informáticos.
+
+39:57.062 --> 39:57.923
+[PRODUCT OWNER]: Se organizan entre ellos.
+
+40:02.885 --> 40:24.114
+[ENTREVISTADOR]: como mencionaste y durante toda la charla mencionaste el tema de registrar y obtener datos y en un momento mencionaste un tablero si podías especificar más para qué es la funcionalidad en la que le van a dar al tablero qué es lo que ustedes necesitan registrar hablamos de costos, hablamos de valores si necesitas
+
+40:25.434 --> 40:32.704
+[ENTREVISTADOR]: o necesitan el hecho de registrar los datos, valores, para hacer, no sé, cierre de caja, etc. en cuanto a...
+
+40:34.830 --> 41:02.889
+[PRODUCT OWNER]: bien todavía no lo definimos eso lo vamos a charlar más en detalle para adelante pero yo lo que necesito es que la gerencia pueda tomar decisiones en base a los datos que vean en el tablero con lo cual tengo que poder ver tiempos tengo que ver cuáles son los cuellos de botella en el proceso tengo que poder ver caja tengo que poder ver retrasos en los pagos deudas esas son un poco las dimensiones que
+
+41:03.551 --> 41:17.837
+[PRODUCT OWNER]: que vamos a querer analizar pero todavía tenemos que trabajar tenemos algunas reuniones pendientes y cuando terminemos esas reuniones ahí ya se los voy a especificar vamos a tener otra reunión con ustedes para contarles sobre el tablero ¿esa gerencia sería un nuevo rol?
+
+41:18.297 --> 41:32.103
+[PRODUCT OWNER]: no, por ahora no la gerencia lo único que va a hacer es acceder al tablero pero como todavía el tablero no se los pido por ahora no es necesario en el sistema y quizás hasta sea de un sistema aparte el tablero así que no necesitamos preocuparnos
+
+41:34.578 --> 41:38.840
+¿Sentiste algún detalle más que nos quieras contar?
+
+41:38.920 --> 41:44.683
+[PRODUCT OWNER]: ¿Algo que hayamos ignorado hasta el momento?
+
+41:44.803 --> 41:47.064
+[ENTREVISTADOR]: Sí.
+
+41:47.104 --> 41:49.706
+[ENTREVISTADOR]: Si querés abrimos preguntas para esto.
+
+41:49.906 --> 41:50.386
+[ENTREVISTADOR]: Dale, dale.
+
+41:50.646 --> 41:53.307
+[ENTREVISTADOR]: Así agarremos preguntas.
+
+41:53.327 --> 42:00.071
+[ENTREVISTADOR]: Porque fuerte así se graba.
+
+42:00.111 --> 42:00.171
+[ENTREVISTADOR]: Sí.
+
+42:00.191 --> 42:01.672
+[ENTREVISTADOR]: Vos mencionaste el rol del administrativo.
+
+42:02.212 --> 42:02.352
+[PRODUCT OWNER]: Sí.
+
+42:02.810 --> 42:06.151
+[ENTREVISTADOR]: ¿Hay un administrativo por laboratorio?
+
+42:06.831 --> 42:10.792
+[PRODUCT OWNER]: No, es el administrativo del laboratorio central.
+
+42:11.472 --> 42:20.334
+[PRODUCT OWNER]: Acordate que los laboratorios de extracción básicamente no operan en el sistema.
+
+42:22.315 --> 42:27.356
+[PRODUCT OWNER]: Lo único que necesitamos es que nos manden un mensaje al número que les dije del laboratorio central
+
+42:28.320 --> 42:29.641
+[PRODUCT OWNER]: pero no necesitan entrar al sistema.
+
+42:30.081 --> 42:33.462
+[PRODUCT OWNER]: Piensen que los laboratorios de extracción no son todos nuestros.
+
+42:34.123 --> 42:37.204
+[PRODUCT OWNER]: Por ejemplo, tercerizamos en Rossi, en Buenos Aires.
+
+42:37.644 --> 42:38.645
+[PRODUCT OWNER]: Acá, en Dagostino.
+
+42:38.665 --> 42:42.967
+[PRODUCT OWNER]: Y en Tucumán, en mi laboratorio.
+
+42:43.207 --> 42:46.148
+[PRODUCT OWNER]: Son distintos laboratorios, así que no es un rol del sistema.
+
+42:47.849 --> 42:55.353
+[ENTREVISTADOR]: Y de la muestra de sangre, cuando se hizo toda la análisis y demás, ¿esa muestra queda asociada, en términos de la base de datos, queda asociada al
+
+42:57.012 --> 43:01.336
+[ENTREVISTADOR]: ¿hay algo que prefiera guardar de eso?
+
+43:01.376 --> 43:22.075
+[PRODUCT OWNER]: bien, es una buena pregunta vamos a registrar la cantidad de mililitros que tiene el tubo de hecho
+
+43:25.817 --> 43:29.483
+[PRODUCT OWNER]: Si viene con menos de 2 mililitros, hay que remuestrear.
+
+43:38.255 --> 43:41.580
+[PRODUCT OWNER]: No, no, todo incluido por nosotros.
+
+43:53.662 --> 44:08.692
+[ENTREVISTADOR]: Yo tenía una duda sobre las restricciones o las limitaciones que tiene el paciente en caso de no asistir muchas veces o, por ejemplo, enloquearse mal, si existe algún tipo de limitación con eso.
+
+44:08.712 --> 44:19.059
+[PRODUCT OWNER]: Mirá, pensá que él ya pagó, con lo cual si saca el turno y no va, el que se perjudica es él, va a sacar el turno porque son estudios caros.
+
+44:20.107 --> 44:26.649
+[PRODUCT OWNER]: Así que si no lo sacó en ese momento, va a volver a sacarlo y no nos afecta en lo más mínimo que no vaya a un turno.
+
+44:27.909 --> 44:36.252
+[PRODUCT OWNER]: Bueno, ahora que me lo decís, podríamos poner la restricción de que si a la quinta vez no va, pierde el pago.
+
+44:36.432 --> 44:40.213
+[PRODUCT OWNER]: Es bastante violento, pero bueno.
+
+44:40.233 --> 44:45.335
+[ENTREVISTADOR]: No quiero preguntar también relacionado a esto, o sea, creo que hay que...
+
+44:48.157 --> 44:53.361
+[ENTREVISTADOR]: en caso de que no asista, darle la posibilidad de que sea retorno o no hasta la quinta vez.
+
+44:53.421 --> 44:54.702
+[PRODUCT OWNER]: Exacto, exactamente.
+
+44:55.503 --> 44:58.245
+[ENTREVISTADOR]: Estaría buena esa información tenerla en el recordatorio.
+
+44:58.866 --> 45:00.928
+[PRODUCT OWNER]: Perdóname, ahí te contesto.
+
+45:02.169 --> 45:07.953
+[PRODUCT OWNER]: Alguien me había preguntado si podías volver para atrás, ahí tenés otro caso donde podés volver para atrás, porque volvés a A por pagar.
+
+45:09.255 --> 45:10.315
+[PRODUCT OWNER]: Sí, ¿qué decía?
+
+45:10.355 --> 45:16.821
+[ENTREVISTADOR]: Estaría buena tener esa información de que el límite de turnos en los que se puede faltar es 5, que se agrega al recordatorio del turno.
+
+45:17.294 --> 45:20.335
+[PRODUCT OWNER]: Sí, claro, sí, exactamente.
+
+45:20.355 --> 45:21.976
+[PRODUCT OWNER]: El recordatorio va a ser por cada turno que sale.
+
+45:21.996 --> 45:25.878
+[PRODUCT OWNER]: Sí, sí, falló.
+
+45:25.898 --> 45:29.740
+[ENTREVISTADOR]: Sí, bueno, no importa, cualquiera.
+
+45:30.620 --> 45:37.924
+[PRODUCT OWNER]: ¿Para la extracción del sangre es necesario el paciente ayuno o no?
+
+45:37.944 --> 45:38.964
+[PRODUCT OWNER]: No es necesario.
+
+45:40.125 --> 45:40.665
+[PRODUCT OWNER]: De hecho...
+
+45:43.086 --> 45:44.087
+[PRODUCT OWNER]: Es una buena pregunta también.
+
+45:44.127 --> 45:54.913
+[PRODUCT OWNER]: Cuando saque el turno, le va a quedar en la plataforma, porque por men después lo terminan perdiendo o van a spam, le va a llegar a la plataforma dos cosas.
+
+45:59.255 --> 46:06.439
+[PRODUCT OWNER]: Le va a llegar la orden de extracción que tiene la fecha, la hora y determinados datos.
+
+46:08.650 --> 46:11.291
+[PRODUCT OWNER]: como por ejemplo que no necesita ningún tipo de preparación especial.
+
+46:12.892 --> 46:15.753
+[PRODUCT OWNER]: Y por otro lado le va a llegar el consentimiento informado.
+
+46:16.773 --> 46:21.774
+[PRODUCT OWNER]: El consentimiento informado lo tiene que imprimir, completar, firmar y entregar.
+
+46:21.894 --> 46:25.516
+[PRODUCT OWNER]: También tengo una plantilla de consentimiento informado, así que después se las paso.
+
+46:26.316 --> 46:32.838
+[PRODUCT OWNER]: Eso no se tienen que preocupar porque es papeles que viajan después a Corea pero no quedan en el sistema, no hay que escanearlo ni nada.
+
+46:35.965 --> 46:47.851
+[ENTREVISTADOR]: Con respecto a hablar de alta en pacientes, se hablaba que se necesitaba el NMI, el teléfono, apellido, mail, diagnóstico, resumen, historia clínica y el familiograma.
+
+46:47.871 --> 46:49.091
+[PRODUCT OWNER]: ¿Familiograma?
+
+46:49.512 --> 46:50.792
+[ENTREVISTADOR]: Sí.
+
+46:50.812 --> 46:51.553
+[ENTREVISTADOR]: ¿La lista de síntomas?
+
+46:51.713 --> 46:53.293
+[ENTREVISTADOR]: La lista de síntomas.
+
+46:53.313 --> 46:56.415
+[PRODUCT OWNER]: ¿Y quería saber si... Ah, fecha de nacimiento, perdón, que no les dije.
+
+46:56.595 --> 47:00.357
+[ENTREVISTADOR]: ¿Se puede dejar pareciendo un poco vacío solamente el familiograma?
+
+47:04.625 --> 47:09.667
+[PRODUCT OWNER]: Ah, y la sospecha te faltó, si era sospecha puntual o, perdón, si era sospecha clínica o familiar.
+
+47:10.428 --> 47:16.050
+[PRODUCT OWNER]: No, solamente podés dejar el familiograma, el resto son todos obligatorios.
+
+47:16.971 --> 47:24.854
+[ENTREVISTADOR]: Igual, y respecto a dar de alta el miedo informático, ¿es obligatorio entrenar todos los campos también?
+
+47:24.874 --> 47:26.155
+[PRODUCT OWNER]: ¿Cómo, cómo?
+
+47:26.255 --> 47:26.715
+[PRODUCT OWNER]: ¿Dar de alta?
+
+47:27.255 --> 47:28.796
+[ENTREVISTADOR]: El miedo informático cuando va de alta.
+
+47:29.136 --> 47:29.316
+[PRODUCT OWNER]: Sí.
+
+47:29.996 --> 47:31.037
+[ENTREVISTADOR]: Y hace las clases.
+
+47:31.077 --> 47:31.157
+[PRODUCT OWNER]: Sí.
+
+47:35.169 --> 47:36.850
+[PRODUCT OWNER]: pero ¿cuáles campos va a completar?
+
+47:38.311 --> 48:01.047
+[PRODUCT OWNER]: el bioinformático nombre, apellido no, eso es los datos, ah, cuando se da de alta el bioinformático decís pero son cuatro datos nombre, apellido, mail y teléfono pero cuando vaya a hacer el informe tiene que completar cuáles son las variantes que encontró y todo lo va haciendo sobre el mismo estudio ¿sí?
+
+48:03.261 --> 48:08.766
+[ENTREVISTADOR]: Sí, con respecto a los roles, habían mencionado entonces...
+
+48:15.962 --> 48:26.586
+[ENTREVISTADOR]: al paciente y también está el administrativo del laboratorio ¿en el laboratorio normalmente hay un extraccionista?
+
+48:26.606 --> 48:45.752
+[PRODUCT OWNER]: no, porque los extraccionistas no están en el laboratorio central nosotros estamos acá en La Plata y recibimos la muestra de todo el país pero los laboratorios de extracción son tercerizados nosotros ni sabemos quiénes son los que toman la muestra confiamos en esos laboratorios y no tienen acceso al sistema no tienen por qué ¿está bien?
+
+48:46.363 --> 48:53.949
+[ENTREVISTADOR]: O sea, el sistema solo va a operar en el laboratorio.
+
+48:53.969 --> 48:54.309
+[PRODUCT OWNER]: Exacto.
+
+48:54.730 --> 49:09.201
+[PRODUCT OWNER]: Hay una parte de logística que todavía no me han preguntado, que después se los voy a contar, si no, pero que tiene que pensar cómo llegan... Bueno, nosotros mandamos de aquí a esa corea, pero cómo llegan las muestras... Muy bien, perfecto, muy bien.
+
+49:09.922 --> 49:14.025
+[PRODUCT OWNER]: Bueno, para eso aparece un rol nuevo...
+
+49:16.081 --> 49:22.607
+[PRODUCT OWNER]: que es el transportista.
+
+49:24.168 --> 49:31.134
+[PRODUCT OWNER]: Para el transportista, a mí me gustaría que sea una app, pero no sé, ahora me dijeron que con IA se puede hacer más fácil.
+
+49:31.434 --> 49:33.936
+[PRODUCT OWNER]: Ustedes después me dicen si es muy costoso o no, pero vemos.
+
+49:36.418 --> 49:37.439
+[PRODUCT OWNER]: El transportista...
+
+49:38.065 --> 49:43.507
+[PRODUCT OWNER]: tiene que, todas las mañanas, recibe la orden del día.
+
+49:43.827 --> 49:46.907
+[PRODUCT OWNER]: Es decir, por qué laboratorios de extracción tiene que pasar.
+
+49:47.808 --> 49:55.130
+[PRODUCT OWNER]: Hay un extraccionista por... Hay un, perdón, un transportista por provincia.
+
+49:55.150 --> 49:56.470
+[PRODUCT OWNER]: ¿Sí?
+
+49:57.530 --> 50:05.153
+[PRODUCT OWNER]: Y entonces, en esa orden, lo que le está... lo que le aparece es cada uno de los laboratorios por los que tiene que pasar de su provincia.
+
+50:05.173 --> 50:06.733
+[PRODUCT OWNER]: ¿Sí?
+
+50:07.638 --> 50:19.646
+[PRODUCT OWNER]: Con lo cual, cuando sale de ese laboratorio, de uno de los laboratorios, imaginemos que tiene que pasar por el laboratorio 1, 2 y 3 de Formosa, pasa por el laboratorio 1 y lo marca diciendo ya me estoy llevando las muestras de acá.
+
+50:20.526 --> 50:26.770
+[PRODUCT OWNER]: Automáticamente todas esas muestras que se está llevando tienen que cambiar de estado.
+
+50:27.171 --> 50:31.533
+[PRODUCT OWNER]: Tienen que decir la tienen transportista o está en camino hacia el laboratorio central.
+
+50:31.553 --> 50:33.795
+[PRODUCT OWNER]: ¿Está bien?
+
+50:42.103 --> 50:58.658
+[PRODUCT OWNER]: y me gustaría que podamos tener como un mapa donde se vaya mostrando por donde van las muestras o sea que yo pueda preguntar la muestra de Josecito por donde viene y que yo pueda ver, ah la tiene este motoquero que viene por este lugar
+
+51:02.971 --> 51:09.372
+[PRODUCT OWNER]: Hay un módulo que estamos evaluando, a ver si lo contratamos porque me quieren cobrar medio caro, pero que hace optimización de recorridos.
+
+51:10.512 --> 51:25.735
+[PRODUCT OWNER]: Entonces, eso después se los voy a confirmar, pero en principio ustedes le van a, para armar la orden del día, le van a pasar todas las direcciones que le competan a ese transportista y este módulo les va a devolver el orden en el cual tiene que hacer el recorrido.
+
+51:25.755 --> 51:31.356
+[ENTREVISTADOR]: ¿Se pueden modificar esos órdenes del día o arranca y tiene un recorrido fijado, digamos?
+
+51:31.840 --> 51:34.162
+[ENTREVISTADOR]: ¿Puede ir al laboratorio 1?
+
+51:34.202 --> 51:34.602
+[PRODUCT OWNER]: No, no, no.
+
+51:34.642 --> 51:35.984
+[PRODUCT OWNER]: Está fijado.
+
+51:36.004 --> 51:36.804
+[PRODUCT OWNER]: No se va a cambiar.
+
+51:36.824 --> 51:37.465
+[PRODUCT OWNER]: No lo puede cambiar.
+
+51:37.485 --> 51:53.558
+[PRODUCT OWNER]: Lo único que puede hacer es marcar como recogida en principio y después cuando llega al laboratorio central vuelve a indicar que llegó con todas las muestras que trajo de todos los laboratorios por los que pasó.
+
+51:54.159 --> 51:57.662
+[PRODUCT OWNER]: Con lo cual vuelven a cambiar las muestras de estado.
+
+52:00.175 --> 52:12.001
+[PRODUCT OWNER]: Y ahí, en ese momento, automáticamente, sin que nadie opere, tiene que dispararse la lógica de que le conté de los lotes, que a los lotes le vamos a llamar sample sets.
+
+52:12.261 --> 52:13.501
+[PRODUCT OWNER]: Los estudios son samples.
+
+52:15.622 --> 52:19.504
+[ENTREVISTADOR]: Pónganle como quieran, no importa.
+
+52:19.524 --> 52:21.505
+[ENTREVISTADOR]: Perdón, respecto a las muestras.
+
+52:23.695 --> 52:32.359
+[ENTREVISTADOR]: para que al transportista que le dé la orden del día, cada laboratorio debería informar que tiene muestras listas.
+
+52:32.379 --> 52:33.399
+[PRODUCT OWNER]: ¿También se ingresa en el sistema?
+
+52:33.439 --> 52:51.767
+[PRODUCT OWNER]: No, es lo que les había comentado hace un ratito, de que por cada muestra que se toma llega un mensaje al Telegram de la institución nuestra, al número de teléfono, y eso automáticamente dispara el cambio de estado de esa muestra diciendo que ya está para recolectar.
+
+52:51.807 --> 52:53.368
+[PRODUCT OWNER]: Eso lo negociamos, y es muy caro también.
+
+52:54.980 --> 53:01.464
+[ENTREVISTADOR]: Sí, una vez que, por ejemplo, un bioinformático toma una muestra, ¿no?
+
+53:01.484 --> 53:07.709
+[ENTREVISTADOR]: Entiendo que un bioinformático puede tomar una muestra individual de las que llegó, de las que tiene disponibles.
+
+53:07.729 --> 53:08.849
+[PRODUCT OWNER]: De las que vinieron de Corea, sí.
+
+53:10.230 --> 53:12.192
+[PRODUCT OWNER]: De las que ya tienen resultado de Corea, sí, exacto.
+
+53:12.592 --> 53:19.116
+[ENTREVISTADOR]: Claro, cuando toma la muestra, ¿cómo es el proceso por el cual indica a los demás bioinformáticos que él ya la tomó y demás?
+
+53:20.663 --> 53:25.504
+[PRODUCT OWNER]: Está buena la pregunta y que haya un estado que lo cambie como en análisis.
+
+53:29.006 --> 53:30.986
+[PRODUCT OWNER]: Ahí tendrían que distinguir esos dos estados.
+
+53:31.206 --> 53:35.007
+[PRODUCT OWNER]: Uno es en el área de bioinformática y el otro es en análisis de un bioinformático.
+
+53:36.208 --> 53:44.230
+[ENTREVISTADOR]: El transportista para transportar muestras, ¿tiene algún límite de muestras?
+
+53:44.250 --> 53:47.431
+[PRODUCT OWNER]: No, son tubitos así que los puede transportar sin problema.
+
+53:49.401 --> 54:16.887
+[ENTREVISTADOR]: una consulta con los estudios que pasan por la obra social una vez que el paciente selecciona que va a ir por la obra social tiene que esperar la autorización siempre y una vez que el administrativo carga que se autorizó se asume que también está el pago de la obra social ya está, el pago de las obras sociales vamos a asumir una vez que yo digo autorizado es autorizado o pagado
+
+54:19.057 --> 54:27.760
+[PRODUCT OWNER]: En general, como estos entran como trámite de excepción, cuando la obra social nos avisa que ya está el estudio aprobado, a las 24 horas ya está la transferencia.
+
+54:28.140 --> 54:29.040
+[PRODUCT OWNER]: Y nunca falla eso.
+
+54:29.060 --> 54:33.222
+[PRODUCT OWNER]: Entonces, cuando lo marquen, asuman de que está autorizado y pagado.
+
+54:34.762 --> 54:35.983
+[PRODUCT OWNER]: Está bien, muy bien la pregunta esa.
+
+54:36.263 --> 54:39.104
+[ENTREVISTADOR]: Se le debería notificar al paciente que... Exacto.
+
+54:39.744 --> 54:41.345
+[PRODUCT OWNER]: Y se le habilita para que pueda sacar el turno.
+
+54:54.103 --> 55:03.833
+[PRODUCT OWNER]: No, no, solamente si hubo, si había variantes en los genes analizados, que son los genes que le indicaron, ¿está bien?
+
+55:04.554 --> 55:07.958
+[PRODUCT OWNER]: Y, eso también está bien la pregunta...
+
+55:09.329 --> 55:11.530
+[PRODUCT OWNER]: ¿cuál es la variante que se encontró?
+
+55:11.770 --> 55:38.459
+[PRODUCT OWNER]: porque por este dibujito que les hice la variante puede ser que esta A cambió por una C o que esta C cambió por una T o que esta T cambió por una A no es que se pueda dar un cambio en cualquier letra en la especie humana se han visto en tres posibles letras de miles de letras que tiene gente cada una de esas letras tiene como un nombre que le identifica
+
+55:40.075 --> 55:46.540
+[PRODUCT OWNER]: entonces el bioinformático va a tener que tener un selector de las posibles variantes una vez que elije el gen.
+
+55:47.501 --> 55:56.909
+[PRODUCT OWNER]: Gen, elige el selector y para eso ese mismo módulo de bioinformática que les conté, la API de bioinformática les va a devolver las variantes relacionadas con un gen determinado.
+
+55:56.929 --> 55:59.131
+[PRODUCT OWNER]: ¿Está bien?
+
+55:59.151 --> 56:02.434
+[PRODUCT OWNER]: ¿Entendieron eso?
+
+56:02.815 --> 56:03.735
+[PRODUCT OWNER]: Porque lo vi con cara.
+
+56:03.755 --> 56:04.977
+[PRODUCT OWNER]: ¿Se entendió?
+
+56:05.057 --> 56:05.177
+[ENTREVISTADOR]: Sí.
+
+56:07.014 --> 56:09.656
+[ENTREVISTADOR]: Otra consulta es el tema de los precios para cada estudio.
+
+56:09.876 --> 56:10.776
+[PRODUCT OWNER]: Ahí va, muy bien.
+
+56:10.997 --> 56:11.557
+[PRODUCT OWNER]: Faltaba eso.
+
+56:12.958 --> 56:13.198
+[PRODUCT OWNER]: Bien.
+
+56:14.759 --> 56:19.602
+[PRODUCT OWNER]: El estudio sale 500 dólares hasta 5 genes.
+
+56:20.883 --> 56:22.404
+[PRODUCT OWNER]: Y cada gen adicional 30 dólares.
+
+56:22.464 --> 56:25.286
+[ENTREVISTADOR]: ¿Se va a poder modificar ese precio después?
+
+56:25.906 --> 56:28.568
+[ENTREVISTADOR]: ¿Tiene que tener la posibilidad de modificarlo?
+
+56:28.588 --> 56:28.888
+[PRODUCT OWNER]: No, no, no.
+
+56:29.068 --> 56:29.468
+[PRODUCT OWNER]: Está fijo.
+
+56:30.069 --> 56:35.032
+[ENTREVISTADOR]: En términos de seguridad de los datos...
+
+56:35.652 --> 56:37.172
+[ENTREVISTADOR]: ¿Hay algo para tener en cuenta?
+
+56:38.833 --> 56:48.995
+[PRODUCT OWNER]: Es clave, porque si se filtran los datos genéticos de un paciente, una variante le podría afectar al paciente y nos podría hacer un juicio.
+
+56:49.035 --> 56:53.216
+[PRODUCT OWNER]: Así que máxima atención en la parte de seguridad.
+
+56:56.557 --> 57:00.118
+[PRODUCT OWNER]: Así que bueno, todo lo que sea autenticación tiene que ser con...
+
+57:01.582 --> 57:13.762
+[PRODUCT OWNER]: con contraseñas, o ahora creo que se implementa algo del segundo factor de autenticación, eso también estaría bueno, que mande un código a mi mail cuando me leo por primera vez de una máquina que no me lo vi nunca, algo así estaría bueno.
+
+57:15.064 --> 57:18.347
+[ENTREVISTADOR]: Habías hablado en un momento de hacer una transcripción por audio.
+
+57:18.367 --> 57:28.116
+[ENTREVISTADOR]: Yo lo que te quería preguntar en general del sistema es si todo se utiliza por computadora, si los médicos, pacientes, lo que sea, también lo pueden llegar a usar por el celular.
+
+57:28.176 --> 57:29.818
+[PRODUCT OWNER]: Totalmente, totalmente.
+
+57:29.958 --> 57:31.940
+[PRODUCT OWNER]: Tiene que ser responsivo.
+
+57:32.000 --> 57:40.087
+[PRODUCT OWNER]: Exacto.
+
+57:40.127 --> 57:40.548
+[PRODUCT OWNER]: Bueno...
+
+57:43.858 --> 57:48.285
+[ENTREVISTADOR]: Si el médico crea al paciente, ¿cómo se da esa doble autenticación?
+
+57:48.305 --> 57:57.439
+[ENTREVISTADOR]: Porque el médico va a crear al paciente, el paciente va a recibir un usuario y una contraseña, va a cambiar la contraseña y después va a volver a autenticarlo directamente en el sistema.
+
+58:00.692 --> 58:06.874
+[PRODUCT OWNER]: No, no, con el cambio de contraseña ya puede ingresar.
+
+58:09.075 --> 58:27.460
+[PRODUCT OWNER]: Lo que te digo es que si después entra desde otra computadora el paciente o con otra IP, porque está conectando de otra red, que es como suele funcionar, ahí me levante... Bueno, no sé, ustedes son los que saben bien de informática, así que implementen que sea bien seguro el sistema.
+
+58:27.931 --> 58:29.792
+[PRODUCT OWNER]: Si me hacen un juicio a mí, yo les voy a hacer un juicio a ustedes.
+
+58:29.872 --> 58:41.058
+[PRODUCT OWNER]: Así que... Hay una cosa más que... Ah, perdón, ¿alguna pregunta más?
+
+58:41.258 --> 58:41.559
+[ENTREVISTADOR]: Sí.
+
+58:42.719 --> 58:45.581
+[PRODUCT OWNER]: Sí, eso es una buena pregunta.
+
+58:45.641 --> 58:56.507
+[PRODUCT OWNER]: Lo único que tenemos que garantizar es que cuando las muestras salen para Corea tenemos que tener un permiso
+
+58:58.346 --> 59:26.462
+[PRODUCT OWNER]: del Ministerio de Salud entonces antes de que la muestra viaje a Corea tengo que emitir un CSV un archivito Excel con cada uno de los pacientes que yo voy a estar mandando eso lo mando al Ministerio de Salud y me devuelven un PDF con la autorización que incluye a esos pacientes eso después va a viajar a Corea
+
+59:27.426 --> 59:27.786
+[PRODUCT OWNER]: ¿Está bien?
+
+59:31.349 --> 59:36.054
+[PRODUCT OWNER]: Para eso pueden asumir que también va a haber una API de Ministerio de Salud.
+
+59:36.154 --> 59:37.615
+[PRODUCT OWNER]: ¿Está bien?
+
+59:37.835 --> 59:39.757
+[PRODUCT OWNER]: Que vuelve a pasarse el CC20 y vuelve el PF.
+
+59:43.138 --> 59:45.119
+[ENTREVISTADOR]: ¿Quién es la persona que le pasa el CSB?
+
+59:45.139 --> 59:45.419
+[ENTREVISTADOR]: ¿Qué, qué?
+
+59:45.439 --> 59:46.759
+[ENTREVISTADOR]: ¿Quién es la persona que le pasa el CSB?
+
+59:46.779 --> 59:47.680
+[ENTREVISTADOR]: ¿Es un administrativo?
+
+59:47.760 --> 59:49.380
+[PRODUCT OWNER]: El administrativo, sí.
+
+59:49.400 --> 59:56.762
+[PRODUCT OWNER]: Sí, que en realidad cuanto más automático se puede hacer, o sea, las cosas que no necesiten intervención humana se pueden hacer automáticas, ¿sí?
+
+59:58.383 --> 01:00:10.427
+[PRODUCT OWNER]: O sea, cuando yo cuando llego a 10 con el lote ya estoy en condiciones de poder generar el CSB, mandárselo al ministerio, asociar el CSB al estudio, que me devuelvan el PDF y que el PDF quede asociado al estudio.
+
+01:00:11.527 --> 01:00:11.747
+[PRODUCT OWNER]: ¿Sí?
+
+01:00:14.944 --> 01:00:16.147
+[PRODUCT OWNER]: Me está faltando... Sí.
+
+01:00:17.204 --> 01:00:35.618
+[ENTREVISTADOR]: Sí, en relación a cuando el médico se registra, que tiene que poner una matrícula, entiendo que hay servicios que están, que se asocian a través de API y demás, del Ministerio de Salud, del Provincia de Nación, donde directamente consulta y para validar una matrícula, donde aparece el selector del médico según la matrícula.
+
+01:00:35.659 --> 01:00:35.899
+[PRODUCT OWNER]: Sí.
+
+01:00:37.000 --> 01:00:39.642
+[PRODUCT OWNER]: No, vamos a asumir que el médico lo ingresa bien.
+
+01:00:39.782 --> 01:00:41.143
+[PRODUCT OWNER]: No, no te preocupes con eso.
+
+01:00:41.163 --> 01:00:41.343
+[PRODUCT OWNER]: Sí.
+
+01:00:42.324 --> 01:00:43.104
+[PRODUCT OWNER]: Sí.
+
+01:00:43.144 --> 01:00:44.986
+[PRODUCT OWNER]: Está bien la pregunta, pero no es necesaria.
+
+01:00:53.391 --> 01:00:57.054
+[ENTREVISTADOR]: en el CCB se envía una lista de pacientes al Ministerio de Salud?
+
+01:00:57.414 --> 01:01:00.697
+[PRODUCT OWNER]: Se genera, el CCB se genera automáticamente con la lista de pacientes.
+
+01:01:00.717 --> 01:01:07.323
+[ENTREVISTADOR]: ¿Puede hacer caso de que en el PDF que devuelve el Ministerio haya menos pacientes y que capaz uno no esté variado por el día?
+
+01:01:09.624 --> 01:01:09.704
+[ENTREVISTADOR]: No.
+
+01:01:16.591 --> 01:01:31.137
+[PRODUCT OWNER]: además no tiene potestad el ministerio para saber lo que yo estoy mandando la idea del pdf es que cuando llegue a la aduana las muestras de sangre que se están enviando en el paquete coincida con el pdf autorizado eso es
+
+01:01:38.089 --> 01:01:39.510
+[PRODUCT OWNER]: ¿Les voy a contar algo o no me preguntan?
+
+01:01:39.770 --> 01:01:40.991
+[PRODUCT OWNER]: A ver si vienen las preguntas.
+
+01:01:41.011 --> 01:01:42.572
+[PRODUCT OWNER]: Van saliendo, van saliendo.
+
+01:01:42.592 --> 01:01:50.978
+[ENTREVISTADOR]: Con el tema del transportista, sobre el tema del camión, si llega a tener un percance con el tema...
+
+01:01:51.018 --> 01:01:59.203
+[PRODUCT OWNER]: No, eso también está tercerizado, con lo cual no tenemos que resolverlo en el sistema.
+
+01:01:59.223 --> 01:02:00.024
+[PRODUCT OWNER]: Asuman que llegan.
+
+01:02:00.744 --> 01:02:02.205
+[PRODUCT OWNER]: La muestra una vez levantada, llegan.
+
+01:02:03.526 --> 01:02:04.367
+[PRODUCT OWNER]: Sí, allá.
+
+01:02:04.387 --> 01:02:04.687
+[ENTREVISTADOR]: Allá tenemos.
+
+01:02:09.311 --> 01:02:13.414
+[PRODUCT OWNER]: Por ahora, el pago lo vamos a hacer, cuando es pago particular, lo vamos a hacer simulado.
+
+01:02:13.834 --> 01:02:17.157
+[PRODUCT OWNER]: Porque todavía no definimos cómo van a ser los medios de pago.
+
+01:02:17.277 --> 01:02:26.485
+[PRODUCT OWNER]: Así que, por ahora, yo lo que sí necesito es que quede registrado financieramente el pago para poder saber el crédito que tengo.
+
+01:02:26.525 --> 01:02:34.972
+[PRODUCT OWNER]: Entonces, el pago simplemente se simula que el paciente pone un precio y pone pagar.
+
+01:02:35.312 --> 01:02:35.713
+[PRODUCT OWNER]: Y ahí...
+
+01:02:39.674 --> 01:02:54.402
+[PRODUCT OWNER]: ahora que preguntaste eso me hiciste acordar que tenemos cupones de descuento ¿está bien?
+
+01:02:54.442 --> 01:03:05.308
+[PRODUCT OWNER]: entonces el paciente cuando va a pagar le aparece el precio y tiene el botón pagar puede decir aplicar cupón ¿sí?
+
+01:03:09.397 --> 01:03:10.238
+[ENTREVISTADOR]: Bien, perfecto.
+
+01:03:12.741 --> 01:03:26.338
+[PRODUCT OWNER]: Ahí aparece un nuevo, el circuito es el gerente médico, que es un nuevo rol, es el que puede generar los cupones y asignárselos.
+
+01:03:28.265 --> 01:03:51.807
+[PRODUCT OWNER]: a los médicos que perdón perdón a los APM que son como los comerciales que es otro rol más son los que salen se les llama los valijas que son los que van a visitar a los médicos derivantes sí sí
+
+01:03:58.500 --> 01:03:58.720
+[PRODUCT OWNER]: Bien.
+
+01:04:01.022 --> 01:04:02.183
+[PRODUCT OWNER]: Vamos a simplificarlo esto.
+
+01:04:08.147 --> 01:04:08.327
+[PRODUCT OWNER]: Sí.
+
+01:04:09.448 --> 01:04:10.949
+[PRODUCT OWNER]: Vamos a sacar los APM del medio.
+
+01:04:14.031 --> 01:04:22.637
+[PRODUCT OWNER]: Hay un gerente médico que puede asignar a los médicos directamente los cupones.
+
+01:04:23.378 --> 01:04:23.678
+Bien.
+
+01:04:26.150 --> 01:04:30.073
+[PRODUCT OWNER]: Cada cupón tiene un descuento determinado que lo definió el gerente médico.
+
+01:04:30.293 --> 01:04:37.259
+[PRODUCT OWNER]: Y después el médico se los va a asignar al paciente que quiera asignárselo.
+
+01:04:37.299 --> 01:04:43.165
+[PRODUCT OWNER]: Como cuando van al dermatólogo y les dice acá tengo una muestra o acá tengo un cupón de descuento para comprarse la crema, acá lo mismo.
+
+01:04:44.151 --> 01:04:47.993
+[PRODUCT OWNER]: Tiene una cantidad limitada y él definirá a quién se lo pasa y a quién no se lo pasa.
+
+01:04:48.713 --> 01:04:57.858
+[PRODUCT OWNER]: Para manejar todo eso de cupones, también tengo un equipo trabajando que genera el cupón con un QR.
+
+01:05:00.419 --> 01:05:02.520
+[PRODUCT OWNER]: Es un PDF, después les voy a contar con más detalle.
+
+01:05:02.540 --> 01:05:12.985
+[PRODUCT OWNER]: Y cuando voy a aplicar, cuando voy a hacer el pago y utilizar ese cupón, tengo que...
+
+01:05:13.875 --> 01:05:17.598
+[PRODUCT OWNER]: Subir el PDF con ese QR.
+
+01:05:18.078 --> 01:05:27.706
+[PRODUCT OWNER]: Entonces, el que va a saber si el cupón es válido o no es válido, fue utilizado o no fue utilizado, es este módulo aparte que les estoy contando.
+
+01:05:27.986 --> 01:05:32.049
+[PRODUCT OWNER]: Entonces, cuando el gerente médico quiera crear un cupón, se lo va a pedir a este módulo.
+
+01:05:32.950 --> 01:05:38.874
+[PRODUCT OWNER]: Y cuando un paciente quiere usar un cupón, le va a preguntar al módulo si todavía ese cupón está vigente y cuando lo use...
+
+01:05:39.982 --> 01:05:43.824
+[PRODUCT OWNER]: le va a avisar al módulo para que lo venza y no se pueda volver a usar.
+
+01:05:44.505 --> 01:05:44.765
+[PRODUCT OWNER]: ¿Sí?
+
+01:05:45.005 --> 01:05:46.146
+[PRODUCT OWNER]: Lo del QR lo podemos ver.
+
+01:05:46.406 --> 01:05:48.387
+[PRODUCT OWNER]: Eso no sé muy bien cómo se maneja.
+
+01:05:48.427 --> 01:05:51.829
+[PRODUCT OWNER]: Si se puede hacer bárbaro, si no, lo pueden hacer con un código numérico y listo.
+
+01:05:52.890 --> 01:05:53.130
+[PRODUCT OWNER]: ¿Sí?
+
+01:05:55.051 --> 01:05:55.292
+Sí.
+
+01:05:55.352 --> 01:05:59.955
+[ENTREVISTADOR]: En una consulta, ¿los usuarios del sistema, o en general, van a poder dar rebates a sus perfiles?
+
+01:05:59.975 --> 01:06:00.615
+[ENTREVISTADOR]: ¿Van a dar su información?
+
+01:06:05.778 --> 01:06:08.180
+[PRODUCT OWNER]: No.
+
+01:06:08.200 --> 01:06:08.260
+No.
+
+01:06:08.300 --> 01:06:08.360
+No.
+
+01:06:08.420 --> 01:06:08.480
+No.
+
+01:06:13.407 --> 01:06:32.540
+[ENTREVISTADOR]: bueno, alguien había levantado la mano y lo corté yo tengo una consulta con respecto al médico cuando carga los síntomas que mencionaste a través de una app me imagino el médico tipiaría los síntomas
+
+01:06:36.693 --> 01:06:40.337
+[ENTREVISTADOR]: ¿Sale a través de esta API ya directamente los resultados con la tecnología?
+
+01:06:40.397 --> 01:06:51.789
+[PRODUCT OWNER]: En realidad, yo como me lo imagino, empiezo a escribir tres letras, eso consulta la API y me trae solamente los síntomas que cumplen con esas tres letras que completé.
+
+01:06:51.809 --> 01:06:54.312
+[ENTREVISTADOR]: Sería una lista con distintas opciones que seleccionar.
+
+01:06:55.005 --> 01:07:20.920
+[PRODUCT OWNER]: una especie de ranking de coincidencia algo así pero estaría bueno, no sé si dará performance confío mucho en el equipo que está haciendo los nombres pero no sé si dará performance si dará performance que consulte online a ese otro módulo, a la API yo escribo CEF y automáticamente me aparece cefalea y cualquier otra cosa que empiece con CEF pero vas consultando ahí la API en todo momento
+
+01:07:22.668 --> 01:07:32.190
+[ENTREVISTADOR]: A mí me quedó una duda como de patologías, variantes, y gen.
+
+01:07:32.230 --> 01:07:33.810
+[ENTREVISTADOR]: Las veces no son las patologías.
+
+01:07:33.850 --> 01:07:33.950
+[ENTREVISTADOR]: No.
+
+01:07:33.970 --> 01:07:34.910
+[ENTREVISTADOR]: Tienen nombres cada una.
+
+01:07:34.950 --> 01:07:35.210
+[PRODUCT OWNER]: Claro.
+
+01:07:36.771 --> 01:07:41.412
+[PRODUCT OWNER]: Las patologías, esas patologías están asociadas a un gen puntual.
+
+01:07:42.772 --> 01:07:46.052
+[PRODUCT OWNER]: Hay una relación patología-gen, que lo vas a ver en el módulo de bioinformática.
+
+01:07:46.673 --> 01:07:48.033
+[PRODUCT OWNER]: Desde el core no se tienen que preocupar.
+
+01:07:48.553 --> 01:07:48.973
+[PRODUCT OWNER]: Ahora...
+
+01:07:49.915 --> 01:07:57.017
+[PRODUCT OWNER]: en un gen puede haber distintas variantes patológicas o variantes patogénicas ¿por qué?
+
+01:07:57.117 --> 01:08:16.041
+[PRODUCT OWNER]: porque si vos cambiaste una A por una C la forma de la proteína en vez de ser así va a ser así y si cambiaste una C por una T en vez de ser así va a ser así en cualquiera de los dos casos es disfuncional y me trae la misma patología porque no es posible la proteína con la estructura que tiene que tener esa sería ¿y cuáles son?
+
+01:08:16.461 --> 01:08:18.902
+[PRODUCT OWNER]: eso lo vas a ver en el módulo de bioinformática pero pueden ser varias
+
+01:08:19.329 --> 01:08:28.798
+[PRODUCT OWNER]: Entonces cuando yo dijo un gen, el bioinformático le va a aparecer la lista de todas las variantes para ese gen puntual.
+
+01:08:29.759 --> 01:08:32.241
+[ENTREVISTADOR]: ¿El gerente médico, cómo se da de alta?
+
+01:08:32.261 --> 01:08:32.942
+[ENTREVISTADOR]: ¿Cómo se diferencia?
+
+01:08:33.543 --> 01:08:34.443
+[PRODUCT OWNER]: Se auto da de alta.
+
+01:08:35.084 --> 01:08:37.026
+[ENTREVISTADOR]: ¿También con los mismos datos que los médicos?
+
+01:08:37.046 --> 01:08:38.888
+[PRODUCT OWNER]: Con lo mismo, sí.
+
+01:08:38.908 --> 01:08:39.688
+[ENTREVISTADOR]: ¿Cómo lo diferenciamos?
+
+01:08:39.708 --> 01:08:42.051
+[ENTREVISTADOR]: ¿Porque se crea de la misma manera?
+
+01:08:42.151 --> 01:08:44.313
+[PRODUCT OWNER]: Eh...
+
+01:08:47.773 --> 01:08:49.334
+[PRODUCT OWNER]: Bueno, ahí pueden elegir dos opciones.
+
+01:08:49.634 --> 01:09:01.319
+[PRODUCT OWNER]: O él dice qué rol es, o si quieren esto que yo les dije, que ese auto da de alta, hay un usuario administrativo general que da de alta a todos estos.
+
+01:09:01.339 --> 01:09:02.560
+[PRODUCT OWNER]: Cualquiera de las dos opciones me viene bien.
+
+01:09:02.580 --> 01:09:11.103
+[ENTREVISTADOR]: ¿El médico puede cancelar un turno?
+
+01:09:11.123 --> 01:09:11.183
+[PRODUCT OWNER]: No.
+
+01:09:11.203 --> 01:09:14.485
+[PRODUCT OWNER]: Igual acordate que no manejamos el turnero de los médicos acá.
+
+01:09:15.957 --> 01:09:44.420
+[PRODUCT OWNER]: acá ya asumimos que el circuito empieza cuando el paciente está sentado adelante del médico porque además los médicos no son nuestros los médicos son los médicos de la ciudad de La Plata que reciben pacientes y sospechan esta patología aparte de los cupones los gerentes médicos tienen otra funcionalidad no no ah sí
+
+01:09:48.951 --> 01:09:49.752
+[PRODUCT OWNER]: bien, ¿qué preguntaste?
+
+01:09:50.992 --> 01:09:56.796
+[PRODUCT OWNER]: los gerentes médicos son los que van a dar de alta las patologías ¿sí?
+
+01:09:57.436 --> 01:10:12.064
+[PRODUCT OWNER]: y para cada patología se va a indicar cuál es el síntoma cardinal o sea, el síntoma principal de la patología y síntomas secundarios esa información va a estar en la patología ¿sí?
+
+01:10:14.857 --> 01:10:16.297
+[ENTREVISTADOR]: ¿Puede modificarlo un gerente médico?
+
+01:10:16.317 --> 01:10:17.938
+[PRODUCT OWNER]: Lo puede modificar, siempre un gerente médico.
+
+01:10:17.958 --> 01:10:25.820
+[ENTREVISTADOR]: ¿Existe algún otro rol que no hayamos explorado?
+
+01:10:29.941 --> 01:10:36.723
+[PRODUCT OWNER]: El médico, el admin del laboratorio, el paciente, el transportista y el gerente médico.
+
+01:10:36.743 --> 01:10:38.003
+[ENTREVISTADOR]: ¿Y el informático?
+
+01:10:38.684 --> 01:10:39.644
+[PRODUCT OWNER]: Y el informático, sí.
+
+01:10:40.522 --> 01:10:45.984
+[PRODUCT OWNER]: Y en caso de que quieran tener gestión de usuarios pueden tener un AMBI en general.
+
+01:10:46.764 --> 01:11:00.869
+[PRODUCT OWNER]: Este dato último que les dije de que para cada patología se define el síntoma cardinal y la lista de síntomas se usa para validar cuando estoy dando de alta al paciente
+
+01:11:05.892 --> 01:11:15.060
+[PRODUCT OWNER]: que el diagnóstico presuntivo que tengo del paciente coincida con la lista de los síntomas que estoy dando.
+
+01:11:15.080 --> 01:11:16.541
+[PRODUCT OWNER]: ¿Está bien?
+
+01:11:18.302 --> 01:11:27.570
+[PRODUCT OWNER]: Entonces, la regla es que al menos que tiene que tener el síntoma cardinal o bien...
+
+01:11:29.060 --> 01:11:37.888
+[PRODUCT OWNER]: Dos síntomas no cardinales, o sea, no secundarios, pero de dos sistemas biológicos distintos.
+
+01:11:38.048 --> 01:11:40.990
+[PRODUCT OWNER]: O sea, puede tener un problema en el corazón y un problema en el riñón.
+
+01:11:44.133 --> 01:11:50.799
+[PRODUCT OWNER]: Pero eso no lo van a poder saber porque no van a saber síntoma órgano.
+
+01:11:51.019 --> 01:11:54.322
+[PRODUCT OWNER]: Entonces, alcanza con que sean dos síntomas secundarios.
+
+01:11:57.960 --> 01:12:02.941
+[PRODUCT OWNER]: Si no se da eso, no me tiene que permitir darle alta al paciente, porque algo mal estoy haciendo.
+
+01:12:03.021 --> 01:12:08.043
+[PRODUCT OWNER]: Es como que me está dando una sospecha, un diagnóstico presuntivo que no corresponde.
+
+01:12:12.384 --> 01:12:17.605
+[ENTREVISTADOR]: ¿Y no pueden coincidir dos síntomas secundarios entre ellos?
+
+01:12:17.645 --> 01:12:18.725
+[PRODUCT OWNER]: Sí, sí, sí, puede haber.
+
+01:12:20.689 --> 01:12:21.230
+[PRODUCT OWNER]: Pero no pasa nada.
+
+01:12:21.650 --> 01:12:29.798
+[PRODUCT OWNER]: O sea, porque lo que vos querés impedir acá es que te digan que el diagnóstico presuntivo es Fabry si no tiene dos síntomas secundarios de Fabry.
+
+01:12:32.281 --> 01:12:34.103
+[PRODUCT OWNER]: No es que yo quiero que infieras la patología.
+
+01:12:34.123 --> 01:12:41.631
+[PRODUCT OWNER]: Yo quiero que valides que la patología que sospechó el médico tenga coincidencia con la sintomatología que trae el paciente.
+
+01:12:42.411 --> 01:12:42.592
+[PRODUCT OWNER]: Eso es.
+
+01:12:44.972 --> 01:12:54.538
+[ENTREVISTADOR]: ¿En cuanto al vídeo informático tiene que comparar la secuencia de ADN genérica o estándar con la que recibe la muestra?
+
+01:12:54.938 --> 01:12:57.420
+[ENTREVISTADOR]: ¿En genoma de referencia así es?
+
+01:12:57.460 --> 01:12:58.500
+[ENTREVISTADOR]: En genoma de referencia, sí.
+
+01:12:59.961 --> 01:13:06.005
+[ENTREVISTADOR]: Vos habías mencionado que le tiene que aparecer el desplegable de las posibles variaciones de esa secuencia.
+
+01:13:06.425 --> 01:13:10.408
+[ENTREVISTADOR]: Cada secuencia eran cinco letras, ¿no?
+
+01:13:10.448 --> 01:13:13.650
+[ENTREVISTADOR]: Cinco letras posibles por un gen, digamos.
+
+01:13:13.910 --> 01:13:14.030
+[PRODUCT OWNER]: No.
+
+01:13:16.012 --> 01:13:18.273
+[PRODUCT OWNER]: Acá puede haber miles de letras.
+
+01:13:18.874 --> 01:13:21.375
+[PRODUCT OWNER]: Yo acá dibujé con cinco, pero los genes son más grandes.
+
+01:13:21.395 --> 01:13:24.657
+[PRODUCT OWNER]: Pueden ser miles de letras que hagan un gen.
+
+01:13:24.937 --> 01:13:30.960
+[PRODUCT OWNER]: Y podés tener tantas variantes como se hayan visto en algún humano en la Tierra.
+
+01:13:30.980 --> 01:13:35.763
+[ENTREVISTADOR]: ¿Para que le aparezca eso como una combinatoria muy alta?
+
+01:13:35.803 --> 01:13:37.023
+[PRODUCT OWNER]: No, no, no.
+
+01:13:38.864 --> 01:13:43.527
+[PRODUCT OWNER]: Las variantes genéticas de un gen ya son conocidas.
+
+01:13:44.107 --> 01:13:45.568
+[PRODUCT OWNER]: Ya son conocidas.
+
+01:13:47.709 --> 01:14:11.310
+[PRODUCT OWNER]: están en una base de datos de informática se van actualizando porque siempre se descubre alguna mutación nueva en el mundo pero de eso se nos va a encargar la API de bioinformática vos no te tenés que preocupar imaginate así que el bioinformático va a entrar y va a decir voy a cargar una variante que encontré elige el gen y cuando elige el gen en el select le aparece la lista de todas las variantes de ese gen particular para determinar esa lista de variantes se le van a preguntar la API de bioinformática
+
+01:14:12.145 --> 01:14:17.890
+[ENTREVISTADOR]: ¿y la gravedad de esa variante tipo si es benigna o lo demás?
+
+01:14:17.910 --> 01:14:18.551
+[ENTREVISTADOR]: ¿la gravedad?
+
+01:14:19.251 --> 01:14:37.928
+[PRODUCT OWNER]: no, está bien esa es una buena pregunta tiene que indicar eso te lo va a dar la data informática si es patogénica si es si es patogénica, si es benigna o si es uso alguna de esas tres opciones ¿está bien?
+
+01:14:38.526 --> 01:14:54.102
+[PRODUCT OWNER]: Recuerden que yo hago diagnóstico de la patología y la variante que me presentan es patogénica.
+
+01:14:54.362 --> 01:15:00.428
+[ENTREVISTADOR]: En caso de que el estudio dé negativo y se tenga que tratar con urgencia la patología...
+
+01:15:01.741 --> 01:15:05.903
+[ENTREVISTADOR]: ¿Se va a comunicar con algún otro servicio médico?
+
+01:15:06.483 --> 01:15:14.786
+[PRODUCT OWNER]: Nosotros no manejamos la parte de los servicios médicos, con lo cual cuando el médico reciba el resultado, hará lo que tenga que hacer.
+
+01:15:15.347 --> 01:15:23.750
+[PRODUCT OWNER]: En general no son patologías urgentes, salvo esta, que sí es urgente en recién nacido, porque puede provocar la muerte.
+
+01:15:31.272 --> 01:15:31.532
+[PRODUCT OWNER]: ¿no es fácil?
+
+01:15:31.572 --> 01:15:40.578
+[ENTREVISTADOR]: ¿puede ser de todas las ciudades?
+
+01:15:42.879 --> 01:15:47.922
+[ENTREVISTADOR]: sí ¿y cómo se maneja?
+
+01:15:47.942 --> 01:16:00.650
+[PRODUCT OWNER]: de hecho hay algo que me preguntaste que ahora estoy recapitulando en caso de que el estudio sea de Pompe
+
+01:16:01.447 --> 01:16:15.675
+[PRODUCT OWNER]: en un niño o niña menor a 4 meses, se puede mandar solo el estudio, sin esperar el lote 10.
+
+01:16:16.915 --> 01:16:21.518
+[PRODUCT OWNER]: Si entra el lote 10, bárbaro, si no tiene que salir solo, porque es urgente.
+
+01:16:23.715 --> 01:16:39.487
+[PRODUCT OWNER]: Después no podemos manejar en Corea si se hace más rápido o no, pero en la lista de los bioinformáticos, cuando el bioinformático le aparecen todas las tareas que tiene que hacer, un pompe menor tiene que aparecer como primero en la lista de las cosas que tiene que hacer.
+
+01:16:39.507 --> 01:16:40.448
+[ENTREVISTADOR]: ¿Y el coste es el mismo?
+
+01:16:40.848 --> 01:16:40.928
+[PRODUCT OWNER]: Sí.
+
+01:16:41.108 --> 01:16:52.177
+[ENTREVISTADOR]: A pesar de esa prioridad, si no existió pago, todavía no se le puede asignar turno ni nada por elegir, incluso se está esperando la hora social.
+
+01:16:55.147 --> 01:17:11.933
+[ENTREVISTADOR]: el proceso es el mismo ahí la obra social se va a despedir más rápido volviendo a los lotes si querés en los lotes 5 aparece este pompe se manda en este lote aprovechando o se manda solo?
+
+01:17:11.953 --> 01:17:21.697
+[PRODUCT OWNER]: no, se manda todo el lote el único caso que se manda sin que sean 10 es que aparezca un pompe urgente le llamamos así, pompe urgente
+
+01:17:23.272 --> 01:17:30.394
+[ENTREVISTADOR]: Sí, es el mismo, lo único que cambia es que el consentimiento informado lo firma el padre en vez del niño.
+
+01:17:30.414 --> 01:17:33.715
+[ENTREVISTADOR]: El mail asociado al de los padres, digamos.
+
+01:17:46.925 --> 01:17:49.567
+[PRODUCT OWNER]: Para el sistema es como si fuera el padre el paciente.
+
+01:17:49.827 --> 01:17:51.669
+[PRODUCT OWNER]: Perdón, no.
+
+01:17:51.689 --> 01:17:53.070
+[PRODUCT OWNER]: Los datos son los datos del paciente.
+
+01:17:53.630 --> 01:17:55.331
+[PRODUCT OWNER]: Pero el que hace el proceso es el padre.
+
+01:17:56.952 --> 01:18:06.940
+[ENTREVISTADOR]: En el caso de los lotes, más allá del caso especial de que haya un estudio de pompe para un menor de 4 meses, ¿se envían apenas se consigue un lote de 10 y ya se envía a Corea?
+
+01:18:07.240 --> 01:18:07.380
+[PRODUCT OWNER]: No.
+
+01:18:08.921 --> 01:18:10.963
+[PRODUCT OWNER]: Cuando llega un pompe urgente...
+
+01:18:12.486 --> 01:18:15.029
+[PRODUCT OWNER]: Se manda el lote aunque no esté completo.
+
+01:18:15.069 --> 01:18:16.630
+[ENTREVISTADOR]: Claro, en el caso de que haya un pompe.
+
+01:18:16.690 --> 01:18:18.832
+[ENTREVISTADOR]: Y en el caso estándar de que no haya un pompe.
+
+01:18:18.932 --> 01:18:19.973
+[PRODUCT OWNER]: Se espera que se completen 10.
+
+01:18:20.033 --> 01:18:22.796
+[PRODUCT OWNER]: Porque si no nos mata FedEx.
+
+01:18:22.856 --> 01:18:25.598
+[ENTREVISTADOR]: Son 10 envíen de una.
+
+01:18:25.738 --> 01:18:26.019
+[PRODUCT OWNER]: Sí.
+
+01:18:26.339 --> 01:18:27.220
+[PRODUCT OWNER]: No.
+
+01:18:27.580 --> 01:18:29.522
+[PRODUCT OWNER]: Hay que hacer todo el proceso de envío a Corea.
+
+01:18:30.162 --> 01:18:31.263
+[ENTREVISTADOR]: Claro, se mandan de una a Corea.
+
+01:18:31.804 --> 01:18:32.044
+[PRODUCT OWNER]: Sí.
+
+01:18:32.224 --> 01:18:32.745
+[ENTREVISTADOR]: Perfecto.
+
+01:18:35.832 --> 01:18:36.873
+[ENTREVISTADOR]: ¿Hay más detalles sobre eso?
+
+01:18:36.893 --> 01:18:39.034
+[PRODUCT OWNER]: Bueno, ya está el trono, así que... Sí, sí, faltaba.
+
+01:18:39.234 --> 01:18:40.455
+[PRODUCT OWNER]: Es la partidita que faltaba.
+
+01:18:41.195 --> 01:18:42.516
+[PRODUCT OWNER]: La pieza que faltaba del rompecabezas.
+
+01:18:43.876 --> 01:19:00.565
+[PRODUCT OWNER]: Sí, FedEx tiene un módulo al cual yo le mando un programa, una hora de retiro para que lo pase a retirar mi paquete.
+
+01:19:01.005 --> 01:19:02.066
+[PRODUCT OWNER]: Un día y una hora de retiro
+
+01:19:03.481 --> 01:19:31.443
+[PRODUCT OWNER]: y lo que me pide FedEx es que yo le pase una URL donde tiene que impactar para que esas muestras pasen al próximo estado como que están en viaje a Corea entonces van a hablar con este módulo le van a decir día, hora, URL del sample set y automáticamente eso va a impactar a esa hora
+
+01:19:32.091 --> 01:19:37.895
+[PRODUCT OWNER]: Simulando que lo pasaron a buscar y va a cambiar de estado todos los samples de ese sample set y el sample set también.
+
+01:19:37.915 --> 01:19:42.698
+[ENTREVISTADOR]: ¿Puede llevar más un sample set?
+
+01:19:42.718 --> 01:19:42.858
+[PRODUCT OWNER]: No.
+
+01:19:43.899 --> 01:19:44.960
+[PRODUCT OWNER]: Cada uno es un paquete aparte.
+
+01:19:45.480 --> 01:19:52.345
+[ENTREVISTADOR]: ¿El programa de eso debe ser administrativo?
+
+01:19:53.706 --> 01:19:54.687
+[PRODUCT OWNER]: Sí.
+
+01:19:55.307 --> 01:19:56.348
+[PRODUCT OWNER]: Lo va a definir.
+
+01:19:57.909 --> 01:19:59.630
+[PRODUCT OWNER]: Y eso no es por turnos.
+
+01:20:00.633 --> 01:20:02.174
+[PRODUCT OWNER]: directamente lo definen.
+
+01:20:07.516 --> 01:20:07.796
+[PRODUCT OWNER]: Bien.
+
+01:20:08.817 --> 01:20:19.742
+[ENTREVISTADOR]: Con el tema de las prioridades, igual llega el pompe, mando luego RL, mando todo, pero tengo que esperar de igual forma que llegue... Que pase FedEx, sí, eso sí, lo mismo, ahí no cambia nada.
+
+01:20:20.382 --> 01:20:23.844
+[ENTREVISTADOR]: Y si en el medio llegase otra sample...
+
+01:20:25.623 --> 01:20:27.485
+[ENTREVISTADOR]: ¿Lo tengo que agregar al lote?
+
+01:20:27.505 --> 01:20:27.905
+[ENTREVISTADOR]: No, no, no.
+
+01:20:28.045 --> 01:20:37.874
+[PRODUCT OWNER]: Una vez que el lote ya cambió de estado, porque imagínate que ahí lo que hacemos nosotros es metemos todo dentro de la bolsa, la bolsa va con la autorización, se sella y ya no se puede abrir.
+
+01:20:37.894 --> 01:20:37.955
+[PRODUCT OWNER]: Sí.
+
+01:20:37.975 --> 01:20:51.147
+[ENTREVISTADOR]: Con esto de que un administrativo tiene que darle la información a FedEx, ¿es empleable?
+
+01:20:53.264 --> 01:21:01.050
+[ENTREVISTADOR]: sella con los 10, tienen que ahora esperar que un administrativo cargue, le dé la información a la API de FedEx.
+
+01:21:01.070 --> 01:21:05.314
+[PRODUCT OWNER]: Sí, es como que organiza el retiro, programa el retiro.
+
+01:21:05.354 --> 01:21:11.258
+[ENTREVISTADOR]: O sea que sería un estado más donde se espera el retiro.
+
+01:21:11.779 --> 01:21:18.124
+[ENTREVISTADOR]: Con respecto al horario que da el administrador al testigo, ¿hay alguna restricción de horarios o puede ser...?
+
+01:21:18.184 --> 01:21:21.827
+[PRODUCT OWNER]: Es la misma, de 9 a 18, porque es el horario en el que atendemos.
+
+01:21:23.420 --> 01:21:34.328
+[ENTREVISTADOR]: Funciona igual para los transportistas.
+
+01:21:35.068 --> 01:21:35.248
+[PRODUCT OWNER]: Sí.
+
+01:21:35.749 --> 01:21:37.070
+[ENTREVISTADOR]: Perdón, esto es en esa viernes, ¿no?
+
+01:21:37.130 --> 01:21:38.130
+[ENTREVISTADOR]: Sí, en esa viernes.
+
+01:21:38.170 --> 01:21:42.994
+[PRODUCT OWNER]: Sí, no, nosotros trabajamos en una viernes.
+
+01:21:43.014 --> 01:21:46.156
+[PRODUCT OWNER]: Podríamos complicarlo con un pompe urgente sábado, pero lo vamos a dejar.
+
+01:21:55.238 --> 01:21:59.022
+[PRODUCT OWNER]: Va a haber un chatbot para pacientes, pero también hay un equipo trabajando en eso.
+
+01:21:59.282 --> 01:22:12.874
+[PRODUCT OWNER]: Así que ustedes, desde el sistema central, van a poder hablar, van a poder mostrar la pantallita y cuando les haga la pregunta el paciente, lo van a delegar en este chatbot.
+
+01:22:13.014 --> 01:22:16.337
+[PRODUCT OWNER]: Porque es un chatbot que está preparado para dar respuestas sobre estas cinco patologías.
+
+01:22:16.357 --> 01:22:17.979
+[PRODUCT OWNER]: ¿Qué es mejor que ChatGPT?
+
+01:22:21.901 --> 01:22:27.486
+[ENTREVISTADOR]: No, mamón, porque allá hemos consultado días de la semana que trabajan y qué pasa con los feriados.
+
+01:22:27.546 --> 01:22:32.151
+[PRODUCT OWNER]: Lunes a viernes y los feriados no tienen que aparecer como turnos de extracción.
+
+01:22:33.672 --> 01:22:39.978
+[PRODUCT OWNER]: Ni tampoco hay orden del día para el extracionista, para el motoquero, el transportista.
+
+01:22:39.998 --> 01:22:46.064
+[ENTREVISTADOR]: ¿Para este chatbot puede delegarte a hablar con alguna persona o algo?
+
+01:22:46.244 --> 01:22:46.785
+[PRODUCT OWNER]: No, no, no, no.
+
+01:22:47.558 --> 01:22:50.341
+[PRODUCT OWNER]: Y por ese estado no se preocupen porque está el equipo este trabajando.
+
+01:22:50.401 --> 01:22:53.424
+[PRODUCT OWNER]: Ustedes le van a tirar la pregunta y van a recibir una respuesta.
+
+01:22:53.444 --> 01:22:55.887
+[PRODUCT OWNER]: Y se la van a mostrar en la interfaz gráfica al usuario.
+
+01:22:56.207 --> 01:22:56.628
+[PRODUCT OWNER]: No más que eso.
+
+01:22:58.410 --> 01:23:00.572
+[PRODUCT OWNER]: Si alguno quiere hacer por WhatsApp, lo puede hacer también.
+
+01:23:12.095 --> 01:23:27.879
+[ENTREVISTADOR]: ¿Todos los recordatorios y los resultados, o sea, la comunicación con el paciente siempre vía mail?
+
+01:23:28.180 --> 01:23:38.643
+[PRODUCT OWNER]: Estaría bueno, creo que en algún pasado se los comenté, que le aparezcan avisos en el mismo sistema al paciente o a cualquiera de estos roles de que tiene algo pendiente.
+
+01:23:39.483 --> 01:23:40.143
+[PRODUCT OWNER]: Eso estaría bueno.
+
+01:23:41.157 --> 01:23:43.519
+[PRODUCT OWNER]: O sea, una lista de avisos.
+
+01:23:43.539 --> 01:23:46.921
+[ENTREVISTADOR]: ¿Nunca al número celular del paciente?
+
+01:23:46.961 --> 01:23:48.983
+[PRODUCT OWNER]: ¿Nunca al número celular del paciente?
+
+01:23:49.003 --> 01:23:50.004
+[ENTREVISTADOR]: Claro, nunca al WhatsApp del paciente.
+
+01:23:53.546 --> 01:23:54.587
+[PRODUCT OWNER]: Como opcional, sí.
+
+01:23:54.967 --> 01:23:56.609
+[PRODUCT OWNER]: Pero sí que me vas a cobrar carísimo, así que no.
+
+01:23:57.109 --> 01:23:59.571
+[ENTREVISTADOR]: Todo incrementa los costos.
+
+01:23:59.611 --> 01:24:00.952
+[PRODUCT OWNER]: Así que esa parte la dejamos.
+
+01:24:01.052 --> 01:24:06.436
+[PRODUCT OWNER]: Sí, la del teléfono que les dije del laboratorio central, donde se va a avisar de que una muestra fue tomada.
+
+01:24:06.716 --> 01:24:07.056
+[PRODUCT OWNER]: Eso sí.
+
+01:24:07.537 --> 01:24:10.419
+[PRODUCT OWNER]: Eso necesita automatizarlo porque los administrativos con los
+
+01:24:10.967 --> 01:24:14.409
+[PRODUCT OWNER]: los administrativos del laboratorio de extracción no se comunican, se comunican mal.
+
+01:24:14.429 --> 01:24:16.350
+[PRODUCT OWNER]: Entonces, necesito automatizar esa parte.
+
+01:24:18.771 --> 01:24:20.452
+[PRODUCT OWNER]: Si se lo juro de otra manera, bienvenida.
+
+01:24:20.952 --> 01:24:22.473
+[PRODUCT OWNER]: No quiero que haya intervención de personas.
+
+01:24:30.558 --> 01:24:31.278
+[PRODUCT OWNER]: Una pregunta más.
+
+01:24:47.590 --> 01:24:50.511
+[PRODUCT OWNER]: Creo que ya abrimos todo.
+
+01:24:50.571 --> 01:24:53.872
+[ENTREVISTADOR]: ¿Se faltó algo más por comentar?
+
+01:24:53.892 --> 01:25:05.696
+[PRODUCT OWNER]: Estoy tentado, pero no.
+
+01:25:05.736 --> 01:25:07.056
+[PRODUCT OWNER]: Por ahora eso es lo que sé.
+
+01:25:07.556 --> 01:25:10.997
+[PRODUCT OWNER]: Después capaz aparece algo más y les aviso.
+
+01:25:12.458 --> 01:25:13.318
+[PRODUCT OWNER]: Sobre los módulos...
+
+01:25:14.271 --> 01:25:17.615
+[PRODUCT OWNER]: Los equipos estos ya vamos a profundizar en una nueva reunión.
+
+01:25:17.635 --> 01:25:19.637
+[PRODUCT OWNER]: Ahí les vamos a dar más detalle de cada uno de los módulos.
+
+01:25:19.917 --> 01:25:24.722
+[PRODUCT OWNER]: Pero se los comenté acá para que sepan que ustedes desde el core van a tener que interactuar con todos ellos.
+
+01:25:28.686 --> 01:25:29.207
+[ENTREVISTADOR]: Bueno, perfecto.
+
+01:25:29.227 --> 01:25:29.888
+[ENTREVISTADOR]: Muy bien.
+
+01:25:29.908 --> 01:25:30.108
+[PRODUCT OWNER]: Gracias.
+

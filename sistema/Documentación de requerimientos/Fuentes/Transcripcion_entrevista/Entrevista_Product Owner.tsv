@@ -1,0 +1,822 @@
+start	end	text
+1047	14010	Bueno, el partido estuvo complicado.
+14050	18231	Bueno, te presento a los que te van a entrevistar.
+18511	23852	Vamos a hacer primero dos preguntas de ellos y después en algún momento abrimos para que el resto también te pregunte así.
+24032	24892	Bueno, perfecto.
+24912	25792	Vamos a aprovechar.
+26613	26873	Dale.
+32486	34468	Bueno, buenas tardes.
+36670	37250	No se escuchó.
+37270	39072	¿Quién arranca con las preguntas?
+39092	40773	Yo soy Nibiraz.
+41794	45617	Y para empezar, te vamos a preguntar cuál es el nombre del laboratorio.
+47078	49220	No lo definí todavía, así que lo pueden definir ustedes.
+50541	51502	Bien.
+51522	54644	Yo le quería consultar si tiene algún logo que los identifique.
+56806	60209	No lo tenemos definido todavía, pero tiene que contener sí o sí la molécula de ADN.
+60749	61350	Perfecto.
+62350	66654	¿Tienen definida una paleta de colores?
+66674	67775	Tampoco, pero ponganla.
+67795	70317	¿Cómo va, Agustín?
+70557	73760	¿Y los horarios en que trabaja el laboratorio?
+75061	85550	El horario depende de la actividad que les voy a contar después que estemos haciendo, pero para la toma de muestras, o sea, para las extracciones, es de 9 a 18 horas.
+87359	96483	De todas maneras, la toma de la muestra se puede realizar en 100 laboratorios de extracción que están distribuidos a lo largo de todo el país.
+97724	98784	Y todos manejan el mismo horario.
+100225	104367	¿Quiénes interactúan con el sistema?
+108458	108978	Varios roles.
+109859	113760	Les voy a ir diciendo lo que me acuerdo ahora, después, mientras charlemos, seguramente aparezcan otros.
+114021	121324	Por lo pronto, los médicos que nos derivan los estudios, a los cuales llamamos médicos tratantes.
+122084	134410	Son los médicos que tienen la consulta inicial con un paciente, sospechan una de las enfermedades con las que trabajamos, que son enfermedades genéticas,
+135795	138936	Y en tal caso nos derivan al paciente.
+139056	146238	¿Y qué estudio realizan ahora todavía?
+146278	153281	Nos vamos a concentrar en este sistema, porque es lo que tenemos que resolver hoy en día, en el exoma clínico.
+154161	161884	El exoma clínico nos permite analizar el ADN del paciente.
+162444	163144	El ADN...
+164142	173829	Es como una palabra muy larga, de 3.000 millones de letras, donde cada letra, cada posición, puede tomar cuatro posibles valores.
+174229	178352	Una A, una C, una T o una G, que son las bases nucleotídicas.
+178372	179412	¿Está bien?
+180373	193642	Y dentro de esa gran palabra, dentro de esa gran palabra, tenemos regiones distinguidas que se llaman genes.
+195203	199527	Es decir que un gen es una subsecuencia de esa gran palabra.
+200027	206592	También utilizando las mismas letras A, C, T, G. ¿Y por qué digo que son regiones distinguidas?
+208134	217081	Porque en esta subsecuencia están codificadas las instrucciones para generar determinadas proteínas.
+217101	219122	¿Está bien?
+219683	222185	Por ende, si yo tengo una...
+222852	235318	variante patogénica una mutación en este gen esta instrucción va a ser incorrecta y por ende la proteína podría llegar a ser incorrecta o no funcional ¿si?
+235878	245782	entonces lo que hacemos en el estudio respondiendo a tu pregunta es poder leer todos los genes del ADN ¿si?
+245842	251245	tomamos una muestra de sangre a partir de la muestra de sangre se lee este ADN ¿va?
+254275	254595	Bien.
+255136	260178	Antes habíamos mencionado que los estudios llegan a través de los médicos tratantes.
+260198	263239	¿Esa es la única manera que tienen de llegar o tienen alguna otra manera?
+263379	264020	Es la única manera.
+264200	266821	Siempre tiene que haber un médico tratante que dé de alta el estudio.
+266841	267061	Perfecto.
+267081	274284	¿Hay alguna prioridad en el estudio?
+274845	274905	No.
+274945	275845	Es por orden de llegada.
+277946	278086	Bien.
+278166	279667	¿Y qué etapas tendrían cada estudio?
+280787	282008	¿Se le inicia al médico...?
+282491	283632	¿Llena el laboratorio?
+284212	284412	Sí.
+284432	285493	¿Y ahí?
+286134	292238	Y después se hace todo el procesamiento.
+292258	299843	¿Y qué datos involucra ese procesamiento?
+299883	300184	Bien.
+305447	307989	Una vez que se da de alta el estudio...
+312024	324126	Los datos que va a completar el médico para dar de alta el estudio son el paciente, o sea, tiene que elegir el paciente para el cual se hace el estudio, se pide el estudio.
+326987	330348	Si el paciente no existe, lo tiene que dar de alta.
+331368	341350	Y además va a elegir la lista de genes que quiere evaluar y si quiere evaluar o no hallazgos secundarios.
+346485	354550	la lista de genes va a depender de la patología que esté sospechando ¿está bien?
+354571	355971	¿por qué?
+356412	372603	porque cada patología está determinada por un mal funcionamiento de una proteína específica y por ende si yo estoy sospechando que hay un problema en el ADN tengo que ir a buscar si hay una mutación en el gen que corresponde a esa proteína que está funcionando mal
+374217	374597	¿Está bien?
+376259	377039	¿Alguna pregunta de eso?
+377980	378421	Se entendió.
+384526	398077	Una vez que se da de alta el estudio, tenemos que emitir el presupuesto para que le aparezca al paciente.
+400311	403074	Eso lo va a hacer el administrativo del laboratorio.
+403114	404815	Ahí me acordé que ahora aparece otro rol.
+407137	411201	Entonces, hasta ahora apareció el médico y el administrativo.
+412482	415465	El paciente también tiene una vinculación con el sistema.
+415485	418748	El paciente también tiene una vinculación con el sistema.
+418868	424753	En el momento que el médico derivante lo da de alta, le va a llegar un mail...
+425726	432310	con un usuario y una contraseña para poder acceder al sistema con un perfil, con una vista específica para paciente.
+433571	437834	Lo primero que tiene que suceder es pedirle el cambio de contraseña.
+437854	443278	¿Se le puede hacer más un estudio a un mismo paciente entonces?
+443678	444379	¿Podría pasar?
+445206	462339	Podría pasar si hay alguna falla o alguna sospecha de algo que no se detectó, pero el ADN con el que venimos es el mismo en todas las células de nuestro organismo, excepto en algún tejido que haya sufrido una mutación, pero no este tipo de enfermedades.
+462399	468664	En las enfermedades genéticas, la modificación en el gen está en todas nuestras células.
+468684	470165	¿Está bien?
+470605	472466	Una pregunta sobre eso.
+472526	473127	Cuando...
+473656	479781	El médico selecciona los genes en los que van a buscar y tiene la opción de marcar los secundarios.
+479801	485545	¿Hay algún delay temporal entre la entrega de unos resultados y los otros?
+485565	486846	¿O se entrega todo junto?
+486866	487966	¿Es el mismo proceso?
+487986	489267	¿O en qué lo diferencia?
+489287	491129	Bien, es una buena pregunta.
+494191	498314	La información del ADN llega toda junta, ¿está bien?,
+498815	504616	O sea que tenemos la información de todos los genes de nuestro ADN.
+505817	512058	Y el análisis posterior que se hace, que ya les voy a explicar más adelante, se hace todo junto.
+512798	524741	O sea que se van a analizar los genes que corresponden a la patología sospechada y en caso de que el médico haya marcado hallazgos secundarios, los genes que correspondan a los hallazgos secundarios.
+527995	545550	Para determinar cuáles son los genes que hay que estudiar según la patología y para detectar cuáles son los genes de los hallazgos secundarios, hay un módulo específico al cual puedo consultar con una API.
+545570	550615	¿Cuál sería ese módulo?
+550655	553097	Se llama Bioinformática API.
+555008	557890	Y lo vamos a discutir en detalle en una próxima sesión.
+559971	564273	Probablemente hay un equipo que está pensando en desarrollarlo.
+564293	567355	Así que por ahora no se tienen que preocupar.
+567375	570656	Asuman que existe y después lo ven.
+571597	573758	¿Y cómo finaliza todo este exoma clínico?
+574018	575799	¿En qué momento se termina?
+575819	577320	¿Ya no hay más investigaciones?
+577340	578501	¿Libera el paciente?
+579701	580302	El exoma...
+583584	589748	Se analiza y se informa al médico y se envía el resultado.
+590208	593370	También queda disponible para que el paciente lo pueda bajar.
+597893	600454	¿Sería dentro de la misma página o por mail?
+600574	601355	No, en la misma página.
+601375	608059	Y le tendría que llegar un mail con un aviso diciendo que ya está el resultado de su exoma.
+610988	612770	¿Tiene algún formato específico el resultado?
+614371	615591	Es en formato PDF.
+616992	618993	Después yo tengo una plantilla, se las puedo pasar.
+619334	629500	Lo que va a contener es si el resultado dio positivo o dio negativo, cuál fue la variante genética que presentaba el paciente.
+630020	638125	Una variante genética se define como cualquier producto
+639340	647287	Letra del genoma del paciente que sea diferente al genoma de referencia, al genoma humano.
+647727	655894	El genoma humano lo que me dice es para cada posición de esas 3.000 millones de posiciones, ¿cuál es la letra más representativa?
+656608	659130	en la especie humana, que es la que nos interesa a nosotros.
+659650	667997	Entonces, teniendo el genoma de referencia y teniendo el ADN del paciente, yo puedo conocer cuáles son las variantes que presenta el paciente.
+668677	674181	No necesariamente todas esas variantes son patogénicas, es decir, que causan enfermedad.
+674481	679165	Algunas pueden ser benignas, algunas pueden ser inocuas y algunas pueden ser patogénicas.
+679185	680286	¿Está bien?
+680446	683948	O sea que las variantes las podemos clasificar en esas tres categorías.
+683968	685870	Y voy a agregar una cuarta categoría que se llama...
+687073	712915	VUS que quiere decir variante significado incierto es decir que no hay evidencia médica y científica suficiente para decir que es patogénica o que es benigna volviendo un poco para atrás para poder armar un poco la cronología de cómo funciona en un primer momento dijiste que es el médico el que da de alta sí
+713135	720077	Y después dijiste que se manda un presupuesto al paciente.
+724097	726258	¿Qué sigue después de eso?
+726278	726378	Bien.
+726398	726558	El pago.
+726598	726998	El pago.
+727238	727458	Bien.
+727598	727898	Ahí está.
+728098	728698	Perfecto.
+728718	729819	¿Qué querés saber del presupuesto?
+730279	731359	O sea, ¿cómo se lo mandás?
+731379	732459	¿Trabajas con obras sociales?
+732519	734140	¿Se lo financia el paciente?
+734180	734580	Bien.
+734620	735080	Perfecto.
+735780	736900	Están las dos modalidades.
+738281	739961	Lo puede cubrir la obra social...
+741230	742931	O lo puede pagar de manera particular.
+745572	750293	Cada obra social tiene un porcentaje de cobertura diferente.
+752334	763417	La lista de obras sociales con las que trabajamos y los porcentajes están definidos en una API, en un módulo que ya tenemos armado, que va a armar un equipo con el cual vamos a incorporar.
+763697	768519	Así que pueden utilizar esa API para poder consumirlo y mostrárselo al usuario.
+770738	780826	Y en el caso de que sea particular, el usuario va a acceder a la página para poder realizar el pago.
+781287	794317	El pago en principio va a ser simulado, porque todavía no tenemos Mercado Libre puesto a punto, así que por ahora me alcanza con que simulen que pagó X plato.
+795775	809659	Lo que sí es importante es que quede un registro financiero de todas las operaciones porque más adelante voy a querer desarrollar un tablero de control y quiero saber cuánta plata tengo, cuánta deuda tengo por obra social, por paciente.
+809699	813060	Así que esa es la información que necesito registrar desde el principio.
+813080	814840	¿Con respecto?
+814860	819101	No, seguí desarrollando.
+819161	822042	O sea, después de que el paciente paga, ¿qué pasa?
+822062	822382	Bien.
+825464	826205	¿Nada más sobre eso?
+826865	829928	Bueno, voy a decir con vos.
+829968	845703	Una vez que el paciente paga, va a tener que elegir un turno en alguna de los 100 centros de extracción que tenemos a lo largo de todo el país.
+845723	848065	¿Está bien?
+852455	855057	¿cómo funciona el sistema de turnos?
+855097	879712	bien, perfecto los turnos se dan cada 15 minutos cada centro de extracción tiene su propio turnero entonces el usuario va a tener que poder visualizar en un mapa todos los centros de extracción y una vez que elige un centro de extracción que sea el que más cercano le quede va a tener que elegir alguno de los turnos libres que tiene
+881538	884639	Por turno es una sola persona en cada centro.
+884859	886320	Exacto, exactamente.
+887840	890421	Y el horario es de 9 a 18, como les dije al principio.
+892462	900505	Yo me quería hacer una consulta respecto al paso en el que un médico da de alta a un cliente, en caso de que todavía no exista en el sistema.
+900525	901265	¿Un paciente decís?
+901706	904427	A un paciente, perdón.
+904447	906627	¿Da de alta al paciente utilizando cuáles datos?
+907007	907288	Muy bien.
+907928	910649	El DNI, el nombre, el apellido...
+911499	935783	el teléfono de contacto, el mail, el diagnóstico presuntivo, que puede ser alguna de las cinco patologías que manejamos, el resumen de la historia clínica del paciente, que me contaron que hay una tecnología nueva que yo puedo grabar,
+936606	964242	...y que automáticamente me transcriba el texto... ...eso me gustaría tenerlo dentro del sistema... ...si puede ser... ...porque me resulta más cómodo poder grabar... ...que poder escribirlo... ...la lista de síntomas... ...que tiene el paciente... ...está bien... ...y la lista de síntomas... ...no quiero que las escriba a mano... ...las quiero...
+965339	974727	utilizando un estándar de terminología médica que se llama SNOMED.
+977510	984857	Entonces, la idea es que no pase que un médico ponga dolor de cabeza y otro ponga cefalea.
+985543	991287	Sino que todos codifiquen el mismo síntoma de la misma manera para después poder sacar estadísticas.
+991807	997852	Pero también tengo un equipito que ya está trabajando en eso que se va a encargar de toda la parte de Snow.
+997892	1005977	Entonces si quieren consultar todos los términos médicos ya van a estar importados en esa base de datos y lo van a poder mostrar.
+1005997	1011541	Ese equipo ya se está rompiendo la cabeza en ver cómo incorpora a la base de datos los términos médicos.
+1011581	1013002	Está investigando el tema.
+1014424	1020307	Hablaste sobre cinco patologías.
+1020327	1024770	¿Tienen distintas formas de tratarse?
+1024810	1030753	Sí, eso es importante, cuáles son las cinco patologías, porque es un dato que va a tener que elegir.
+1031253	1036996	Y en base a la patología que sospeche, como les dije recién, va a ser el gen que se va a evaluar.
+1037016	1038898	¿Está bien?
+1040759	1041139	Entonces...
+1042538	1046942	Las patologías que podemos atender se llaman patologías lisosomales.
+1048804	1061174	En una célula tenemos el núcleo y tenemos estos lisosomas que se encargan de degradar y de reciclar desechos internos de la célula.
+1067593	1076379	Cuando esos misosomas funcionan mal, porque hay alguna proteína que los compone que funcionan mal, esos desechos se acumulan y se produce una patología.
+1076399	1077680	¿Está bien?
+1077700	1082424	Entonces, dependiendo de cuál es la proteína que está funcionando mal, será la patología que se produce.
+1083384	1096634	Entonces, las cinco con las que queremos trabajar son enfermedad de Fabry, enfermedad de Pompe, mucopolisacaridosis 1, mucopolisacaridosis
+1108010	1125276	y ASMD cada una de estas provoca difunción en uno o más órganos que no son exactamente los mismos ¿un paciente solo puede tener una de esas cinco patologías o puede tener más de una?
+1125296	1137361	podría tener mala suerte de tener más de una con lo cual podría sospechar más de una y podría llegar a pedir que se analice más de un gen eso se debería analizar en el mismo turno que analizar el paciente
+1138397	1153469	Podría pasar que el médico no lo pidió pensando que era cantado que iba a ser Fabri, le dio negativo y después a los dos años dice, che, me parece que es bucopolisacaridosis, voy a volver a pedir el exome.
+1153589	1155171	Eso podría pasar.
+1158373	1167381	Es una buena pregunta y en realidad se me ocurre ahora una funcionalidad que en realidad no se hace todo el proceso completo.
+1169460	1174204	se hace solamente un reanálisis de su estudio.
+1174224	1176025	¿Está bien?
+1176445	1185572	Porque no tenemos que volver a sacar sangre, ni tenemos que volver a hacer la lectura del ADN, porque el ADN, como les comenté, es exactamente el mismo.
+1185853	1191017	Lo que hay que hacer es volver a analizar otros genes de ese mismo exoma, que no se hicieron en esa oportunidad.
+1191177	1197922	Entonces cada paciente va a tener un historial de todos los estudios que se le hicieron, accesible en el mismo exoma.
+1197942	1198102	Sí, sí.
+1198759	1203021	Va a ser poco probable que tenga más de uno, pero podría pasar.
+1205322	1213786	Y, si me permiten, cierro una pregunta que me han hecho sobre los datos que tenemos que registrar del paciente.
+1213806	1219148	Les comenté entonces la lista de síntomas en diagnóstico presuntivo.
+1222870	1223010	Y...
+1224573	1228495	Algo que nos interesa mucho en estos tipos de patologías es el familiograma.
+1229636	1235659	Es decir, un dibujo, también se conoce como genograma, un dibujo sobre la familia.
+1237079	1237459	¿Por qué?
+1238120	1243122	Porque como es una enfermedad genética hay un patrón de herencia específico.
+1243702	1248785	Entonces podría pasar de que haya familiares con riesgo aumentado para esta patología.
+1249814	1254255	Entonces queremos registrar cuando damos de alta a un paciente cómo está conformada su familia.
+1255115	1258936	Pero tengo un equipo trabajando en armado de familiograma.
+1259316	1274099	Así que ustedes van a tener que hablar con esa API y pasarle cada uno de los parentescos y van a recibir como resultado, se están rompiendo la cabeza los que están haciendo familiograma, van a recibir como resultado un PDF con el familiograma.
+1274479	1278240	Entonces para cada uno de estos familiares van a tener que indicar
+1278894	1289823	el parentesco, el nombre de ese pariente, la lista de síntomas y si ya tiene o no tiene un diagnóstico hecho de alguna de estas patologías.
+1292765	1293686	Para cada familiar.
+1293826	1307277	Entonces el médico va a tener que dar de alta cada uno de los familiares y cuando termine de cargar a todos los familiares se lo van a mandar a esta API y la API le va a devolver un PDF que lo van a asociar al paciente.
+1308941	1315138	Eso último no es necesario para la creación y para la realidad del paciente, que el paciente pueda pedir turnos, que exista la plataforma.
+1315680	1319643	No, no, no, se hace cuando se da alta paciente.
+1319783	1325468	En la misma consulta yo le interrogo sobre su vida y sobre su familia, sobre su salud y sobre su familia.
+1325808	1328130	El turno es algo que está afuera del consultorio.
+1328971	1332954	Claro, pero para que exista el paciente y que salga el turno, ese paciente va a tener que ir con su familia.
+1333014	1338298	Totalmente, porque acuérdense que el inicio de todo esto, el contexto de inicio es una consulta médica.
+1338578	1356573	entonces vamos a aprovechar esa consulta médica porque capaz que el paciente después no vuelve entonces quiero aprovechar esa consulta médica para ver si tiene otros familiares a los cuales yo tendría que escrinear escrinear es hacerle el test cuando yo tengo una sospecha perdón ahí voy con cierro esto y voy con tu pregunta
+1357195	1373051	Y el último dato que registramos del paciente, por lo menos de los datos que se me vienen ahora, es si la sospecha de esta patología es una sospecha clínica, porque yo estoy viendo los síntomas del paciente, o si es una sospecha familiar.
+1373992	1374672	Por ejemplo...
+1375413	1387203	Viniste vos como paciente, me dijiste que tenés un primo y por el patrón de herencia tu primo tiene riesgo aumentado, entonces yo te voy a sugerir, ¿por qué no le decías a tu primo que me venga a ver?
+1387724	1393229	Viene tu primo sin ningún tipo de síntoma, pero con tu diagnóstico confirmado.
+1393849	1396551	Si hicimos el estudio te dio positivo.
+1396632	1402597	Entonces viene tu primo y yo no veo una sospecha clínica, pero veo una sospecha familiar.
+1403830	1425235	entonces tenemos que marcar si es una sospecha clínica o si es una sospecha familiar en el caso del familiograma eso es obligatorio subirlo cuando se da de alta a un paciente pero si el paciente no puede dar esa información queda sin nada no va a saber de alta a ningún familiar va a haber una sección de familiares esa sección va a estar vacía
+1426756	1448952	eso nos pasa con frecuencia porque los pacientes a veces no quieren brindar la información de sus familiares o dicen yo no sé si mi primo quiere que yo cuente o no quiere que lo contacte para que venga al médico eso nos pasa seguido ¿el estudio?
+1453535	1454456	no nada más que eso
+1455676	1480340	Una cosa importante es que si bien la lista de genes viene determinada por esta API que les comenté, yo les dije que les voy a pasar la patología y me va a devolver el gen que está asociado, el médico podría manualmente agregar genes nuevos.
+1480740	1484541	Porque puede ser que sospeche algo por afuera de estas 5, igual lo quiere analizar.
+1486762	1494646	más costo para el paciente, pero quizá vale la pena, porque el análisis es más caro.
+1494686	1509172	Hablando de los costos, una vez que paga el paciente y asiste al turno, antes del informe médico, ¿el único paso es hacer el estudio o tienen algún paso intermedio?
+1509892	1513754	No, tenemos todo el tema de logística.
+1519391	1524313	es bastante complicada la logística pero está todo en el medio ¿podés contarnos más sobre eso?
+1524393	1546222	bien si te hace más fácil poner un ejemplo capaz nos sirve para poder entenderlo bueno, perfecto una vez que el paciente eligió el turno
+1546826	1557812	José, para ponerte el ejemplo, va a acudir al laboratorio.
+1558292	1563915	Nosotros en este sistema no vamos a tener un control de...
+1565031	1571278	de toda la previa a que el paciente acuda al laboratorio a tomarse la muestra.
+1571558	1573660	Reservó el turno y es responsabilidad de él.
+1574281	1576703	Bueno, me podrían agregar ahí un recordatorio.
+1577104	1581868	Estaría bueno eso, que haya un recordatorio para el paciente de que tiene un turno para tal fecha.
+1582950	1588155	Y una vez que se tomó la muestra...
+1596975	1611909	Quiero, porque tengo un problema con los administrativos de que se olvidan de registrar que un paciente fue a tomarse la muestra o el laboratorio de extracción no le avisa a la gente del área central.
+1611949	1615132	Entonces me dijeron que se pueden hacer los bots, que son más o menos sencillos.
+1615552	1621718	Entonces yo quiero tener un número en el laboratorio y que automáticamente cuando...
+1623316	1640236	se registra que el paciente ya se tomó la muestra, automáticamente me llega un mensaje a ese número y que el estado del estudio pase a listo para retirar.
+1641833	1651596	Lo que hacía hasta ahora era que una persona del laboratorio me llamaba por teléfono a la secretaria mía y le decía, recién vino José, ya está la muestra lista para retirar.
+1651836	1658598	Pero me ha pasado varias veces que se olvidan de avisar y tengo cuatro días la muestra parada en el laboratorio de extracción.
+1658898	1660459	Entonces quiero automatizar ese proceso.
+1661959	1662339	¿Está bien?
+1662379	1663200	Mencionaste el estado listo para retirar.
+1663220	1666921	¿Existen otro tipo de estados para el estudio?
+1669791	1672773	Bueno, hasta acá son todos los estados que les fui mencionando.
+1673053	1675635	Siempre un estudio está en un estado puntual.
+1675975	1687623	Arrancamos con el estado creado, después pasa en estado para turno sacado y después tenemos este estado de listo para retirar.
+1687663	1692706	Recién mencionaste el área central.
+1692726	1692806	Sí.
+1698899	1709486	Si bien estamos distribuidos en todo el país para tomar muestras de sangre, tenemos un laboratorio central donde vienen todas las muestras.
+1712888	1716570	Porque la lectura del ADN la hacemos en Corea.
+1719131	1722694	Entonces no podemos mandar de cada punto del país a Corea.
+1723194	1728097	Unificamos todo en un solo lugar y después de ahí salen todas las muestras juntas.
+1729664	1758660	...no salen todas juntas... ...salen de alotes... ...exactamente... ...y eso lo maneja el sistema también... ...o queda por fuera... ...sí, eso lo maneja el sistema... ...cuando... ...las muestras van llegando... ...al laboratorio central... ...se van armando lotes... ...de a 10 muestras... ...y se envían de a 10 muestras... ...si no se llega a 10 muestras...
+1759845	1780512	aún si terminó el día hay que esperar al día siguiente para completar ese lote de 10 porque si no nos cobran carísimo el shipping en cambio cuando tenemos 10 muestras el shipping es gratis entonces no podemos pagar ese costo bien
+1797193	1816546	llega directamente un PDF por mail que lo va a recibir la secretaria por fuera del sistema para cada uno de los pacientes donde se indican las variantes que presenta el paciente y el diagnóstico presuntivo.
+1818048	1825853	Ese dato, esa información, la va a cargar en el sistema el administrativo del laboratorio.
+1827830	1828190	¿Está bien?
+1828971	1839798	O sea, no necesito que automaticen nada, sino que el paso siguiente, una vez que se envió a Corea, es cargar el resultado.
+1839818	1846082	¿Entonces lo carga una secretaria?
+1847303	1849365	No quiero hablar de secretaria, sino el administrativo.
+1849985	1852827	El administrativo laboratorio, que es el que les vengo mencionando anteriormente.
+1853362	1856444	Se encarga de cargar a cada paciente.
+1856464	1857005	Exactamente.
+1857325	1859287	No hay carga automática.
+1859807	1862209	Eso sí puede venir de manera separada.
+1862769	1873998	Se arman lotes de 10, pero los resultados, una vez que llegó a Corea, ese lote se separa y cada estudio vuelve a ser individual.
+1874418	1880643	Porque puede ser que un estudio demore más que otro, puede ser que el ADN de uno no esté correcto y haya que pedir...
+1881902	1891247	Bueno, esa parte no es necesaria que la modenen, pero quiero que se queden con esa idea de que no necesitamos manejar como lote los resultados.
+1891688	1893609	Los resultados son individuales de cada estudio.
+1894329	1898752	¿En el momento en el que se carga ese resultado se le avisa al médico, al paciente, a los dos?
+1899912	1902334	A los dos.
+1904575	1908958	¿Hay alguna posibilidad de volver a un estadio previo en todo ese flujo del estudio?
+1911898	1915882	Una vez que se avanza a un siguiente paso, ya no es posible volver a... Sí.
+1919745	1933155	En algunos casos, la muestra, por alguna razón de mal mantenimiento, el ADN se puede haber desnaturalizado.
+1933636	1936878	Entonces, cuando se intenta hacer el estudio, no hay ADN suficiente.
+1937479	1940421	En ese caso, hay que volver a tomar la muestra para ese paciente.
+1941753	1942393	¿Y el costo?
+1943793	1949915	No tiene costo para el paciente, porque fue un error nuestro, básicamente.
+1949935	1953235	En un tema de presupuestos, ¿cómo funciona el sacar un turno?
+1953255	1954776	¿Se puede cancelar el turno?
+1954996	1955876	Se puede cancelar el turno.
+1955896	1958996	¿En el caso de atenderse, cómo funciona?
+1959016	1962277	No pasa nada, porque es como si fueras a hacerte un hemograma.
+1962397	1966098	Lo que hacen los laboratorios de extracción, que en realidad son tercerizados,
+1968084	1969444	es tomar la muestra de sangre.
+1969985	1973326	No es que pierden un espacio, sino que no pasa nada.
+1973346	1980050	¿Se identifica por mail al paciente en caso de tener que volver a realizar un estudio?
+1980850	1982411	Y al médico, exactamente.
+1982811	1984392	Y el paciente va a tener que volver a sacar un turno.
+1984412	1988274	¿Y en el sistema se registra como un nuevo estudio?
+1989294	1990795	No, es el mismo estudio.
+1990815	1995898	Respecto al turno, ¿se tiene que pagar para sacarlo el paciente?
+1997115	2007681	No, no, se paga, a ver, sí, perdóname, no te doy un turno si no pagas, tenés que pagar si así.
+2007901	2014385	Pero se paga el presupuesto en el turno, el presupuesto general, o sea, el presupuesto de la operación y no el turno que estás sacando.
+2018287	2023250	Se paga, no, no, el turno de la extracción está incluido en el estudio.
+2024348	2052263	el costo del estudio ya incluye la extracción es decir que una vez que el cliente paga recién ahí está habilitado para empezar el turno y no tiene más otro costo exactamente y de hecho cuando es por obra social el trámite tiene que ser autorizado hasta que no sea autorizado no avanza con el turno
+2059262	2066263	La autorización la hace el administrativo.
+2066843	2068684	Lo gestiona por afuera, por teléfono.
+2069824	2074625	Le avisan y él carga directamente que ya fue autorizado ese estudio.
+2074645	2076385	O rechazado.
+2076845	2084007	Y en caso de que sea rechazado, se puede volver a... Bueno, ahí estaría bueno...
+2086952	2093516	que el paciente pueda cargar una demanda asociada a ese estudio y pedir la reautorización.
+2093536	2113046	Eso nos pasa muy seguido, porque las obras sociales nunca quieren pagar estos estudios, entonces nos rechazan o le rechazan al paciente el estudio, después va a juicio y el juicio lo suelen ganar, entonces ahí avanzan con el estudio.
+2114333	2119096	¿El estudio solo se puede pagar en un solo pago o se puede en cuotas?
+2123359	2127462	No, un solo pago.
+2127502	2136408	¿El paciente podría apuntar documentación o algo relacionado al estudio que fue rechazado por la obra social, la cobertura?
+2139050	2141852	En caso de que salga rechazado, siempre te va a venir un escrito de por qué.
+2143075	2149781	Te va a decir, no hay evidencia suficiente de que este estudio sirve para mejorar la salud del paciente.
+2151162	2153804	Ah, vos me preguntabas si el paciente tiene que subir documentación.
+2154144	2159408	Claro, en ese caso podría subir documentación para... Claro, es que es eso que te decía recién.
+2159448	2165033	Lo que va a hacer ahí es, cuando le viene rechazado, sube documentación de un...
+2168556	2197277	de una decisión favorable de la justicia y a partir de ahí se destraba el trámite esa sería la documentación es un pdf con texto diciendo el juez me dijo que me lo tenés que hacer básicamente eso así como a los pacientes lo dan de alta a los doctores, a los médicos a los médicos y a los administrativos tienen autorización bien, los médicos se auto dan de alta y los administrativos
+2199333	2200994	También se auto dan de alta.
+2201014	2203895	¿Con qué información tienen que cargar?
+2204255	2213638	Bien, el médico, una matrícula, las especialidades que tiene, el nombre, apellido, teléfono de contacto y el mail.
+2213658	2216919	¿Las especialidades ya las tenemos fijadas?
+2217059	2218499	¿Es algo que tienen que elegir?
+2218559	2222540	Eso está estandarizado, lo pueden buscar que sea lo más completo posible.
+2223701	2225881	Si no, después los médicos se quejan de que no está su especialidad.
+2225901	2227302	¿Y los administrativos?
+2228742	2233144	Los administrativos, nombre, apellido, teléfono, contacto y mail.
+2233784	2234405	Con eso alcanza.
+2238266	2245489	Con respecto a la cantidad de datos, si nos juntan 10 muestras para enviar, ¿el volumen que manejan tiene alguna otra restricción?
+2245509	2248471	¿En qué cantidad llegan los datos?
+2248651	2250051	No, no hay restricción.
+2250371	2251012	Cuanto más, mejor.
+2251512	2253633	Tenemos capacidad de escalar sin problemas.
+2256995	2259677	Volviendo un poco al momento en el que llegan los resultados de Corea.
+2259717	2271403	Esos resultados llegan al área central donde hay un administrativo que carga los datos y a partir de ahí se envían en un mail al médico y al paciente.
+2271423	2272344	¿Es así?
+2272364	2272444	Sí.
+2272464	2278807	Sabés que ahora estoy pensando que vamos a cambiar la modalidad a partir del mes que viene.
+2279007	2281209	Entonces vamos a agregar un paso en el medio.
+2282668	2287772	Porque antes nos mandaba el reporte, el informe, el análisis, lo hacía Corea.
+2288433	2298942	Pero ahora yo quiero empezar a guardar los datos crudos que salen del equipo biotecnológico y que nuestro equipo de bioinformática sea el que haga el análisis de las variantes.
+2299242	2300963	El análisis bioinformático.
+2301003	2304226	Entonces, lo que va a llegar de Corea es...
+2305233	2311256	los datos crudos, que por ahora los pueden simular como un archivo de texto con ACTG.
+2311296	2317520	Lo importante ahí es que cuando llega el resultado de Corea, el estudio pasa a estado en análisis por bioinformática.
+2317540	2319200	¿Está bien?
+2320381	2327685	Y una vez que el bioinformático termina el análisis, va a cargar cuáles son las variantes que encontró.
+2329111	2329431	¿Está bien?
+2329451	2333952	¿El informático lo carga también al sistema?
+2333992	2334872	Lo carga en el sistema.
+2335692	2339413	¿Es otro rol aparte?
+2339513	2339693	Sí.
+2340673	2344614	¿Y qué datos necesita?
+2344674	2352275	Nombre, apellido, mail y teléfono.
+2352315	2356416	Perdón, no necesito para nada que simulen...
+2357900	2363582	el trabajo que hace el bioinformático, porque eso lo hace con un pipeline por afuera, todo con scripts, no va a estar en el sistema.
+2363922	2386010	Lo importante es que el bioinformático se entere, que en realidad lo pueden pensar como que es un equipo de bioinformática con una dirección de mail, o se tienen que enterar todos los bioinformáticos, todos los bioinformáticos estén dados de alta, cuando llega un resultado se tienen que enterar, y ahí ingresan al sistema y para el estudio registran cuáles son las variantes
+2387238	2392680	que encontraron para los genes para los cuales se pidió el análisis.
+2392740	2395842	¿Cualquiera puede cargar los datos?
+2395882	2397002	Cualquiera de los informáticos.
+2397062	2397923	Se organizan entre ellos.
+2402885	2424114	como mencionaste y durante toda la charla mencionaste el tema de registrar y obtener datos y en un momento mencionaste un tablero si podías especificar más para qué es la funcionalidad en la que le van a dar al tablero qué es lo que ustedes necesitan registrar hablamos de costos, hablamos de valores si necesitas
+2425434	2432704	o necesitan el hecho de registrar los datos, valores, para hacer, no sé, cierre de caja, etc. en cuanto a...
+2434830	2462889	bien todavía no lo definimos eso lo vamos a charlar más en detalle para adelante pero yo lo que necesito es que la gerencia pueda tomar decisiones en base a los datos que vean en el tablero con lo cual tengo que poder ver tiempos tengo que ver cuáles son los cuellos de botella en el proceso tengo que poder ver caja tengo que poder ver retrasos en los pagos deudas esas son un poco las dimensiones que
+2463551	2477837	que vamos a querer analizar pero todavía tenemos que trabajar tenemos algunas reuniones pendientes y cuando terminemos esas reuniones ahí ya se los voy a especificar vamos a tener otra reunión con ustedes para contarles sobre el tablero ¿esa gerencia sería un nuevo rol?
+2478297	2492103	no, por ahora no la gerencia lo único que va a hacer es acceder al tablero pero como todavía el tablero no se los pido por ahora no es necesario en el sistema y quizás hasta sea de un sistema aparte el tablero así que no necesitamos preocuparnos
+2494578	2498840	¿Sentiste algún detalle más que nos quieras contar?
+2498920	2504683	¿Algo que hayamos ignorado hasta el momento?
+2504803	2507064	Sí.
+2507104	2509706	Si querés abrimos preguntas para esto.
+2509906	2510386	Dale, dale.
+2510646	2513307	Así agarremos preguntas.
+2513327	2520071	Porque fuerte así se graba.
+2520111	2520171	Sí.
+2520191	2521672	Vos mencionaste el rol del administrativo.
+2522212	2522352	Sí.
+2522810	2526151	¿Hay un administrativo por laboratorio?
+2526831	2530792	No, es el administrativo del laboratorio central.
+2531472	2540334	Acordate que los laboratorios de extracción básicamente no operan en el sistema.
+2542315	2547356	Lo único que necesitamos es que nos manden un mensaje al número que les dije del laboratorio central
+2548320	2549641	pero no necesitan entrar al sistema.
+2550081	2553462	Piensen que los laboratorios de extracción no son todos nuestros.
+2554123	2557204	Por ejemplo, tercerizamos en Rossi, en Buenos Aires.
+2557644	2558645	Acá, en Dagostino.
+2558665	2562967	Y en Tucumán, en mi laboratorio.
+2563207	2566148	Son distintos laboratorios, así que no es un rol del sistema.
+2567849	2575353	Y de la muestra de sangre, cuando se hizo toda la análisis y demás, ¿esa muestra queda asociada, en términos de la base de datos, queda asociada al
+2577012	2581336	¿hay algo que prefiera guardar de eso?
+2581376	2602075	bien, es una buena pregunta vamos a registrar la cantidad de mililitros que tiene el tubo de hecho
+2605817	2609483	Si viene con menos de 2 mililitros, hay que remuestrear.
+2618255	2621580	No, no, todo incluido por nosotros.
+2633662	2648692	Yo tenía una duda sobre las restricciones o las limitaciones que tiene el paciente en caso de no asistir muchas veces o, por ejemplo, enloquearse mal, si existe algún tipo de limitación con eso.
+2648712	2659059	Mirá, pensá que él ya pagó, con lo cual si saca el turno y no va, el que se perjudica es él, va a sacar el turno porque son estudios caros.
+2660107	2666649	Así que si no lo sacó en ese momento, va a volver a sacarlo y no nos afecta en lo más mínimo que no vaya a un turno.
+2667909	2676252	Bueno, ahora que me lo decís, podríamos poner la restricción de que si a la quinta vez no va, pierde el pago.
+2676432	2680213	Es bastante violento, pero bueno.
+2680233	2685335	No quiero preguntar también relacionado a esto, o sea, creo que hay que...
+2688157	2693361	en caso de que no asista, darle la posibilidad de que sea retorno o no hasta la quinta vez.
+2693421	2694702	Exacto, exactamente.
+2695503	2698245	Estaría buena esa información tenerla en el recordatorio.
+2698866	2700928	Perdóname, ahí te contesto.
+2702169	2707953	Alguien me había preguntado si podías volver para atrás, ahí tenés otro caso donde podés volver para atrás, porque volvés a A por pagar.
+2709255	2710315	Sí, ¿qué decía?
+2710355	2716821	Estaría buena tener esa información de que el límite de turnos en los que se puede faltar es 5, que se agrega al recordatorio del turno.
+2717294	2720335	Sí, claro, sí, exactamente.
+2720355	2721976	El recordatorio va a ser por cada turno que sale.
+2721996	2725878	Sí, sí, falló.
+2725898	2729740	Sí, bueno, no importa, cualquiera.
+2730620	2737924	¿Para la extracción del sangre es necesario el paciente ayuno o no?
+2737944	2738964	No es necesario.
+2740125	2740665	De hecho...
+2743086	2744087	Es una buena pregunta también.
+2744127	2754913	Cuando saque el turno, le va a quedar en la plataforma, porque por men después lo terminan perdiendo o van a spam, le va a llegar a la plataforma dos cosas.
+2759255	2766439	Le va a llegar la orden de extracción que tiene la fecha, la hora y determinados datos.
+2768650	2771291	como por ejemplo que no necesita ningún tipo de preparación especial.
+2772892	2775753	Y por otro lado le va a llegar el consentimiento informado.
+2776773	2781774	El consentimiento informado lo tiene que imprimir, completar, firmar y entregar.
+2781894	2785516	También tengo una plantilla de consentimiento informado, así que después se las paso.
+2786316	2792838	Eso no se tienen que preocupar porque es papeles que viajan después a Corea pero no quedan en el sistema, no hay que escanearlo ni nada.
+2795965	2807851	Con respecto a hablar de alta en pacientes, se hablaba que se necesitaba el NMI, el teléfono, apellido, mail, diagnóstico, resumen, historia clínica y el familiograma.
+2807871	2809091	¿Familiograma?
+2809512	2810792	Sí.
+2810812	2811553	¿La lista de síntomas?
+2811713	2813293	La lista de síntomas.
+2813313	2816415	¿Y quería saber si... Ah, fecha de nacimiento, perdón, que no les dije.
+2816595	2820357	¿Se puede dejar pareciendo un poco vacío solamente el familiograma?
+2824625	2829667	Ah, y la sospecha te faltó, si era sospecha puntual o, perdón, si era sospecha clínica o familiar.
+2830428	2836050	No, solamente podés dejar el familiograma, el resto son todos obligatorios.
+2836971	2844854	Igual, y respecto a dar de alta el miedo informático, ¿es obligatorio entrenar todos los campos también?
+2844874	2846155	¿Cómo, cómo?
+2846255	2846715	¿Dar de alta?
+2847255	2848796	El miedo informático cuando va de alta.
+2849136	2849316	Sí.
+2849996	2851037	Y hace las clases.
+2851077	2851157	Sí.
+2855169	2856850	pero ¿cuáles campos va a completar?
+2858311	2881047	el bioinformático nombre, apellido no, eso es los datos, ah, cuando se da de alta el bioinformático decís pero son cuatro datos nombre, apellido, mail y teléfono pero cuando vaya a hacer el informe tiene que completar cuáles son las variantes que encontró y todo lo va haciendo sobre el mismo estudio ¿sí?
+2883261	2888766	Sí, con respecto a los roles, habían mencionado entonces...
+2895962	2906586	al paciente y también está el administrativo del laboratorio ¿en el laboratorio normalmente hay un extraccionista?
+2906606	2925752	no, porque los extraccionistas no están en el laboratorio central nosotros estamos acá en La Plata y recibimos la muestra de todo el país pero los laboratorios de extracción son tercerizados nosotros ni sabemos quiénes son los que toman la muestra confiamos en esos laboratorios y no tienen acceso al sistema no tienen por qué ¿está bien?
+2926363	2933949	O sea, el sistema solo va a operar en el laboratorio.
+2933969	2934309	Exacto.
+2934730	2949201	Hay una parte de logística que todavía no me han preguntado, que después se los voy a contar, si no, pero que tiene que pensar cómo llegan... Bueno, nosotros mandamos de aquí a esa corea, pero cómo llegan las muestras... Muy bien, perfecto, muy bien.
+2949922	2954025	Bueno, para eso aparece un rol nuevo...
+2956081	2962607	que es el transportista.
+2964168	2971134	Para el transportista, a mí me gustaría que sea una app, pero no sé, ahora me dijeron que con IA se puede hacer más fácil.
+2971434	2973936	Ustedes después me dicen si es muy costoso o no, pero vemos.
+2976418	2977439	El transportista...
+2978065	2983507	tiene que, todas las mañanas, recibe la orden del día.
+2983827	2986907	Es decir, por qué laboratorios de extracción tiene que pasar.
+2987808	2995130	Hay un extraccionista por... Hay un, perdón, un transportista por provincia.
+2995150	2996470	¿Sí?
+2997530	3005153	Y entonces, en esa orden, lo que le está... lo que le aparece es cada uno de los laboratorios por los que tiene que pasar de su provincia.
+3005173	3006733	¿Sí?
+3007638	3019646	Con lo cual, cuando sale de ese laboratorio, de uno de los laboratorios, imaginemos que tiene que pasar por el laboratorio 1, 2 y 3 de Formosa, pasa por el laboratorio 1 y lo marca diciendo ya me estoy llevando las muestras de acá.
+3020526	3026770	Automáticamente todas esas muestras que se está llevando tienen que cambiar de estado.
+3027171	3031533	Tienen que decir la tienen transportista o está en camino hacia el laboratorio central.
+3031553	3033795	¿Está bien?
+3042103	3058658	y me gustaría que podamos tener como un mapa donde se vaya mostrando por donde van las muestras o sea que yo pueda preguntar la muestra de Josecito por donde viene y que yo pueda ver, ah la tiene este motoquero que viene por este lugar
+3062971	3069372	Hay un módulo que estamos evaluando, a ver si lo contratamos porque me quieren cobrar medio caro, pero que hace optimización de recorridos.
+3070512	3085735	Entonces, eso después se los voy a confirmar, pero en principio ustedes le van a, para armar la orden del día, le van a pasar todas las direcciones que le competan a ese transportista y este módulo les va a devolver el orden en el cual tiene que hacer el recorrido.
+3085755	3091356	¿Se pueden modificar esos órdenes del día o arranca y tiene un recorrido fijado, digamos?
+3091840	3094162	¿Puede ir al laboratorio 1?
+3094202	3094602	No, no, no.
+3094642	3095984	Está fijado.
+3096004	3096804	No se va a cambiar.
+3096824	3097465	No lo puede cambiar.
+3097485	3113558	Lo único que puede hacer es marcar como recogida en principio y después cuando llega al laboratorio central vuelve a indicar que llegó con todas las muestras que trajo de todos los laboratorios por los que pasó.
+3114159	3117662	Con lo cual vuelven a cambiar las muestras de estado.
+3120175	3132001	Y ahí, en ese momento, automáticamente, sin que nadie opere, tiene que dispararse la lógica de que le conté de los lotes, que a los lotes le vamos a llamar sample sets.
+3132261	3133501	Los estudios son samples.
+3135622	3139504	Pónganle como quieran, no importa.
+3139524	3141505	Perdón, respecto a las muestras.
+3143695	3152359	para que al transportista que le dé la orden del día, cada laboratorio debería informar que tiene muestras listas.
+3152379	3153399	¿También se ingresa en el sistema?
+3153439	3171767	No, es lo que les había comentado hace un ratito, de que por cada muestra que se toma llega un mensaje al Telegram de la institución nuestra, al número de teléfono, y eso automáticamente dispara el cambio de estado de esa muestra diciendo que ya está para recolectar.
+3171807	3173368	Eso lo negociamos, y es muy caro también.
+3174980	3181464	Sí, una vez que, por ejemplo, un bioinformático toma una muestra, ¿no?
+3181484	3187709	Entiendo que un bioinformático puede tomar una muestra individual de las que llegó, de las que tiene disponibles.
+3187729	3188849	De las que vinieron de Corea, sí.
+3190230	3192192	De las que ya tienen resultado de Corea, sí, exacto.
+3192592	3199116	Claro, cuando toma la muestra, ¿cómo es el proceso por el cual indica a los demás bioinformáticos que él ya la tomó y demás?
+3200663	3205504	Está buena la pregunta y que haya un estado que lo cambie como en análisis.
+3209006	3210986	Ahí tendrían que distinguir esos dos estados.
+3211206	3215007	Uno es en el área de bioinformática y el otro es en análisis de un bioinformático.
+3216208	3224230	El transportista para transportar muestras, ¿tiene algún límite de muestras?
+3224250	3227431	No, son tubitos así que los puede transportar sin problema.
+3229401	3256887	una consulta con los estudios que pasan por la obra social una vez que el paciente selecciona que va a ir por la obra social tiene que esperar la autorización siempre y una vez que el administrativo carga que se autorizó se asume que también está el pago de la obra social ya está, el pago de las obras sociales vamos a asumir una vez que yo digo autorizado es autorizado o pagado
+3259057	3267760	En general, como estos entran como trámite de excepción, cuando la obra social nos avisa que ya está el estudio aprobado, a las 24 horas ya está la transferencia.
+3268140	3269040	Y nunca falla eso.
+3269060	3273222	Entonces, cuando lo marquen, asuman de que está autorizado y pagado.
+3274762	3275983	Está bien, muy bien la pregunta esa.
+3276263	3279104	Se le debería notificar al paciente que... Exacto.
+3279744	3281345	Y se le habilita para que pueda sacar el turno.
+3294103	3303833	No, no, solamente si hubo, si había variantes en los genes analizados, que son los genes que le indicaron, ¿está bien?
+3304554	3307958	Y, eso también está bien la pregunta...
+3309329	3311530	¿cuál es la variante que se encontró?
+3311770	3338459	porque por este dibujito que les hice la variante puede ser que esta A cambió por una C o que esta C cambió por una T o que esta T cambió por una A no es que se pueda dar un cambio en cualquier letra en la especie humana se han visto en tres posibles letras de miles de letras que tiene gente cada una de esas letras tiene como un nombre que le identifica
+3340075	3346540	entonces el bioinformático va a tener que tener un selector de las posibles variantes una vez que elije el gen.
+3347501	3356909	Gen, elige el selector y para eso ese mismo módulo de bioinformática que les conté, la API de bioinformática les va a devolver las variantes relacionadas con un gen determinado.
+3356929	3359131	¿Está bien?
+3359151	3362434	¿Entendieron eso?
+3362815	3363735	Porque lo vi con cara.
+3363755	3364977	¿Se entendió?
+3365057	3365177	Sí.
+3367014	3369656	Otra consulta es el tema de los precios para cada estudio.
+3369876	3370776	Ahí va, muy bien.
+3370997	3371557	Faltaba eso.
+3372958	3373198	Bien.
+3374759	3379602	El estudio sale 500 dólares hasta 5 genes.
+3380883	3382404	Y cada gen adicional 30 dólares.
+3382464	3385286	¿Se va a poder modificar ese precio después?
+3385906	3388568	¿Tiene que tener la posibilidad de modificarlo?
+3388588	3388888	No, no, no.
+3389068	3389468	Está fijo.
+3390069	3395032	En términos de seguridad de los datos...
+3395652	3397172	¿Hay algo para tener en cuenta?
+3398833	3408995	Es clave, porque si se filtran los datos genéticos de un paciente, una variante le podría afectar al paciente y nos podría hacer un juicio.
+3409035	3413216	Así que máxima atención en la parte de seguridad.
+3416557	3420118	Así que bueno, todo lo que sea autenticación tiene que ser con...
+3421582	3433762	con contraseñas, o ahora creo que se implementa algo del segundo factor de autenticación, eso también estaría bueno, que mande un código a mi mail cuando me leo por primera vez de una máquina que no me lo vi nunca, algo así estaría bueno.
+3435064	3438347	Habías hablado en un momento de hacer una transcripción por audio.
+3438367	3448116	Yo lo que te quería preguntar en general del sistema es si todo se utiliza por computadora, si los médicos, pacientes, lo que sea, también lo pueden llegar a usar por el celular.
+3448176	3449818	Totalmente, totalmente.
+3449958	3451940	Tiene que ser responsivo.
+3452000	3460087	Exacto.
+3460127	3460548	Bueno...
+3463858	3468285	Si el médico crea al paciente, ¿cómo se da esa doble autenticación?
+3468305	3477439	Porque el médico va a crear al paciente, el paciente va a recibir un usuario y una contraseña, va a cambiar la contraseña y después va a volver a autenticarlo directamente en el sistema.
+3480692	3486874	No, no, con el cambio de contraseña ya puede ingresar.
+3489075	3507460	Lo que te digo es que si después entra desde otra computadora el paciente o con otra IP, porque está conectando de otra red, que es como suele funcionar, ahí me levante... Bueno, no sé, ustedes son los que saben bien de informática, así que implementen que sea bien seguro el sistema.
+3507931	3509792	Si me hacen un juicio a mí, yo les voy a hacer un juicio a ustedes.
+3509872	3521058	Así que... Hay una cosa más que... Ah, perdón, ¿alguna pregunta más?
+3521258	3521559	Sí.
+3522719	3525581	Sí, eso es una buena pregunta.
+3525641	3536507	Lo único que tenemos que garantizar es que cuando las muestras salen para Corea tenemos que tener un permiso
+3538346	3566462	del Ministerio de Salud entonces antes de que la muestra viaje a Corea tengo que emitir un CSV un archivito Excel con cada uno de los pacientes que yo voy a estar mandando eso lo mando al Ministerio de Salud y me devuelven un PDF con la autorización que incluye a esos pacientes eso después va a viajar a Corea
+3567426	3567786	¿Está bien?
+3571349	3576054	Para eso pueden asumir que también va a haber una API de Ministerio de Salud.
+3576154	3577615	¿Está bien?
+3577835	3579757	Que vuelve a pasarse el CC20 y vuelve el PF.
+3583138	3585119	¿Quién es la persona que le pasa el CSB?
+3585139	3585419	¿Qué, qué?
+3585439	3586759	¿Quién es la persona que le pasa el CSB?
+3586779	3587680	¿Es un administrativo?
+3587760	3589380	El administrativo, sí.
+3589400	3596762	Sí, que en realidad cuanto más automático se puede hacer, o sea, las cosas que no necesiten intervención humana se pueden hacer automáticas, ¿sí?
+3598383	3610427	O sea, cuando yo cuando llego a 10 con el lote ya estoy en condiciones de poder generar el CSB, mandárselo al ministerio, asociar el CSB al estudio, que me devuelvan el PDF y que el PDF quede asociado al estudio.
+3611527	3611747	¿Sí?
+3614944	3616147	Me está faltando... Sí.
+3617204	3635618	Sí, en relación a cuando el médico se registra, que tiene que poner una matrícula, entiendo que hay servicios que están, que se asocian a través de API y demás, del Ministerio de Salud, del Provincia de Nación, donde directamente consulta y para validar una matrícula, donde aparece el selector del médico según la matrícula.
+3635659	3635899	Sí.
+3637000	3639642	No, vamos a asumir que el médico lo ingresa bien.
+3639782	3641143	No, no te preocupes con eso.
+3641163	3641343	Sí.
+3642324	3643104	Sí.
+3643144	3644986	Está bien la pregunta, pero no es necesaria.
+3653391	3657054	en el CCB se envía una lista de pacientes al Ministerio de Salud?
+3657414	3660697	Se genera, el CCB se genera automáticamente con la lista de pacientes.
+3660717	3667323	¿Puede hacer caso de que en el PDF que devuelve el Ministerio haya menos pacientes y que capaz uno no esté variado por el día?
+3669624	3669704	No.
+3676591	3691137	además no tiene potestad el ministerio para saber lo que yo estoy mandando la idea del pdf es que cuando llegue a la aduana las muestras de sangre que se están enviando en el paquete coincida con el pdf autorizado eso es
+3698089	3699510	¿Les voy a contar algo o no me preguntan?
+3699770	3700991	A ver si vienen las preguntas.
+3701011	3702572	Van saliendo, van saliendo.
+3702592	3710978	Con el tema del transportista, sobre el tema del camión, si llega a tener un percance con el tema...
+3711018	3719203	No, eso también está tercerizado, con lo cual no tenemos que resolverlo en el sistema.
+3719223	3720024	Asuman que llegan.
+3720744	3722205	La muestra una vez levantada, llegan.
+3723526	3724367	Sí, allá.
+3724387	3724687	Allá tenemos.
+3729311	3733414	Por ahora, el pago lo vamos a hacer, cuando es pago particular, lo vamos a hacer simulado.
+3733834	3737157	Porque todavía no definimos cómo van a ser los medios de pago.
+3737277	3746485	Así que, por ahora, yo lo que sí necesito es que quede registrado financieramente el pago para poder saber el crédito que tengo.
+3746525	3754972	Entonces, el pago simplemente se simula que el paciente pone un precio y pone pagar.
+3755312	3755713	Y ahí...
+3759674	3774402	ahora que preguntaste eso me hiciste acordar que tenemos cupones de descuento ¿está bien?
+3774442	3785308	entonces el paciente cuando va a pagar le aparece el precio y tiene el botón pagar puede decir aplicar cupón ¿sí?
+3789397	3790238	Bien, perfecto.
+3792741	3806338	Ahí aparece un nuevo, el circuito es el gerente médico, que es un nuevo rol, es el que puede generar los cupones y asignárselos.
+3808265	3831807	a los médicos que perdón perdón a los APM que son como los comerciales que es otro rol más son los que salen se les llama los valijas que son los que van a visitar a los médicos derivantes sí sí
+3838500	3838720	Bien.
+3841022	3842183	Vamos a simplificarlo esto.
+3848147	3848327	Sí.
+3849448	3850949	Vamos a sacar los APM del medio.
+3854031	3862637	Hay un gerente médico que puede asignar a los médicos directamente los cupones.
+3863378	3863678	Bien.
+3866150	3870073	Cada cupón tiene un descuento determinado que lo definió el gerente médico.
+3870293	3877259	Y después el médico se los va a asignar al paciente que quiera asignárselo.
+3877299	3883165	Como cuando van al dermatólogo y les dice acá tengo una muestra o acá tengo un cupón de descuento para comprarse la crema, acá lo mismo.
+3884151	3887993	Tiene una cantidad limitada y él definirá a quién se lo pasa y a quién no se lo pasa.
+3888713	3897858	Para manejar todo eso de cupones, también tengo un equipo trabajando que genera el cupón con un QR.
+3900419	3902520	Es un PDF, después les voy a contar con más detalle.
+3902540	3912985	Y cuando voy a aplicar, cuando voy a hacer el pago y utilizar ese cupón, tengo que...
+3913875	3917598	Subir el PDF con ese QR.
+3918078	3927706	Entonces, el que va a saber si el cupón es válido o no es válido, fue utilizado o no fue utilizado, es este módulo aparte que les estoy contando.
+3927986	3932049	Entonces, cuando el gerente médico quiera crear un cupón, se lo va a pedir a este módulo.
+3932950	3938874	Y cuando un paciente quiere usar un cupón, le va a preguntar al módulo si todavía ese cupón está vigente y cuando lo use...
+3939982	3943824	le va a avisar al módulo para que lo venza y no se pueda volver a usar.
+3944505	3944765	¿Sí?
+3945005	3946146	Lo del QR lo podemos ver.
+3946406	3948387	Eso no sé muy bien cómo se maneja.
+3948427	3951829	Si se puede hacer bárbaro, si no, lo pueden hacer con un código numérico y listo.
+3952890	3953130	¿Sí?
+3955051	3955292	Sí.
+3955352	3959955	En una consulta, ¿los usuarios del sistema, o en general, van a poder dar rebates a sus perfiles?
+3959975	3960615	¿Van a dar su información?
+3965778	3968180	No.
+3968200	3968260	No.
+3968300	3968360	No.
+3968420	3968480	No.
+3973407	3992540	bueno, alguien había levantado la mano y lo corté yo tengo una consulta con respecto al médico cuando carga los síntomas que mencionaste a través de una app me imagino el médico tipiaría los síntomas
+3996693	4000337	¿Sale a través de esta API ya directamente los resultados con la tecnología?
+4000397	4011789	En realidad, yo como me lo imagino, empiezo a escribir tres letras, eso consulta la API y me trae solamente los síntomas que cumplen con esas tres letras que completé.
+4011809	4014312	Sería una lista con distintas opciones que seleccionar.
+4015005	4040920	una especie de ranking de coincidencia algo así pero estaría bueno, no sé si dará performance confío mucho en el equipo que está haciendo los nombres pero no sé si dará performance si dará performance que consulte online a ese otro módulo, a la API yo escribo CEF y automáticamente me aparece cefalea y cualquier otra cosa que empiece con CEF pero vas consultando ahí la API en todo momento
+4042668	4052190	A mí me quedó una duda como de patologías, variantes, y gen.
+4052230	4053810	Las veces no son las patologías.
+4053850	4053950	No.
+4053970	4054910	Tienen nombres cada una.
+4054950	4055210	Claro.
+4056771	4061412	Las patologías, esas patologías están asociadas a un gen puntual.
+4062772	4066052	Hay una relación patología-gen, que lo vas a ver en el módulo de bioinformática.
+4066673	4068033	Desde el core no se tienen que preocupar.
+4068553	4068973	Ahora...
+4069915	4077017	en un gen puede haber distintas variantes patológicas o variantes patogénicas ¿por qué?
+4077117	4096041	porque si vos cambiaste una A por una C la forma de la proteína en vez de ser así va a ser así y si cambiaste una C por una T en vez de ser así va a ser así en cualquiera de los dos casos es disfuncional y me trae la misma patología porque no es posible la proteína con la estructura que tiene que tener esa sería ¿y cuáles son?
+4096461	4098902	eso lo vas a ver en el módulo de bioinformática pero pueden ser varias
+4099329	4108798	Entonces cuando yo dijo un gen, el bioinformático le va a aparecer la lista de todas las variantes para ese gen puntual.
+4109759	4112241	¿El gerente médico, cómo se da de alta?
+4112261	4112942	¿Cómo se diferencia?
+4113543	4114443	Se auto da de alta.
+4115084	4117026	¿También con los mismos datos que los médicos?
+4117046	4118888	Con lo mismo, sí.
+4118908	4119688	¿Cómo lo diferenciamos?
+4119708	4122051	¿Porque se crea de la misma manera?
+4122151	4124313	Eh...
+4127773	4129334	Bueno, ahí pueden elegir dos opciones.
+4129634	4141319	O él dice qué rol es, o si quieren esto que yo les dije, que ese auto da de alta, hay un usuario administrativo general que da de alta a todos estos.
+4141339	4142560	Cualquiera de las dos opciones me viene bien.
+4142580	4151103	¿El médico puede cancelar un turno?
+4151123	4151183	No.
+4151203	4154485	Igual acordate que no manejamos el turnero de los médicos acá.
+4155957	4184420	acá ya asumimos que el circuito empieza cuando el paciente está sentado adelante del médico porque además los médicos no son nuestros los médicos son los médicos de la ciudad de La Plata que reciben pacientes y sospechan esta patología aparte de los cupones los gerentes médicos tienen otra funcionalidad no no ah sí
+4188951	4189752	bien, ¿qué preguntaste?
+4190992	4196796	los gerentes médicos son los que van a dar de alta las patologías ¿sí?
+4197436	4212064	y para cada patología se va a indicar cuál es el síntoma cardinal o sea, el síntoma principal de la patología y síntomas secundarios esa información va a estar en la patología ¿sí?
+4214857	4216297	¿Puede modificarlo un gerente médico?
+4216317	4217938	Lo puede modificar, siempre un gerente médico.
+4217958	4225820	¿Existe algún otro rol que no hayamos explorado?
+4229941	4236723	El médico, el admin del laboratorio, el paciente, el transportista y el gerente médico.
+4236743	4238003	¿Y el informático?
+4238684	4239644	Y el informático, sí.
+4240522	4245984	Y en caso de que quieran tener gestión de usuarios pueden tener un AMBI en general.
+4246764	4260869	Este dato último que les dije de que para cada patología se define el síntoma cardinal y la lista de síntomas se usa para validar cuando estoy dando de alta al paciente
+4265892	4275060	que el diagnóstico presuntivo que tengo del paciente coincida con la lista de los síntomas que estoy dando.
+4275080	4276541	¿Está bien?
+4278302	4287570	Entonces, la regla es que al menos que tiene que tener el síntoma cardinal o bien...
+4289060	4297888	Dos síntomas no cardinales, o sea, no secundarios, pero de dos sistemas biológicos distintos.
+4298048	4300990	O sea, puede tener un problema en el corazón y un problema en el riñón.
+4304133	4310799	Pero eso no lo van a poder saber porque no van a saber síntoma órgano.
+4311019	4314322	Entonces, alcanza con que sean dos síntomas secundarios.
+4317960	4322941	Si no se da eso, no me tiene que permitir darle alta al paciente, porque algo mal estoy haciendo.
+4323021	4328043	Es como que me está dando una sospecha, un diagnóstico presuntivo que no corresponde.
+4332384	4337605	¿Y no pueden coincidir dos síntomas secundarios entre ellos?
+4337645	4338725	Sí, sí, sí, puede haber.
+4340689	4341230	Pero no pasa nada.
+4341650	4349798	O sea, porque lo que vos querés impedir acá es que te digan que el diagnóstico presuntivo es Fabry si no tiene dos síntomas secundarios de Fabry.
+4352281	4354103	No es que yo quiero que infieras la patología.
+4354123	4361631	Yo quiero que valides que la patología que sospechó el médico tenga coincidencia con la sintomatología que trae el paciente.
+4362411	4362592	Eso es.
+4364972	4374538	¿En cuanto al vídeo informático tiene que comparar la secuencia de ADN genérica o estándar con la que recibe la muestra?
+4374938	4377420	¿En genoma de referencia así es?
+4377460	4378500	En genoma de referencia, sí.
+4379961	4386005	Vos habías mencionado que le tiene que aparecer el desplegable de las posibles variaciones de esa secuencia.
+4386425	4390408	Cada secuencia eran cinco letras, ¿no?
+4390448	4393650	Cinco letras posibles por un gen, digamos.
+4393910	4394030	No.
+4396012	4398273	Acá puede haber miles de letras.
+4398874	4401375	Yo acá dibujé con cinco, pero los genes son más grandes.
+4401395	4404657	Pueden ser miles de letras que hagan un gen.
+4404937	4410960	Y podés tener tantas variantes como se hayan visto en algún humano en la Tierra.
+4410980	4415763	¿Para que le aparezca eso como una combinatoria muy alta?
+4415803	4417023	No, no, no.
+4418864	4423527	Las variantes genéticas de un gen ya son conocidas.
+4424107	4425568	Ya son conocidas.
+4427709	4451310	están en una base de datos de informática se van actualizando porque siempre se descubre alguna mutación nueva en el mundo pero de eso se nos va a encargar la API de bioinformática vos no te tenés que preocupar imaginate así que el bioinformático va a entrar y va a decir voy a cargar una variante que encontré elige el gen y cuando elige el gen en el select le aparece la lista de todas las variantes de ese gen particular para determinar esa lista de variantes se le van a preguntar la API de bioinformática
+4452145	4457890	¿y la gravedad de esa variante tipo si es benigna o lo demás?
+4457910	4458551	¿la gravedad?
+4459251	4477928	no, está bien esa es una buena pregunta tiene que indicar eso te lo va a dar la data informática si es patogénica si es si es patogénica, si es benigna o si es uso alguna de esas tres opciones ¿está bien?
+4478526	4494102	Recuerden que yo hago diagnóstico de la patología y la variante que me presentan es patogénica.
+4494362	4500428	En caso de que el estudio dé negativo y se tenga que tratar con urgencia la patología...
+4501741	4505903	¿Se va a comunicar con algún otro servicio médico?
+4506483	4514786	Nosotros no manejamos la parte de los servicios médicos, con lo cual cuando el médico reciba el resultado, hará lo que tenga que hacer.
+4515347	4523750	En general no son patologías urgentes, salvo esta, que sí es urgente en recién nacido, porque puede provocar la muerte.
+4531272	4531532	¿no es fácil?
+4531572	4540578	¿puede ser de todas las ciudades?
+4542879	4547922	sí ¿y cómo se maneja?
+4547942	4560650	de hecho hay algo que me preguntaste que ahora estoy recapitulando en caso de que el estudio sea de Pompe
+4561447	4575675	en un niño o niña menor a 4 meses, se puede mandar solo el estudio, sin esperar el lote 10.
+4576915	4581518	Si entra el lote 10, bárbaro, si no tiene que salir solo, porque es urgente.
+4583715	4599487	Después no podemos manejar en Corea si se hace más rápido o no, pero en la lista de los bioinformáticos, cuando el bioinformático le aparecen todas las tareas que tiene que hacer, un pompe menor tiene que aparecer como primero en la lista de las cosas que tiene que hacer.
+4599507	4600448	¿Y el coste es el mismo?
+4600848	4600928	Sí.
+4601108	4612177	A pesar de esa prioridad, si no existió pago, todavía no se le puede asignar turno ni nada por elegir, incluso se está esperando la hora social.
+4615147	4631933	el proceso es el mismo ahí la obra social se va a despedir más rápido volviendo a los lotes si querés en los lotes 5 aparece este pompe se manda en este lote aprovechando o se manda solo?
+4631953	4641697	no, se manda todo el lote el único caso que se manda sin que sean 10 es que aparezca un pompe urgente le llamamos así, pompe urgente
+4643272	4650394	Sí, es el mismo, lo único que cambia es que el consentimiento informado lo firma el padre en vez del niño.
+4650414	4653715	El mail asociado al de los padres, digamos.
+4666925	4669567	Para el sistema es como si fuera el padre el paciente.
+4669827	4671669	Perdón, no.
+4671689	4673070	Los datos son los datos del paciente.
+4673630	4675331	Pero el que hace el proceso es el padre.
+4676952	4686940	En el caso de los lotes, más allá del caso especial de que haya un estudio de pompe para un menor de 4 meses, ¿se envían apenas se consigue un lote de 10 y ya se envía a Corea?
+4687240	4687380	No.
+4688921	4690963	Cuando llega un pompe urgente...
+4692486	4695029	Se manda el lote aunque no esté completo.
+4695069	4696630	Claro, en el caso de que haya un pompe.
+4696690	4698832	Y en el caso estándar de que no haya un pompe.
+4698932	4699973	Se espera que se completen 10.
+4700033	4702796	Porque si no nos mata FedEx.
+4702856	4705598	Son 10 envíen de una.
+4705738	4706019	Sí.
+4706339	4707220	No.
+4707580	4709522	Hay que hacer todo el proceso de envío a Corea.
+4710162	4711263	Claro, se mandan de una a Corea.
+4711804	4712044	Sí.
+4712224	4712745	Perfecto.
+4715832	4716873	¿Hay más detalles sobre eso?
+4716893	4719034	Bueno, ya está el trono, así que... Sí, sí, faltaba.
+4719234	4720455	Es la partidita que faltaba.
+4721195	4722516	La pieza que faltaba del rompecabezas.
+4723876	4740565	Sí, FedEx tiene un módulo al cual yo le mando un programa, una hora de retiro para que lo pase a retirar mi paquete.
+4741005	4742066	Un día y una hora de retiro
+4743481	4771443	y lo que me pide FedEx es que yo le pase una URL donde tiene que impactar para que esas muestras pasen al próximo estado como que están en viaje a Corea entonces van a hablar con este módulo le van a decir día, hora, URL del sample set y automáticamente eso va a impactar a esa hora
+4772091	4777895	Simulando que lo pasaron a buscar y va a cambiar de estado todos los samples de ese sample set y el sample set también.
+4777915	4782698	¿Puede llevar más un sample set?
+4782718	4782858	No.
+4783899	4784960	Cada uno es un paquete aparte.
+4785480	4792345	¿El programa de eso debe ser administrativo?
+4793706	4794687	Sí.
+4795307	4796348	Lo va a definir.
+4797909	4799630	Y eso no es por turnos.
+4800633	4802174	directamente lo definen.
+4807516	4807796	Bien.
+4808817	4819742	Con el tema de las prioridades, igual llega el pompe, mando luego RL, mando todo, pero tengo que esperar de igual forma que llegue... Que pase FedEx, sí, eso sí, lo mismo, ahí no cambia nada.
+4820382	4823844	Y si en el medio llegase otra sample...
+4825623	4827485	¿Lo tengo que agregar al lote?
+4827505	4827905	No, no, no.
+4828045	4837874	Una vez que el lote ya cambió de estado, porque imagínate que ahí lo que hacemos nosotros es metemos todo dentro de la bolsa, la bolsa va con la autorización, se sella y ya no se puede abrir.
+4837894	4837955	Sí.
+4837975	4851147	Con esto de que un administrativo tiene que darle la información a FedEx, ¿es empleable?
+4853264	4861050	sella con los 10, tienen que ahora esperar que un administrativo cargue, le dé la información a la API de FedEx.
+4861070	4865314	Sí, es como que organiza el retiro, programa el retiro.
+4865354	4871258	O sea que sería un estado más donde se espera el retiro.
+4871779	4878124	Con respecto al horario que da el administrador al testigo, ¿hay alguna restricción de horarios o puede ser...?
+4878184	4881827	Es la misma, de 9 a 18, porque es el horario en el que atendemos.
+4883420	4894328	Funciona igual para los transportistas.
+4895068	4895248	Sí.
+4895749	4897070	Perdón, esto es en esa viernes, ¿no?
+4897130	4898130	Sí, en esa viernes.
+4898170	4902994	Sí, no, nosotros trabajamos en una viernes.
+4903014	4906156	Podríamos complicarlo con un pompe urgente sábado, pero lo vamos a dejar.
+4915238	4919022	Va a haber un chatbot para pacientes, pero también hay un equipo trabajando en eso.
+4919282	4932874	Así que ustedes, desde el sistema central, van a poder hablar, van a poder mostrar la pantallita y cuando les haga la pregunta el paciente, lo van a delegar en este chatbot.
+4933014	4936337	Porque es un chatbot que está preparado para dar respuestas sobre estas cinco patologías.
+4936357	4937979	¿Qué es mejor que ChatGPT?
+4941901	4947486	No, mamón, porque allá hemos consultado días de la semana que trabajan y qué pasa con los feriados.
+4947546	4952151	Lunes a viernes y los feriados no tienen que aparecer como turnos de extracción.
+4953672	4959978	Ni tampoco hay orden del día para el extracionista, para el motoquero, el transportista.
+4959998	4966064	¿Para este chatbot puede delegarte a hablar con alguna persona o algo?
+4966244	4966785	No, no, no, no.
+4967558	4970341	Y por ese estado no se preocupen porque está el equipo este trabajando.
+4970401	4973424	Ustedes le van a tirar la pregunta y van a recibir una respuesta.
+4973444	4975887	Y se la van a mostrar en la interfaz gráfica al usuario.
+4976207	4976628	No más que eso.
+4978410	4980572	Si alguno quiere hacer por WhatsApp, lo puede hacer también.
+4992095	5007879	¿Todos los recordatorios y los resultados, o sea, la comunicación con el paciente siempre vía mail?
+5008180	5018643	Estaría bueno, creo que en algún pasado se los comenté, que le aparezcan avisos en el mismo sistema al paciente o a cualquiera de estos roles de que tiene algo pendiente.
+5019483	5020143	Eso estaría bueno.
+5021157	5023519	O sea, una lista de avisos.
+5023539	5026921	¿Nunca al número celular del paciente?
+5026961	5028983	¿Nunca al número celular del paciente?
+5029003	5030004	Claro, nunca al WhatsApp del paciente.
+5033546	5034587	Como opcional, sí.
+5034967	5036609	Pero sí que me vas a cobrar carísimo, así que no.
+5037109	5039571	Todo incrementa los costos.
+5039611	5040952	Así que esa parte la dejamos.
+5041052	5046436	Sí, la del teléfono que les dije del laboratorio central, donde se va a avisar de que una muestra fue tomada.
+5046716	5047056	Eso sí.
+5047537	5050419	Eso necesita automatizarlo porque los administrativos con los
+5050967	5054409	los administrativos del laboratorio de extracción no se comunican, se comunican mal.
+5054429	5056350	Entonces, necesito automatizar esa parte.
+5058771	5060452	Si se lo juro de otra manera, bienvenida.
+5060952	5062473	No quiero que haya intervención de personas.
+5070558	5071278	Una pregunta más.
+5087590	5090511	Creo que ya abrimos todo.
+5090571	5093872	¿Se faltó algo más por comentar?
+5093892	5105696	Estoy tentado, pero no.
+5105736	5107056	Por ahora eso es lo que sé.
+5107556	5110997	Después capaz aparece algo más y les aviso.
+5112458	5113318	Sobre los módulos...
+5114271	5117615	Los equipos estos ya vamos a profundizar en una nueva reunión.
+5117635	5119637	Ahí les vamos a dar más detalle de cada uno de los módulos.
+5119917	5124722	Pero se los comenté acá para que sepan que ustedes desde el core van a tener que interactuar con todos ellos.
+5128686	5129207	Bueno, perfecto.
+5129227	5129888	Muy bien.
+5129908	5130108	Gracias.
