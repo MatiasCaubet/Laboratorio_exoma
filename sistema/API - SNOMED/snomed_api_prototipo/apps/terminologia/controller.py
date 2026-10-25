@@ -3,7 +3,6 @@ from ninja.errors import HttpError
 from django.conf import settings
 from .schemas import SintomaResult, BusquedaContractResponse
 from .services import buscar_sintomas, autocompletar, obtener_sintoma
-from ninja.errors import HttpError
 
 router = Router(tags=["terminologia"])
 

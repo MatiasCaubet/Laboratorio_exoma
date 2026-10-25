@@ -247,31 +247,28 @@ Estructura **orientativa** dentro de la aplicación del microservicio (puede ada
 
 ```text
 snomed/
-├── api.py                         # Django Ninja: endpoint, parámetros, respuesta HTTP
+├── controller.py                  # Django Ninja Router: endpoints HTTP
 ├── schemas.py                     # Schemas de entrada/salida
 ├── models.py                      # Entidades V5 de persistencia
 ├── services/
 │   ├── orquestador.py             # Estrategia escalonada y política de corte
-│   ├── busqueda_directa.py        # Capa 1: exacta y prefijo
-│   ├── busqueda_lexica.py         # Capa 2: pg_trgm
-│   ├── busqueda_semantica.py      # Capa 3: pgvector / embeddings
+│   ├── capa1_exacta.py            # Capa 1: exacta y prefijo
+│   ├── capa2_lexica.py            # Capa 2: pg_trgm
+│   ├── capa3_semantica.py         # Capa 3: pgvector / embeddings
 │   ├── elegibilidad.py            # Reglas comunes: activo, aprobado, refset
-│   └── ranking.py                 # Agrupación, orden y fusión de candidatos
-├── repositories/
-│   └── terminologia.py            # Consultas reutilizables vía ORM / SQL
-├── nlp/
-│   ├── normalizacion.py          # Misma política que termino_normalizado
-│   └── embeddings.py             # Modelo, generación y vectorización (fase 3)
+│   ├── candidato.py               # Modelo de candidato
+│   └── __init__.py                # Compatibilidad buscar_capa1
+├── normalizacion.py
 ├── tests/
 │   ├── test_orquestador.py
-│   ├── test_busqueda_directa.py
-│   ├── test_busqueda_lexica.py
-│   ├── test_busqueda_semantica.py
+│   ├── test_busqueda_directa.py   # Tests capa 1 vía alias buscar_capa1
+│   ├── test_controller.py
+│   ├── test_routes.py
 │   └── test_api.py
 └── migrations/                    # Esquema administrado por Django
 ```
 
-**Flujo entre capas de software:** `api.py → orquestador → servicios de búsqueda → repositorio → PostgreSQL/Supabase`. El frontend nunca elige la capa ni decide si debe invocarse embeddings.
+**Flujo entre capas de software:** `config/api.py → apps/terminologia/controller → orquestador → servicios capa1/capa2/capa3 → PostgreSQL/Supabase`. El frontend nunca elige la capa ni decide si debe invocarse embeddings.
 
 ## 11. Consideraciones de rendimiento y seguridad
 
