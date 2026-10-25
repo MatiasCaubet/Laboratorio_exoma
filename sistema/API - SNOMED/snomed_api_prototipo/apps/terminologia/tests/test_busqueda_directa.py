@@ -1,7 +1,7 @@
 from django.test import TestCase
 from django.utils import timezone
 from ..models import Concepto, Descripcion, MiembroDeRefsetDeIdioma, ClasificacionDeSintoma
-from ..services.busqueda_directa import buscar_capa1
+from ..services import buscar_capa1
 from ..normalizacion import normalizar
 
 REFSET = "450828004"

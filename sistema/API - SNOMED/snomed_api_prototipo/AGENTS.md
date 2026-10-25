@@ -23,3 +23,6 @@ Este repositorio es un prototipo de API terminológica SNOMED CT con Django Ninj
 3. Implementar primero importación + búsqueda exacta.
 4. Ejecutar tests, lint y migraciones de prueba.
 5. Informar límites clínicos, de licencia y de rendimiento.
+
+## Restricciones de tests
+Los tests solo se ejecutan contra una base de datos local. `manage.py test` falla de inmediato si `DATABASE_URL` contiene "supabase" o "pooler". No ejecutar tests contra bases remotas.

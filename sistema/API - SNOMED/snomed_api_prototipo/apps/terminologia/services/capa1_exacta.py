@@ -1,34 +1,14 @@
 """
 Capa 1: búsqueda directa exacta y por prefijo.
-Elegibilidad de concepto y término preferido delegada a sintomas_disponibles(refset).
 """
 from django.db import connection
-from ..normalizacion import normalizar
 from .candidato import Candidato
-
-ACEPTABILIDAD_PREFERIDA = "900000000000548007"
-ACEPTABILIDAD_ACEPTABLE = "900000000000549004"
-
-MIN_PREFIX_CHARS = 3
-LIMITE_DEFECTO = 10
-LIMITE_MAX = 25
-
-_NORMALIZE_SQL = "translate(lower(%s), 'áàâäéèêëíìîïóòôöúùûü', 'aaaaeeeeiiiioooouuuu')"
-
-def _validar_entrada(texto: str, limite: int):
-    if not texto or not texto.strip():
-        raise ValueError("Parámetro 'q' vacío")
-    if limite < 1:
-        limite = LIMITE_DEFECTO
-    if limite > LIMITE_MAX:
-        limite = LIMITE_MAX
-    return limite
+from .elegibilidad import ACEPTABILIDAD_PREFERIDA, ACEPTABILIDAD_ACEPTABLE
 
 def _escape_like(raw: str) -> str:
     return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
-def _fetch_exactos(q_norm: str, refset: str, limite: int, offset: int):
-    # Elegibilidad vía sintomas_disponibles, descripción coincidente filtrada aparte
+def buscar_exactos(consulta_norm: str, refset: str, limite: int) -> list[Candidato]:
     sql = """
         WITH elegibles AS (
             SELECT sctid, termino_preferido FROM sintomas_disponibles(%s)
@@ -56,7 +36,7 @@ def _fetch_exactos(q_norm: str, refset: str, limite: int, offset: int):
         SELECT sctid, termino_preferido, termino_coincidente
         FROM coincidencias
         ORDER BY pref_coincide DESC, termino_preferido, sctid
-        LIMIT %s OFFSET %s
+        LIMIT %s
     """
     params = [
         refset,
@@ -64,21 +44,17 @@ def _fetch_exactos(q_norm: str, refset: str, limite: int, offset: int):
         refset,
         ACEPTABILIDAD_PREFERIDA,
         ACEPTABILIDAD_ACEPTABLE,
-        q_norm,
+        consulta_norm,
         ACEPTABILIDAD_PREFERIDA,
         limite,
-        offset,
     ]
     with connection.cursor() as cur:
         cur.execute(sql, params)
         rows = cur.fetchall()
-    return [
-        Candidato(sctid=r[0], termino_preferido=r[1], termino_coincidente=r[2], metodo="directa_exacta", similitud=None)
-        for r in rows
-    ]
+    return [Candidato(sctid=r[0], termino_preferido=r[1], termino_coincidente=r[2], metodo="directa_exacta", similitud=None) for r in rows]
 
-def _fetch_prefijo(q_norm: str, refset: str, limite: int, offset: int):
-    pattern = _escape_like(q_norm) + "%"
+def buscar_por_prefijo(consulta_norm: str, refset: str, limite: int) -> list[Candidato]:
+    pattern = _escape_like(consulta_norm) + "%"
     sql = """
         WITH elegibles AS (
             SELECT sctid, termino_preferido FROM sintomas_disponibles(%s)
@@ -106,7 +82,7 @@ def _fetch_prefijo(q_norm: str, refset: str, limite: int, offset: int):
         SELECT sctid, termino_preferido, termino_coincidente
         FROM coincidencias
         ORDER BY pref_coincide DESC, termino_preferido, sctid
-        LIMIT %s OFFSET %s
+        LIMIT %s
     """
     params = [
         refset,
@@ -117,32 +93,8 @@ def _fetch_prefijo(q_norm: str, refset: str, limite: int, offset: int):
         pattern,
         ACEPTABILIDAD_PREFERIDA,
         limite,
-        offset,
     ]
     with connection.cursor() as cur:
         cur.execute(sql, params)
         rows = cur.fetchall()
-    return [
-        Candidato(sctid=r[0], termino_preferido=r[1], termino_coincidente=r[2], metodo="directa_prefijo", similitud=None)
-        for r in rows
-    ]
-
-def buscar_capa1(consulta: str, refset: str, modo: str = "autocompletar", limite: int = LIMITE_DEFECTO, pagina: int = 1):
-    limite = _validar_entrada(consulta, limite)
-    if pagina < 1:
-        pagina = 1
-    offset = (pagina - 1) * limite
-
-    q_norm = normalizar(consulta.strip())
-    modo = (modo or "autocompletar").lower()
-
-    resultados = _fetch_exactos(q_norm, refset, limite, offset)
-    if resultados:
-        return resultados
-
-    if modo == "autocompletar" and len(q_norm) >= MIN_PREFIX_CHARS:
-        resultados = _fetch_prefijo(q_norm, refset, limite, offset)
-        return resultados
-
-    return []
-
+    return [Candidato(sctid=r[0], termino_preferido=r[1], termino_coincidente=r[2], metodo="directa_prefijo", similitud=None) for r in rows]
