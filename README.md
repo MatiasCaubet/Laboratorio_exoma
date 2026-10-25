@@ -83,10 +83,12 @@ Todo el proyecto está en `sistema/`:
     │           └── terminologia/
     │               ├── __init__.py
     │               ├── apps.py
+    │               ├── controller.py
     │               ├── curaduria.py
     │               ├── importacion.py
     │               ├── models.py
     │               ├── normalizacion.py
+    │               ├── schemas.py
     │               ├── management/
     │               │   ├── __init__.py
     │               │   └── commands/
@@ -96,14 +98,25 @@ Todo el proyecto está en `sistema/`:
     │               │   ├── __init__.py
     │               │   ├── 0001_initial.py
     │               │   └── 0002_reglas_v5.py
-    │               └── tests/
+    │               ├── tests/
+    │               │    ├── __init__.py
+    │               │    ├── conftest.py
+    │               │    ├── test_busqueda_directa.py
+    │               │    ├── test_controller.py
+    │               │    ├── test_curaduria.py
+    │               │    ├── test_importacion.py
+    │               │    ├── test_normalizacion.py
+    │               │    ├── test_orquestador.py
+    │               │    └── test_reglas_v5.py
+    │               │    ├── test_routes.py
+    │               └── services/
     │                   ├── __init__.py
-    │                   ├── conftest.py
-    │                   ├── test_curaduria.py
-    │                   ├── test_importacion.py
-    │                   ├── test_normalizacion.py
-    │                   └── test_reglas_v5.py
-    │
+    │                   ├── candidato.py
+    │                   ├── capa1_exacta.py
+    │                   ├── capa2_lexica.py
+    │                   ├── capa3_semantica.py
+    │                   ├── orquestador.py
+    │                   └── elegibilidad.py
     ├── app/
     │   ├── .env.example
     │   ├── .gitignore
