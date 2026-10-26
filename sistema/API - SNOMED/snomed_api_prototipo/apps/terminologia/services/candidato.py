@@ -1,11 +1,10 @@
 from dataclasses import dataclass
-from typing import Optional
 
 
-@dataclass
+@dataclass(frozen=True)
 class Candidato:
     sctid: str
     termino_preferido: str
     termino_coincidente: str
-    metodo: str
-    similitud: Optional[float] = None
+    metodo: str  # directa_exacta | directa_prefijo | lexica | semantica
+    similitud: float | None = None  # nula en las directas
