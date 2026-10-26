@@ -1,9 +1,15 @@
-from django.test import TestCase
-from django.urls import reverse
-from ..services.orquestador import obtener_sintoma
+from django.test import TestCase, override_settings
 from unittest.mock import patch
 
+from ..services.orquestador import obtener_sintoma
+
+CLAVES = {"test": "clave-de-prueba"}
+
+
+@override_settings(SNOMED_PUBLICACION="2026-08-20", SNOMED_API_KEYS=CLAVES)
 class ControllerTest(TestCase):
+    def setUp(self):
+        self.client.defaults["HTTP_X_API_KEY"] = "clave-de-prueba"
     def test_obtener_sintoma_elegible(self):
         with patch("apps.terminologia.services.orquestador.connection") as mock_conn:
             mock_cursor = mock_conn.cursor.return_value.__enter__.return_value
@@ -24,7 +30,11 @@ class ControllerTest(TestCase):
         with self.assertRaises(ValueError):
             obtener_sintoma("12345", "450828004")
 
+
+@override_settings(SNOMED_PUBLICACION="2026-08-20", SNOMED_API_KEYS=CLAVES)
 class ControllerHttpTest(TestCase):
+    def setUp(self):
+        self.client.defaults["HTTP_X_API_KEY"] = "clave-de-prueba"
     def test_get_sintoma_elegible_200(self):
         from ..services.orquestador import obtener_sintoma
         with patch("apps.terminologia.services.orquestador.connection") as mock_conn:

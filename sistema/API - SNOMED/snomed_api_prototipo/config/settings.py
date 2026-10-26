@@ -90,3 +90,18 @@ SNOMED_LEXICO_CORTE = float(os.environ.get("SNOMED_LEXICO_CORTE", "0.80"))
 SNOMED_SEMANTICA_SIMILITUD_MIN = os.environ.get("SNOMED_SEMANTICA_SIMILITUD_MIN")
 if SNOMED_SEMANTICA_SIMILITUD_MIN is not None:
     SNOMED_SEMANTICA_SIMILITUD_MIN = float(SNOMED_SEMANTICA_SIMILITUD_MIN)
+
+def _leer_api_keys(raw: str) -> dict[str, str]:
+    claves = {}
+    for par in raw.split(","):
+        par = par.strip()
+        if not par:
+            continue
+        nombre, sep, clave = par.partition(":")
+        if not sep or not nombre.strip() or not clave.strip():
+            raise ImproperlyConfigured("SNOMED_API_KEYS debe tener el formato nombre:clave,nombre:clave")
+        claves[nombre.strip()] = clave.strip()
+    return claves
+
+# Claves de acceso por grupo consumidor (header X-API-Key). Sin claves: se rechaza todo.
+SNOMED_API_KEYS = _leer_api_keys(os.environ.get("SNOMED_API_KEYS", ""))
