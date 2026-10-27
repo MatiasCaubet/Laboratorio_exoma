@@ -1,8 +1,8 @@
 from django.test import TestCase
 from django.utils import timezone
 from ..models import Concepto, Descripcion, MiembroDeRefsetDeIdioma, ClasificacionDeSintoma
-from ..services import buscar_capa1
 from ..normalizacion import normalizar
+from ..services.capa1_exacta import buscar_directa
 
 REFSET = "450828004"
 ACEPT_PREF = "900000000000548007"
@@ -75,7 +75,7 @@ class BusquedaDirectaTest(TestCase):
         _miembro(d2)
         _clasificacion(c2)
 
-        res = buscar_capa1("fiebre", REFSET, modo="buscar", limite=10, pagina=1)
+        res = buscar_directa(normalizar("fiebre"), REFSET, 10)
         self.assertTrue(any(r.sctid == "1000001" for r in res))
         self.assertEqual(res[0].metodo, "directa_exacta")
 
@@ -84,7 +84,7 @@ class BusquedaDirectaTest(TestCase):
         d = _descripcion(c, "2000010", "Fiebre")
         _miembro(d)
         _clasificacion(c)
-        res = buscar_capa1("fie", REFSET, modo="autocompletar", limite=10, pagina=1)
+        res = buscar_directa(normalizar("fie"), REFSET, 10)
         self.assertEqual(len(res), 1)
         self.assertEqual(res[0].metodo, "directa_prefijo")
         self.assertEqual(res[0].sctid, "1000010")
@@ -96,7 +96,7 @@ class BusquedaDirectaTest(TestCase):
         _miembro(d1)
         _miembro(d2)
         _clasificacion(c)
-        res = buscar_capa1("dolor", REFSET, modo="buscar", limite=10, pagina=1)
+        res = buscar_directa(normalizar("dolor"), REFSET, 10)
         sctids = [r.sctid for r in res]
         self.assertEqual(sctids.count("1000020"), 1)
 
@@ -105,7 +105,7 @@ class BusquedaDirectaTest(TestCase):
         d = _descripcion(c, "2000030", "Fiebre (hallazgo)", tipo=TIPO_FSN)
         _miembro(d)
         _clasificacion(c)
-        res = buscar_capa1("fiebre", REFSET, modo="buscar", limite=10, pagina=1)
+        res = buscar_directa(normalizar("fiebre"), REFSET, 10)
         self.assertFalse(any(r.sctid == "1000030" for r in res))
 
     def test_excluye_concepto_inactivo(self):
@@ -113,7 +113,7 @@ class BusquedaDirectaTest(TestCase):
         d = _descripcion(c, "2000040", "Tos")
         _miembro(d)
         _clasificacion(c)
-        res = buscar_capa1("tos", REFSET, modo="buscar", limite=10, pagina=1)
+        res = buscar_directa(normalizar("tos"), REFSET, 10)
         self.assertFalse(any(r.sctid == "1000040" for r in res))
 
     def test_excluye_clasificacion_rechazada(self):
@@ -121,7 +121,7 @@ class BusquedaDirectaTest(TestCase):
         d = _descripcion(c, "2000050", "Náusea")
         _miembro(d)
         _clasificacion(c, estado="rechazado")
-        res = buscar_capa1("náusea", REFSET, modo="buscar", limite=10, pagina=1)
+        res = buscar_directa(normalizar("náusea"), REFSET, 10)
         self.assertFalse(any(r.sctid == "1000050" for r in res))
 
     def test_excluye_miembro_inactivo(self):
@@ -129,7 +129,7 @@ class BusquedaDirectaTest(TestCase):
         d = _descripcion(c, "2000060", "Vómito")
         _miembro(d, activo=False)
         _clasificacion(c)
-        res = buscar_capa1("vómito", REFSET, modo="buscar", limite=10, pagina=1)
+        res = buscar_directa(normalizar("vómito"), REFSET, 10)
         self.assertFalse(any(r.sctid == "1000060" for r in res))
 
     def test_no_mezcla_refset(self):
@@ -137,7 +137,7 @@ class BusquedaDirectaTest(TestCase):
         d = _descripcion(c, "2000070", "Cefalea")
         _miembro(d, refset="999999999")
         _clasificacion(c)
-        res = buscar_capa1("cefalea", REFSET, modo="buscar", limite=10, pagina=1)
+        res = buscar_directa(normalizar("cefalea"), REFSET, 10)
         self.assertFalse(any(r.sctid == "1000070" for r in res))
 
     def test_conserva_ñ(self):
@@ -145,7 +145,7 @@ class BusquedaDirectaTest(TestCase):
         d = _descripcion(c, "2000080", "Niño")
         _miembro(d)
         _clasificacion(c)
-        res = buscar_capa1("niño", REFSET, modo="buscar", limite=10, pagina=1)
+        res = buscar_directa(normalizar("niño"), REFSET, 10)
         self.assertEqual(len(res), 1)
         self.assertEqual(res[0].sctid, "1000080")
 
@@ -155,21 +155,9 @@ class BusquedaDirectaTest(TestCase):
         _miembro(d)
         _clasificacion(c)
         # La consulta incluye % literal; debe ser escapada y no actuar como comodín
-        res = buscar_capa1("tos % aguda", REFSET, modo="buscar", limite=10, pagina=1)
+        res = buscar_directa(normalizar("tos % aguda"), REFSET, 10)
         self.assertEqual(len(res), 1)
         self.assertEqual(res[0].sctid, "1000090")
-
-    def test_limite_y_paginacion(self):
-        for i in range(5):
-            c = _concepto(f"10{i+10:04d}")
-            d = _descripcion(c, f"20{i+10:04d}", "Dolor")
-            _miembro(d)
-            _clasificacion(c)
-        res1 = buscar_capa1("dolor", REFSET, modo="buscar", limite=2, pagina=1)
-        res2 = buscar_capa1("dolor", REFSET, modo="buscar", limite=2, pagina=2)
-        self.assertEqual(len(res1), 2)
-        self.assertEqual(len(res2), 2)
-        self.assertNotEqual([r.sctid for r in res1], [r.sctid for r in res2])
 
     def test_normalizar_consistente_con_columna(self):
         textos = ["Fiebre", "Niño", "Árbol", "Dolor de cabeza", "Tos % aguda"]
@@ -194,11 +182,45 @@ class BusquedaDirectaTest(TestCase):
         # Otra descripción aceptable diferente
         d_otro = _descripcion(c, "2000203", "Dolor abdominal agudo")
         _miembro(d_otro, aceptabilidad=ACEPT_ACEP)
-        res = buscar_capa1("dolor abdominal", REFSET, modo="buscar", limite=10, pagina=1)
+        res = buscar_directa(normalizar("dolor abdominal"), REFSET, 10)
         self.assertEqual(len(res), 1)
         # Debe elegirse la descripción con aceptabilidad preferida
         self.assertEqual(res[0].sctid, "1000200")
         self.assertEqual(res[0].termino_coincidente, "Dolor abdominal")
         # Determinismo: repetir búsqueda devuelve mismo termino_coincidente
-        res2 = buscar_capa1("dolor abdominal", REFSET, modo="buscar", limite=10, pagina=1)
+        res2 = buscar_directa(normalizar("dolor abdominal"), REFSET, 10)
         self.assertEqual(res[0].termino_coincidente, res2[0].termino_coincidente)
+
+    def test_exacta_corta_y_no_mezcla_prefijos(self):
+        c1 = _concepto("1000001")
+        _miembro(_descripcion(c1, "2000001", "Fiebre"))
+        _clasificacion(c1)
+        c2 = _concepto("1000002")
+        _miembro(_descripcion(c2, "2000002", "Fiebre alta"))
+        _clasificacion(c2)
+        res = buscar_directa(normalizar("fiebre"), REFSET, 10)
+        self.assertEqual([(r.sctid, r.metodo) for r in res], [("1000001", "directa_exacta")])
+
+    def test_prefijo_corto_no_busca(self):
+        c = _concepto("1000003")
+        _miembro(_descripcion(c, "2000003", "Fiebre"))
+        _clasificacion(c)
+        self.assertEqual(buscar_directa(normalizar("fi"), REFSET, 10), [])
+    def test_exacta_varios_conceptos_mismo_termino(self):
+        for sctid, desc in (("1000301", "2000301"), ("1000302", "2000302")):
+            c = _concepto(sctid)
+            _miembro(_descripcion(c, desc, "Mareo"))
+            _clasificacion(c)
+        res = buscar_directa("mareo", REFSET, 10)
+        self.assertEqual({r.sctid for r in res}, {"1000301", "1000302"})
+        self.assertTrue(all(r.metodo == "directa_exacta" for r in res))
+
+    def test_sinonimo_coincide_pero_se_muestra_el_preferido(self):
+        c = _concepto("1000303")
+        _miembro(_descripcion(c, "2000303", "Fiebre"))
+        _miembro(_descripcion(c, "2000304", "Pirexia"), aceptabilidad=ACEPT_ACEP)
+        _clasificacion(c)
+        res = buscar_directa("pirexia", REFSET, 10)
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0].termino_preferido, "Fiebre")
+        self.assertEqual(res[0].termino_coincidente, "Pirexia")
