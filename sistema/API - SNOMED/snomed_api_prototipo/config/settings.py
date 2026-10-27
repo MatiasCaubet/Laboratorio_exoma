@@ -28,6 +28,7 @@ ALLOWED_HOSTS = [
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.auth",
+    "django.contrib.staticfiles",
     "django.contrib.postgres",
     "apps.terminologia",
 ]
@@ -52,6 +53,19 @@ DATABASES = {
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [],
+        },
+    },
+]
+
+STATIC_URL = '/static/'
+
 LANGUAGE_CODE = "es-ar"
 
 TIME_ZONE = "America/Argentina/Buenos_Aires"
@@ -68,3 +82,11 @@ SNOMED_RELEASE_PATH = os.environ.get("SNOMED_RELEASE_PATH", "")
 # 450828004 (castellano para América Latina): decisión API-08, único refset castellano
 # declarado en release_package_information.json.
 SNOMED_REFSET_IDIOMA = os.environ.get("SNOMED_REFSET_IDIOMA", "450828004")
+SNOMED_PUBLICACION = os.environ.get("SNOMED_PUBLICACION") or None
+
+# Umbrales de búsqueda
+SNOMED_LEXICO_SIMILITUD_MIN = float(os.environ.get("SNOMED_LEXICO_SIMILITUD_MIN", "0.50"))
+SNOMED_LEXICO_CORTE = float(os.environ.get("SNOMED_LEXICO_CORTE", "0.80"))
+SNOMED_SEMANTICA_SIMILITUD_MIN = os.environ.get("SNOMED_SEMANTICA_SIMILITUD_MIN")
+if SNOMED_SEMANTICA_SIMILITUD_MIN is not None:
+    SNOMED_SEMANTICA_SIMILITUD_MIN = float(SNOMED_SEMANTICA_SIMILITUD_MIN)
