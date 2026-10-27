@@ -49,7 +49,7 @@ Todo el proyecto está en `sistema/`:
     │   └── WBS_v1.0_2026-10-21.html
     │
     ├── API - SNOMED/
-    │   └── snomed_api_prototipo/
+    │   └── API_SNOMED/
     │       ├── .env.example
     │       ├── .env.supabase.example
     │       ├── .gitignore

@@ -7,7 +7,7 @@
 | ID | Decisión | Grado | Procedencia |
 |---|---|---|---|
 | API-01 | Se adopta el **modelo V5 de versión única** (`MODELO_CONCEPTUAL_V5_VERSION_UNICA.md`). El diseño versionado (`TerminologyRelease`, clave `(release_id, component_id)`) queda como antecedente; V5 §5 explica cómo retomarlo. | Decidido (equipo) | Instrucción del usuario (Matías Caubet), 2026-10-23 |
-| API-02 | La API es un **proyecto Django + Ninja propio** en `API - SNOMED/API_SNOMED/` (hoy `snomed_api_prototipo`; el rename a `API_SNOMED` lo pidió el usuario el 2026-10-23 y está pendiente porque el IDE bloquea la carpeta), separado del core. | Decidido (equipo) | WBS («Proyecto propio») y `app/Estructura_Repositorio_Exoma.md`; D-09 |
+| API-02 | La API es un **proyecto Django + Ninja propio** en `API - SNOMED/API_SNOMED/` (antes `snomed_api_prototipo`; renombrada el 2026-10-23 por pedido del usuario), separado del core. | Decidido (equipo) | WBS («Proyecto propio») y `app/Estructura_Repositorio_Exoma.md`; D-09 |
 | API-03 | Se **retira `app/terminologia`** del core: duplicaba la API con otro modelo. El cliente del core va en `app/integraciones/` cuando exista contrato. | Decidido (equipo) | Instrucción del usuario, 2026-10-23. Avisar al autor del commit eaab3b7 |
 | API-04 | Tablas, columnas y modelos llevan **nombres en español**, iguales a los del modelo físico de CasER y `snomed_v5_postgresql.sql`. | Decidido (equipo) | Instrucción del usuario, 2026-10-23 |
 | API-05 | ~~Semilla provisional de 18 síntomas~~. **Sustituida por CUR-01** (v1.2): el CSV se eliminó y la importación selecciona los síntomas aplicando la regla sobre la release. | Sustituida | Instrucción del usuario, 2026-10-23 |
@@ -100,7 +100,6 @@ Este residuo está **aceptado por el usuario con tope del 15 % sobre la estimaci
 ## Pendientes
 
 - **Validación clínica individual** de los síntomas de CUR-01, de la lista CUR-02 y de los `SIGNOS_PRESENTES_CONSERVADOS` (los reflejos primitivos son normales en el lactante, población de Pompe infantil), y su responsable (PO_PREGUNTAS 10; LEL O17.I2–I3 asigna al Gerente médico la definición de síntomas cardinales y secundarios por patología). Mecanismo de rechazo puntual: paso 3 del plan.
-- **Rename** de la carpeta a `API_SNOMED` (API-02), bloqueado por el IDE.
 - **Reemplazo de publicación sin versionado** (V5 §7). El upsert cubre altas y cambios, pero no las bajas de componentes que desaparezcan de la release.
 - **Implementación del contrato** (API-13) y de la API key (paso 5).
 - Elección y evaluación del modelo de embeddings (capa semántica); spaCy solo para normalización lingüística.
