@@ -51,7 +51,7 @@ Conviene mandar también `x-region: us-west-2` (API-19): desde Argentina, la bú
 Prueba de punta a punta (solo biblioteca estándar):
 
 ```bash
-python scripts/prueba_punta_a_punta.py <base> <API key>        # o data/claves_api.env (usa grupo1)
+python scripts/prueba_punta_a_punta.py <base> <API key>        # o data/claves_api.env (usa SNOMED_API_KEY_GRUPO1)
 ```
 
 ## Tecnologías
@@ -82,7 +82,7 @@ API_SNOMED/
 │   ├── semantica.py                    # glosario y vectores (offline), codificador ONNX
 │   ├── glosario/coloquiales.tsv        # glosario coloquial argentino (SEM-02), sin validar
 │   ├── services/                       # capas 1–3 y orquestador de Django (uso local)
-│   ├── controller.py, schemas.py       # endpoint Django: solo uso local, NO sigue el contrato v2.x (API-15 punto 4)
+│   ├── controller.py, schemas.py       # endpoint Django: solo uso local, NO sigue el contrato v2.x (API-15 punto 4); solo lee SNOMED_API_KEYS
 │   ├── migrations/                     # 0001 (ORM), 0002 (reglas V5), 0003 (búsqueda SQL y vectores)
 │   ├── management/commands/            # importar_rf2, cargar_coloquiales, indexar_vectores
 │   └── tests/                          # mini-release sintética; codificador falso
@@ -137,7 +137,7 @@ deno test --config terminologia/deno.json --allow-env tests/
 **Edge Function** (hecho el 2026-10-28). Requiere `npx supabase login` en una terminal interactiva y rol Owner o Administrator para los secretos:
 1. Crear el bucket público `modelos` y subir `data/modelo_storage/e5-small-es-q8-v1/`: `npx supabase storage cp --experimental --linked -r <carpeta> ss:///modelos/e5-small-es-q8-v1`. La ruta tiene que ser relativa, porque la CLI toma `C:/…` como remota. El plan Free acepta archivos de hasta 50 MB.
 2. Secretos, desde archivos que no se versionan:
-   - `npx supabase secrets set --project-ref <ref> --env-file data/claves_api.env`
+   - `npx supabase secrets set --project-ref <ref> --env-file data/claves_api.env`. Ese archivo tiene una variable por consumidor (`SNOMED_API_KEY_ORQUESTADOR`, `SNOMED_API_KEY_GRUPO1` a `SNOMED_API_KEY_GRUPO10`, `SNOMED_API_KEY_CALENTADOR`), así cada clave se lee, se copia y se rota sola. La función también acepta la lista anterior `SNOMED_API_KEYS=nombre:clave,...`.
    - lo mismo con `data/funcion.env` (`SNOMED_MODELOS_URL`, `SNOMED_MODELO_SEMANTICO=e5-small-es-q8-v1`, `SNOMED_MODELO_DTYPE=q8`, `SNOMED_PUBLICACION`, `SNOMED_REFSET_IDIOMA`).
 
    `SUPABASE_DB_URL` ya existe en la función.

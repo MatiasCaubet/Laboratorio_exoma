@@ -43,8 +43,12 @@ def pedir(base, ruta, clave=None, metodo="GET", parametros=None):
 
 
 def clave_del_archivo(ruta, consumidor="grupo1"):
+    """Acepta SNOMED_API_KEY_GRUPO1=... (una variable por consumidor) y SNOMED_API_KEYS=nombre:clave,..."""
     for linea in open(ruta, encoding="utf-8"):
-        if linea.startswith("SNOMED_API_KEYS="):
+        variable, _, valor = linea.strip().partition("=")
+        if variable == f"SNOMED_API_KEY_{consumidor.upper()}" and valor.strip():
+            return valor.strip()
+        if variable == "SNOMED_API_KEYS":
             for par in linea.split("=", 1)[1].strip().split(","):
                 nombre, _, valor = par.partition(":")
                 if nombre.strip() == consumidor:

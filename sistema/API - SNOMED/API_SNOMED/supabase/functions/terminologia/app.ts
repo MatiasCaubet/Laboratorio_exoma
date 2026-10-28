@@ -36,6 +36,21 @@ export function leerClaves(crudo: string): Map<string, string> {
   return claves;
 }
 
+const PREFIJO_CLAVE = "SNOMED_API_KEY_";
+
+/**
+ * Una variable por consumidor (SNOMED_API_KEY_GRUPO1=clave → consumidor "grupo1"), más la lista
+ * SNOMED_API_KEYS del formato anterior, que se sigue aceptando mientras se migra.
+ */
+export function clavesDelEntorno(entorno: Record<string, string>): Map<string, string> {
+  const claves = leerClaves(entorno.SNOMED_API_KEYS ?? "");
+  for (const [variable, valor] of Object.entries(entorno)) {
+    if (!variable.startsWith(PREFIJO_CLAVE) || !valor.trim()) continue;
+    claves.set(valor.trim(), variable.slice(PREFIJO_CLAVE.length).toLowerCase());
+  }
+  return claves;
+}
+
 const codificador = new TextEncoder();
 
 /** Comparación en tiempo constante; se recorren todas las claves para no filtrar información. */

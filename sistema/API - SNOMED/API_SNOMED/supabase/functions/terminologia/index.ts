@@ -1,7 +1,8 @@
 // Edge Function `terminologia` (API-16): conecta la app con la base, el modelo y la configuración.
 //
 // Variables (secretos de la función):
-//   SNOMED_API_KEYS          "grupo1:clave1,grupo2:clave2" (obligatoria; sin claves se rechaza todo)
+//   SNOMED_API_KEY_<NOMBRE>  una por consumidor, p. ej. SNOMED_API_KEY_GRUPO1 (sin claves se rechaza todo)
+//   SNOMED_API_KEYS          formato anterior, "grupo1:clave1,grupo2:clave2" (se sigue aceptando)
 //   SNOMED_MODELOS_URL       URL base de los modelos (Supabase Storage, bucket público "modelos")
 //   SNOMED_MODELO_SEMANTICO  nombre del modelo y de sus vectores (por defecto e5-small-es-q8-v1)
 //   SNOMED_MODELO_DTYPE      variante que carga transformers.js: q8 (por defecto) o fp16
@@ -10,7 +11,7 @@
 //   SNOMED_SEMANTICA_UMBRAL  coseno mínimo, a calibrar (por defecto 0)
 //   SNOMED_DB_URL            solo en local; en Supabase se usa SUPABASE_DB_URL, que ya existe
 //   SNOMED_SERVIDOR_OPENAPI  servidor de la especificación (por defecto SUPABASE_URL + /functions/v1)
-import { crearApp, leerClaves } from "./app.ts";
+import { clavesDelEntorno, crearApp } from "./app.ts";
 import { crearCodificador } from "./codificador.ts";
 import { crearRepositorio } from "./repositorio.ts";
 import { CapaSemantica } from "./semantica.ts";
@@ -36,7 +37,7 @@ const semantica = new CapaSemantica(
 const app = crearApp({
   repositorio,
   semantica,
-  claves: leerClaves(variable("SNOMED_API_KEYS", "")),
+  claves: clavesDelEntorno(Deno.env.toObject()),
   refset,
   publicacion: Deno.env.get("SNOMED_PUBLICACION"),
   // Absoluta en Supabase: la Swagger corre en otro origen (docs/swagger.html) y llama a esta URL.

@@ -2,7 +2,7 @@
 // Correr: deno test --config supabase/functions/terminologia/deno.json supabase/functions/tests/
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
 
-import { crearApp, leerClaves } from "../terminologia/app.ts";
+import { clavesDelEntorno, crearApp, leerClaves } from "../terminologia/app.ts";
 import { buscarSintomas } from "../terminologia/orquestador.ts";
 import { CapaSemantica, IndiceSemantico } from "../terminologia/semantica.ts";
 import type { Candidato, FilaLexica, FilaTermino, FilaVector, Repositorio } from "../terminologia/tipos.ts";
@@ -271,4 +271,21 @@ Deno.test("claves: formato inválido", () => {
   let error = "";
   try { leerClaves("sin-separador"); } catch (e) { error = String(e); }
   assert(error.includes("nombre:clave"));
+});
+
+Deno.test("claves: una variable por consumidor, junto con la lista anterior", () => {
+  const claves = clavesDelEntorno({
+    SNOMED_API_KEY_GRUPO1: " clave-uno ",
+    SNOMED_API_KEY_CALENTADOR: "clave-ping",
+    SNOMED_API_KEY_VACIA: "  ",
+    SNOMED_API_KEYS: "orquestador:clave-core",
+    OTRA_VARIABLE: "no-es-clave",
+  });
+  assertEquals(Object.fromEntries(claves), {
+    "clave-core": "orquestador", "clave-uno": "grupo1", "clave-ping": "calentador",
+  });
+});
+
+Deno.test("claves: sin variables no hay ninguna", () => {
+  assertEquals(clavesDelEntorno({}).size, 0);
 });

@@ -71,9 +71,15 @@ def programar(cur, url, clave, region, intervalo):
 
 
 def clave_del_archivo(ruta, consumidor="calentador"):
-    """Lee la clave sin mostrarla: así no queda en el historial de la terminal."""
+    """
+    Lee la clave sin mostrarla: así no queda en el historial de la terminal. Acepta una variable por
+    consumidor (SNOMED_API_KEY_CALENTADOR=...) y la lista anterior (SNOMED_API_KEYS=nombre:clave,...).
+    """
     for linea in open(ruta, encoding="utf-8"):
-        if linea.startswith("SNOMED_API_KEYS="):
+        variable, _, valor = linea.strip().partition("=")
+        if variable == f"SNOMED_API_KEY_{consumidor.upper()}" and valor.strip():
+            return valor.strip()
+        if variable == "SNOMED_API_KEYS":
             for par in linea.split("=", 1)[1].strip().split(","):
                 nombre, _, clave = par.partition(":")
                 if nombre.strip() == consumidor:
@@ -84,8 +90,8 @@ def clave_del_archivo(ruta, consumidor="calentador"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", help="URL del proyecto, https://<ref>.supabase.co")
-    parser.add_argument("--clave", help="API key del calentador (debe estar en SNOMED_API_KEYS de la función)")
-    parser.add_argument("--claves", help="Archivo con SNOMED_API_KEYS=...; se usa la clave del consumidor 'calentador'")
+    parser.add_argument("--clave", help="API key del calentador (debe estar en los secretos de la función)")
+    parser.add_argument("--claves", help="Archivo de claves; se usa SNOMED_API_KEY_CALENTADOR")
     parser.add_argument("--region", default="us-west-2", help="Región que se calienta (la que mandan los clientes, API-19)")
     parser.add_argument("--intervalo", default="30 seconds", help="Intervalo de pg_cron")
     parser.add_argument("--quitar", action="store_true", help="Elimina los trabajos programados")
