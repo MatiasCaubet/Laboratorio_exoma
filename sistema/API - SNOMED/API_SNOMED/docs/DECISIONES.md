@@ -1,6 +1,6 @@
 # Registro de decisiones de la API de terminología SNOMED CT
 
-**Versión 1.2 · 2026-10-23.** v1.1 registró la implementación del modelo V5; v1.2 incorpora el paso 1 (curaduría CUR-01, lista cerrada CUR-02, contrato, convención, refset y licencia) por instrucción del usuario del mismo día, ajustado tras la revisión de calidad estricta. La versión anterior era una lista de propuestas sin fecha; sus puntos se conservan en «Antecedentes». Grados de certeza: **Decidido (equipo)**, **Criterio técnico**, **Provisional** y **Pendiente**. Ninguna de estas decisiones es una confirmación del Product Owner.
+**Versión 1.3 · 2026-10-28.** v1.3 incorpora tres cambios de requerimientos que la cátedra y el equipo trajeron el 2026-10-28 (despliegue en Supabase, endpoint único con códigos HTTP y subconjunto de síntomas) y la capa semántica: API-15 a API-17, CUR-05, SEM-01 y SEM-02; API-13 queda sustituida por API-15. v1.2 (2026-10-23) incorporó el paso 1 (curaduría CUR-01, lista cerrada CUR-02, contrato, convención, refset y licencia); v1.1 registró la implementación del modelo V5. La versión anterior a v1.1 era una lista de propuestas sin fecha; sus puntos se conservan en «Antecedentes». Grados de certeza: **Decidido (equipo)**, **Criterio técnico**, **Provisional** y **Pendiente**. Ninguna de estas decisiones es una confirmación del Product Owner.
 
 ## Decisiones
 
@@ -18,12 +18,18 @@
 | API-10 | **Supabase** es el destino después de PostgreSQL local. Se usan las mismas migraciones, conectando por el session pooler (5432) o por conexión directa. Las 5 tablas tienen **RLS activado sin políticas** y la vista `clasificacion_vigente` usa `security_invoker`, para que PostgREST no las exponga. | Decidido (equipo) | Instrucción del usuario, 2026-10-23. Licencia: API-14 |
 | API-11 | El importador usa staging con `COPY` y upsert en **una transacción**. Las columnas inmutables entran en el `SET` para que el trigger aborte si RF2 las cambiara, en lugar de ignorarlo. Una carga idéntica escribe 0 filas (RN15). | Criterio técnico | `docs/IMPORTACION.md` |
 | API-12 | **Convención de módulos del core** (`app/Estructura_Repositorio_Exoma.md` § «Estructura interna de un módulo»): `controller.py` (router Ninja), `schemas.py`, `services.py` y `queries.py` opcional. `config/api.py` crea el `NinjaAPI`, igual que en el core. | Decidido (equipo) | Instrucción del usuario, 2026-10-23 (paso 1); resuelve la tarea del WBS «Unificar convenciones con el core» |
-| API-13 | **Contrato de la API** en [CONTRATO_API.md](CONTRATO_API.md): tres endpoints de lectura de síntomas bajo `/api/terminologia/sintomas`, SCTID como texto, API key en encabezado. Se implementa en el paso 5. | Decidido (equipo) | Instrucción del usuario, 2026-10-23 (paso 1); D-09 deja el contrato al equipo. No es confirmación del PO |
+| API-13 | ~~**Contrato de la API** v1.0: tres endpoints de lectura de síntomas bajo `/api/terminologia/sintomas`, SCTID como texto, API key en encabezado. Se implementa en el paso 5.~~ **Sustituida por API-15** (v1.3); se conservan el SCTID como texto y la API key en encabezado. | Sustituida | Instrucción del usuario, 2026-10-23 (paso 1); D-09 deja el contrato al equipo. No es confirmación del PO |
 | API-14 | **Licencia**: el equipo cuenta con licencia SNOMED CT para investigación, sin fines de lucro, y el repositorio es privado. Habilita alojar la terminología en Supabase (API-10). Los archivos RF2 siguen sin versionarse. | Decidido (equipo) | Declaración del usuario, 2026-10-23; responde PO_PREGUNTAS 9 |
 | CUR-01 | **Curaduría de síntomas, regla general**: regla terminológica reproducible (`apps/terminologia/curaduria.py`), detallada abajo. Los conceptos que la cumplen se registran como clasificación **aprobada** con el criterio «CUR-01 v1: regla terminológica del equipo (2026-10-23), sin validación clínica individual». | Decidido (equipo) | Instrucción del usuario, 2026-10-23: «la curaduría la hacés vos, en base a las definiciones de la documentación y a los criterios de SNOMED»; «es central que las tablas solo referencien a síntomas y no a medicamentos o enfermedades» |
 | CUR-02 | **Lista cerrada de manifestaciones lisosomales**: 34 manifestaciones de las cinco patologías (D-01) que CUR-01 excluye, casi siempre porque SNOMED las tipifica como «(trastorno)» (esplenomegalia, opacidad corneal, miocardiopatía, etc.). Nunca incluye las patologías en sí. Criterio «CUR-02 v1: manifestación de patología lisosomal (D-01), lista cerrada del equipo (2026-10-23), a validar por el Gerente médico». | Decidido (equipo), a validar | Elección del usuario, 2026-10-23, ante la tensión entre «sin enfermedades» y O17 detectada en la revisión de calidad. La lista y la asignación a patologías las armó el agente; no son confirmación clínica ni del PO |
 | CUR-03 | **Ciclo de vida de las clasificaciones**: un síntoma aprobado que deja de cumplir CUR-01 y no está en CUR-02 recibe una clasificación **rechazada** (RN11) y deja de ofrecerse, pero el concepto permanece en `concepto` porque tiene historial. Así, en una publicación futura `concepto` podría contener un concepto que pasó a «(trastorno)», aunque no se ofrezca. | Criterio técnico | RN11 (las clasificaciones no se borran); señalado en la revisión de calidad 2026-10-23 |
 | CUR-04 | **Límite residual aceptado**: la curaduría deja pasar conceptos que no son manifestaciones (hallazgos neutros, resultados de pruebas o escalas, contexto), sin enfermedades fuera de CUR-02 ni medicamentos. Medido en **13,3 %** (40/300, IC 95 % 9,5–17,2 %). Se acepta con **tope del 15 % sobre la estimación puntual** de una muestra pseudoaleatoria de 300: si en una publicación futura la estimación supera el 15 %, hay que volver a curar. Los que aparezcan se rechazan uno por uno (RN11) durante la validación clínica. | Decidido (usuario) | Aceptación del usuario, 2026-10-23, ante la consulta de la revisión de calidad (iteración 2); reconfirmada el mismo día con la cifra corregida (la primera se había basado en un 11 % subcontado) y con el tope medido sobre la estimación |
+| API-15 | **Endpoint único** `GET /terminologia/sintomas?q=&limite=` ([CONTRATO_API.md](CONTRATO_API.md) v2.0): devuelve el resultado exacto o los candidatos más cercanos, para el Médico tratante a través del orquestador del core. Se retiran `/autocompletar` y `/{sctid}`; el core ya no puede consultar si un SCTID sigue ofrecible (consecuencia aceptada). **Cambios de comportamiento** respecto del código de las capas 1 y 2 (criterio técnico): (1) la cascada pasa a ser `exacta`; si no hay, `prefijo` + `lexica` combinadas; `semantica` si no hubo resultados o la mejor similitud léxica es < 0,80 (antes el prefijo solo estaba en autocompletar); (2) `estrategia` usa los valores del contrato (`exacta`, `prefijo`); el mapeo desde `directa_exacta`/`directa_prefijo` se hace en la capa del contrato; (3) `limite` fuera de 1–50 devuelve 400 (antes se recortaba en silencio a 25); (4) el orquestador Python se retira cuando la Edge Function pase sus pruebas. | Decidido (equipo) | Instrucción del usuario, 2026-10-28: «la api solo va a tener un endpoint (un metodo get para que le arroje al medico las palabras mas cercanas o el resultado exacto)», acordado con el equipo. No es confirmación del PO |
+| API-16 | **Despliegue en Supabase como Edge Function** (Deno + TypeScript), porque Supabase no ejecuta Python. Se separan dos mitades: la **offline** (importación RF2, curaduría, subconjunto, glosario y cálculo de vectores) sigue en Django/Python y en scripts locales; la **online** (el endpoint) es la función `terminologia`. La lógica de las capas 1 y 2 se muda a funciones SQL que llaman la función y los servicios Python. Modifica la implementación de API-02 y API-12 (Django deja de servir el endpoint) y extiende API-10 (la función se conecta directo a PostgreSQL, no por PostgREST). Acceso con `X-API-Key`, **una clave por consumidor**; se despliega sin verificación de JWT de Supabase. **Licencia:** el usuario declaró (2026-10-28) que el uso es privado, en Supabase y en el marco de un proyecto de investigación de una materia de la facultad, cubierto por API-14; incluye el acceso de los grupos de la cátedra, los vectores derivados y el modelo recortado. | Decidido (equipo) | Instrucción del usuario, 2026-10-28 («la api debe estar subida a supabase»); el usuario eligió Edge Function en Deno el mismo día y declaró que la licencia no es un impedimento («es para consumo privado de supabase en el marco de un proyecto de investigación de una materia de la facu»). Límites medidos: 256 MB de memoria y 2 s de CPU por request |
+| API-17 | **Códigos HTTP** para que otros grupos prueben con Swagger o Postman: 200 (también sin resultados), 400 (parámetros inválidos), 401 (API key), 404 (ruta), 405 (método), 500 (inesperado, sin detalles internos) y 503 (base caída). Cuerpo `{"detalle": ...}`. Se usa 400 y no el 422 por defecto de la validación. Si solo falla el modelo semántico, se responde 200 con las otras estrategias (criterio técnico). Swagger UI y OpenAPI sin clave. | Decidido (equipo); degradación: Criterio técnico | Instrucción del usuario, 2026-10-28. Corrige que el orquestador anterior tragaba cualquier error y devolvía 200 vacío |
+| CUR-05 | **Subconjunto de trabajo** de hasta `SNOMED_SINTOMAS_MAX` síntomas (1500 por defecto; 0 = sin límite), detallado abajo. Solo se elige entre conceptos ofrecibles por CUR-01 o CUR-02. Los que quedan afuera reciben una clasificación *rechazada* con un criterio propio, distinto de CUR-03, que se revierte registrando una aprobación nueva (RN11). El conjunto completo se exporta a `data/` (no versionado) y se regenera con `importar_rf2 --maximo 0` (RN15). | Decidido (equipo); semillas a validar | Instrucción del usuario, 2026-10-28: la cátedra permite limitar la tabla a unos 1000–1500 síntomas y el usuario delegó el criterio en el agente; conservar la tabla completa fuera del repositorio |
+| SEM-01 | **Capa semántica**: modelo `intfloat/multilingual-e5-small` con prefijo `query: ` en los dos lados, vectores normalizados y similitud coseno, sin normalizar la consulta (diverge de API-06: el modelo entiende tildes). Para que entre en la Edge Function se **recorta el vocabulario** a los tokens del castellano y se usa **fp16** (detalle abajo). Los vectores de los síntomas se calculan con **el mismo archivo y el mismo codificador** que la consulta, y viven en la base, no en Git (API-14). El umbral queda **a calibrar** (hoy 0) con un conjunto de prueba distinto del glosario. | Provisional | Decisión del usuario, 2026-10-28 (recortar vocabulario), tras medir que E5 completo usa ≈ 285 MB. Comparación de modelos y prueba de viabilidad en el laboratorio del usuario (fuera del repositorio) |
+| SEM-02 | **Glosario coloquial argentino** en el índice semántico: expresiones curadas («chuchos de frío», «me falta el aire») que apuntan al SCTID de un síntoma ofrecible, con `origen = coloquial`. No son sinónimos de SNOMED ni se muestran como término oficial. Para el lenguaje coloquial se descartan la capa léxica y los modelos generativos. Las 86 expresiones iniciales son una **propuesta del agente sin validación clínica** (`estado = sin_validar`) y se versionan en `apps/terminologia/glosario/coloquiales.tsv`. | Decidido (usuario); contenido a validar | Decisión del usuario, 2026-10-27: «El sistema es para usar especificamente aca (argentina) … modelo llm descartado … Perfecto que sean marcados como origen coloquial». Preguntas abiertas en PO_PREGUNTAS 11 y 12 |
 
 ## CUR-01 — Regla general de curaduría
 
@@ -76,6 +82,63 @@ La tabla agrupa por patología principal; la asignación completa (por ejemplo, 
 - Si un SCTID de la lista no está activo, no desciende de 404684003 o no tiene FSN preferido en el refset, la importación se aborta.
 - La lista y la asignación a patologías son conocimiento clínico general aplicado por el agente; deben validarse con el Gerente médico, que define síntomas cardinales y secundarios por patología (LEL O18.I1, O19.I1).
 
+## CUR-05 — Subconjunto de trabajo
+
+**Por qué.** La cátedra permitió (2026-10-28) trabajar con unos 1000–1500 síntomas para que el procesamiento sea liviano. La API no sale a producción todavía; el conjunto completo se puede volver a cargar.
+
+**Regla** (`apps/terminologia/subconjunto.py`). Se elige solo entre los síntomas que ya ofrecen CUR-01 o CUR-02; nunca agrega un concepto que la curaduría excluye (RN14). SNOMED no trae frecuencia de uso, así que se combinan tres fuentes, en orden:
+
+1. **Siempre incluidos:** la lista cerrada CUR-02 y los SCTID de destino del glosario coloquial (SEM-02).
+2. **Semillas:** una lista cerrada de síntomas generales de consulta (`SEMILLAS`, 64 conceptos: fiebre, cefalea, tos, disnea, náuseas, diarrea, dolor abdominal, mareo, fatiga, debilidad muscular, palpitaciones, convulsión, parestesia, entre otros). Cuando el concepto habitual no es ofrecible porque SNOMED lo tipifica como trastorno, se usó el ofrecible más cercano: «vómito» → 249497008 «síntoma de vómito». La hipotonía entra por CUR-02 («hipotonía neonatal»). Es una **lista del agente, a validar por el Gerente médico**, con el mismo tratamiento que CUR-02.
+3. **Relleno por familias** hasta el máximo: los descendientes ofrecibles de los obligatorios (los tipos de dolor, de tos, de convulsión…), ordenados por cantidad de descendientes ofrecibles propios por «es un» inferido (de mayor a menor). Desempatan la menor profundidad, el término preferido más corto y el SCTID, así que la selección es determinista. Si las familias no alcanzan, se completa con el resto de CUR-01 en el mismo orden. La especificidad que se pierde la recuperan las capas léxica y semántica.
+
+Si una semilla o un destino del glosario no es ofrecible, **la importación se aborta** con la lista de SCTID, como con CUR-02.
+
+**Clasificaciones (RN11).** En una base nueva, los conceptos que quedan afuera no se cargan. En una base que ya los tenía, reciben una clasificación *rechazada* con el criterio «CUR-05: fuera del subconjunto de trabajo», distinto del de CUR-03 («deja de cumplir CUR-01»). Al ampliar el máximo se registra una **nueva** clasificación aprobada; las anteriores no se modifican.
+
+**Conjunto completo fuera del repositorio.** La importación escribe `data/sintomas_completos_<release>.tsv` (todos los de CUR-01 y CUR-02, con su criterio) y `data/subconjunto_<release>.tsv`. `data/` no se versiona. `importar_rf2 --maximo 0` vuelve a cargar los 15 777.
+
+**Control de calidad** (release 20260820, máximo 1500, 2026-10-28). Mismo procedimiento que CUR-04: muestra pseudoaleatoria de 300 (semilla 20261028), clasificada a mano, con tope del 15 % sobre la estimación puntual.
+- **Primera versión de la regla**, relleno por generalidad sobre todo CUR-01: ≈ **50 de 300 (16,7 %)** no eran manifestaciones, y **superaba el tope**. Eran agrupadores («signo», «problema», «síntomas visuales»), capacidades conservadas («se comunica», «se moviliza») y contexto («edad avanzada», «visión a distancia 6/6»).
+- **Regla vigente**, relleno por familias: ≈ **9 de 300 (3 %)**. Son patrones temporales del dolor («comienzo gradual del dolor»), «temblor fisiológico», «marcha con prótesis» y el agrupador «dolor clasificado según la calidad de la sensación».
+- El subconjunto queda sesgado hacia el dolor por localización, que es la familia más grande.
+- **Observación sobre CUR-01, no sobre CUR-05:** la muestra incluye «fiebre palúdica» y «dolor óseo maligno», porque la regla textual no reconoce «palúdica» ni «maligno». Queda para la validación clínica.
+
+Resultado: 1500 síntomas y 4322 descripciones (con FSN), frente a 15 777 síntomas.
+
+## SEM-01 — Capa semántica en la Edge Function
+
+**El problema del tamaño.** E5 small multilingüe cuantizado (q8, 118 MB) necesita ≈ 285 MB en la Edge Function (heap 169 MB + memoria externa 116 MB), y el límite es 256 MB: el worker se corta. Unos 96 M de sus ~118 M de parámetros son la tabla de embeddings de 250 002 tokens de ~100 idiomas.
+
+**Solución: recortar el vocabulario.** Se conservan solo los tokens que usa un corpus castellano (descripciones de los 15 777 síntomas, glosario y las 50 000 palabras más frecuentes del castellano), más los especiales y todas las piezas de un carácter, para que casi nada caiga en `<unk>`. Quitar filas de la tabla no cambia el resto de la red. El tokenizer es Unigram: si se conservan las piezas de la segmentación original de un texto, esa segmentación sigue siendo la mejor. Por lo tanto, los textos del corpus se tokenizan igual y su vector es el mismo.
+
+**Medición (2026-10-28, edge-runtime v1.77.6 con los límites de Supabase):**
+
+| Variante | Archivo | Memoria del worker | Codificar una consulta | Coseno contra E5 completo |
+|---|---|---|---|---|
+| E5 completo q8 | 118 MB | ≈ 285 MB: **no entra** | 4–8 ms | ≈ 0,99 |
+| Recortado fp32 | 139 MB | no probado (mayor que el anterior) | — | 1,0000 |
+| Recortado q8 (por tensor / por canal) | 35 MB | ≈ 70 MB | 5–12 ms | mínimo 0,98 / 0,99; el primer resultado cambia en 5 de 15 consultas con las dos variantes |
+| **Recortado fp16 (elegido)** | 69 MB | ≈ 105 MB | 16–30 ms | 1,0000; mismo top 3 en 15 de 15 consultas |
+
+0 de 20 311 descripciones cambian de tokens con el recorte. La pérdida de calidad viene de la cuantización a 8 bits, no del recorte; por eso se elige fp16.
+
+**Detalles de implementación:**
+- transformers.js se usa en su build web (la de Node importa `sharp`, nativo, no soportado).
+- Usa el ONNX Runtime nativo del edge-runtime con `device: "auto"`.
+- El modelo se aloja en Supabase Storage, no en Git ni en el bundle (límite de 20 MB), y se descarga en el arranque en frío de cada worker (7–14 s medidos en local).
+
+**Regla de oro:** los vectores de los síntomas se calculan con el mismo archivo ONNX fp16 recortado que usa la consulta. Los vectores de sentence-transformers en fp32 son parecidos, pero no iguales.
+
+**Dónde se calcula cada vector (criterio técnico, 2026-10-28):**
+- Los de los síntomas se calculan offline con `manage.py indexar_vectores` (ONNX Runtime + tokenizers en Python, grupo opcional `semantica`), no con un script Deno como decía el plan. Es el mismo archivo y el mismo tokenizer.
+- Medido con «query: me falta el aire»: Python da `[0,0472; 0,0352; −0,0079; −0,0952]` y la Edge Function `[0,0472; 0,0353; −0,008; −0,0952]`. La diferencia es redondeo de fp16.
+
+**Despliegue de la capa** (migración 0003):
+- Vectores en la tabla `texto_indexado` (float32 en `bytea`, para que la función no parsee texto con el límite de 2 s de CPU): 2217 vectores, 2131 descripciones y 86 expresiones coloquiales de los 1500 síntomas.
+- La función los lee con `vectores_semanticos()` y en cada request vuelve a filtrar los candidatos contra `sintomas_disponibles()` (RN01).
+- La migración 0003 también crea la extensión `pg_trgm` y su índice GIN. La capa léxica los usaba sin que ninguna migración los creara.
+
 ## Resultado y verificación (release 20260820, 2026-10-23)
 
 129 073 hallazgos clínicos activos → **15 743** por CUR-01 + **34** por CUR-02 = **15 777 síntomas** (detalle por motivo en [IMPORTACION.md](IMPORTACION.md)).
@@ -101,8 +164,11 @@ Este residuo está **aceptado por el usuario con tope del 15 % sobre la estimaci
 
 - **Validación clínica individual** de los síntomas de CUR-01, de la lista CUR-02 y de los `SIGNOS_PRESENTES_CONSERVADOS` (los reflejos primitivos son normales en el lactante, población de Pompe infantil), y su responsable (PO_PREGUNTAS 10; LEL O17.I2–I3 asigna al Gerente médico la definición de síntomas cardinales y secundarios por patología). Mecanismo de rechazo puntual: paso 3 del plan.
 - **Reemplazo de publicación sin versionado** (V5 §7). El upsert cubre altas y cambios, pero no las bajas de componentes que desaparezcan de la release.
-- **Implementación del contrato** (API-13) y de la API key (paso 5).
-- Elección y evaluación del modelo de embeddings (capa semántica); spaCy solo para normalización lingüística.
+- **Implementación del contrato** v2.0 (API-15 a API-17) en la Edge Function.
+- **Prueba de viabilidad desplegada** (SEM-01): la medición se hizo en el edge-runtime local con los límites de Supabase; hay que confirmarla en un proyecto Supabase antes de la Fase 4, en especial los 2 s de CPU al crear la sesión ONNX.
+- **Calibración de la capa semántica** (SEM-01): conjunto de prueba distinto del glosario, recall@10 y MRR, umbral. spaCy queda solo para normalización lingüística.
+- **Validación clínica** del glosario coloquial (SEM-02) y de las semillas de CUR-05.
+- **Propagación del contrato** a los documentos del proyecto que todavía dicen «contrato pendiente»: LEL v3.2 S13 y Análisis v1.1 (`CONTEXTO_DOMINIO.md` ya se actualizó a v1.4). Requiere nueva versión de cada uno; no se reescribe la línea base.
 
 ## Antecedentes (v1.0, sin fecha)
 

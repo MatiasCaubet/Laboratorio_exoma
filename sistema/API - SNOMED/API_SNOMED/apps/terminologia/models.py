@@ -266,3 +266,70 @@ class ClasificacionDeSintoma(models.Model):
                 name="uq_clasificacion_validacion",
             ),
         ]
+
+
+class ExpresionColoquial(models.Model):
+    """
+    Glosario coloquial argentino (SEM-02): una expresión curada que apunta a un síntoma.
+
+    No es una descripción de SNOMED ni se muestra como término oficial: el candidato lleva
+    `origen = coloquial`. Se carga con `cargar_coloquiales` desde glosario/coloquiales.tsv.
+    """
+
+    concepto = models.ForeignKey(
+        Concepto, on_delete=models.PROTECT, db_column="id_concepto", related_name="expresiones_coloquiales"
+    )
+    expresion = models.CharField(max_length=500)
+    fuente = models.CharField(max_length=200)
+    estado = models.CharField(max_length=30)
+    nota = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        db_table = "expresion_coloquial"
+        constraints = [
+            models.UniqueConstraint(fields=["expresion", "concepto"], name="uq_expresion_coloquial"),
+        ]
+
+
+class TextoIndexado(models.Model):
+    """
+    Vector de un texto para la capa semántica (SEM-01): una descripción de SNOMED o una
+    expresión coloquial. Se calcula offline (`indexar_vectores`) con el MISMO modelo que usa
+    la Edge Function para la consulta. Los vectores viven en la base, no en Git (API-14).
+    """
+
+    class Origen(models.TextChoices):
+        SNOMED = "snomed"
+        COLOQUIAL = "coloquial"
+
+    concepto = models.ForeignKey(
+        Concepto, on_delete=models.PROTECT, db_column="id_concepto", related_name="textos_indexados"
+    )
+    descripcion = models.ForeignKey(
+        Descripcion,
+        on_delete=models.PROTECT,
+        db_column="id_descripcion",
+        null=True,
+        blank=True,
+        related_name="textos_indexados",
+    )
+    texto = models.CharField(max_length=4096)
+    origen = models.CharField(max_length=10, choices=Origen.choices)
+    modelo = models.CharField(max_length=200)
+    # float32 little-endian con largo 1: el coseno es el producto escalar. Binario y no float8[]
+    # para que la Edge Function lo lea sin parsear texto (límite de 2 s de CPU).
+    vector = models.BinaryField()
+
+    class Meta:
+        db_table = "texto_indexado"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(origen__in=["snomed", "coloquial"]), name="ck_texto_indexado_origen"
+            ),
+            models.CheckConstraint(
+                condition=Q(origen="snomed", descripcion__isnull=False)
+                | Q(origen="coloquial", descripcion__isnull=True),
+                name="ck_texto_indexado_descripcion",
+            ),
+        ]
+        indexes = [models.Index(fields=["modelo"], name="ix_texto_indexado_modelo")]

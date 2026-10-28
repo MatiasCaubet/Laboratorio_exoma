@@ -10,3 +10,5 @@
 8. ¿Se procesarán datos de pacientes? ¿Qué restricciones de privacidad aplican?
 9. ¿La API será interna, pública o accesible por terceros? ¿Qué condiciones de licencia aplican?
 10. ¿Quién validará clínicamente sinónimos, resultados ambiguos y métricas de calidad?
+11. ¿El Médico tratante escribe los síntomas en lenguaje técnico o coloquial («me falta el aire», «chuchos»)? Amplía la 1 y la 4; de eso depende cuánto pesa el glosario coloquial (SEM-02).
+12. ¿Quién valida clínicamente las expresiones del glosario coloquial y la lista de síntomas semilla del subconjunto de trabajo (CUR-05)? Amplía la 10.
