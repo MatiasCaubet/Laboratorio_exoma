@@ -84,6 +84,18 @@ SNOMED_RELEASE_PATH = os.environ.get("SNOMED_RELEASE_PATH", "")
 SNOMED_REFSET_IDIOMA = os.environ.get("SNOMED_REFSET_IDIOMA", "450828004")
 SNOMED_PUBLICACION = os.environ.get("SNOMED_PUBLICACION") or None
 
+# CUR-05: máximo de síntomas del subconjunto de trabajo (0 = conjunto completo).
+SNOMED_SINTOMAS_MAX = int(os.environ.get("SNOMED_SINTOMAS_MAX", "1500"))
+# Carpeta (no versionada) donde la importación exporta el conjunto completo y el subconjunto.
+SNOMED_EXPORTACION_PATH = os.environ.get("SNOMED_EXPORTACION_PATH", str(BASE_DIR / "data"))
+
+# Capa semántica (SEM-01): nombre de los vectores (la Edge Function usa el mismo) y carpeta local
+# del modelo recortado, que no se versiona.
+SNOMED_MODELO_SEMANTICO = os.environ.get("SNOMED_MODELO_SEMANTICO", "e5-small-es-q8-v1")
+# q8: fp16 (69 MB) no entra en una Edge Function de Supabase (SEM-01, medición del 2026-10-28).
+SNOMED_MODELO_ONNX = os.environ.get("SNOMED_MODELO_ONNX", "onnx/model_quantized.onnx")
+SNOMED_MODELO_DIR = os.environ.get("SNOMED_MODELO_DIR", str(BASE_DIR / "data" / "modelo_recortado"))
+
 # Umbrales de búsqueda
 SNOMED_LEXICO_SIMILITUD_MIN = float(os.environ.get("SNOMED_LEXICO_SIMILITUD_MIN", "0.50"))
 SNOMED_LEXICO_CORTE = float(os.environ.get("SNOMED_LEXICO_CORTE", "0.80"))

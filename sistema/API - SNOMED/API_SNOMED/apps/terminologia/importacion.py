@@ -8,6 +8,7 @@ las manifestaciones de la lista cerrada CUR-02.
 RN15: reproducible, idempotente y transaccional. Se copian las filas a tablas temporales con
 COPY y se hace upsert en una sola transacción: si algo falla, los datos en uso no cambian.
 RN08: el refset de idioma decide qué descripciones se cargan, no el languageCode.
+CUR-05: con un máximo, se carga solo el subconjunto de trabajo (subconjunto.py).
 """
 import csv
 from dataclasses import dataclass, field
@@ -15,8 +16,8 @@ from pathlib import Path
 
 from django.db import connection, transaction
 
-from . import curaduria
-from .models import TIPO_ES_UN
+from . import curaduria, subconjunto
+from .models import ACEPTABILIDAD_PREFERIDA, TIPO_ES_UN, TIPO_FSN
 
 CRITERIO_APROBACION = (
     f"{curaduria.VERSION}: regla terminológica del equipo (2026-10-23), sin validación clínica individual"
@@ -26,6 +27,9 @@ CRITERIO_LISTA = (
     "(2026-10-23), a validar por el Gerente médico"
 )
 CRITERIO_RECHAZO = "Deja de cumplir CUR-01 y no está en CUR-02 en la publicación cargada"
+# Distinto de CRITERIO_RECHAZO: sigue siendo síntoma, pero quedó fuera del subconjunto de trabajo.
+# Se revierte ampliando el máximo, que registra una aprobación nueva (RN11).
+CRITERIO_RECHAZO_SUBCONJUNTO = f"{subconjunto.VERSION}: fuera del subconjunto de trabajo (reversible)"
 
 ENCABEZADOS = {
     "concepto": ["id", "effectiveTime", "active", "moduleId", "definitionStatusId"],
@@ -69,7 +73,9 @@ class Resultado:
     seleccionadas: dict = field(default_factory=dict)
     aprobadas: int = 0
     rechazadas: int = 0
+    rechazadas_por_subconjunto: int = 0
     advertencias: list = field(default_factory=list)
+    exportados: list = field(default_factory=list)
     informe: curaduria.Informe = field(default_factory=curaduria.Informe)
 
 
@@ -101,11 +107,26 @@ def leer_rf2(ruta, clave):
             yield fila
 
 
-def seleccionar(archivos, refset):
-    """Aplica CUR-01 y CUR-02 sobre la release y devuelve las filas RF2 a cargar (RN14).
+def terminos_preferidos(descripciones, miembros, refset):
+    """SCTID de concepto → término preferido en el refset (sin el FSN), el que se muestra (RN07)."""
+    preferidas = {
+        fila[5]
+        for fila in miembros
+        if fila[4] == refset and fila[2] == "1" and fila[6] == ACEPTABILIDAD_PREFERIDA
+    }
+    return {
+        fila[4]: fila[7]
+        for fila in descripciones
+        if fila[2] == "1" and fila[6] != TIPO_FSN and fila[0] in preferidas
+    }
 
-    Devuelve la selección, el criterio de aprobación de cada síntoma (SCTID → criterio) y el
-    informe de la curaduría.
+
+def seleccionar(archivos, refset, maximo=0):
+    """Aplica CUR-01, CUR-02 y CUR-05 sobre la release y devuelve las filas RF2 a cargar (RN14).
+
+    Devuelve la selección, el criterio de aprobación de cada síntoma del subconjunto
+    (SCTID → criterio) y el informe de la curaduría, que guarda también el conjunto completo.
+    `maximo` 0 = sin subconjunto.
     """
     informe = curaduria.Informe()
     grafo = curaduria.construir_grafo(leer_rf2(archivos["relacion"], "relacion"))
@@ -132,6 +153,17 @@ def seleccionar(archivos, refset):
         )
     criterios = {sctid: CRITERIO_APROBACION for sctid in curados}
     criterios.update({sctid: CRITERIO_LISTA for sctid in agregados})
+
+    # CUR-05: el subconjunto se elige entre los ofrecibles; el conjunto completo queda en el informe.
+    terminos = terminos_preferidos(descripciones, miembros, refset)
+    try:
+        elegidos = subconjunto.elegir(grafo, set(criterios), terminos, maximo)
+    except ValueError as error:
+        raise ErrorDeImportacion(str(error)) from error
+    informe.sintomas_completos = dict(criterios)
+    informe.terminos = {sctid: terminos.get(sctid, "") for sctid in criterios}
+    informe.fuera_del_subconjunto = set(criterios) - elegidos
+    criterios = {sctid: criterio for sctid, criterio in criterios.items() if sctid in elegidos}
     sintomas = set(criterios)
 
     faltantes = curaduria.AUXILIARES - activos
@@ -273,8 +305,12 @@ HUERFANAS = {
 ORDEN = ["concepto", "descripcion", "miembro", "relacion"]
 
 
-def cargar(seleccion, criterios, refset):
-    """Carga la selección en una sola transacción (RN15)."""
+def cargar(seleccion, criterios, refset, fuera_del_subconjunto=()):
+    """Carga la selección en una sola transacción (RN15).
+
+    `fuera_del_subconjunto`: síntomas que siguen cumpliendo CUR-01/CUR-02 pero quedaron fuera de
+    CUR-05; si estaban aprobados, se rechazan con su propio criterio, distinto del de CUR-03.
+    """
     filas = {
         "concepto": seleccion.conceptos,
         "descripcion": seleccion.descripciones,
@@ -329,6 +365,18 @@ def cargar(seleccion, criterios, refset):
             SELECT c.id, t.ahora, 'rechazado', %s, t.ahora
               FROM (SELECT clock_timestamp() AS ahora) t, concepto c
               JOIN clasificacion_vigente cv ON cv.id_concepto = c.id
+             WHERE cv.estado_de_habilitacion = 'aprobado' AND c.sctid = ANY(%s)
+            """,
+            [CRITERIO_RECHAZO_SUBCONJUNTO, sorted(fuera_del_subconjunto)],
+        )
+        resultado.rechazadas_por_subconjunto = cursor.rowcount
+        cursor.execute(
+            """
+            INSERT INTO clasificacion_de_sintoma
+                   (id_concepto, fecha_de_registro, estado_de_habilitacion, criterio_de_seleccion, fecha_de_validacion)
+            SELECT c.id, t.ahora, 'rechazado', %s, t.ahora
+              FROM (SELECT clock_timestamp() AS ahora) t, concepto c
+              JOIN clasificacion_vigente cv ON cv.id_concepto = c.id
              WHERE cv.estado_de_habilitacion = 'aprobado' AND NOT (c.sctid = ANY(%s))
             """,
             [CRITERIO_RECHAZO, sintomas],
@@ -355,9 +403,33 @@ def cargar(seleccion, criterios, refset):
     return resultado
 
 
-def importar(ruta_release, refset):
+def exportar_conjuntos(informe, criterios, destino, nombre_release):
+    """
+    Escribe el conjunto completo (CUR-01 + CUR-02) y el subconjunto en `destino` (data/, que no
+    se versiona), para poder volver a incluir la tabla completa. Devuelve las rutas escritas.
+    """
+    destino = Path(destino)
+    destino.mkdir(parents=True, exist_ok=True)
+    rutas = []
+    for nombre, sctids in (
+        ("sintomas_completos", informe.sintomas_completos),
+        ("subconjunto", criterios),
+    ):
+        ruta = destino / f"{nombre}_{nombre_release}.tsv"
+        with ruta.open("w", encoding="utf-8", newline="") as archivo:
+            escritor = csv.writer(archivo, delimiter="\t", lineterminator="\n")
+            escritor.writerow(["sctid", "termino_preferido", "criterio"])
+            for sctid in sorted(sctids):
+                escritor.writerow([sctid, informe.terminos.get(sctid, ""), informe.sintomas_completos[sctid]])
+        rutas.append(ruta)
+    return rutas
+
+
+def importar(ruta_release, refset, maximo=0, exportar_a=None):
     archivos = localizar_archivos(ruta_release)
-    seleccion, criterios, informe = seleccionar(archivos, refset)
-    resultado = cargar(seleccion, criterios, refset)
+    seleccion, criterios, informe = seleccionar(archivos, refset, maximo)
+    resultado = cargar(seleccion, criterios, refset, informe.fuera_del_subconjunto)
     resultado.informe = informe
+    if exportar_a:
+        resultado.exportados = exportar_conjuntos(informe, criterios, exportar_a, Path(ruta_release).name)
     return resultado

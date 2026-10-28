@@ -1,85 +1,121 @@
 # Contrato de la API de terminología SNOMED CT
 
-**Versión 1.0 · 2026-10-23 · Decisión API-13 (equipo).** D-09 deja el contrato a cargo del equipo; esto **no** es una confirmación del Product Owner. La implementación corresponde al paso 5 del plan y todavía no existe.
+**Versión 2.1 · 2026-10-28 · Decisiones API-15 a API-19 (equipo y cátedra).** La v2.1 agrega el ejemplo real, la nota sobre resultados vacíos, la latencia y el encabezado recomendado `x-region`, sin cambiar la interfaz de la v2.0 del mismo día. La v2.0 reemplazó a la v1.0 del 2026-10-23 (API-13), que definía tres endpoints. D-09 deja el contrato a cargo del equipo; esto **no** es una confirmación del Product Owner.
 
 ## Alcance
 
-- La API devuelve **síntomas** (LEL O17; S13.I1–I2): conceptos de la curaduría CUR-01 o de la lista cerrada CUR-02 con clasificación vigente aprobada (RN01).
+- La API devuelve **síntomas** (LEL O17; S13.I1–I2): conceptos de la curaduría CUR-01 o de la lista cerrada CUR-02 con clasificación vigente aprobada (RN01), dentro del subconjunto de trabajo CUR-05.
 - **No** sugiere patologías ni diagnósticos. Esa función es de la API de patologías a partir de síntomas (D-10, S22, P-19).
 - **No** asigna códigos automáticamente: devuelve candidatos y el Médico tratante confirma la selección en el core (RN02, RN03).
-- Es una API **interna**: la consume el core del laboratorio (`app/integraciones/`).
+- **Consumidores:** el core del laboratorio (`app/integraciones/`) y los grupos de la cátedra que la prueban con Swagger o Postman. Cada consumidor tiene su propia API key: `orquestador` (el core), `grupo1` a `grupo10` (los 10 grupos de la cátedra, según el usuario el 2026-10-28) y `calentador` (el ping de API-18). Se pueden rotar o revocar una por una. Uso privado, de investigación, dentro de la materia (API-14, API-16).
 
 ## Convenciones
 
-- Prefijo: `/api/terminologia/`. Los nombres van en español, como en el core (API-04, API-12).
-- Los **SCTID son texto** en la entrada y en la salida (RN04).
-- Codificación UTF-8. Se aceptan tildes y ñ, y la consulta se normaliza igual que `termino_normalizado` (API-06).
-- **Acceso**: encabezado `X-API-Key` con una clave por cliente, configurada en el servidor.
+- **Base:** `https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1` (desplegada el 2026-10-28). La API corre como Edge Function `terminologia` (API-16). En local se puede levantar con la imagen `supabase/edge-runtime`, y entonces la base es `http://127.0.0.1:9000`.
+- **Prueba de punta a punta:** `python scripts/prueba_punta_a_punta.py <base> <API key>`, que solo usa la biblioteca estándar.
+- Los nombres van en español, como en el core (API-04, API-12).
+- Los **SCTID son texto** en la salida (RN04).
+- Codificación UTF-8. Se aceptan tildes y ñ. Las capas exacta, prefijo y léxica comparan contra `termino_normalizado` (API-06). La semántica usa el texto tal cual (SEM-01).
+- **Acceso:** encabezado `X-API-Key` con la clave del consumidor.
+- **Región (API-19), recomendado:** encabezado `x-region: us-west-2`, o `?forceFunctionRegion=us-west-2` si no se pueden agregar encabezados. Se configura una vez en el cliente. Sin él la respuesta es la misma, pero desde Argentina tarda 5–8 s en lugar de ≈ 0,5 s.
+- **CORS** (API-17): la búsqueda responde a cualquier origen (`Access-Control-Allow-Origin: *`), con los métodos `GET` y `OPTIONS` y los encabezados `X-API-Key`, `Content-Type` y `x-region`. Swagger y Postman no lo necesitan; sirve para que un frontend llame desde el navegador. **Riesgo:** en ese caso la API key queda visible en el navegador. Conviene llamar desde el backend de cada grupo; si se expone una clave, se rota esa sola.
 - `publicacion`: fecha efectiva (AAAA-MM-DD) de la release cargada. Hay una sola publicación (RN05), así que no se puede elegir versión.
 
-## Endpoints
+## Endpoint único
 
-### `GET /api/terminologia/sintomas`
+### `GET {base}/terminologia/sintomas`
 
-Busca síntomas por término.
+Busca síntomas por lo que escribe el Médico tratante y devuelve el resultado exacto o los candidatos más cercanos.
 
 | Parámetro | Tipo | Regla |
 |---|---|---|
 | `q` | texto | Obligatorio; mínimo 3 caracteres después de quitar espacios a los costados. |
 | `limite` | entero | Opcional; 10 por defecto, de 1 a 50. |
 
-Orden de estrategias (capa 1): primero `exacta` (término normalizado igual a la consulta) y después `prefijo` (término que empieza con la consulta). Se consideran las descripciones activas **preferidas o aceptables** del refset 450828004. Cada concepto aparece una sola vez.
+**Cascada de estrategias** (API-15). Cada concepto aparece una sola vez, con la estrategia que lo encontró primero. Se consideran las descripciones activas **preferidas o aceptables** del refset 450828004.
+
+1. `exacta`: término normalizado igual a la consulta. Si hay resultados, la búsqueda termina ahí.
+2. Si no hubo exactos: `prefijo` (término que empieza con la consulta) y `lexica` (similitud por trigramas, `pg_trgm`, de al menos 0,50), combinadas, con el prefijo primero.
+3. `semantica` (embeddings, SEM-01): corre si los pasos anteriores no devolvieron nada o si la mejor similitud léxica es menor a 0,80. El prefijo no tiene similitud, así que no corta la cascada.
+
+```http
+GET /functions/v1/terminologia/sintomas?q=tengo%20chuchos%20de%20fr%C3%ADo&limite=2
+X-API-Key: <clave del grupo>
+x-region: us-west-2
+```
+
+Respuesta, medida el 2026-10-28 contra la función desplegada (modelo q8):
 
 ```json
 {
   "publicacion": "2026-08-20",
   "resultados": [
     {
-      "sctid": "386661006",
-      "termino_preferido": "fiebre",
-      "termino_coincidente": "fiebre",
-      "estrategia": "exacta"
+      "sctid": "43724002",
+      "termino_preferido": "escalofríos",
+      "termino_coincidente": "chuchos de frío",
+      "estrategia": "semantica",
+      "similitud": 0.9684,
+      "origen": "coloquial"
+    },
+    {
+      "sctid": "102997000",
+      "termino_preferido": "psicroalgia",
+      "termino_coincidente": "psicroalgia",
+      "estrategia": "semantica",
+      "similitud": 0.9173,
+      "origen": "snomed"
     }
   ]
 }
 ```
 
-- `termino_preferido`: la descripción activa preferida del refset, que es la que se muestra (RN07).
-- `termino_coincidente`: la descripción que coincidió con la consulta. Puede ser un sinónimo aceptable.
+| Campo | Significado |
+|---|---|
+| `sctid` | Identificador del concepto, como texto. |
+| `termino_preferido` | La descripción activa preferida del refset. **Es la que se muestra** (RN07). |
+| `termino_coincidente` | El texto que coincidió con la consulta. Puede ser un sinónimo aceptable o, si `origen` es `coloquial`, una expresión del glosario. |
+| `estrategia` | `exacta`, `prefijo`, `lexica` o `semantica`. |
+| `similitud` | `null` en `exacta` y `prefijo`. En `lexica` es la similitud por trigramas (0 a 1). En `semantica` es el coseno entre vectores. **No es una probabilidad, y no es comparable entre estrategias.** |
+| `origen` | `snomed` o `coloquial`. Una expresión `coloquial` es curaduría del equipo (SEM-02), **no** un término de SNOMED: no se muestra como término oficial. |
 
-### `GET /api/terminologia/sintomas/autocompletar`
+**Degradación:** si el modelo semántico no está disponible, la respuesta trae solo las estrategias `exacta`, `prefijo` y `lexica`, con 200. La respuesta **no lo indica**: también es normal que no haya resultados `semantica` cuando hubo exactos o una similitud léxica de 0,80 o más. El error queda solo en el registro (log) de la función.
 
-Igual que la búsqueda, pero solo con la estrategia `prefijo`, pensado para sugerir mientras se escribe. Tiene los mismos parámetros y la misma respuesta.
+## Códigos de respuesta (API-17)
 
-### `GET /api/terminologia/sintomas/{sctid}`
-
-Devuelve un síntoma ofrecible.
-
-```json
-{
-  "publicacion": "2026-08-20",
-  "sctid": "386661006",
-  "termino_preferido": "fiebre",
-  "sinonimos": ["pirexia"]
-}
-```
-
-`sinonimos`: las demás descripciones activas aceptables o preferidas del refset, sin el FSN.
-
-## Errores
-
-Cuerpo `{"detalle": "<mensaje>"}`.
+Los errores tienen cuerpo `{"detalle": "<mensaje>"}`.
 
 | Código | Cuándo |
 |---|---|
-| 400 | `q` tiene menos de 3 caracteres, o `limite` está fuera de rango, o el `sctid` tiene un formato inválido (`^[1-9][0-9]{5,17}$`). |
+| 200 | Búsqueda correcta. Una búsqueda sin resultados devuelve 200 con `resultados: []`. Mientras el umbral semántico siga en 0 (sin calibrar, SEM-01), la capa semántica casi siempre devuelve candidatos, aunque sean de baja similitud: una lista vacía es rara. |
+| 400 | Falta `q` o tiene menos de 3 caracteres; `limite` no es un entero o está fuera de 1–50. |
 | 401 | Falta `X-API-Key` o la clave no es válida. |
-| 404 | El `sctid` no existe, no está activo o no tiene una clasificación vigente aprobada. No se distingue entre esos casos. |
+| 404 | La ruta no existe. |
+| 405 | Método distinto de `GET`. |
+| 500 | Error inesperado. El cuerpo no expone detalles internos. |
+| 503 | La base de datos no responde. |
 
-Una búsqueda sin resultados devuelve 200 con `resultados: []`.
+## Latencia
+
+Medida el 2026-10-28 contra la función desplegada, llamando desde Argentina:
+
+| | Con `x-region: us-west-2` | Sin región (Supabase elige `sa-east-1`) |
+|---|---|---|
+| Búsqueda exacta | ≈ 0,6–0,8 s | ≈ 0,6 s |
+| Prefijo, léxica o semántica | **≈ 0,46–0,83 s** | 5–8 s |
+| Primer request de un worker (carga el modelo y los vectores) | ≈ 3,4 s | ≈ 7–12 s |
+
+La función caliente (API-18) mantiene cargado un worker en `us-west-2`.
+
+## Documentación interactiva
+
+- Swagger UI: abrir [`docs/swagger.html`](swagger.html) con doble clic. Supabase entrega el HTML de las Edge Functions como `text/plain`, así que `{base}/terminologia/docs` en `*.supabase.co` muestra el código fuente en vez de la página. Esa ruta solo sirve en local.
+- Especificación OpenAPI: `{base}/terminologia/openapi.json`, con CORS abierto y el servidor como URL absoluta, así que la puede leer cualquier Swagger UI. Postman la importa con *Import → Link*.
+
+Ninguna de las dos pide API key; las búsquedas sí. `swagger.html` recuerda la clave en el navegador (`localStorage`) para no pedirla en cada recarga: no la uses en equipos compartidos y, al terminar, tocá **Authorize → Logout**. La URL del proyecto está escrita en ese archivo: si el proyecto se migra (API-19), hay que actualizarla.
 
 ## Fuera de este contrato
 
-- Las capas 2 (léxica, `pg_trgm`) y 3 (semántica). Cuando se agreguen, `estrategia` tendrá valores nuevos.
+- Los endpoints `/sintomas/autocompletar` y `/sintomas/{sctid}` de la v1.0, retirados por API-15. **Consecuencia aceptada:** el core ya no puede consultar a la API si un SCTID sigue ofrecible. Recibe el SCTID en el momento de la búsqueda.
 - La gestión de clasificaciones (aprobar o rechazar), que es el paso 3 del plan.
 - La paginación más allá de `limite`.

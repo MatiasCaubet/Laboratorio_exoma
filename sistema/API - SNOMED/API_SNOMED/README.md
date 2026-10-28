@@ -1,95 +1,171 @@
-# API de terminología SNOMED CT — prototipo arquitectónico
+# API de terminología SNOMED CT — prototipo
 
-> Propuesta inicial, no implementación productiva. Requisitos clínicos y funcionales pendientes de validación con Product Owner.
+> Prototipo para la materia, no implementación productiva. Requisitos clínicos y funcionales pendientes de validación con el Product Owner.
 
 ## Objetivo
 
-Ofrecer búsqueda y autocompletado de **síntomas** de SNOMED CT (Edición Argentina; LEL O17 y S13), devolviendo candidatos trazables con identificadores SCTID. El profesional confirma la selección: **el sistema no debe inferir ni asignar automáticamente un diagnóstico**.
+Ofrecer búsqueda de **síntomas** de SNOMED CT (Edición Argentina; LEL O17 y S13), devolviendo candidatos trazables con identificadores SCTID. El profesional confirma la selección: **el sistema no debe inferir ni asignar automáticamente un diagnóstico**.
+
+## Estado actual (2026-10-28)
+
+| Parte | Estado |
+|---|---|
+| Modelo de datos V5, importador RF2, curaduría CUR-01 + CUR-02 | Implementados y cargados en Supabase |
+| Subconjunto de trabajo CUR-05 (1500 de 15 777 síntomas) | Implementado y cargado en Supabase |
+| Contrato v2.1: endpoint único con códigos HTTP | Definido ([docs/CONTRATO_API.md](docs/CONTRATO_API.md)) |
+| Funciones SQL de búsqueda, glosario coloquial y vectores (migración 0003) | Aplicados en Supabase: 86 expresiones y 2217 vectores |
+| Edge Function `terminologia` (las 3 capas) | **Desplegada en Supabase** y probada de punta a punta contra la URL real (2026-10-28) |
+| Función caliente (API-18) | Activa: ping cada 30 s a `us-west-2` |
+| Tests | pytest: 127 de 127 con PostgreSQL 17 local; Deno: 28 de 28 (2026-10-28) |
+
+Decisiones en [docs/DECISIONES.md](docs/DECISIONES.md), modelo en [docs/MODELO_DATOS.md](docs/MODELO_DATOS.md) e importación en [docs/IMPORTACION.md](docs/IMPORTACION.md).
+
+## Arquitectura: offline y online
+
+Supabase no ejecuta Python (API-16). El trabajo se divide en dos mitades:
+
+| Mitad | Cuándo corre | Dónde |
+|---|---|---|
+| **Offline**: importar RF2, curar, elegir el subconjunto, cargar el glosario y calcular los vectores | Una vez por release, en una máquina con la release | Django/Python: `importar_rf2`, `cargar_coloquiales`, `indexar_vectores` |
+| **Online**: cada búsqueda | Por request | Edge Function `terminologia` de Supabase (Deno + TypeScript) |
+
+La lógica de las capas exacta, prefijo y léxica vive en **funciones SQL** (migración 0003), que llaman tanto la Edge Function como los servicios Python. La capa semántica tiene la misma lógica en `supabase/functions/terminologia/semantica.ts` y en `apps/terminologia/services/capa3_semantica.py`.
+
+## Búsqueda en tres capas
+
+1. **Exacta y prefijo:** término normalizado igual a la consulta o que empieza con ella, entre preferidos y sinónimos activos. Índice B-tree `text_pattern_ops`.
+2. **Léxica:** similitud por trigramas (`pg_trgm`, índice GIN) para errores de tipeo.
+3. **Semántica:** embeddings precomputados y similitud coseno, más un glosario coloquial argentino (SEM-02). Siempre se filtra contra los síntomas ofrecibles (RN01), con un umbral a calibrar y revisión humana.
+
+Las tres capas se combinan en un **único endpoint** (API-15); la cascada está en el contrato. La etapa siguiente corre también cuando la relevancia no alcanza, no solo cuando hay cero resultados. Los puntajes de distintas estrategias no son comparables, y cada candidato registra su `estrategia` y su `origen`.
+
+## Endpoint
+
+```
+GET {base}/terminologia/sintomas?q={texto}&limite={1-50}
+X-API-Key: <clave del grupo>
+```
+
+Conviene mandar también `x-region: us-west-2` (API-19): desde Argentina, la búsqueda baja de 5–8 s a ≈ 0,5 s. Responde 200, 400, 401, 404, 405, 500 o 503 (API-17). Swagger UI en [docs/swagger.html](docs/swagger.html), que se abre con doble clic (en Supabase, `{base}/terminologia/docs` se ve como texto, porque Supabase entrega el HTML como `text/plain`), y OpenAPI en `{base}/terminologia/openapi.json`, para importar en Postman. Detalle en [docs/CONTRATO_API.md](docs/CONTRATO_API.md).
+
+Prueba de punta a punta (solo biblioteca estándar):
+
+```bash
+python scripts/prueba_punta_a_punta.py <base> <API key>        # o data/claves_api.env (usa SNOMED_API_KEY_GRUPO1)
+```
 
 ## Tecnologías
 
-- Python 3.12+, Django, Django Ninja.
-- PostgreSQL; `pg_trgm` para similitud textual; opcional `pgvector` para búsqueda semántica.
-- spaCy (`es_core_news_sm` u otro modelo evaluado) para normalización/segmentación, **no** como garantía de equivalencia clínica.
-- Opcional Sentence Transformers (modelo multilingüe o biomédico validado) para embeddings.
-- RF2 Snapshot de SNOMED CT Argentina Edition: una única publicación cargada (RN05), con procedencia por fecha efectiva y módulo.
-
-## Estrategia escalonada
-
-1. **Exacta/autocompletado:** coincidencias normalizadas, prefijos, términos preferidos y sinónimos activos. Índice B-tree `text_pattern_ops` (los trigramas son de la capa 2).
-2. **Léxica ampliada:** corrección ortográfica controlada, similitud de texto y equivalencias clínicas **curadas**. spaCy apoya la normalización (no decide identidad semántica).
-3. **Semántica (futura):** embeddings precomputados y búsqueda vectorial de candidatos, siempre sujetos a filtros, umbrales calibrados y revisión humana.
-
-No pasar a la siguiente etapa solo cuando haya cero resultados: hacerlo también cuando la relevancia sea insuficiente. Los puntajes de distintas estrategias no son probabilidades comparables sin calibración. Registrar la estrategia que originó cada candidato y la publicación cargada (fecha efectiva).
-
-## Estado actual (2026-10-23)
-
-Implementados el **modelo de datos V5** (versión única), la **curaduría de síntomas** CUR-01 + lista cerrada CUR-02 (15 777 síntomas de la release 20260820; sin medicamentos, y las únicas enfermedades son 33 manifestaciones de las cinco patologías) y el **importador RF2**. El contrato está definido ([docs/CONTRATO_API.md](docs/CONTRATO_API.md)); los endpoints todavía no están implementados. Decisiones en [docs/DECISIONES.md](docs/DECISIONES.md), modelo en [docs/MODELO_DATOS.md](docs/MODELO_DATOS.md) e importación en [docs/IMPORTACION.md](docs/IMPORTACION.md).
+- **Offline:** Python 3.12+, Django y Django Ninja. Para calcular los vectores, el grupo opcional `semantica`: ONNX Runtime, tokenizers y numpy.
+- **Online:** Edge Function en Deno + TypeScript, con Hono, `@hono/zod-openapi`, Swagger UI, `postgres.js` y transformers.js.
+- **Base:** PostgreSQL (Supabase, PostgreSQL 17; local, 16 o superior con ICU). Usa `pg_trgm`. Los vectores se guardan como `float32` en `bytea` y el coseno se calcula en memoria; con unos 2200 vectores no hace falta `pgvector`.
+- **Modelo semántico:** `intfloat/multilingual-e5-small` con el vocabulario recortado al castellano, en q8 (35 MB, unos 105 MB en memoria en Supabase). fp16 da mejor calidad, pero no entra en Supabase. Se aloja en Supabase Storage, no en Git (SEM-01).
+- **RF2:** Snapshot de SNOMED CT Argentina Edition, una única publicación cargada (RN05).
+- spaCy no se usa hoy. Si se incorpora, sería solo para normalización, nunca como garantía de equivalencia clínica.
 
 ## Estructura del repositorio
 
 ```text
 API_SNOMED/
 ├── README.md, AGENTS.md
-├── pyproject.toml, poetry.lock         # Poetry (package-mode = false)
+├── pyproject.toml, poetry.lock         # Poetry (package-mode = false); grupo opcional "semantica"
 ├── .env.example, .env.supabase.example
-├── manage.py
-├── config/                             # settings.py, urls.py, api.py (NinjaAPI sin endpoints aún)
+├── manage.py                           # protección: `manage.py test` no corre contra Supabase
+├── conftest.py                         # la misma protección para pytest
+├── config/                             # settings.py, urls.py, api.py, auth.py, proteccion_tests.py
 ├── apps/terminologia/
-│   ├── models.py                       # V5: concepto, descripcion, miembro_de_refset_de_idioma,
-│   │                                   #     relacion_entre_conceptos, clasificacion_de_sintoma
+│   ├── models.py                       # V5 + expresion_coloquial y texto_indexado
 │   ├── normalizacion.py                # misma expresión que termino_normalizado
 │   ├── curaduria.py                    # CUR-01 (regla general) y CUR-02 (lista cerrada lisosomal)
+│   ├── subconjunto.py                  # CUR-05: subconjunto de trabajo (1500 por defecto)
 │   ├── importacion.py                  # selección (RN14) y carga transaccional (RN15)
-│   ├── migrations/                     # 0001_initial (ORM) y 0002_reglas_v5 (triggers, vista, funciones, RLS)
-│   ├── management/commands/importar_rf2.py
-│   └── tests/                          # reglas V5, normalización, importador (mini-release sintética)
+│   ├── semantica.py                    # glosario y vectores (offline), codificador ONNX
+│   ├── glosario/coloquiales.tsv        # glosario coloquial argentino (SEM-02), sin validar
+│   ├── services/                       # capas 1–3 y orquestador de Django (uso local)
+│   ├── controller.py, schemas.py       # endpoint Django: solo uso local, NO sigue el contrato v2.x (API-15 punto 4); solo lee SNOMED_API_KEYS
+│   ├── migrations/                     # 0001 (ORM), 0002 (reglas V5), 0003 (búsqueda SQL y vectores)
+│   ├── management/commands/            # importar_rf2, cargar_coloquiales, indexar_vectores
+│   └── tests/                          # mini-release sintética; codificador falso
+├── supabase/
+│   ├── config.toml                     # verify_jwt = false para la función
+│   └── functions/
+│       ├── terminologia/               # la Edge Function (index, app, orquestador, semantica, ...)
+│       └── tests/                      # deno test con repositorio y codificador falsos
+├── scripts/
+│   ├── prueba_punta_a_punta.py         # las 3 capas y los códigos HTTP contra una URL
+│   └── programar_calentamiento.py      # API-18: ping con pg_cron + pg_net
 ├── docs/                               # DECISIONES, CONTRATO_API, MODELO_DATOS, IMPORTACION, PO_PREGUNTAS
 ├── MODELO_CONCEPTUAL_V5_VERSION_UNICA.md, snomed_v5_postgresql.sql, snomed_v5_pruebas.sql, *.jpg
-└── data/                               # NO versionar archivos RF2
+└── data/                               # NO se versiona: RF2, modelo recortado, exportaciones, claves
 ```
 
-## Puesta en marcha (PostgreSQL local)
+## Puesta en marcha local
 
-Requiere Python 3.12+, Poetry y PostgreSQL 16 o superior con ICU (lo traen los instaladores oficiales y Supabase).
+Requiere Python 3.12+, Poetry y PostgreSQL 16 o superior con ICU (lo traen los instaladores oficiales). Para los tests alcanza un contenedor descartable con la misma versión que Supabase:
 
 ```bash
-cp .env.example .env            # ajustar DATABASE_URL y SNOMED_RELEASE_PATH
-poetry install
-poetry run python manage.py migrate
-poetry run python manage.py importar_rf2
-poetry run pytest               # el usuario de la base necesita permiso CREATEDB para la base de prueba
+docker run -d --name snomed-test-db -e POSTGRES_USER=snomed -e POSTGRES_PASSWORD=snomed \n  -e POSTGRES_DB=snomed -p 127.0.0.1:5433:5432 postgres:17
+# .env: DATABASE_URL=postgresql://snomed:snomed@127.0.0.1:5433/snomed
 ```
 
-## Migración a Supabase
+```bash
+cp .env.example .env            # DATABASE_URL local (usuario con CREATEDB) y SNOMED_RELEASE_PATH
+poetry install --with semantica
+poetry run python manage.py migrate
+poetry run python manage.py importar_rf2          # 1500 síntomas; --maximo 0 para los 15 777
+poetry run python manage.py cargar_coloquiales
+poetry run python manage.py indexar_vectores      # requiere el modelo en data/modelo_recortado
+poetry run pytest                                 # solo contra la base local
+```
 
-1. Crear el proyecto en Supabase y copiar la cadena del **session pooler (puerto 5432)** o la conexión directa. No usar el transaction pooler (6543): no sirve para migraciones ni para `COPY` con tablas temporales.
-2. Completar `DATABASE_URL` como en `.env.supabase.example`, con `?sslmode=require`, y no versionar el archivo con credenciales.
-3. `poetry run python manage.py migrate` y `poetry run python manage.py importar_rf2`, desde una máquina que tenga la release. La importación se repite en lugar de copiar la base, porque es reproducible (RN15).
-4. Verificar que la API REST de Supabase con la clave `anon` no devuelve filas: las tablas tienen RLS sin políticas.
-5. Licencia: de investigación, sin fines de lucro y con repositorio privado (API-14).
+Tests de la Edge Function (con Deno, o con la imagen `denoland/deno:2.9.7`):
 
-## Endpoints
+```bash
+cd supabase/functions
+deno test --config terminologia/deno.json --allow-env tests/
+```
 
-Definidos en [docs/CONTRATO_API.md](docs/CONTRATO_API.md) (API-13): `GET /api/terminologia/sintomas`, `/sintomas/autocompletar` y `/sintomas/{sctid}`, con API key. Implementación pendiente (paso 5).
+**Modelo recortado.** No se versiona (licencia y tamaño). Se genera una vez con los scripts del laboratorio de la capa 3 (`recortar_vocabulario.py` y `verificar_recorte.py`), a partir de `intfloat/multilingual-e5-small`. Hay que copiar `config.json`, `tokenizer.json`, `tokenizer_config.json`, `special_tokens_map.json` y `onnx/model_quantized.onnx` (q8) a `data/modelo_recortado/`. Si se quiere fp16, también `onnx/model_fp16.onnx`.
+
+## Supabase
+
+**Base** (ya hecho):
+1. `DATABASE_URL` del **session pooler (puerto 5432)** o de la conexión directa, con `?sslmode=require`, en `.env.supabase`, que no se versiona. No usar el transaction pooler (6543): no sirve para migraciones ni para `COPY`.
+2. Con esa URL en el entorno (`set -a; . ./.env.supabase; set +a`): `migrate`, `importar_rf2`, `cargar_coloquiales` e `indexar_vectores`. La importación se repite en lugar de copiar la base, porque es reproducible (RN15).
+3. Las tablas tienen RLS sin políticas: la API REST de Supabase con la clave `anon` no devuelve filas.
+
+**Edge Function** (hecho el 2026-10-28). Requiere `npx supabase login` en una terminal interactiva y rol Owner o Administrator para los secretos:
+1. Crear el bucket público `modelos` y subir `data/modelo_storage/e5-small-es-q8-v1/`: `npx supabase storage cp --experimental --linked -r <carpeta> ss:///modelos/e5-small-es-q8-v1`. La ruta tiene que ser relativa, porque la CLI toma `C:/…` como remota. El plan Free acepta archivos de hasta 50 MB.
+2. Secretos, desde archivos que no se versionan:
+   - `npx supabase secrets set --project-ref <ref> --env-file data/claves_api.env`. Ese archivo tiene una variable por consumidor (`SNOMED_API_KEY_ORQUESTADOR`, `SNOMED_API_KEY_GRUPO1` a `SNOMED_API_KEY_GRUPO10`, `SNOMED_API_KEY_CALENTADOR`), así cada clave se lee, se copia y se rota sola. La función también acepta la lista anterior `SNOMED_API_KEYS=nombre:clave,...`.
+   - lo mismo con `data/funcion.env` (`SNOMED_MODELOS_URL`, `SNOMED_MODELO_SEMANTICO=e5-small-es-q8-v1`, `SNOMED_MODELO_DTYPE=q8`, `SNOMED_PUBLICACION`, `SNOMED_REFSET_IDIOMA`).
+
+   `SUPABASE_DB_URL` ya existe en la función.
+3. `npx supabase functions deploy terminologia --project-ref <ref> --no-verify-jwt --use-api`.
+4. `python scripts/programar_calentamiento.py --url https://<ref>.supabase.co --claves data/claves_api.env` (API-18, región `us-west-2`).
+5. `python scripts/prueba_punta_a_punta.py https://<ref>.supabase.co/functions/v1 data/claves_api.env`.
+
+Licencia: uso privado de investigación dentro de la materia, cubierto por API-14 (API-16).
 
 ## Importación RF2
 
-Implementada en `importar_rf2`; el detalle está en [docs/IMPORTACION.md](docs/IMPORTACION.md). Solo se cargan los síntomas de CUR-01 y CUR-02 y dos auxiliares (RN14); las relaciones son solo «es un». Las descripciones se eligen por refset de idioma y no por `languageCode` (RN08). Todo ocurre en una transacción idempotente (RN15).
+Implementada en `importar_rf2`; el detalle está en [docs/IMPORTACION.md](docs/IMPORTACION.md). Se cargan los síntomas del subconjunto CUR-05, elegidos entre los de CUR-01 y CUR-02, más dos auxiliares (RN14). Las relaciones son solo «es un». Las descripciones se eligen por refset de idioma y no por `languageCode` (RN08). Todo ocurre en una transacción idempotente (RN15). La tabla completa se exporta a `data/`.
 
 **Precaución RF2:** algunos paquetes contienen varias fuentes, versiones y módulos. El importador exige un único archivo por tipo en `Snapshot/` y valida encabezados. No suponer que `Relationship` representa todas las inferencias: para razonamiento completo hay que considerar OWL y la clasificación terminológica.
 
 ## Rendimiento y seguridad
 
-- Autocompletado con límite de resultados, paginación donde corresponda, debounce en frontend y consultas indexadas.
-- Nunca calcular embeddings de toda la terminología durante cada request; precomputar y versionar.
+- Un endpoint con `limite` (1–50) y sin paginación (API-15). Si el core sugiere mientras se escribe, conviene debounce en el frontend.
+- **Latencia** (medida en Supabase el 2026-10-28): con `x-region: us-west-2`, ≈ 0,46–0,83 s por búsqueda y ≈ 3,4 s en frío. Sin región, desde Argentina, 5–8 s. Detalle en el contrato (API-19).
+- `importar_rf2` carga por defecto el subconjunto de 1500 síntomas. En una base que ya tenía los 15 777, reimportar rechaza los demás con el criterio CUR-05, reversible con `--maximo 0`.
+- Los embeddings nunca se calculan en cada request para toda la terminología: se precomputan y se guardan en la base. **No se versionan** en Git, igual que el modelo recortado y las claves.
 - No enviar información clínica identificable a proveedores externos sin evaluación de privacidad y autorización.
-- Respetar licencia SNOMED CT, especialmente redistribución de archivos, API pública, uso fuera de jurisdicción y modelos derivados.
-- Pruebas con vocabulario real y revisión clínica de falsos positivos/negativos.
+- Pruebas con vocabulario real y revisión clínica de falsos positivos y negativos.
 
 ## Próximos pasos
 
-1. Validación clínica de los síntomas y comando para registrar rechazos puntuales (RN11).
-2. Búsqueda exacta y autocompletado (capa 1) y endpoints según el contrato, con API key.
-3. Medir calidad y latencia; recién después habilitar las etapas léxica y semántica.
-4. Reemplazo completo de publicación (V5 §7).
+1. Evaluar con el equipo migrar el proyecto a `sa-east-1` (API-19).
+2. Decidir con el grupo si se retira o se mantiene alineado el endpoint Django (API-15 punto 4).
+3. Validación clínica de los síntomas, de las semillas y del glosario, y comando para registrar rechazos puntuales (RN11).
+4. Conjunto de prueba de la capa semántica (recall@10, MRR) y calibración del umbral.
+5. Reemplazo completo de publicación (V5 §7).

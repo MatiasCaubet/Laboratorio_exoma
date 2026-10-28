@@ -231,6 +231,10 @@ class Informe:
     candidatos: int = 0
     excluidos: dict = field(default_factory=dict)
     lista_cerrada: int = 0
+    # CUR-05 (subconjunto.py): conjunto completo antes del recorte, para exportarlo.
+    sintomas_completos: dict = field(default_factory=dict)
+    terminos: dict = field(default_factory=dict)
+    fuera_del_subconjunto: set = field(default_factory=set)
 
 
 def candidatos(grafo, activos, informe):

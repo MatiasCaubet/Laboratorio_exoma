@@ -6,6 +6,7 @@ class SintomaResult(Schema):
     termino_coincidente: str
     estrategia: str
     similitud: object = None
+    origen: str = "snomed"
 
 class BusquedaContractResponse(Schema):
     publicacion: str | None = None

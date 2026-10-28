@@ -1,0 +1,87 @@
+expresion	sctid	termino_esperado	fuente	estado	nota
+tengo temperatura	386661006	fiebre	propuesta-claude-2026-10-27	sin_validar	«temperatura» = fiebre en el habla cotidiana
+tiene temperatura	386661006	fiebre	propuesta-claude-2026-10-27	sin_validar	
+volando de fiebre	386661006	fiebre	propuesta-claude-2026-10-27	sin_validar	fiebre alta, habla rioplatense
+está calentito	304213008	fiebre baja	propuesta-claude-2026-10-27	sin_validar	típico de padres sobre niños
+chuchos de frío	43724002	escalofríos	propuesta-claude-2026-10-27	sin_validar	«chucho» = escalofrío (Río de la Plata)
+le agarraron chuchos	43724002	escalofríos	propuesta-claude-2026-10-27	sin_validar	
+dolor de panza	21522001	dolor abdominal	propuesta-claude-2026-10-27	sin_validar	
+me duele la panza	21522001	dolor abdominal	propuesta-claude-2026-10-27	sin_validar	
+dolor de barriga	21522001	dolor abdominal	propuesta-claude-2026-10-27	sin_validar	
+retorcijones	162504001	cólico	propuesta-claude-2026-10-27	sin_validar	forma popular de «retortijones»
+panza hinchada	41931001	distensión abdominal	propuesta-claude-2026-10-27	sin_validar	
+panza inflada	41931001	distensión abdominal	propuesta-claude-2026-10-27	sin_validar	
+me ahogo	267036007	disnea	propuesta-claude-2026-10-27	sin_validar	
+no le alcanza el aire	267036007	disnea	propuesta-claude-2026-10-27	sin_validar	
+le cuesta respirar	267036007	disnea	propuesta-claude-2026-10-27	sin_validar	
+me agito al caminar	60845006	disnea de esfuerzo	propuesta-claude-2026-10-27	sin_validar	«agitarse» = falta de aire al esforzarse
+se agita al subir escaleras	60845006	disnea de esfuerzo	propuesta-claude-2026-10-27	sin_validar	
+se me duermen las manos	91019004	parestesia	propuesta-claude-2026-10-27	sin_validar	
+piernas dormidas	91019004	parestesia	propuesta-claude-2026-10-27	sin_validar	
+cosquilleo	15037002	hormigueo	propuesta-claude-2026-10-27	sin_validar	
+le arden los pies	36031001	sensación de quemazón en los pies	propuesta-claude-2026-10-27	sin_validar	
+ardor en manos y pies	79256006	acroparestesia	propuesta-claude-2026-10-27	sin_validar	dolor neuropático típico de Fabry; verificar que el destino clínico sea el adecuado
+ve borroso	111516008	imagen visual borrosa	propuesta-claude-2026-10-27	sin_validar	
+se me nubla la vista	111516008	imagen visual borrosa	propuesta-claude-2026-10-27	sin_validar	
+le zumban los oídos	60862001	acúfenos	propuesta-claude-2026-10-27	sin_validar	
+pitido en el oído	60862001	acúfenos	propuesta-claude-2026-10-27	sin_validar	
+no escucha bien	103276001	audición disminuida	propuesta-claude-2026-10-27	sin_validar	
+está medio sordo	103276001	audición disminuida	propuesta-claude-2026-10-27	sin_validar	
+transpira poco	45004005	hipohidrosis	propuesta-claude-2026-10-27	sin_validar	
+no transpira nada	39659002	anhidrosis	propuesta-claude-2026-10-27	sin_validar	
+no aguanta el calor	69215007	intolerancia al calor	propuesta-claude-2026-10-27	sin_validar	
+le salen moretones	302227002	equimosis	propuesta-claude-2026-10-27	sin_validar	
+se llena de moretones	302227002	equimosis	propuesta-claude-2026-10-27	sin_validar	
+le salen moretones sin golpearse	302228007	equimosis espontánea	propuesta-claude-2026-10-27	sin_validar	
+le sangra la nariz	249366005	sangrado de la nariz	propuesta-claude-2026-10-27	sin_validar	
+tengo ganas de vomitar	422587007	náuseas	propuesta-claude-2026-10-27	sin_validar	
+estómago revuelto	422587007	náuseas	propuesta-claude-2026-10-27	sin_validar	
+devuelve todo	249497008	síntoma de vómito	propuesta-claude-2026-10-27	sin_validar	«devolver» = vomitar
+está lanzando	249497008	síntoma de vómito	propuesta-claude-2026-10-27	sin_validar	«lanzar» = vomitar (lunfardo)
+me sube la acidez	16331000	pirosis	propuesta-claude-2026-10-27	sin_validar	
+tiene soltura	62315008	diarrea	propuesta-claude-2026-10-27	sin_validar	«soltura» = diarrea (uso popular)
+no puede ir de cuerpo	14760008	estreñimiento	propuesta-claude-2026-10-27	sin_validar	
+estoy fusilado	84229001	fatiga	propuesta-claude-2026-10-27	sin_validar	«fusilado» = muy cansado (Argentina)
+estoy hecho pelota	84229001	fatiga	propuesta-claude-2026-10-27	sin_validar	lunfardo
+está reventado	60119000	agotamiento	propuesta-claude-2026-10-27	sin_validar	
+se cansa al toque	248268002	se cansa rápidamente	propuesta-claude-2026-10-27	sin_validar	«al toque» = enseguida
+no tiene fuerza en los brazos	26544005	debilidad muscular	propuesta-claude-2026-10-27	sin_validar	
+le flojean las piernas	26544005	debilidad muscular	propuesta-claude-2026-10-27	sin_validar	
+bebé blandito	398151007	tono muscular disminuido	propuesta-claude-2026-10-27	sin_validar	hipotonía del lactante (Pompe infantil)
+bebé flojito	398151007	tono muscular disminuido	propuesta-claude-2026-10-27	sin_validar	
+ronca todas las noches	723881000	ronquido habitual	propuesta-claude-2026-10-27	sin_validar	
+me late fuerte el corazón	80313002	palpitaciones	propuesta-claude-2026-10-27	sin_validar	
+me agarró taquicardia	80313002	palpitaciones	propuesta-claude-2026-10-27	sin_validar	uso popular de «taquicardia» como sensación, no como diagnóstico
+dolor de huesos	12584003	dolor óseo	propuesta-claude-2026-10-27	sin_validar	
+le pica todo	418290006	prurito	propuesta-claude-2026-10-27	sin_validar	
+picazón	418290006	prurito	propuesta-claude-2026-10-27	sin_validar	
+se puso amarillo	18165001	ictericia	propuesta-claude-2026-10-27	sin_validar	
+blanco como un papel	1209208002	palidez facial	propuesta-claude-2026-10-27	sin_validar	
+es petiso para la edad	277266007	baja estatura	propuesta-claude-2026-10-27	sin_validar	
+no aumenta de peso	11717701000119108	aumento de peso lento	propuesta-claude-2026-10-27	sin_validar	
+bajó mucho de peso	262285001	peso disminuido	propuesta-claude-2026-10-27	sin_validar	
+no tiene hambre	79890006	pérdida del apetito	propuesta-claude-2026-10-27	sin_validar	
+le cuesta tragar	47717004	deglución anormal	propuesta-claude-2026-10-27	sin_validar	
+se atraganta con la comida	225589000	se ahoga al tragar	propuesta-claude-2026-10-27	sin_validar	
+habla arrastrado	8011004	disartria	propuesta-claude-2026-10-27	sin_validar	
+le duelen las coyunturas	57676002	dolor de articulación	propuesta-claude-2026-10-27	sin_validar	«coyuntura» = articulación (uso popular)
+articulaciones duras	84445001	rigidez articular	propuesta-claude-2026-10-27	sin_validar	
+pies hinchados	102576009	edema de pie	propuesta-claude-2026-10-27	sin_validar	
+pis con sangre	34436003	hematuria	propuesta-claude-2026-10-27	sin_validar	
+pis oscuro	39575007	orina oscura	propuesta-claude-2026-10-27	sin_validar	
+le chorrea la nariz	64531003	secreción nasal	propuesta-claude-2026-10-27	sin_validar	
+moquea	64531003	secreción nasal	propuesta-claude-2026-10-27	sin_validar	
+se marea	404640003	mareo	propuesta-claude-2026-10-27	sin_validar	
+todo le da vueltas	399153001	vértigo	propuesta-claude-2026-10-27	sin_validar	
+me estalla la cabeza	25064002	cefalea	propuesta-claude-2026-10-27	sin_validar	
+se desmayó	271594007	síncope	propuesta-claude-2026-10-27	sin_validar	
+me aprieta el pecho	371030007	dolor torácico opresivo	propuesta-claude-2026-10-27	sin_validar	
+me duele la cintura	279039007	lumbalgia	propuesta-claude-2026-10-27	sin_validar	«cintura» = zona lumbar en el habla cotidiana
+se le acalambran las piernas	449918009	calambre en pierna	propuesta-claude-2026-10-27	sin_validar	
+se cae seguido	279992002	caídas recurrentes	propuesta-claude-2026-10-27	sin_validar	
+se olvida de todo	55533009	olvidos frecuentes	propuesta-claude-2026-10-27	sin_validar	
+bazo agrandado	16294009	esplenomegalia	propuesta-claude-2026-10-27	sin_validar	
+bazo grande	16294009	esplenomegalia	propuesta-claude-2026-10-27	sin_validar	
+ombligo salido	396347007	hernia umbilical	propuesta-claude-2026-10-27	sin_validar	
+se despierta empapado de transpiración	42984000	sudoración nocturna	propuesta-claude-2026-10-27	sin_validar	
+ojo colorado	703630003	ojo rojo	propuesta-claude-2026-10-27	sin_validar	

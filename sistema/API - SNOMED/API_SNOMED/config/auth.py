@@ -8,6 +8,8 @@ class ApiKeyAuth(APIKeyHeader):
     param_name = "X-API-Key"
 
     def authenticate(self, request, key):
+        if not key:  # sin encabezado: 401, no un error al codificar None
+            return None
         recibida = key.encode()
         cliente = None
         for nombre, clave in settings.SNOMED_API_KEYS.items():

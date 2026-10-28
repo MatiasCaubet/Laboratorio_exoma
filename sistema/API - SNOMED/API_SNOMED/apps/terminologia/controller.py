@@ -23,6 +23,7 @@ def _to_contract(candidatos):
             "termino_coincidente": c.termino_coincidente,
             "estrategia": c.metodo,
             "similitud": c.similitud,
+            "origen": c.origen,
         }
         for c in candidatos
     ]

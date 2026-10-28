@@ -180,6 +180,15 @@ def lista_cerrada_de_prueba(monkeypatch):
     monkeypatch.setattr(curaduria, "MANIFESTACIONES_LISOSOMALES", {MANIFESTACION: ("organomegalia x", "prueba")})
 
 
+@pytest.fixture(autouse=True)
+def subconjunto_sin_obligatorios_reales(monkeypatch, tmp_path):
+    """Las semillas y el glosario reales de CUR-05 refieren SCTID que la mini-release no tiene."""
+    from apps.terminologia import subconjunto
+
+    monkeypatch.setattr(subconjunto, "SEMILLAS", {})
+    monkeypatch.setattr(subconjunto, "GLOSARIO", tmp_path / "sin_glosario.tsv")
+
+
 @pytest.fixture
 def release_mini(tmp_path):
     raiz = tmp_path / "release"

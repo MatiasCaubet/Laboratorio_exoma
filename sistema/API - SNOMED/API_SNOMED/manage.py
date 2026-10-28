@@ -6,11 +6,18 @@ import sys
 
 def main():
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-    # Protección de tests contra bases remotas
+    # Protección de tests contra bases remotas (la misma regla que conftest.py para pytest).
+    # Se carga .env antes de mirar DATABASE_URL: si no, una URL que solo está en .env no se ve.
     if "test" in sys.argv:
-        db_url = os.environ.get("DATABASE_URL", "")
-        if "supabase" in db_url.lower() or "pooler" in db_url.lower():
-            sys.stderr.write("ERROR: Los tests solo se pueden ejecutar contra una base de datos local. DATABASE_URL contiene 'supabase' o 'pooler'.\n")
+        from pathlib import Path
+
+        from dotenv import load_dotenv
+
+        from config.proteccion_tests import MENSAJE, es_base_remota
+
+        load_dotenv(Path(__file__).resolve().parent / ".env")
+        if es_base_remota(os.environ.get("DATABASE_URL", "")):
+            sys.stderr.write(f"ERROR: {MENSAJE}\n")
             sys.exit(1)
     from django.core.management import execute_from_command_line
 

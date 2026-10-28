@@ -14,3 +14,7 @@ staticfiles/
 media/
 data/
 *.zip
+
+# CLI de Supabase
+supabase/.temp/
+supabase/.branches/
