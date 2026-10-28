@@ -3,7 +3,7 @@ Capa semántica, parte offline (SEM-01, SEM-02): glosario coloquial y vectores d
 
 La parte online (vector de la consulta y coseno) está en la Edge Function `terminologia`.
 Regla de oro: los dos lados usan el MISMO modelo (E5 small con vocabulario recortado al
-castellano, fp16, prefijo "query: ", mean pooling y largo 1). Si cambia el modelo, se reindexa.
+castellano, q8, prefijo "query: ", mean pooling y largo 1). Si cambia el modelo, se reindexa.
 """
 import csv
 from dataclasses import dataclass
@@ -137,12 +137,12 @@ def indexar(codificador, nombre_modelo, refset, lote=64):
 
 class CodificadorOnnx:
     """
-    El modelo recortado (onnx/model_fp16.onnx + tokenizer.json) con ONNX Runtime en Python.
+    El modelo recortado (onnx/model_quantized.onnx u otra variante + tokenizer.json) con ONNX Runtime en Python.
     Hace lo mismo que transformers.js en la Edge Function: tokeniza con el mismo tokenizer,
     promedia el último estado oculto sobre los tokens reales (mean pooling) y normaliza.
     """
 
-    def __init__(self, directorio, archivo_onnx="onnx/model_fp16.onnx"):
+    def __init__(self, directorio, archivo_onnx="onnx/model_quantized.onnx"):
         import numpy as np
         import onnxruntime as ort
         from tokenizers import Tokenizer

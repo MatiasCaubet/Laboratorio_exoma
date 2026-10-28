@@ -91,7 +91,9 @@ SNOMED_EXPORTACION_PATH = os.environ.get("SNOMED_EXPORTACION_PATH", str(BASE_DIR
 
 # Capa semántica (SEM-01): nombre de los vectores (la Edge Function usa el mismo) y carpeta local
 # del modelo recortado, que no se versiona.
-SNOMED_MODELO_SEMANTICO = os.environ.get("SNOMED_MODELO_SEMANTICO", "e5-small-es-fp16-v1")
+SNOMED_MODELO_SEMANTICO = os.environ.get("SNOMED_MODELO_SEMANTICO", "e5-small-es-q8-v1")
+# q8: fp16 (69 MB) no entra en una Edge Function de Supabase (SEM-01, medición del 2026-10-28).
+SNOMED_MODELO_ONNX = os.environ.get("SNOMED_MODELO_ONNX", "onnx/model_quantized.onnx")
 SNOMED_MODELO_DIR = os.environ.get("SNOMED_MODELO_DIR", str(BASE_DIR / "data" / "modelo_recortado"))
 
 # Umbrales de búsqueda

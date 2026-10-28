@@ -1,23 +1,24 @@
 # Contrato de la API de terminología SNOMED CT
 
-**Versión 2.1 · 2026-10-28 · Decisiones API-15 a API-18 (equipo y cátedra).** La v2.1 agrega el ejemplo real, la nota sobre resultados vacíos y la latencia, sin cambiar la interfaz de la v2.0 del mismo día. La v2.0 reemplazó a la v1.0 del 2026-10-23 (API-13), que definía tres endpoints. D-09 deja el contrato a cargo del equipo; esto **no** es una confirmación del Product Owner.
+**Versión 2.1 · 2026-10-28 · Decisiones API-15 a API-19 (equipo y cátedra).** La v2.1 agrega el ejemplo real, la nota sobre resultados vacíos, la latencia y el encabezado recomendado `x-region`, sin cambiar la interfaz de la v2.0 del mismo día. La v2.0 reemplazó a la v1.0 del 2026-10-23 (API-13), que definía tres endpoints. D-09 deja el contrato a cargo del equipo; esto **no** es una confirmación del Product Owner.
 
 ## Alcance
 
 - La API devuelve **síntomas** (LEL O17; S13.I1–I2): conceptos de la curaduría CUR-01 o de la lista cerrada CUR-02 con clasificación vigente aprobada (RN01), dentro del subconjunto de trabajo CUR-05.
 - **No** sugiere patologías ni diagnósticos. Esa función es de la API de patologías a partir de síntomas (D-10, S22, P-19).
 - **No** asigna códigos automáticamente: devuelve candidatos y el Médico tratante confirma la selección en el core (RN02, RN03).
-- **Consumidores:** el core del laboratorio (`app/integraciones/`) y los grupos de la cátedra que la prueban con Swagger o Postman. Cada consumidor tiene su propia API key. Uso privado, de investigación, dentro de la materia (API-14, API-16).
+- **Consumidores:** el core del laboratorio (`app/integraciones/`) y los grupos de la cátedra que la prueban con Swagger o Postman. Cada consumidor tiene su propia API key: `orquestador` (el core), `grupo1` a `grupo10` (los 10 grupos de la cátedra, según el usuario el 2026-10-28) y `calentador` (el ping de API-18). Se pueden rotar o revocar una por una. Uso privado, de investigación, dentro de la materia (API-14, API-16).
 
 ## Convenciones
 
-- **Base:** `https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1` (**despliegue pendiente**). La API corre como Edge Function `terminologia` (API-16). En local se puede levantar con la imagen `supabase/edge-runtime`, y entonces la base es `http://127.0.0.1:9000`.
+- **Base:** `https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1` (desplegada el 2026-10-28). La API corre como Edge Function `terminologia` (API-16). En local se puede levantar con la imagen `supabase/edge-runtime`, y entonces la base es `http://127.0.0.1:9000`.
 - **Prueba de punta a punta:** `python scripts/prueba_punta_a_punta.py <base> <API key>`, que solo usa la biblioteca estándar.
 - Los nombres van en español, como en el core (API-04, API-12).
 - Los **SCTID son texto** en la salida (RN04).
 - Codificación UTF-8. Se aceptan tildes y ñ. Las capas exacta, prefijo y léxica comparan contra `termino_normalizado` (API-06). La semántica usa el texto tal cual (SEM-01).
 - **Acceso:** encabezado `X-API-Key` con la clave del consumidor.
-- **CORS** (API-17): la búsqueda responde a cualquier origen (`Access-Control-Allow-Origin: *`), con los métodos `GET` y `OPTIONS` y los encabezados `X-API-Key` y `Content-Type`. Swagger y Postman no lo necesitan; sirve para que un frontend llame desde el navegador. **Riesgo:** en ese caso la API key queda visible en el navegador. Conviene llamar desde el backend de cada grupo; si se expone una clave, se rota esa sola.
+- **Región (API-19), recomendado:** encabezado `x-region: us-west-2`, o `?forceFunctionRegion=us-west-2` si no se pueden agregar encabezados. Se configura una vez en el cliente. Sin él la respuesta es la misma, pero desde Argentina tarda 5–8 s en lugar de ≈ 0,5 s.
+- **CORS** (API-17): la búsqueda responde a cualquier origen (`Access-Control-Allow-Origin: *`), con los métodos `GET` y `OPTIONS` y los encabezados `X-API-Key`, `Content-Type` y `x-region`. Swagger y Postman no lo necesitan; sirve para que un frontend llame desde el navegador. **Riesgo:** en ese caso la API key queda visible en el navegador. Conviene llamar desde el backend de cada grupo; si se expone una clave, se rota esa sola.
 - `publicacion`: fecha efectiva (AAAA-MM-DD) de la release cargada. Hay una sola publicación (RN05), así que no se puede elegir versión.
 
 ## Endpoint único
@@ -40,9 +41,10 @@ Busca síntomas por lo que escribe el Médico tratante y devuelve el resultado e
 ```http
 GET /functions/v1/terminologia/sintomas?q=tengo%20chuchos%20de%20fr%C3%ADo&limite=2
 X-API-Key: <clave del grupo>
+x-region: us-west-2
 ```
 
-Respuesta (medida el 2026-10-28 contra la base de Supabase):
+Respuesta, medida el 2026-10-28 contra la función desplegada (modelo q8):
 
 ```json
 {
@@ -53,7 +55,7 @@ Respuesta (medida el 2026-10-28 contra la base de Supabase):
       "termino_preferido": "escalofríos",
       "termino_coincidente": "chuchos de frío",
       "estrategia": "semantica",
-      "similitud": 0.9723,
+      "similitud": 0.9684,
       "origen": "coloquial"
     },
     {
@@ -61,7 +63,7 @@ Respuesta (medida el 2026-10-28 contra la base de Supabase):
       "termino_preferido": "psicroalgia",
       "termino_coincidente": "psicroalgia",
       "estrategia": "semantica",
-      "similitud": 0.902,
+      "similitud": 0.9173,
       "origen": "snomed"
     }
   ]
@@ -95,16 +97,22 @@ Los errores tienen cuerpo `{"detalle": "<mensaje>"}`.
 
 ## Latencia
 
-Medida el 2026-10-28 en el edge-runtime local con los límites de Supabase:
-- **Primer request de cada worker:** 4–7 s, porque carga el modelo semántico y los vectores. La función caliente (API-18) mantiene un worker cargado en la región de los grupos (`sa-east-1`).
-- **Requests siguientes:** cada consulta a la base tarda 55–80 ms dentro de ella, más la distancia hasta Oregón (`us-west-2`), que son unos 200 ms por viaje. Una búsqueda que llega a la capa semántica hace tres viajes.
+Medida el 2026-10-28 contra la función desplegada, llamando desde Argentina:
+
+| | Con `x-region: us-west-2` | Sin región (Supabase elige `sa-east-1`) |
+|---|---|---|
+| Búsqueda exacta | ≈ 0,6–0,8 s | ≈ 0,6 s |
+| Prefijo, léxica o semántica | **≈ 0,46–0,83 s** | 5–8 s |
+| Primer request de un worker (carga el modelo y los vectores) | ≈ 3,4 s | ≈ 7–12 s |
+
+La función caliente (API-18) mantiene cargado un worker en `us-west-2`.
 
 ## Documentación interactiva
 
-- Swagger UI: `{base}/terminologia/docs`.
-- Especificación OpenAPI: `{base}/terminologia/openapi.json`. Postman la importa con *Import → Link*.
+- Swagger UI: abrir [`docs/swagger.html`](swagger.html) con doble clic. Supabase entrega el HTML de las Edge Functions como `text/plain`, así que `{base}/terminologia/docs` en `*.supabase.co` muestra el código fuente en vez de la página. Esa ruta solo sirve en local.
+- Especificación OpenAPI: `{base}/terminologia/openapi.json`, con CORS abierto y el servidor como URL absoluta, así que la puede leer cualquier Swagger UI. Postman la importa con *Import → Link*.
 
-Ninguna de las dos pide API key; las búsquedas sí.
+Ninguna de las dos pide API key; las búsquedas sí. `swagger.html` recuerda la clave en el navegador (`localStorage`) para no pedirla en cada recarga: no la uses en equipos compartidos y, al terminar, tocá **Authorize → Logout**. La URL del proyecto está escrita en ese archivo: si el proyecto se migra (API-19), hay que actualizarla.
 
 ## Fuera de este contrato
 

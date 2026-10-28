@@ -10,6 +10,8 @@ import { ErrorDeBase, type Repositorio } from "./tipos.ts";
 export const LIMITE_POR_DEFECTO = 10;
 export const LIMITE_MAXIMO = 50;
 export const LARGO_MINIMO = 3;
+// Región donde están la base y Storage (API-19): ahí el worker se reutiliza y responde en ≈ 0,5 s.
+export const REGION_RECOMENDADA = "us-west-2";
 
 export interface Dependencias {
   repositorio: Repositorio;
@@ -84,6 +86,19 @@ const Consulta = z.object({
     .openapi({ param: { name: "limite", in: "query" }, example: 10 }),
 });
 
+// No lo lee la función: lo usa el gateway de Supabase para elegir la región. Se declara para que
+// Swagger lo mande por defecto y quede documentado (API-19).
+const Encabezados = z.object({
+  "x-region": z.string().optional().openapi({
+    param: { name: "x-region", in: "header" },
+    default: REGION_RECOMENDADA,
+    example: REGION_RECOMENDADA,
+    description: "Región donde se ejecuta la función. Con us-west-2 (la de la base) responde en ≈ 0,5 s; " +
+      "sin él, Supabase elige la más cercana y desde Argentina tarda 5–8 s. Alternativa sin encabezado: " +
+      "?forceFunctionRegion=us-west-2",
+  }),
+});
+
 const respuestaError = (descripcion: string) => ({
   description: descripcion,
   content: { "application/json": { schema: Error_ } },
@@ -98,7 +113,7 @@ const ruta = createRoute({
     "exacta; si no hay, prefijo + léxica; semántica si no hubo resultados o la mejor similitud léxica " +
     "es menor a 0,80. Son candidatos: el médico confirma (no es un diagnóstico).",
   security: [{ ApiKey: [] }],
-  request: { query: Consulta },
+  request: { query: Consulta, headers: Encabezados },
   responses: {
     200: { description: "Búsqueda correcta (también sin resultados)", content: { "application/json": { schema: Respuesta } } },
     400: respuestaError("Parámetros inválidos"),
@@ -131,7 +146,10 @@ export function crearApp(deps: Dependencias) {
 
   // CORS abierto (API-17, criterio técnico): un frontend puede llamar desde el navegador; la clave
   // queda expuesta en ese caso, por eso conviene llamar desde el backend de cada grupo.
-  app.use("/sintomas", cors({ origin: "*", allowHeaders: ["X-API-Key", "Content-Type"], allowMethods: ["GET", "OPTIONS"] }));
+  app.use("/sintomas", cors({ origin: "*", allowHeaders: ["X-API-Key", "Content-Type", "x-region"], allowMethods: ["GET", "OPTIONS"] }));
+  // Supabase entrega el HTML de las funciones como text/plain, así que /docs no se ve en *.supabase.co.
+  // La Swagger se abre desde otro origen (docs/swagger.html), que lee esta especificación.
+  app.use("/openapi.json", cors({ origin: "*", allowMethods: ["GET", "OPTIONS"] }));
 
   app.use("/sintomas", async (c, next) => {
     if (c.req.method !== "GET" && c.req.method !== "HEAD") {

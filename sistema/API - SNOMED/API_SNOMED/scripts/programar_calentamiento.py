@@ -6,9 +6,8 @@ el modelo de 69 MB y los vectores tarda varios segundos).
 Detalles que importan:
 - El ping usa el endpoint único (API-15) con una búsqueda que llega a la capa semántica, así el
   worker queda con el modelo y los vectores cargados. No se agrega ninguna ruta.
-- Supabase ejecuta la función en la región más cercana a quien llama. Los grupos llaman desde
-  Argentina, así que su región es sa-east-1 (São Paulo): el ping fuerza esa región con `x-region`.
-  Si la base hiciera el ping sin región, calentaría la de Oregón, que nadie usa.
+- El ping calienta la región que usan los clientes. Desde API-19 (2026-10-28) es us-west-2, la de la
+  base: los clientes mandan `x-region: us-west-2` porque en sa-east-1 cada búsqueda tardaba 5–8 s.
 - La API key del ping vive en Supabase Vault, no en el texto del job.
 - Cada worker vive como máximo 150 s (plan Free): con un ping cada 30 s, el hueco frío después de
   que un worker se recicla es de 30 s como máximo. Son ≈ 86 400 invocaciones al mes (el plan Free
@@ -16,7 +15,7 @@ Detalles que importan:
 - Supabase solo: pg_cron, pg_net y Vault no existen en el PostgreSQL local de los tests.
 
 Uso (con DATABASE_URL de Supabase en el entorno, p. ej. `set -a; . ./.env.supabase; set +a`):
-    python scripts/programar_calentamiento.py --url https://<ref>.supabase.co --clave <API key del calentador>
+    python scripts/programar_calentamiento.py --url https://<ref>.supabase.co --claves data/claves_api.env
     python scripts/programar_calentamiento.py --quitar
 """
 import argparse
@@ -71,11 +70,23 @@ def programar(cur, url, clave, region, intervalo):
     )
 
 
+def clave_del_archivo(ruta, consumidor="calentador"):
+    """Lee la clave sin mostrarla: así no queda en el historial de la terminal."""
+    for linea in open(ruta, encoding="utf-8"):
+        if linea.startswith("SNOMED_API_KEYS="):
+            for par in linea.split("=", 1)[1].strip().split(","):
+                nombre, _, clave = par.partition(":")
+                if nombre.strip() == consumidor:
+                    return clave.strip()
+    sys.exit(f"No hay clave para '{consumidor}' en {ruta}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", help="URL del proyecto, https://<ref>.supabase.co")
     parser.add_argument("--clave", help="API key del calentador (debe estar en SNOMED_API_KEYS de la función)")
-    parser.add_argument("--region", default="sa-east-1", help="Región que se calienta (la de los usuarios)")
+    parser.add_argument("--claves", help="Archivo con SNOMED_API_KEYS=...; se usa la clave del consumidor 'calentador'")
+    parser.add_argument("--region", default="us-west-2", help="Región que se calienta (la que mandan los clientes, API-19)")
     parser.add_argument("--intervalo", default="30 seconds", help="Intervalo de pg_cron")
     parser.add_argument("--quitar", action="store_true", help="Elimina los trabajos programados")
     args = parser.parse_args()
@@ -83,8 +94,10 @@ def main():
     url_base = os.environ.get("DATABASE_URL", "")
     if "supabase" not in url_base:
         sys.exit("DATABASE_URL tiene que apuntar a Supabase (pg_cron, pg_net y Vault solo existen ahí)")
+    if args.claves and not args.clave:
+        args.clave = clave_del_archivo(args.claves)
     if not args.quitar and not (args.url and args.clave):
-        sys.exit("Faltan --url y --clave")
+        sys.exit("Faltan --url y --clave (o --claves)")
     # Se interpolan en el texto del job: se validan para no inyectar SQL.
     if args.url and not re.fullmatch(r"https://[a-z0-9-]+\.supabase\.co/?", args.url):
         sys.exit("--url tiene que ser https://<ref>.supabase.co")

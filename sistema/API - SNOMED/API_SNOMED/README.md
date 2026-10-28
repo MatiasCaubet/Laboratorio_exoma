@@ -14,8 +14,8 @@ Ofrecer búsqueda de **síntomas** de SNOMED CT (Edición Argentina; LEL O17 y S
 | Subconjunto de trabajo CUR-05 (1500 de 15 777 síntomas) | Implementado y cargado en Supabase |
 | Contrato v2.1: endpoint único con códigos HTTP | Definido ([docs/CONTRATO_API.md](docs/CONTRATO_API.md)) |
 | Funciones SQL de búsqueda, glosario coloquial y vectores (migración 0003) | Aplicados en Supabase: 86 expresiones y 2217 vectores |
-| Edge Function `terminologia` (las 3 capas) | Implementada y probada de punta a punta en el edge-runtime local contra la base de Supabase. **Despliegue en Supabase pendiente** |
-| Función caliente (API-18) | Script listo; se activa después del despliegue |
+| Edge Function `terminologia` (las 3 capas) | **Desplegada en Supabase** y probada de punta a punta contra la URL real (2026-10-28) |
+| Función caliente (API-18) | Activa: ping cada 30 s a `us-west-2` |
 | Tests | pytest: 127 de 127 con PostgreSQL 17 local; Deno: 28 de 28 (2026-10-28) |
 
 Decisiones en [docs/DECISIONES.md](docs/DECISIONES.md), modelo en [docs/MODELO_DATOS.md](docs/MODELO_DATOS.md) e importación en [docs/IMPORTACION.md](docs/IMPORTACION.md).
@@ -46,12 +46,12 @@ GET {base}/terminologia/sintomas?q={texto}&limite={1-50}
 X-API-Key: <clave del grupo>
 ```
 
-Responde 200, 400, 401, 404, 405, 500 o 503 (API-17). Swagger UI en `{base}/terminologia/docs` y OpenAPI en `{base}/terminologia/openapi.json`, para importar en Postman. Detalle en [docs/CONTRATO_API.md](docs/CONTRATO_API.md).
+Conviene mandar también `x-region: us-west-2` (API-19): desde Argentina, la búsqueda baja de 5–8 s a ≈ 0,5 s. Responde 200, 400, 401, 404, 405, 500 o 503 (API-17). Swagger UI en [docs/swagger.html](docs/swagger.html), que se abre con doble clic (en Supabase, `{base}/terminologia/docs` se ve como texto, porque Supabase entrega el HTML como `text/plain`), y OpenAPI en `{base}/terminologia/openapi.json`, para importar en Postman. Detalle en [docs/CONTRATO_API.md](docs/CONTRATO_API.md).
 
 Prueba de punta a punta (solo biblioteca estándar):
 
 ```bash
-python scripts/prueba_punta_a_punta.py <base> <API key>
+python scripts/prueba_punta_a_punta.py <base> <API key>        # o data/claves_api.env (usa grupo1)
 ```
 
 ## Tecnologías
@@ -59,7 +59,7 @@ python scripts/prueba_punta_a_punta.py <base> <API key>
 - **Offline:** Python 3.12+, Django y Django Ninja. Para calcular los vectores, el grupo opcional `semantica`: ONNX Runtime, tokenizers y numpy.
 - **Online:** Edge Function en Deno + TypeScript, con Hono, `@hono/zod-openapi`, Swagger UI, `postgres.js` y transformers.js.
 - **Base:** PostgreSQL (Supabase, PostgreSQL 17; local, 16 o superior con ICU). Usa `pg_trgm`. Los vectores se guardan como `float32` en `bytea` y el coseno se calcula en memoria; con unos 2200 vectores no hace falta `pgvector`.
-- **Modelo semántico:** `intfloat/multilingual-e5-small` con el vocabulario recortado al castellano, en fp16 (69 MB, unos 105 MB en memoria). Se aloja en Supabase Storage, no en Git (SEM-01).
+- **Modelo semántico:** `intfloat/multilingual-e5-small` con el vocabulario recortado al castellano, en q8 (35 MB, unos 105 MB en memoria en Supabase). fp16 da mejor calidad, pero no entra en Supabase. Se aloja en Supabase Storage, no en Git (SEM-01).
 - **RF2:** Snapshot de SNOMED CT Argentina Edition, una única publicación cargada (RN05).
 - spaCy no se usa hoy. Si se incorpora, sería solo para normalización, nunca como garantía de equivalencia clínica.
 
@@ -125,7 +125,7 @@ cd supabase/functions
 deno test --config terminologia/deno.json --allow-env tests/
 ```
 
-**Modelo recortado.** No se versiona (licencia y tamaño). Se genera una vez con los scripts del laboratorio de la capa 3 (`recortar_vocabulario.py` y `verificar_recorte.py`), a partir de `intfloat/multilingual-e5-small`. Hay que copiar `config.json`, `tokenizer.json`, `tokenizer_config.json`, `special_tokens_map.json` y `onnx/model_fp16.onnx` a `data/modelo_recortado/`.
+**Modelo recortado.** No se versiona (licencia y tamaño). Se genera una vez con los scripts del laboratorio de la capa 3 (`recortar_vocabulario.py` y `verificar_recorte.py`), a partir de `intfloat/multilingual-e5-small`. Hay que copiar `config.json`, `tokenizer.json`, `tokenizer_config.json`, `special_tokens_map.json` y `onnx/model_quantized.onnx` (q8) a `data/modelo_recortado/`. Si se quiere fp16, también `onnx/model_fp16.onnx`.
 
 ## Supabase
 
@@ -134,12 +134,16 @@ deno test --config terminologia/deno.json --allow-env tests/
 2. Con esa URL en el entorno (`set -a; . ./.env.supabase; set +a`): `migrate`, `importar_rf2`, `cargar_coloquiales` e `indexar_vectores`. La importación se repite en lugar de copiar la base, porque es reproducible (RN15).
 3. Las tablas tienen RLS sin políticas: la API REST de Supabase con la clave `anon` no devuelve filas.
 
-**Edge Function** (pendiente; requiere `npx supabase login`):
-1. Subir el modelo a un bucket público `modelos` de Storage, en `modelos/e5-small-es-fp16-v1/`.
-2. Secretos: `npx supabase secrets set --project-ref <ref> SNOMED_API_KEYS=... SNOMED_MODELOS_URL=https://<ref>.supabase.co/storage/v1/object/public/modelos/ SNOMED_PUBLICACION=2026-08-20`. `SUPABASE_DB_URL` ya existe en la función.
-3. `npx supabase functions deploy terminologia --project-ref <ref> --no-verify-jwt`.
-4. `python scripts/programar_calentamiento.py --url https://<ref>.supabase.co --clave <clave del calentador>` (API-18).
-5. `python scripts/prueba_punta_a_punta.py https://<ref>.supabase.co/functions/v1 <API key>`.
+**Edge Function** (hecho el 2026-10-28). Requiere `npx supabase login` en una terminal interactiva y rol Owner o Administrator para los secretos:
+1. Crear el bucket público `modelos` y subir `data/modelo_storage/e5-small-es-q8-v1/`: `npx supabase storage cp --experimental --linked -r <carpeta> ss:///modelos/e5-small-es-q8-v1`. La ruta tiene que ser relativa, porque la CLI toma `C:/…` como remota. El plan Free acepta archivos de hasta 50 MB.
+2. Secretos, desde archivos que no se versionan:
+   - `npx supabase secrets set --project-ref <ref> --env-file data/claves_api.env`
+   - lo mismo con `data/funcion.env` (`SNOMED_MODELOS_URL`, `SNOMED_MODELO_SEMANTICO=e5-small-es-q8-v1`, `SNOMED_MODELO_DTYPE=q8`, `SNOMED_PUBLICACION`, `SNOMED_REFSET_IDIOMA`).
+
+   `SUPABASE_DB_URL` ya existe en la función.
+3. `npx supabase functions deploy terminologia --project-ref <ref> --no-verify-jwt --use-api`.
+4. `python scripts/programar_calentamiento.py --url https://<ref>.supabase.co --claves data/claves_api.env` (API-18, región `us-west-2`).
+5. `python scripts/prueba_punta_a_punta.py https://<ref>.supabase.co/functions/v1 data/claves_api.env`.
 
 Licencia: uso privado de investigación dentro de la materia, cubierto por API-14 (API-16).
 
@@ -152,10 +156,7 @@ Implementada en `importar_rf2`; el detalle está en [docs/IMPORTACION.md](docs/I
 ## Rendimiento y seguridad
 
 - Un endpoint con `limite` (1–50) y sin paginación (API-15). Si el core sugiere mientras se escribe, conviene debounce en el frontend.
-- **Latencia** (medida el 2026-10-28):
-  - Cada función SQL tarda 55–80 ms dentro de la base, y el vector de la consulta 16–30 ms.
-  - Desde fuera de la región de la base (Oregón, `us-west-2`), cada viaje a la base suma unos 200 ms.
-  - El arranque en frío de un worker (cargar el modelo y los vectores) tarda 4–7 s. Lo mitiga la función caliente (API-18).
+- **Latencia** (medida en Supabase el 2026-10-28): con `x-region: us-west-2`, ≈ 0,46–0,83 s por búsqueda y ≈ 3,4 s en frío. Sin región, desde Argentina, 5–8 s. Detalle en el contrato (API-19).
 - `importar_rf2` carga por defecto el subconjunto de 1500 síntomas. En una base que ya tenía los 15 777, reimportar rechaza los demás con el criterio CUR-05, reversible con `--maximo 0`.
 - Los embeddings nunca se calculan en cada request para toda la terminología: se precomputan y se guardan en la base. **No se versionan** en Git, igual que el modelo recortado y las claves.
 - No enviar información clínica identificable a proveedores externos sin evaluación de privacidad y autorización.
@@ -163,7 +164,7 @@ Implementada en `importar_rf2`; el detalle está en [docs/IMPORTACION.md](docs/I
 
 ## Próximos pasos
 
-1. Desplegar la Edge Function, activar la función caliente y probarla contra la URL real.
+1. Evaluar con el equipo migrar el proyecto a `sa-east-1` (API-19).
 2. Decidir con el grupo si se retira o se mantiene alineado el endpoint Django (API-15 punto 4).
 3. Validación clínica de los síntomas, de las semillas y del glosario, y comando para registrar rechazos puntuales (RN11).
 4. Conjunto de prueba de la capa semántica (recall@10, MRR) y calibración del umbral.

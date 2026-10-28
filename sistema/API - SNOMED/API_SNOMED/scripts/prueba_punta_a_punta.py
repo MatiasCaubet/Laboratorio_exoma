@@ -5,6 +5,7 @@ Solo usa la biblioteca estándar, para que cualquier grupo la pueda correr:
 
     python scripts/prueba_punta_a_punta.py https://<ref>.supabase.co/functions/v1 <API key>
     python scripts/prueba_punta_a_punta.py http://127.0.0.1:9000 <API key>      # edge-runtime local
+    python scripts/prueba_punta_a_punta.py <base> data/claves_api.env           # usa la clave de grupo1
 
 Los casos semánticos dependen del modelo y del subconjunto cargado (CUR-05): si cambian, hay que
 revisar las expectativas. Sale con código 1 si algún caso falla.
@@ -19,11 +20,15 @@ import urllib.request
 sys.stdout.reconfigure(encoding="utf-8")
 
 
+REGION = "us-west-2"  # API-19: la región de la base; sin ella, desde Argentina tarda 5–8 s
+
+
 def pedir(base, ruta, clave=None, metodo="GET", parametros=None):
     url = f"{base.rstrip('/')}/terminologia/{ruta}"
     if parametros:
         url += "?" + urllib.parse.urlencode(parametros)
-    solicitud = urllib.request.Request(url, method=metodo, headers={"X-API-Key": clave} if clave else {})
+    encabezados = {"x-region": REGION, **({"X-API-Key": clave} if clave else {})}
+    solicitud = urllib.request.Request(url, method=metodo, headers=encabezados)
     inicio = time.perf_counter()
     try:
         with urllib.request.urlopen(solicitud, timeout=120) as respuesta:
@@ -37,10 +42,22 @@ def pedir(base, ruta, clave=None, metodo="GET", parametros=None):
         return estado, cuerpo.decode("utf-8", "replace")[:80], ms
 
 
+def clave_del_archivo(ruta, consumidor="grupo1"):
+    for linea in open(ruta, encoding="utf-8"):
+        if linea.startswith("SNOMED_API_KEYS="):
+            for par in linea.split("=", 1)[1].strip().split(","):
+                nombre, _, valor = par.partition(":")
+                if nombre.strip() == consumidor:
+                    return valor.strip()
+    sys.exit(f"No hay clave para '{consumidor}' en {ruta}")
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     base, clave = sys.argv[1], sys.argv[2]
+    if clave.endswith(".env"):  # archivo de claves: la clave no queda en el historial de la terminal
+        clave = clave_del_archivo(clave)
     fallas = 0
 
     def caso(nombre, condicion, detalle=""):
@@ -121,7 +138,7 @@ def main():
     estado, cuerpo, _ = pedir(base, "openapi.json")
     caso("openapi.json sin clave", estado == 200 and "/terminologia/sintomas" in (cuerpo or {}).get("paths", {}))
     estado, _, _ = pedir(base, "docs")
-    caso("Swagger UI sin clave", estado == 200)
+    caso("ruta /docs sin clave (en *.supabase.co se ve como texto: usar docs/swagger.html)", estado == 200)
 
     print(f"\n{'Todo OK' if not fallas else f'{fallas} casos fallaron'}")
     sys.exit(1 if fallas else 0)

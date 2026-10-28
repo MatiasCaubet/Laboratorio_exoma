@@ -145,6 +145,33 @@ Deno.test("OpenAPI y Swagger sin clave", async () => {
   assertEquals((await pedir(a, "/terminologia/docs", {}, false)).status, 200);
 });
 
+Deno.test("CORS: el preflight acepta x-region y X-API-Key", async () => {
+  const r = await app().request("/terminologia/sintomas?q=fiebre", {
+    method: "OPTIONS",
+    headers: { Origin: "https://otro-grupo.example", "Access-Control-Request-Method": "GET",
+               "Access-Control-Request-Headers": "x-api-key,x-region" },
+  });
+  const permitidos = (r.headers.get("Access-Control-Allow-Headers") ?? "").toLowerCase();
+  assert(permitidos.includes("x-region") && permitidos.includes("x-api-key"), permitidos);
+});
+
+Deno.test("OpenAPI declara x-region con us-west-2 por defecto", async () => {
+  const spec = await (await pedir(app(), "/terminologia/openapi.json", {}, false)).json();
+  const param = spec.paths["/terminologia/sintomas"].get.parameters.find((p: { name: string }) => p.name === "x-region");
+  assertEquals([param.in, param.schema.default], ["header", "us-west-2"]);
+});
+
+Deno.test("forceFunctionRegion en la URL no rompe la validación", async () => {
+  const r = await pedir(app(repositorio({ exacta: [fila("1")] })), "/terminologia/sintomas?q=fiebre&forceFunctionRegion=us-west-2");
+  assertEquals(r.status, 200);
+});
+
+Deno.test("CORS: openapi.json se puede leer desde otra Swagger UI", async () => {
+  const r = await pedir(app(), "/terminologia/openapi.json", { headers: { Origin: "null" } }, false);
+  assertEquals(r.status, 200);
+  assertEquals(r.headers.get("Access-Control-Allow-Origin"), "*");
+});
+
 Deno.test("CORS: la respuesta permite cualquier origen", async () => {
   const r = await pedir(app(), "/terminologia/sintomas?q=fiebre", { headers: { Origin: "https://otro-grupo.example" } });
   assertEquals(r.headers.get("Access-Control-Allow-Origin"), "*");

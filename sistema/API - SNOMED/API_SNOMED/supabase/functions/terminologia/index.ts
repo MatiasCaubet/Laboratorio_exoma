@@ -3,11 +3,13 @@
 // Variables (secretos de la función):
 //   SNOMED_API_KEYS          "grupo1:clave1,grupo2:clave2" (obligatoria; sin claves se rechaza todo)
 //   SNOMED_MODELOS_URL       URL base de los modelos (Supabase Storage, bucket público "modelos")
-//   SNOMED_MODELO_SEMANTICO  nombre del modelo y de sus vectores (por defecto e5-small-es-fp16-v1)
+//   SNOMED_MODELO_SEMANTICO  nombre del modelo y de sus vectores (por defecto e5-small-es-q8-v1)
+//   SNOMED_MODELO_DTYPE      variante que carga transformers.js: q8 (por defecto) o fp16
 //   SNOMED_REFSET_IDIOMA     por defecto 450828004
 //   SNOMED_PUBLICACION       fecha efectiva de la release, p. ej. 2026-08-20 (opcional)
 //   SNOMED_SEMANTICA_UMBRAL  coseno mínimo, a calibrar (por defecto 0)
 //   SNOMED_DB_URL            solo en local; en Supabase se usa SUPABASE_DB_URL, que ya existe
+//   SNOMED_SERVIDOR_OPENAPI  servidor de la especificación (por defecto SUPABASE_URL + /functions/v1)
 import { crearApp, leerClaves } from "./app.ts";
 import { crearCodificador } from "./codificador.ts";
 import { crearRepositorio } from "./repositorio.ts";
@@ -19,12 +21,13 @@ const variable = (nombre: string, defecto?: string): string => {
   return valor;
 };
 
+const urlSupabase = Deno.env.get("SUPABASE_URL") ?? "";
 const refset = variable("SNOMED_REFSET_IDIOMA", "450828004");
-const modelo = variable("SNOMED_MODELO_SEMANTICO", "e5-small-es-fp16-v1");
+const modelo = variable("SNOMED_MODELO_SEMANTICO", "e5-small-es-q8-v1");
 const repositorio = crearRepositorio(Deno.env.get("SNOMED_DB_URL") ?? variable("SUPABASE_DB_URL"));
 const semantica = new CapaSemantica(
   repositorio,
-  crearCodificador(variable("SNOMED_MODELOS_URL"), modelo),
+  crearCodificador(variable("SNOMED_MODELOS_URL"), modelo, variable("SNOMED_MODELO_DTYPE", "q8")),
   refset,
   modelo,
   Number(variable("SNOMED_SEMANTICA_UMBRAL", "0")),
@@ -36,7 +39,10 @@ const app = crearApp({
   claves: leerClaves(variable("SNOMED_API_KEYS", "")),
   refset,
   publicacion: Deno.env.get("SNOMED_PUBLICACION"),
-  servidorOpenApi: variable("SNOMED_SERVIDOR_OPENAPI", "/functions/v1"),
+  // Absoluta en Supabase: la Swagger corre en otro origen (docs/swagger.html) y llama a esta URL.
+  // En local SUPABASE_URL puede ser interna de Docker (http://kong:8000): ahí queda relativa.
+  servidorOpenApi: Deno.env.get("SNOMED_SERVIDOR_OPENAPI") ??
+    (urlSupabase.endsWith(".supabase.co") ? `${urlSupabase}/functions/v1` : "/functions/v1"),
 });
 
 Deno.serve(app.fetch);

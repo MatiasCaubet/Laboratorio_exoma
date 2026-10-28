@@ -3,7 +3,7 @@ Capa 3: búsqueda semántica (SEM-01) para el orquestador de Django.
 
 Misma lógica que la Edge Function (supabase/functions/terminologia/semantica.ts), que es la que
 se publica (API-16): vectores de `vectores_semanticos()` en memoria, vector de la consulta con el
-mismo modelo fp16, coseno (producto escalar: los vectores tienen largo 1), un candidato por
+mismo modelo (q8), coseno (producto escalar: los vectores tienen largo 1), un candidato por
 concepto y filtro RN01 por request. Requiere el grupo opcional `semantica`
 (poetry install --with semantica) y el modelo en SNOMED_MODELO_DIR; si faltan, el orquestador
 registra el error y sigue sin esta capa.
@@ -22,7 +22,7 @@ from .candidato import Candidato
 
 @lru_cache(maxsize=1)
 def _codificador():
-    return CodificadorOnnx(settings.SNOMED_MODELO_DIR)
+    return CodificadorOnnx(settings.SNOMED_MODELO_DIR, settings.SNOMED_MODELO_ONNX)
 
 
 @lru_cache(maxsize=4)
