@@ -129,7 +129,8 @@ export function crearApp(deps: Dependencias) {
     name: "X-API-Key",
   });
 
-  // CORS: los frontends de otros grupos pueden llamar desde el navegador.
+  // CORS abierto (API-17, criterio técnico): un frontend puede llamar desde el navegador; la clave
+  // queda expuesta en ese caso, por eso conviene llamar desde el backend de cada grupo.
   app.use("/sintomas", cors({ origin: "*", allowHeaders: ["X-API-Key", "Content-Type"], allowMethods: ["GET", "OPTIONS"] }));
 
   app.use("/sintomas", async (c, next) => {
@@ -164,10 +165,10 @@ export function crearApp(deps: Dependencias) {
     openapi: "3.1.0",
     info: {
       title: "API de terminología SNOMED CT — síntomas",
-      version: "2.0.0",
+      version: "2.1.0",
       description:
         "Endpoint único de búsqueda de síntomas (SNOMED CT Edición Argentina). Contrato: " +
-        "docs/CONTRATO_API.md v2.0. Requiere el encabezado X-API-Key con la clave de tu grupo.",
+        "docs/CONTRATO_API.md v2.1. Requiere el encabezado X-API-Key con la clave de tu grupo.",
     },
     servers: [{ url: deps.servidorOpenApi }],
   });

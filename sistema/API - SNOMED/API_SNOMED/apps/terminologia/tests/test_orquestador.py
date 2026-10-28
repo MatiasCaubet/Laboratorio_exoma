@@ -49,9 +49,6 @@ class OrquestadorTest(TestCase):
         def fake_semantica(q, refset, limite):
             called_semantica.append(True)
             return []
-        with patch.object(orquestador, "buscar_exactos", return_value=[]):
-            with patch.object(orquestador, "buscar", return_value=[]):
-                pass
         # Usar patch directo en módulos
         with patch("apps.terminologia.services.orquestador.buscar_exactos", return_value=[]):
             with patch("apps.terminologia.services.orquestador.buscar_lexica", return_value=[Candidato(sctid="1", termino_preferido="A", termino_coincidente="A", metodo="lexica", similitud=0.85)]):

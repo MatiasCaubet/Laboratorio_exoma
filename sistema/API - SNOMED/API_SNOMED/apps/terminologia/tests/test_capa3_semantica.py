@@ -6,7 +6,8 @@ from apps.terminologia.importacion import importar
 from apps.terminologia.models import ClasificacionDeSintoma, Concepto, Descripcion, TextoIndexado
 from apps.terminologia.services import capa3_semantica
 
-from .conftest import INCAPAZ, REFSET_ES, SINTOMA_A, SINTOMA_B
+# SINTOMA_C y no SINTOMA_B: B no tiene término preferido, así que no es ofrecible (RN07).
+from .conftest import INCAPAZ, REFSET_ES, SINTOMA_A, SINTOMA_C
 
 pytestmark = pytest.mark.django_db
 MODELO = "modelo-de-prueba"
@@ -37,7 +38,7 @@ def indice(release_mini, settings):
     importar(release_mini, REFSET_ES)
     guardar(SINTOMA_A, "a1", 1, 0, 0)
     guardar(SINTOMA_A, "a2", 0.9, 0.1, 0)
-    guardar(SINTOMA_B, "me cuesta b", 0, 1, 0, origen="coloquial")
+    guardar(SINTOMA_C, "me cuesta c", 0, 1, 0, origen="coloquial")
     guardar(INCAPAZ, "incapaz", 0, 0, 1)
     capa3_semantica.olvidar_indice()
     yield
@@ -50,13 +51,13 @@ def buscar(*consulta, limite=10, umbral=None):
 
 def test_orden_por_coseno_y_un_candidato_por_concepto(indice):
     r = buscar(1, 0.3, 0)
-    assert [c.sctid for c in r] == [SINTOMA_A, SINTOMA_B, INCAPAZ]
+    assert [c.sctid for c in r] == [SINTOMA_A, SINTOMA_C, INCAPAZ]
     assert r[0].metodo == "semantica" and r[0].termino_coincidente == "a2"
 
 
 def test_origen_coloquial(indice):
     r = buscar(0, 1, 0, limite=1)
-    assert (r[0].sctid, r[0].origen, r[0].termino_coincidente) == (SINTOMA_B, "coloquial", "me cuesta b")
+    assert (r[0].sctid, r[0].origen, r[0].termino_coincidente) == (SINTOMA_C, "coloquial", "me cuesta c")
 
 
 def test_umbral_y_limite(indice):

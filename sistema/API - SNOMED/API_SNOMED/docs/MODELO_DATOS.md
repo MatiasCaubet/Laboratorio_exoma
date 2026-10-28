@@ -1,6 +1,6 @@
 # Modelo de datos — V5 (versión única)
 
-**Vigente desde 2026-10-23** (decisión API-01). Diseño completo, diccionario de datos y reglas RN01–RN15 en [`MODELO_CONCEPTUAL_V5_VERSION_UNICA.md`](../MODELO_CONCEPTUAL_V5_VERSION_UNICA.md). Script de referencia: [`snomed_v5_postgresql.sql`](../snomed_v5_postgresql.sql). Diagramas exportados de CasER: `api_terminologia_snomed_{conceptual,logico,fisico}.jpg`.
+**Vigente desde 2026-10-23** (decisión API-01); ampliado el 2026-10-28 con la migración 0003 (búsqueda en SQL y capa semántica). Diseño completo, diccionario de datos y reglas RN01–RN15 en [`MODELO_CONCEPTUAL_V5_VERSION_UNICA.md`](../MODELO_CONCEPTUAL_V5_VERSION_UNICA.md). Script de referencia: [`snomed_v5_postgresql.sql`](../snomed_v5_postgresql.sql). Diagramas exportados de CasER: `api_terminologia_snomed_{conceptual,logico,fisico}.jpg`.
 
 ```mermaid
 erDiagram
@@ -10,6 +10,9 @@ erDiagram
     CONCEPTO ||--o{ RELACION_ENTRE_CONCEPTOS : destino
     CONCEPTO ||--o{ RELACION_ENTRE_CONCEPTOS : tipifica
     CONCEPTO ||--o{ CLASIFICACION_DE_SINTOMA : califica
+    CONCEPTO ||--o{ EXPRESION_COLOQUIAL : "se busca como"
+    CONCEPTO ||--o{ TEXTO_INDEXADO : vectoriza
+    DESCRIPCION |o--o{ TEXTO_INDEXADO : "texto de"
 ```
 
 ## Implementación en Django
@@ -20,7 +23,9 @@ erDiagram
 | `descripcion` | `Descripcion` | RF2 `sct2_Description_Snapshot` |
 | `miembro_de_refset_de_idioma` | `MiembroDeRefsetDeIdioma` | RF2 `der2_cRefset_LanguageSnapshot` |
 | `relacion_entre_conceptos` | `RelacionEntreConceptos` | RF2 `sct2_Relationship_Snapshot` |
-| `clasificacion_de_sintoma` | `ClasificacionDeSintoma` | Dominio: decisión del equipo (RN09); la carga la completa con CUR-01 y CUR-02 |
+| `clasificacion_de_sintoma` | `ClasificacionDeSintoma` | Dominio: decisión del equipo (RN09); la carga la completa con CUR-01, CUR-02 y CUR-05 |
+| `expresion_coloquial` | `ExpresionColoquial` | Glosario coloquial del equipo (SEM-02), `cargar_coloquiales` desde `glosario/coloquiales.tsv` |
+| `texto_indexado` | `TextoIndexado` | Vectores de la capa semántica (SEM-01), `indexar_vectores`: uno por descripción elegible o expresión coloquial y por modelo |
 
 Correspondencia con el script SQL V5:
 
@@ -37,6 +42,14 @@ Correspondencia con el script SQL V5:
   - Vista `clasificacion_vigente`.
   - Funciones `sintomas_disponibles(refset)` y `advertencias_sintomas(refset)`.
   - RLS activado en las 5 tablas (API-10).
+- **0003_busqueda_y_vectores** (2026-10-28):
+  - Tablas `expresion_coloquial` y `texto_indexado`, con RLS sin políticas.
+  - Extensión `pg_trgm` e índice GIN `ix_descripcion_normalizado_trgm`. La capa léxica los usaba sin que ninguna migración los creara.
+  - Funciones de búsqueda, que llaman la Edge Function y los servicios Python:
+    - `normalizar_termino(texto)`: la misma expresión que `termino_normalizado`;
+    - `coincidencias_sintomas(refset)`: descripciones elegibles de síntomas ofrecibles;
+    - `buscar_exacta`, `buscar_prefijo` (con comodines de LIKE escapados) y `buscar_lexica(…, similitud_min)`, que fija `pg_trgm.similarity_threshold` solo para la transacción;
+    - `vectores_semanticos(refset, modelo)`: solo de síntomas ofrecibles (RN01).
 
 Diferencias deliberadas con el script, sin cambio de comportamiento salvo donde se indica:
 
@@ -49,10 +62,11 @@ Diferencias deliberadas con el script, sin cambio de comportamiento salvo donde 
 
 ## Consultas e índices
 
-- Capa 1 (exacta y prefijo): `ix_descripcion_normalizado` (`text_pattern_ops`). La consulta se normaliza con `normalizacion.normalizar()`, que es idéntica a la columna (API-06).
-- Capa 2 (léxica): extensión `pg_trgm` e índice GIN sobre `termino_normalizado`. Todavía no se crea.
-- Capa 3 (semántica): `pgvector` y embeddings solo después de evaluar la etapa semántica.
-- Tabla de alias clínicos curados: solo si el PO valida equivalencias.
+- **Capa 1** (exacta y prefijo): `ix_descripcion_normalizado` (`text_pattern_ops`). La consulta se normaliza dentro de la base con `normalizar_termino()`, que es idéntica a la columna y a `normalizacion.normalizar()` (API-06).
+- **Capa 2** (léxica): `pg_trgm` e índice GIN `ix_descripcion_normalizado_trgm`.
+- **Capa 3** (semántica): `texto_indexado.vector` guarda el vector en `bytea`, como `float32` little-endian con largo 1. La Edge Function lo lee sin parsear texto. El coseno se calcula en memoria, porque son unos 2200 vectores; `pgvector` solo haría falta si se vuelve a los 15 777 síntomas.
+- **Medición en Supabase** (2026-10-28, caché caliente): cada función tarda 55–80 ms dentro de la base. La mayor parte es `sintomas_disponibles()`, que recalcula la clasificación vigente en cada llamada.
+- **Glosario coloquial:** `expresion_coloquial` reúne expresiones curadas por el equipo, no alias clínicos validados (SEM-02). Su validación clínica está pendiente.
 
 ## Antecedentes: diseño versionado (hasta 2026-10-22)
 

@@ -1,6 +1,6 @@
 // Capa 3, parte online (SEM-01): vectores en memoria, similitud coseno, un candidato por concepto.
 //
-// Los vectores se cargan una vez por worker (son unos 3000 × 384). Como tienen largo 1, el
+// Los vectores se cargan una vez por worker (2217 × 384 con el subconjunto de 1500 síntomas). Como tienen largo 1, el
 // coseno es el producto escalar. Igual que `vectores @ q` en el laboratorio de Python.
 import type { Candidato, Codificador, FilaVector, Repositorio } from "./tipos.ts";
 
