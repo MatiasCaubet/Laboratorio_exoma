@@ -124,6 +124,60 @@ async function buscarSintomas(texto, limite = 10) {
 }
 ```
 
+### Autocompletado mientras el médico escribe
+
+La API no necesita nada especial para mostrar resultados mientras se tipea, al estilo de un buscador: responde a cualquier texto de 3 caracteres o más, y la estrategia `prefijo` resuelve lo que todavía está incompleto («cefal» → cefalea). Lo que define cada grupo, en su frontend, es **cuándo** llamar.
+
+**No llames en cada tecla.** Escribir «dolor abdominal» serían 13 pedidos, y casi todos inútiles. Cada búsqueda tarda entre 0,5 y 0,8 s, las respuestas pueden llegar desordenadas (la de «dolo» después que la de «dolor») y el plan gratuito de Supabase tiene un cupo mensual de invocaciones que comparten todos los grupos.
+
+| Técnica | Qué hace |
+|---|---|
+| **Debounce** (unos 300 ms) | Espera a que el médico deje de tipear un instante antes de buscar. Así 13 pedidos se reducen a 1 o 2. |
+| **Cancelar el pedido anterior** (`AbortController`) | Si llega una tecla nueva, aborta la búsqueda que estaba en curso. |
+| **Descartar respuestas viejas** | Muestra la respuesta solo si corresponde a lo que hay escrito ahora. |
+| **Mínimo de 3 caracteres** | Con menos no llames: la API respondería 400. |
+| **Caché local** (opcional) | Si se borra y se vuelve a escribir lo mismo, no repitas el pedido. |
+
+El flujo es: **frontend (debounce y cancelación) → tu backend (agrega la API key) → esta API**. El backend solo reenvía `q` y `limite`.
+
+Ejemplo de frontend en JavaScript, que también sirve como base para React, Vue o Angular. `/api/sintomas` es la ruta de **tu** backend:
+
+```js
+const input = document.querySelector("#sintoma");
+let temporizador = null;
+let pedidoEnCurso = null;
+
+input.addEventListener("input", () => {
+  const texto = input.value.trim();
+  clearTimeout(temporizador);
+  pedidoEnCurso?.abort();                                // tecla nueva: cancela la búsqueda en curso
+  if (texto.length < 3) return mostrar([]);            // la API exige 3 o más caracteres
+
+  temporizador = setTimeout(async () => {                // debounce: 300 ms sin teclas
+    pedidoEnCurso = new AbortController();
+    try {
+      const r = await fetch(`/api/sintomas?q=${encodeURIComponent(texto)}&limite=8`,
+                            { signal: pedidoEnCurso.signal });
+      if (!r.ok) return;                                 // 400, 401, 503…: no romper la lista
+      const { resultados } = await r.json();
+      if (input.value.trim() === texto) mostrar(resultados);   // descarta respuestas viejas
+    } catch (e) {
+      if (e.name !== "AbortError") console.error(e);
+    }
+  }, 300);
+});
+
+function mostrar(resultados) {
+  // Lista desplegable con r.termino_preferido. Al elegir una opción, guardar r.sctid como texto.
+}
+```
+
+Recomendaciones para la interfaz:
+- **Mostrá `termino_preferido`** en cada opción. Si `origen` es `coloquial`, podés agregar «coincidió con: …» usando `termino_coincidente`.
+- **Mostrá un indicador de carga**: la primera búsqueda después de un rato sin uso puede tardar unos 3 s.
+- **Usá un `limite` chico** (5 a 10): en un desplegable no entran 50 opciones.
+- **Que el médico elija siempre.** No completes el campo solo con el primer resultado: son sugerencias, no un diagnóstico.
+
 ---
 
 ## 5. La respuesta
