@@ -190,7 +190,6 @@ Este residuo está **aceptado por el usuario con tope del 15 % sobre la estimaci
 - **Reproducibilidad del modelo recortado:** los scripts que lo generan (`recortar_vocabulario.py`, `verificar_recorte.py`) están en el laboratorio del usuario, fuera del repositorio.
 - **Calibración de la capa semántica** (SEM-01): conjunto de prueba distinto del glosario, recall@10 y MRR, umbral. spaCy queda solo para normalización lingüística.
 - **Validación clínica** del glosario coloquial (SEM-02) y de las semillas de CUR-05.
-- **Propagación del contrato** a los documentos del proyecto que todavía dicen «contrato pendiente»: LEL v3.2 S13 y Análisis v1.1 (`CONTEXTO_DOMINIO.md` ya se actualizó a v1.4). Requiere nueva versión de cada uno; no se reescribe la línea base.
 
 ## Antecedentes (v1.0, sin fecha)
 
