@@ -68,6 +68,29 @@ def cargar_glosario(refset, ruta=None):
     return len(nuevas)
 
 
+# --- Corpus del recorte del modelo -------------------------------------------------------------
+
+def corpus_del_modelo(seleccion, criterios, refset):
+    """
+    Descripciones del corpus con que se recortó el vocabulario del modelo (SEM-01): las activas,
+    sin FSN y con miembro activo en el refset, de los síntomas curados que tienen término
+    preferido. Es lo que ofrecía `sintomas_disponibles()` con el conjunto completo (CUR-01 + CUR-02,
+    sin el subconjunto CUR-05), leído de la release y no de la base.
+    Devuelve filas (sctid, sctid_descripcion, termino, termino_preferido) ordenadas.
+    """
+    from .importacion import terminos_preferidos
+    from .models import TIPO_FSN
+
+    preferidos = terminos_preferidos(seleccion.descripciones, seleccion.miembros, refset)
+    con_miembro = {fila[5] for fila in seleccion.miembros if fila[4] == refset and fila[2] == "1"}
+    return sorted(
+        (fila[4], fila[0], fila[7], preferidos[fila[4]])
+        for fila in seleccion.descripciones
+        if fila[4] in criterios and fila[4] in preferidos
+        and fila[2] == "1" and fila[6] != TIPO_FSN and fila[0] in con_miembro
+    )
+
+
 # --- Vectores ----------------------------------------------------------------------------------
 
 @dataclass

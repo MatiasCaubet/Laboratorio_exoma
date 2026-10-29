@@ -93,7 +93,8 @@ API_SNOMED/
 │       └── tests/                      # deno test con repositorio y codificador falsos
 ├── scripts/
 │   ├── prueba_punta_a_punta.py         # las 3 capas y los códigos HTTP contra una URL
-│   └── programar_calentamiento.py      # API-18: ping con pg_cron + pg_net
+│   ├── programar_calentamiento.py      # API-18: ping con pg_cron + pg_net
+│   └── modelo/                         # SEM-01: recorte del modelo, verificación y huellas de Storage
 ├── docs/                               # DECISIONES, CONTRATO_API, MODELO_DATOS, IMPORTACION, PO_PREGUNTAS
 ├── MODELO_CONCEPTUAL_V5_VERSION_UNICA.md, snomed_v5_postgresql.sql, snomed_v5_pruebas.sql, *.jpg
 └── data/                               # NO se versiona: RF2, modelo recortado, exportaciones, claves
@@ -125,7 +126,24 @@ cd supabase/functions
 deno test --config terminologia/deno.json --allow-env tests/
 ```
 
-**Modelo recortado.** No se versiona (licencia y tamaño). Se genera una vez con los scripts del laboratorio de la capa 3 (`recortar_vocabulario.py` y `verificar_recorte.py`), a partir de `intfloat/multilingual-e5-small`. Hay que copiar `config.json`, `tokenizer.json`, `tokenizer_config.json`, `special_tokens_map.json` y `onnx/model_quantized.onnx` (q8) a `data/modelo_recortado/`. Si se quiere fp16, también `onnx/model_fp16.onnx`.
+**Modelo recortado** (SEM-01). No se versiona, por licencia y tamaño, pero se regenera desde el repositorio idéntico byte a byte al publicado en Storage. Necesita un entorno aparte, porque torch y transformers pesan varios GB:
+
+```bash
+poetry run python manage.py exportar_corpus --release <carpeta RF2>   # data/modelo/corpus_descripciones.tsv
+python -m venv .venv-modelo
+.venv-modelo/Scripts/pip install -r scripts/modelo/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+.venv-modelo/Scripts/python scripts/modelo/recortar_vocabulario.py    # data/modelo_recortado/ y data/modelo_storage/
+python scripts/modelo/verificar_storage.py --local                    # coincide con scripts/modelo/huellas.json
+.venv-modelo/Scripts/python scripts/modelo/verificar_recorte.py       # calidad contra E5 completo (opcional)
+```
+
+Hacen falta cuatro cosas:
+- **el corpus:** las 20 311 descripciones de los 15 777 síntomas. Se lee de la release, con la misma curaduría de la importación, y no depende de la base;
+- **el glosario** del repositorio;
+- **la lista de palabras de FrequencyWords:** se descarga y se verifica su SHA-256;
+- **el modelo base** en una revisión fija.
+
+`python scripts/modelo/verificar_storage.py`, sin `--local`, compara contra las huellas lo publicado en el bucket `modelos`.
 
 ## Supabase
 
