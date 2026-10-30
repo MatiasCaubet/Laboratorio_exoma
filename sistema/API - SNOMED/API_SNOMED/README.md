@@ -12,7 +12,7 @@ Ofrecer búsqueda de **síntomas** de SNOMED CT (Edición Argentina; LEL O17 y S
 |---|---|
 | Modelo de datos V5, importador RF2, curaduría CUR-01 + CUR-02 | Implementados y cargados en Supabase |
 | Subconjunto de trabajo CUR-05 (1500 de 15 777 síntomas) | Implementado y cargado en Supabase |
-| Contrato v2.1: endpoint único con códigos HTTP | Definido ([docs/CONTRATO_API.md](docs/CONTRATO_API.md)) |
+| Contrato v2.2: endpoint único con códigos HTTP | Definido ([docs/CONTRATO_API.md](docs/CONTRATO_API.md)) |
 | Funciones SQL de búsqueda, glosario coloquial y vectores (migración 0003) | Aplicados en Supabase: 86 expresiones y 2217 vectores |
 | Edge Function `terminologia` (las 3 capas) | **Desplegada en Supabase** y probada de punta a punta contra la URL real (2026-10-28) |
 | Función caliente (API-18) | Activa: ping cada 30 s a `us-west-2` |
@@ -34,7 +34,7 @@ La lógica de las capas exacta, prefijo y léxica vive en **funciones SQL** (mig
 ## Búsqueda en tres capas
 
 1. **Exacta y prefijo:** término normalizado igual a la consulta o que empieza con ella, entre preferidos y sinónimos activos. Índice B-tree `text_pattern_ops`.
-2. **Léxica:** similitud por trigramas (`pg_trgm`, índice GIN) para errores de tipeo.
+2. **Léxica:** similitud por trigramas (`pg_trgm`, índice GIN) para errores de tipeo. Muestra candidatos con similitud de al menos 0,35 (API-20) y no llama a la capa semántica si el mejor llega a 0,80.
 3. **Semántica:** embeddings precomputados y similitud coseno, más un glosario coloquial argentino (SEM-02). Siempre se filtra contra los síntomas ofrecibles (RN01), con un umbral a calibrar y revisión humana.
 
 Las tres capas se combinan en un **único endpoint** (API-15); la cascada está en el contrato. La etapa siguiente corre también cuando la relevancia no alcanza, no solo cuando hay cero resultados. Los puntajes de distintas estrategias no son comparables, y cada candidato registra su `estrategia` y su `origen`.

@@ -1,6 +1,6 @@
 # Contrato de la API de terminología SNOMED CT
 
-**Versión 2.1 · 2026-10-28 · Decisiones API-15 a API-19 (equipo y cátedra).** La v2.1 agrega el ejemplo real, la nota sobre resultados vacíos, la latencia y el encabezado recomendado `x-region`, sin cambiar la interfaz de la v2.0 del mismo día. La v2.0 reemplazó a la v1.0 del 2026-10-23 (API-13), que definía tres endpoints. D-09 deja el contrato a cargo del equipo; esto **no** es una confirmación del Product Owner.
+**Versión 2.2 · 2026-10-29 · Decisiones API-15 a API-21 (equipo y cátedra).** La v2.2 baja el mínimo de similitud de la estrategia `lexica` de 0,50 a 0,35 (API-20) y completa los resultados exactos con los de prefijo (API-21), sin cambiar la interfaz. La v2.1 agrega el ejemplo real, la nota sobre resultados vacíos, la latencia y el encabezado recomendado `x-region`, sin cambiar la interfaz de la v2.0 del mismo día. La v2.0 reemplazó a la v1.0 del 2026-10-23 (API-13), que definía tres endpoints. D-09 deja el contrato a cargo del equipo; esto **no** es una confirmación del Product Owner.
 
 ## Alcance
 
@@ -34,8 +34,8 @@ Busca síntomas por lo que escribe el Médico tratante y devuelve el resultado e
 
 **Cascada de estrategias** (API-15). Cada concepto aparece una sola vez, con la estrategia que lo encontró primero. Se consideran las descripciones activas **preferidas o aceptables** del refset 450828004.
 
-1. `exacta`: término normalizado igual a la consulta. Si hay resultados, la búsqueda termina ahí.
-2. Si no hubo exactos: `prefijo` (término que empieza con la consulta) y `lexica` (similitud por trigramas, `pg_trgm`, de al menos 0,50), combinadas, con el prefijo primero.
+1. `exacta`: término normalizado igual a la consulta. Si hay resultados, se completan con los de `prefijo` (términos que empiezan con la consulta, por ejemplo «fiebre» → «fiebre baja», «fiebre continua»), hasta el `limite`, y la búsqueda termina ahí: no corren `lexica` ni `semantica` (API-21).
+2. Si no hubo exactos: `prefijo` (término que empieza con la consulta) y `lexica` (similitud por trigramas, `pg_trgm`, de al menos 0,35; API-20), combinadas, con el prefijo primero.
 3. `semantica` (embeddings, SEM-01): corre si los pasos anteriores no devolvieron nada o si la mejor similitud léxica es menor a 0,80. El prefijo no tiene similitud, así que no corta la cascada.
 
 ```http

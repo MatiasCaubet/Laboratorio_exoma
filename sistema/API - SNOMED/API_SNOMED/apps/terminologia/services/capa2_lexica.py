@@ -14,7 +14,7 @@ LEXICO_CARACTERES_MIN = 3
 
 
 def _similitud_minima() -> float:
-    return getattr(settings, "SNOMED_LEXICO_SIMILITUD_MIN", 0.50)
+    return getattr(settings, "SNOMED_LEXICO_SIMILITUD_MIN", 0.35)
 
 
 def buscar(consulta_norm: str, refset: str, limite: int) -> list[Candidato]:

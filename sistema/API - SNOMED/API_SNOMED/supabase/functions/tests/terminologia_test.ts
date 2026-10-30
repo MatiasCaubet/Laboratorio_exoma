@@ -181,13 +181,23 @@ Deno.test("CORS: la respuesta permite cualquier origen", async () => {
 
 const opciones = (fallas: unknown[] = []) => ({ refset: "r", alFallarSemantica: (e: unknown) => fallas.push(e) });
 
-Deno.test("exacta corta la cascada", async () => {
-  const repo = repositorio({ exacta: [fila("1")], lexica: [{ ...fila("2"), similitud: 0.6 }] });
+Deno.test("exacta se completa con prefijo y corta la cascada (API-21)", async () => {
+  const repo = repositorio({
+    exacta: [fila("1")],
+    prefijo: [fila("1"), fila("4"), fila("5")],
+    lexica: [{ ...fila("2"), similitud: 0.6 }],
+  });
   const s = semanticaFija([sem("3")]);
   const r = await buscarSintomas("fiebre", 10, repo, s, opciones());
-  assertEquals(r.map((c) => c.estrategia), ["exacta"]);
-  assertEquals(repo.llamadas, ["exacta"]);
+  assertEquals(r.map((c) => [c.sctid, c.estrategia]), [["1", "exacta"], ["4", "prefijo"], ["5", "prefijo"]]);
+  assertEquals(repo.llamadas, ["exacta", "prefijo"]);
   assertEquals(s.llamado, 0);
+});
+
+Deno.test("exacta + prefijo respetan el límite", async () => {
+  const repo = repositorio({ exacta: [fila("1")], prefijo: [fila("1"), fila("4"), fila("5")] });
+  const r = await buscarSintomas("fiebre", 2, repo, semanticaFija([]), opciones());
+  assertEquals(r.map((c) => c.sctid), ["1", "4"]);
 });
 
 Deno.test("prefijo y léxica combinadas, sin repetir conceptos, el prefijo primero", async () => {

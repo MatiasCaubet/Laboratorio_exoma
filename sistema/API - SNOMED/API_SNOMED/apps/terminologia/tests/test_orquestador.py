@@ -63,11 +63,11 @@ class OrquestadorTest(TestCase):
                     res = buscar_sintomas("x", "450828004", limite=10, pagina=1)
                     self.assertEqual(len(res), 2)
 
-    def test_lexico_descarta_menor_0_50(self):
+    def test_lexico_descarta_menor_0_35(self):
         with patch("apps.terminologia.services.orquestador.buscar_exactos", return_value=[]):
             with patch("apps.terminologia.services.orquestador.buscar_lexica", return_value=[
-                Candidato(sctid="1", termino_preferido="A", termino_coincidente="A", metodo="lexica", similitud=0.40),
-                Candidato(sctid="2", termino_preferido="B", termino_coincidente="B", metodo="lexica", similitud=0.55),
+                Candidato(sctid="1", termino_preferido="A", termino_coincidente="A", metodo="lexica", similitud=0.30),
+                Candidato(sctid="2", termino_preferido="B", termino_coincidente="B", metodo="lexica", similitud=0.40),
             ]):
                 with patch("apps.terminologia.services.orquestador.buscar_semantica", return_value=[]):
                     res = buscar_sintomas("x", "450828004", limite=10, pagina=1)

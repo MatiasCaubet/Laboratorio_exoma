@@ -1,6 +1,6 @@
 # Instructivo para los grupos: API de síntomas SNOMED CT
 
-**Versión 1.0 · 2026-10-28** · Contrato completo: [docs/CONTRATO_API.md](docs/CONTRATO_API.md) v2.1
+**Versión 1.0 · 2026-10-28** · Contrato completo: [docs/CONTRATO_API.md](docs/CONTRATO_API.md) v2.2
 
 Esta API recibe lo que escribe un Médico tratante («me falta el aire», «cefal», «fiebrre») y devuelve los síntomas de **SNOMED CT Edición Argentina** que más se parecen. Ya está publicada en Supabase: **no hay que instalar nada**. Cada grupo la usa con una petición HTTP `GET` desde su código.
 
@@ -71,7 +71,7 @@ curl -G "https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1/terminologia/sint
 
 | `q` | Qué esperar |
 |---|---|
-| `fiebre` | `estrategia: exacta` |
+| `fiebre` | `exacta` → fiebre, y después `prefijo` → fiebre baja, fiebre continua… |
 | `cefal` | `prefijo` → cefalea |
 | `fiebrre` | `lexica` (error de tipeo) → fiebre |
 | `me falta el aire` | `semantica` → disnea |

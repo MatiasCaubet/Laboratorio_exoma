@@ -125,7 +125,7 @@ const ruta = createRoute({
   summary: "Buscar síntomas",
   description:
     "Devuelve el síntoma exacto o los más cercanos a lo que escribió el Médico tratante. Cascada: " +
-    "exacta; si no hay, prefijo + léxica; semántica si no hubo resultados o la mejor similitud léxica " +
+    "exacta, completada con prefijo (los que empiezan igual); si no hay exactos, prefijo + léxica; semántica si no hubo resultados o la mejor similitud léxica " +
     "es menor a 0,80. Son candidatos: el médico confirma (no es un diagnóstico).",
   security: [{ ApiKey: [] }],
   request: { query: Consulta, headers: Encabezados },
@@ -198,10 +198,10 @@ export function crearApp(deps: Dependencias) {
     openapi: "3.1.0",
     info: {
       title: "API de terminología SNOMED CT — síntomas",
-      version: "2.1.0",
+      version: "2.2.0",
       description:
         "Endpoint único de búsqueda de síntomas (SNOMED CT Edición Argentina). Contrato: " +
-        "docs/CONTRATO_API.md v2.1. Requiere el encabezado X-API-Key con la clave de tu grupo.",
+        "docs/CONTRATO_API.md v2.2. Requiere el encabezado X-API-Key con la clave de tu grupo.",
     },
     servers: [{ url: deps.servidorOpenApi }],
   });

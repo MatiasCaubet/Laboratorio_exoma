@@ -26,14 +26,14 @@ Esta especificación describe **la capa de aplicación**: un **orquestador** que
 
 1. **Ejecución escalonada con corte temprano:** no ejecutar una capa más costosa si una anterior resuelve la consulta según sus criterios.
 2. **Capa 1:** ante coincidencias exactas, mostrar **todos los conceptos elegibles encontrados** (sin elegir uno automáticamente). En autocompletado se admiten coincidencias por prefijo, con paginación o límite de resultados.
-3. **Capa 2:** mostrar candidatos de similitud de trigramas **≥ 0,50**, ordenados de mayor a menor. Si la mejor similitud alcanza **0,80**, detener la búsqueda aquí. Ambos valores son **parámetros iniciales de configuración, sujetos a pruebas y calibración**.
+3. **Capa 2:** mostrar candidatos de similitud de trigramas **≥ 0,35**, ordenados de mayor a menor. Si la mejor similitud alcanza **0,80**, detener la búsqueda aquí. Ambos valores son **parámetros iniciales de configuración, sujetos a pruebas y calibración**. El mínimo era 0,50 y bajó a **0,35** el 2026-10-29 (API-20 de `docs/DECISIONES.md`).
 4. **Capa 3:** ejecutar solamente si la Capa 2 no alcanza el umbral de corte. Devolver candidatos semánticos ordenados, sin presentarlos como equivalencias clínicas verificadas.
 5. **Sin asignación automática:** un resultado de similitud alta puede ser un candidato prioritario, pero la selección final pertenece siempre al médico.
 6. **Un resultado por concepto (SCTID):** agrupar las descripciones que remiten al mismo concepto; conservar la descripción que produjo la mejor coincidencia y mostrar como título el término preferido del refset elegido.
 7. **V5 sin versionado:** no recibir `version` en la API; las búsquedas se hacen sobre la **única publicación** cargada actualmente. La política de actualización de esa publicación se resuelve en el importador.
 8. **No equiparar puntajes:** `similarity()` de trigramas y similitud de embeddings **no son probabilidades**, y sus números no son directamente comparables.
 
-> **Aclaración:** el valor `0,50` es el **mínimo para conservar o mostrar candidatos léxicos**. El valor `0,80` es el **criterio para no ejecutar embeddings**. Son reglas distintas.
+> **Aclaración:** el valor `0,35` es el **mínimo para conservar o mostrar candidatos léxicos**. El valor `0,80` es el **criterio para no ejecutar embeddings**. Son reglas distintas.
 
 ## 3. Flujo principal
 
@@ -44,13 +44,13 @@ flowchart TD
     C --> E[Restringir búsqueda a conceptos elegibles]
     E --> D1[Capa 1: coincidencia exacta]
     D1 --> X{¿Hay candidatos exactos?}
-    X -->|Sí| R1[Agrupar por SCTID y ordenar; no ejecutar otras capas]
+    X -->|Sí| R1[Agrupar por SCTID, completar con prefijo y ordenar; no ejecutar capas 2 y 3]
     X -->|No| P[Capa 1: prefijo para autocompletado]
     P --> PX{¿Hay sugerencias directas utilizables?}
     PX -->|Sí| R1
     PX -->|No| D2[Capa 2: trigramas pg_trgm]
     D2 --> Q{¿Mejor similitud ≥ 0,80?}
-    Q -->|Sí| R2[Mostrar todos los candidatos léxicos ≥ 0,50]
+    Q -->|Sí| R2[Mostrar todos los candidatos léxicos ≥ 0,35]
     Q -->|No| D3[Capa 3: embeddings pgvector]
     D3 --> R3[Combinar candidatos válidos de capas 2 y 3; ordenar sin mezclar escalas]
     R1 --> F[Normalizar respuesta: término preferido, SCTID y evidencia]
@@ -86,10 +86,10 @@ Recibe `texto`, `limite` y, si se expone paginación, su cursor o desplazamiento
 
 1. **Validación:** texto no vacío, longitud razonable, límite permitido. Una consulta demasiado corta puede devolverse sin buscar; no debe disparar un modelo semántico con cada pulsación.
 2. **Normalización:** recortar espacios, unificar separadores, pasar a minúsculas, quitar tildes pero **conservar `ñ`**. Reutilizar una implementación compatible con `termino_normalizado` de PostgreSQL.
-3. **Capa 1 exacta:** si devuelve al menos un concepto elegible, **cortar** y devolver el listado completo mediante paginación.
+3. **Capa 1 exacta:** si devuelve al menos un concepto elegible, completar con los de prefijo, **cortar** y devolver el listado completo mediante paginación. Hasta el 2026-10-29 se cortaba sin prefijo (API-21 de `docs/DECISIONES.md`).
 4. **Capa 1 prefijo (autocompletado):** si hay suficientes caracteres y existe un listado de sugerencias directas, **cortar** y devolverlo; si no, continuar.
-5. **Capa 2 trigramas:** recuperar todas las coincidencias relevantes **≥ 0,50**, con una ventana de resultados acotada; ordenar por similitud descendente.
-6. **Decisión:** si el mejor candidato léxico tiene similitud **≥ 0,80**, **cortar** y devolver los candidatos léxicos elegibles **≥ 0,50**. Si no, conservarlos como candidatos parciales y llamar a Capa 3.
+5. **Capa 2 trigramas:** recuperar todas las coincidencias relevantes **≥ 0,35**, con una ventana de resultados acotada; ordenar por similitud descendente.
+6. **Decisión:** si el mejor candidato léxico tiene similitud **≥ 0,80**, **cortar** y devolver los candidatos léxicos elegibles **≥ 0,35**. Si no, conservarlos como candidatos parciales y llamar a Capa 3.
 7. **Capa 3 semántica:** recuperar candidatos vectoriales elegibles, aplicar el umbral semántico que se defina experimentalmente y combinar con los candidatos léxicos parciales.
 8. **Respuesta:** deduplicar por SCTID, obtener término preferido, ordenar, limitar/paginar y adjuntar información de origen de la coincidencia.
 
@@ -115,7 +115,7 @@ def buscar_sintomas(texto: str, limite: int = 10, modo: str = "autocompletar"):
     lexicos = capa2.buscar_trigramas(
         consulta,
         refset=config.refset,
-        minimo=config.minimo_lexico,  # inicial: 0.50
+        minimo=config.minimo_lexico,  # inicial: 0.50; desde el 2026-10-29, 0.35 (API-20)
     )
 
     mejor = max((x.similitud for x in lexicos), default=None)
@@ -137,7 +137,7 @@ def buscar_sintomas(texto: str, limite: int = 10, modo: str = "autocompletar"):
 
 - Comparación: `descripcion.termino_normalizado == consulta_normalizada`.
 - Una descripción exacta puede corresponder a más de un SCTID; devolver **todos los conceptos elegibles**, agrupados, ordenados con un criterio estable.
-- Si existe algún resultado exacto, **no ejecutar Capa 2 ni Capa 3**.
+- Si existe algún resultado exacto, completarlo con los de prefijo (Fase 1B) y **no ejecutar Capa 2 ni Capa 3** (API-21, 2026-10-29).
 - Coincidencia exacta **no equivale a identidad clínica** ni permite autoselección.
 
 **Fase 1B — prefijo**
@@ -159,7 +159,7 @@ def buscar_sintomas(texto: str, limite: int = 10, modo: str = "autocompletar"):
 
 | Parámetro | Valor inicial | Significado |
 |---|---:|---|
-| `MIN_SIMILITUD_LEXICA` | `0.50` | Umbral inferior para **conservar/mostrar** candidatos léxicos |
+| `MIN_SIMILITUD_LEXICA` | `0.35` (era `0.50` hasta el 2026-10-29, API-20) | Umbral inferior para **conservar/mostrar** candidatos léxicos |
 | `CORTE_CAPA_LEXICA` | `0.80` | Si **el mejor candidato** alcanza este valor, no se ejecuta Capa 3 |
 | `LIMITE_CANDIDATOS_LEXICOS` | Configurable | Evita recuperar demasiadas filas en cada pulsación; independiente del límite mostrado |
 
@@ -172,9 +172,10 @@ def buscar_sintomas(texto: str, limite: int = 10, modo: str = "autocompletar"):
 | C | 0,70 | Sí |
 | D | 0,60 | Sí |
 | E | 0,50 | Sí |
-| F | 0,42 | No |
+| F | 0,42 | Sí |
+| G | 0,30 | No |
 
-Como el mejor es `0,90`, **la búsqueda termina en la Capa 2** y se devuelven A–E en orden descendente (si todos son elegibles). Si el mejor hubiera sido `0,76`, se llamarían los embeddings, preservando esos candidatos como respaldo.
+Como el mejor es `0,90`, **la búsqueda termina en la Capa 2** y se devuelven A–F en orden descendente (si todos son elegibles). Si el mejor hubiera sido `0,76`, se llamarían los embeddings, preservando esos candidatos como respaldo.
 
 > Los valores de `pg_trgm` describen *similitud entre cadenas*, **no** una probabilidad de que el candidato sea clínicamente correcto. Los umbrales deben calibrarse con consultas reales y errores de escritura del dominio.
 
@@ -187,7 +188,7 @@ Como el mejor es `0,90`, **la búsqueda termina en la Capa 2** y se devuelven A�
 1. Seleccionar y evaluar un modelo de embeddings adecuado al español y a terminología clínica. **No suponer que spaCy, por sí solo, proporciona embeddings clínicos suficientes**; puede utilizarse como apoyo de normalización si aporta valor.
 2. En un proceso **offline**, generar embeddings de las descripciones elegibles de la publicación cargada; almacenarlos e indexarlos en PostgreSQL mediante `pgvector`.
 3. Durante la búsqueda, generar **un embedding de la consulta** y recuperar los vecinos más cercanos **dentro del universo de síntomas elegibles**.
-4. Aplicar un umbral semántico propio **pendiente de calibración**. No reutilizar el `0,50` / `0,80` de trigramas como si midiera lo mismo.
+4. Aplicar un umbral semántico propio **pendiente de calibración**. No reutilizar el `0,35` / `0,80` de trigramas como si midiera lo mismo.
 5. Conservar la descripción que motivó la coincidencia y vincularla a su SCTID; recuperar el término preferido mediante el Language Refset.
 6. Unificar candidatos con la lista léxica de respaldo, eliminando duplicados por SCTID y sin comparar directamente sus puntajes brutos.
 
@@ -286,16 +287,16 @@ snomed/
 
 | Caso | Entrada / condición | Resultado esperado |
 |---|---|---|
-| A1 | Un término exacto corresponde a varios conceptos elegibles | Se muestran todos (con paginación); no se autoelige ni se llama a capas 2/3 |
+| A1 | Un término exacto corresponde a varios conceptos elegibles | Se muestran todos (con paginación), seguidos de los de prefijo; no se autoelige ni se llama a capas 2/3 |
 | A2 | Texto parcial con coincidencias de prefijo | Se muestran sugerencias directas; no se ejecutan capas 2/3 |
-| A3 | Sin coincidencia directa; mejor `pg_trgm = 0,92` | Se muestran candidatos léxicos `≥ 0,50`, ordenados; no se ejecuta embeddings |
+| A3 | Sin coincidencia directa; mejor `pg_trgm = 0,92` | Se muestran candidatos léxicos `≥ 0,35`, ordenados; no se ejecuta embeddings |
 | A4 | Sin coincidencia directa; mejor `pg_trgm = 0,76` | Se llama a Capa 3 y se fusionan resultados válidos |
-| A5 | Sin coincidencia directa; ningún trigram `≥ 0,50` | Se llama a Capa 3 sin respaldo léxico |
+| A5 | Sin coincidencia directa; ningún trigram `≥ 0,35` | Se llama a Capa 3 sin respaldo léxico |
 | A6 | Varias descripciones apuntan al mismo SCTID | Una sola sugerencia por SCTID y denominación preferida |
 | A7 | Concepto inactivo o última clasificación validada rechazada | No aparece en ninguna capa |
 | A8 | Descripción inactiva o miembro de refset inactivo | No produce sugerencias |
 | A9 | Concepto sin descripción preferida activa en el refset configurado | No aparece; se informa como advertencia en la carga |
-| A10 | Capa 3 falla, pero existen candidatos léxicos `≥ 0,50` | Respuesta parcial identificada, sin inventar resultados |
+| A10 | Capa 3 falla, pero existen candidatos léxicos `≥ 0,35` | Respuesta parcial identificada, sin inventar resultados |
 | A11 | No hay candidatos y no falló ninguna capa | Lista vacía; no se asigna un síntoma |
 | A12 | Consulta realizada mientras cambia el Snapshot o la clasificación vigente | No se mezclan datos de cargas parciales y se invalida la cache correspondiente |
 | A13 | Se intenta registrar un SCTID no elegible | Validación de selección lo rechaza |
@@ -307,7 +308,7 @@ Las siguientes **no cambian el modelo conceptual V5** y se resolverán al desarr
 
 - Modelo de embeddings para español clínico y evaluación de calidad en síntomas reales.
 - Umbral mínimo semántico, tamaño del `top_k` y estrategia definitiva de fusión/reranking.
-- Calibración de `0,50` y `0,80` en trigramas mediante una batería de consultas representativas.
+- Calibración de `0,35` (antes `0,50`, API-20) y `0,80` en trigramas mediante una batería de consultas representativas.
 - Si el endpoint tendrá un modo separado `buscar` (consulta completa) además de `autocompletar` (prefijo).
 - Política de paginación para listas grandes y límites de respuesta.
 - Refset de idioma argentino prioritario, tomado del paquete RF2 cargado.

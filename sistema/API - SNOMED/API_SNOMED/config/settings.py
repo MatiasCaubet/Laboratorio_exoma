@@ -97,7 +97,7 @@ SNOMED_MODELO_ONNX = os.environ.get("SNOMED_MODELO_ONNX", "onnx/model_quantized.
 SNOMED_MODELO_DIR = os.environ.get("SNOMED_MODELO_DIR", str(BASE_DIR / "data" / "modelo_recortado"))
 
 # Umbrales de búsqueda
-SNOMED_LEXICO_SIMILITUD_MIN = float(os.environ.get("SNOMED_LEXICO_SIMILITUD_MIN", "0.50"))
+SNOMED_LEXICO_SIMILITUD_MIN = float(os.environ.get("SNOMED_LEXICO_SIMILITUD_MIN", "0.35"))
 SNOMED_LEXICO_CORTE = float(os.environ.get("SNOMED_LEXICO_CORTE", "0.80"))
 SNOMED_SEMANTICA_SIMILITUD_MIN = os.environ.get("SNOMED_SEMANTICA_SIMILITUD_MIN")
 if SNOMED_SEMANTICA_SIMILITUD_MIN is not None:

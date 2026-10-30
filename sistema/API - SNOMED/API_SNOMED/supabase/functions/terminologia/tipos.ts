@@ -1,4 +1,4 @@
-// Tipos compartidos de la Edge Function `terminologia` (contrato: docs/CONTRATO_API.md v2.0).
+// Tipos compartidos de la Edge Function `terminologia` (contrato: docs/CONTRATO_API.md).
 
 export type Estrategia = "exacta" | "prefijo" | "lexica" | "semantica";
 export type Origen = "snomed" | "coloquial";
