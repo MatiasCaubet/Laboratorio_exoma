@@ -136,7 +136,7 @@ Se conservan las treinta zonas grises del análisis anterior como antecedentes e
 | 20 Informe | PDF/plantilla y publicación conservados; firma/validación no definidos. |
 | 21 VUS y negativos | Resultado sin variantes conservado; categorías P-08 y validación médica pendientes. |
 | 22 Consentimiento | Papel no almacenado; eventual registro digital de entrega sin definición. |
-| 23 Seguridad y normativa | Políticas concretas de retención, consentimiento de uso y auditoría sin definición; no se añade asesoramiento normativo. |
+| 23 Seguridad y normativa | Políticas concretas de retención y consentimiento de uso sin definición; no se añade asesoramiento normativo. Auditoría: desde el 2026-11-01, D-21 (cambio de requerimiento del PO) exige fecha de creación y de actualización en las tablas principales. Siguen abiertos la autoría (quién crea o modifica) y la retención. |
 | 24 Segundo factor | Deseable; alcance y pacientes sin correo pendientes. |
 | 25 Privacidad familiar | Política de privacidad de datos de familiares pendiente. |
 | 26 Contratos | D-09 precisa la propiedad de la API SNOMED. Desde el 28/10/2026 también tiene contrato, un endpoint único definido por el equipo y la cátedra. No define la API de patologías (P-19). Los demás contratos, la disponibilidad y las simulaciones siguen pendientes. |
@@ -148,5 +148,7 @@ Se conservan las treinta zonas grises del análisis anterior como antecedentes e
 ## 6 Historial
 
 Antecedente: análisis de seis páginas conservado sin modificación. Revisión 1.1, 21/10/2026: once aclaraciones D-10–D-20 y D-09 se integran por etapa. Se sustituyen selección manual de patología, elección libre de genes requeridos, interpretación individual de hallazgos secundarios, dependencia de Corea, quinta inasistencia, creación exclusivamente unitaria y reclamo intermediado. Se precisan actualización del familiograma, bandeja administrativa y formación automática de lotes de distintos transportistas. Se conserva el resto del circuito y sus preguntas abiertas.
+
+Actualización del 01/11/2026, dentro de la versión 1.1: la zona 23 incorpora D-21 (cambio de requerimiento del PO, PO-20261101): fecha de creación y de actualización en las tablas principales. Autoría y retención siguen abiertas. No cambian etapas ni frontera.
 
 Actualización del 28/10/2026, dentro de la versión 1.1: §1 y la zona gris 26 de §5 incorporan el contrato de la API SNOMED definido por el equipo y la cátedra (D-09, DECISIONES v1.3). Es una aclaración del proyecto, no del PO. No cambian requisitos funcionales, etapas ni la frontera. La API de patologías (P-19) sigue pendiente.

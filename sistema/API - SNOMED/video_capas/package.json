@@ -1,0 +1,26 @@
+{
+  "name": "video-capas-api-snomed",
+  "version": "1.0.0",
+  "description": "Video explicativo de las tres capas de la API de sintomas SNOMED CT",
+  "scripts": {
+    "audio": "python audio/generar_audio.py",
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts VideoCapas out/API_SNOMED_video_capas.mp4 --codec h264 --crf 18",
+    "check": "tsc"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@remotion/cli": "^4.0.539",
+    "@remotion/google-fonts": "^4.0.539",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.539"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.31",
+    "typescript": "^5.9.3"
+  }
+}

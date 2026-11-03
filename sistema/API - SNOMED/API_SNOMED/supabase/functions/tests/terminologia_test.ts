@@ -3,6 +3,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
 
 import { clavesDelEntorno, crearApp, leerClaves } from "../terminologia/app.ts";
+import { crearCacheDelModelo } from "../terminologia/descarga.ts";
 import { buscarSintomas } from "../terminologia/orquestador.ts";
 import { CapaSemantica, IndiceSemantico } from "../terminologia/semantica.ts";
 import type { Candidato, FilaLexica, FilaTermino, FilaVector, Repositorio } from "../terminologia/tipos.ts";
@@ -155,14 +156,14 @@ Deno.test("CORS: el preflight acepta x-region y X-API-Key", async () => {
   assert(permitidos.includes("x-region") && permitidos.includes("x-api-key"), permitidos);
 });
 
-Deno.test("OpenAPI declara x-region con us-west-2 por defecto", async () => {
+Deno.test("OpenAPI declara x-region con us-east-1 por defecto", async () => {
   const spec = await (await pedir(app(), "/terminologia/openapi.json", {}, false)).json();
   const param = spec.paths["/terminologia/sintomas"].get.parameters.find((p: { name: string }) => p.name === "x-region");
-  assertEquals([param.in, param.schema.default], ["header", "us-west-2"]);
+  assertEquals([param.in, param.schema.default], ["header", "us-east-1"]);
 });
 
 Deno.test("forceFunctionRegion en la URL no rompe la validación", async () => {
-  const r = await pedir(app(repositorio({ exacta: [fila("1")] })), "/terminologia/sintomas?q=fiebre&forceFunctionRegion=us-west-2");
+  const r = await pedir(app(repositorio({ exacta: [fila("1")] })), "/terminologia/sintomas?q=fiebre&forceFunctionRegion=us-east-1");
   assertEquals(r.status, 200);
 });
 
@@ -298,4 +299,68 @@ Deno.test("claves: una variable por consumidor, junto con la lista anterior", ()
 
 Deno.test("claves: sin variables no hay ninguna", () => {
   assertEquals(clavesDelEntorno({}).size, 0);
+});
+
+// ---------- Descarga del modelo (API-22) ----------
+
+const BASE_MODELOS = "https://huggingface.co/equipo/modelos/resolve/abc123";
+
+function buscadorFalso(archivos: Record<string, string>) {
+  const pedidos: { url: string; autorizacion: string | null }[] = [];
+  const buscar = (url: string, init?: RequestInit) => {
+    pedidos.push({ url, autorizacion: new Headers(init?.headers).get("Authorization") });
+    const cuerpo = archivos[url];
+    return Promise.resolve(cuerpo === undefined ? new Response("no", { status: 404 }) : new Response(cuerpo));
+  };
+  return { buscar, pedidos };
+}
+
+Deno.test("modelo: descarga los archivos del modelo con el token", async () => {
+  const url = `${BASE_MODELOS}/e5/config.json`;
+  const { buscar, pedidos } = buscadorFalso({ [url]: "{}" });
+  const respuesta = await crearCacheDelModelo(BASE_MODELOS, "e5", "tok", buscar).match(url);
+  assertEquals(await respuesta!.text(), "{}");
+  assertEquals(pedidos, [{ url, autorizacion: "Bearer tok" }]);
+});
+
+Deno.test("modelo: sin token no manda Authorization", async () => {
+  const url = `${BASE_MODELOS}/e5/config.json`;
+  const { buscar, pedidos } = buscadorFalso({ [url]: "{}" });
+  assert(await crearCacheDelModelo(`${BASE_MODELOS}/`, "e5", undefined, buscar).match(url));
+  assertEquals(pedidos[0].autorizacion, null);
+});
+
+Deno.test("modelo: el token de Hugging Face no se manda a otro host", async () => {
+  const base = "https://ref.supabase.co/storage/v1/object/public/modelos";
+  const url = `${base}/e5/config.json`;
+  const { buscar, pedidos } = buscadorFalso({ [url]: "{}" });
+  assert(await crearCacheDelModelo(base, "e5", "tok", buscar).match(url));
+  assertEquals(pedidos[0].autorizacion, null);
+});
+
+Deno.test("modelo: ignora rutas locales y URLs de otro modelo o host", async () => {
+  const { buscar, pedidos } = buscadorFalso({});
+  const cache = crearCacheDelModelo(BASE_MODELOS, "e5", "tok", buscar);
+  for (const clave of ["/models/e5/config.json", `${BASE_MODELOS}/otro/config.json`, "https://otro.host/e5/config.json"]) {
+    assertEquals(await cache.match(clave), undefined);
+  }
+  assertEquals(pedidos.length, 0);
+});
+
+Deno.test("modelo: un archivo que no existe queda para transformers.js", async () => {
+  const { buscar } = buscadorFalso({});
+  assertEquals(await crearCacheDelModelo(BASE_MODELOS, "e5", "tok", buscar).match(`${BASE_MODELOS}/e5/opcional.json`), undefined);
+});
+
+Deno.test("modelo: une el .onnx fp16 partido, con token en cada parte", async () => {
+  const onnx = `${BASE_MODELOS}/e5/onnx/model_fp16.onnx`;
+  const { buscar, pedidos } = buscadorFalso({
+    [`${onnx}.partes.json`]: JSON.stringify({ bytes: 6, partes: [{ archivo: "model_fp16.onnx.parte0", bytes: 3 }, { archivo: "model_fp16.onnx.parte1", bytes: 3 }] }),
+    [`${onnx}.parte0`]: "abc",
+    [`${onnx}.parte1`]: "def",
+  });
+  const respuesta = await crearCacheDelModelo(BASE_MODELOS, "e5", "tok", buscar).match(onnx);
+  assertEquals(respuesta!.headers.get("Content-Length"), "6");
+  assertEquals(await respuesta!.text(), "abcdef");
+  assertEquals(pedidos.map((p) => p.autorizacion), ["Bearer tok", "Bearer tok", "Bearer tok"]);
 });

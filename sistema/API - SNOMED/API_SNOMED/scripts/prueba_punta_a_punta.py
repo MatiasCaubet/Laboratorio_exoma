@@ -1,5 +1,5 @@
 """
-Prueba de punta a punta de la API desplegada: las 3 capas y los códigos HTTP del contrato v2.0.
+Prueba de punta a punta de la API desplegada: las 3 capas y los códigos HTTP del contrato v2.3.
 
 Solo usa la biblioteca estándar, para que cualquier grupo la pueda correr:
 
@@ -20,7 +20,7 @@ import urllib.request
 sys.stdout.reconfigure(encoding="utf-8")
 
 
-REGION = "us-west-2"  # API-19: la región de la base; sin ella, desde Argentina tarda 5–8 s
+REGION = "us-east-1"  # API-19, API-23: ahí se reutilizan los workers; sin ella, casi cada búsqueda semántica tarda ≈ 8 s
 
 
 def pedir(base, ruta, clave=None, metodo="GET", parametros=None):

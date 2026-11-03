@@ -10,8 +10,10 @@ import { ErrorDeBase, type Repositorio } from "./tipos.ts";
 export const LIMITE_POR_DEFECTO = 10;
 export const LIMITE_MAXIMO = 50;
 export const LARGO_MINIMO = 3;
-// Región donde están la base y Storage (API-19): ahí el worker se reutiliza y responde en ≈ 0,5 s.
-export const REGION_RECOMENDADA = "us-west-2";
+// Región donde se ejecuta la función (API-19, API-23). La base está en sa-east-1, pero ahí Supabase apaga
+// cada worker apenas termina (EarlyDrop) y casi toda búsqueda semántica recarga el modelo (≈ 8 s). En
+// us-east-1 los workers se reutilizan: mediana ≈ 1,2 s, medido el 2026-11-02.
+export const REGION_RECOMENDADA = "us-east-1";
 
 export interface Dependencias {
   repositorio: Repositorio;
@@ -108,9 +110,9 @@ const Encabezados = z.object({
     param: { name: "x-region", in: "header" },
     default: REGION_RECOMENDADA,
     example: REGION_RECOMENDADA,
-    description: "Región donde se ejecuta la función. Con us-west-2 (la de la base) responde en ≈ 0,5 s; " +
-      "sin él, Supabase elige la más cercana y desde Argentina tarda 5–8 s. Alternativa sin encabezado: " +
-      "?forceFunctionRegion=us-west-2",
+    description: `Región donde se ejecuta la función. Con ${REGION_RECOMENDADA} la mayoría de las búsquedas responde en ≈ 1,2 s; ` +
+      "sin él, casi toda búsqueda que llega a la capa semántica tarda ≈ 8 s. Alternativa sin encabezado: " +
+      `?forceFunctionRegion=${REGION_RECOMENDADA}`,
   }),
 });
 

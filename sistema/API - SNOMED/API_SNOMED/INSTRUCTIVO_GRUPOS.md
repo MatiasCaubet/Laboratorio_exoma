@@ -1,6 +1,6 @@
 # Instructivo para los grupos: API de síntomas SNOMED CT
 
-**Versión 1.0 · 2026-10-28** · Contrato completo: [docs/CONTRATO_API.md](docs/CONTRATO_API.md) v2.2
+**Versión 1.1 · 2026-11-02** (URL nueva y `x-region: us-east-1`, API-23) · Contrato completo: [docs/CONTRATO_API.md](docs/CONTRATO_API.md) v2.3
 
 Esta API recibe lo que escribe un Médico tratante («me falta el aire», «cefal», «fiebrre») y devuelve los síntomas de **SNOMED CT Edición Argentina** que más se parecen. Ya está publicada en Supabase: **no hay que instalar nada**. Cada grupo la usa con una petición HTTP `GET` desde su código.
 
@@ -23,7 +23,7 @@ Cada grupo tiene **su propia clave**. No la compartas con otros grupos ni la sub
 ## 2. El endpoint
 
 ```
-GET https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1/terminologia/sintomas?q={texto}&limite={n}
+GET https://hwmpslajqivdqeaylhdc.supabase.co/functions/v1/terminologia/sintomas?q={texto}&limite={n}
 ```
 
 ### Parámetros (en la URL)
@@ -38,7 +38,7 @@ GET https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1/terminologia/sintomas?
 | Encabezado | Obligatorio | Valor |
 |---|---|---|
 | `X-API-Key` | **Sí** | La clave de tu grupo. |
-| `x-region` | Recomendado | `us-west-2`. Sin él la respuesta es la misma, pero desde Argentina tarda 5 a 8 s en vez de ≈ 0,5 s. Si tu cliente no puede agregar encabezados, sumá `&forceFunctionRegion=us-west-2` a la URL. |
+| `x-region` | Recomendado | `us-east-1`. Sin él la respuesta es la misma, pero casi toda búsqueda por significado tarda ≈ 8 s en vez de ≈ 1,2 s. Si tu cliente no puede agregar encabezados, sumá `&forceFunctionRegion=us-east-1` a la URL. |
 
 ---
 
@@ -55,16 +55,16 @@ GET https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1/terminologia/sintomas?
 
 ### Opción B: Postman
 
-1. *Import → Link* y pegá: `https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1/terminologia/openapi.json`
+1. *Import → Link* y pegá: `https://hwmpslajqivdqeaylhdc.supabase.co/functions/v1/terminologia/openapi.json`
 2. En la colección, agregá el encabezado `X-API-Key` con tu clave.
 3. El botón `</>` de Postman genera el código de la petición en tu lenguaje.
 
 ### Opción C: curl
 
 ```bash
-curl -G "https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1/terminologia/sintomas" \
+curl -G "https://hwmpslajqivdqeaylhdc.supabase.co/functions/v1/terminologia/sintomas" \
      --data-urlencode "q=me falta el aire" -d "limite=5" \
-     -H "X-API-Key: $SNOMED_API_KEY" -H "x-region: us-west-2"
+     -H "X-API-Key: $SNOMED_API_KEY" -H "x-region: us-east-1"
 ```
 
 ### Consultas para ver cada estrategia
@@ -92,14 +92,14 @@ Guardá la clave en una variable de entorno (por ejemplo, `SNOMED_API_KEY` en tu
 import os
 import requests
 
-URL = "https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1/terminologia/sintomas"
+URL = "https://hwmpslajqivdqeaylhdc.supabase.co/functions/v1/terminologia/sintomas"
 
 def buscar_sintomas(texto, limite=10):
     respuesta = requests.get(
         URL,
         params={"q": texto, "limite": limite},  # requests codifica espacios y tildes
-        headers={"X-API-Key": os.environ["SNOMED_API_KEY"], "x-region": "us-west-2"},
-        timeout=15,  # la primera petición de un worker nuevo puede tardar unos 3 s
+        headers={"X-API-Key": os.environ["SNOMED_API_KEY"], "x-region": "us-east-1"},
+        timeout=15,  # una búsqueda que cae en un worker nuevo puede tardar unos 8 s
     )
     if respuesta.status_code == 200:
         return respuesta.json()["resultados"]
@@ -112,10 +112,10 @@ def buscar_sintomas(texto, limite=10):
 
 ```js
 async function buscarSintomas(texto, limite = 10) {
-  const url = new URL("https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1/terminologia/sintomas");
+  const url = new URL("https://hwmpslajqivdqeaylhdc.supabase.co/functions/v1/terminologia/sintomas");
   url.search = new URLSearchParams({ q: texto, limite: String(limite) });
   const r = await fetch(url, {
-    headers: { "X-API-Key": process.env.SNOMED_API_KEY, "x-region": "us-west-2" },
+    headers: { "X-API-Key": process.env.SNOMED_API_KEY, "x-region": "us-east-1" },
     signal: AbortSignal.timeout(15_000),
   });
   const cuerpo = await r.json();
@@ -128,7 +128,7 @@ async function buscarSintomas(texto, limite = 10) {
 
 La API no necesita nada especial para mostrar resultados mientras se tipea, al estilo de un buscador: responde a cualquier texto de 3 caracteres o más, y la estrategia `prefijo` resuelve lo que todavía está incompleto («cefal» → cefalea). Lo que define cada grupo, en su frontend, es **cuándo** llamar.
 
-**No llames en cada tecla.** Escribir «dolor abdominal» serían 13 pedidos, y casi todos inútiles. Cada búsqueda tarda entre 0,5 y 0,8 s, las respuestas pueden llegar desordenadas (la de «dolo» después que la de «dolor») y el plan gratuito de Supabase tiene un cupo mensual de invocaciones que comparten todos los grupos.
+**No llames en cada tecla.** Escribir «dolor abdominal» serían 13 pedidos, y casi todos inútiles. Cada búsqueda tarda entre 1 y 2 s, a veces hasta 8 s (sección 7), las respuestas pueden llegar desordenadas (la de «dolo» después que la de «dolor») y el plan gratuito de Supabase tiene un cupo mensual de invocaciones que comparten todos los grupos.
 
 | Técnica | Qué hace |
 |---|---|
@@ -174,7 +174,7 @@ function mostrar(resultados) {
 
 Recomendaciones para la interfaz:
 - **Mostrá `termino_preferido`** en cada opción. Si `origen` es `coloquial`, podés agregar «coincidió con: …» usando `termino_coincidente`.
-- **Mostrá un indicador de carga**: la primera búsqueda después de un rato sin uso puede tardar unos 3 s.
+- **Mostrá un indicador de carga**: una búsqueda puede tardar hasta unos 8 s cuando la función recarga el modelo.
 - **Usá un `limite` chico** (5 a 10): en un desplegable no entran 50 opciones.
 - **Que el médico elija siempre.** No completes el campo solo con el primer resultado: son sugerencias, no un diagnóstico.
 
@@ -234,10 +234,11 @@ Si falla solo el modelo semántico, la API responde 200 con las estrategias exac
 
 ## 7. Tiempos de respuesta
 
-| Situación | Tiempo aproximado, con `x-region: us-west-2` |
+| Situación | Tiempo aproximado, con `x-region: us-east-1` |
 |---|---|
-| Búsqueda habitual | 0,5 a 0,8 s |
-| Primera petición después de un rato sin uso | ≈ 3,4 s, porque la función carga el modelo |
+| Búsqueda exacta (el término tal cual) | ≈ 1 a 2,5 s |
+| Búsqueda por significado (cuando la función ya cargó el modelo) | ≈ 1,2 s |
+| A veces, sobre todo después de un rato sin uso | ≈ 5 a 8 s, porque la función vuelve a cargar el modelo |
 
 Usá un *timeout* de 15 s como mínimo y, si querés, mostrá un indicador de carga.
 
@@ -248,7 +249,7 @@ Usá un *timeout* de 15 s como mínimo y, si querés, mostrá un indicador de ca
 | Síntoma | Causa probable |
 |---|---|
 | 401 con la clave correcta | Copiaste también el nombre de la variable, `=`, una coma o un espacio. La clave es solo el valor. |
-| Tarda 5 a 8 s | Falta el encabezado `x-region: us-west-2`. |
+| Tarda ≈ 8 s siempre | Falta el encabezado `x-region: us-east-1`. Si lo tenés, es normal que pase de vez en cuando (sección 7). |
 | Error de CORS en el navegador | La API acepta cualquier origen, así que el error indica un encabezado no permitido (solo se aceptan `X-API-Key`, `Content-Type` y `x-region`), un método distinto de `GET` o una URL equivocada. Igual, conviene llamar desde el backend, para no exponer la clave (sección 4). |
 | `SyntaxError` al leer el JSON | Supabase puede devolver un cuerpo que no es JSON (por ejemplo, un error 546 de la plataforma). Revisá el código HTTP antes de parsear. |
 | `.../terminologia/docs` muestra código | Es una limitación de Supabase. Usá `docs/swagger.html` o Postman. |

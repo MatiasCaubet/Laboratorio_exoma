@@ -1,17 +1,23 @@
 """
 Mantiene caliente la Edge Function `terminologia` (API-18): un ping periódico desde la propia base
 de Supabase, con pg_cron + pg_net, para que casi ningún usuario pague el arranque en frío (cargar
-el modelo de 69 MB y los vectores tarda varios segundos).
+el modelo q8 de 38,4 MB y los vectores tarda varios segundos).
 
 Detalles que importan:
 - El ping usa el endpoint único (API-15) con una búsqueda que llega a la capa semántica, así el
   worker queda con el modelo y los vectores cargados. No se agrega ninguna ruta.
-- El ping calienta la región que usan los clientes. Desde API-19 (2026-10-28) es us-west-2, la de la
-  base: los clientes mandan `x-region: us-west-2` porque en sa-east-1 cada búsqueda tardaba 5–8 s.
+- El ping calienta la región que usan los clientes. Desde API-23 (2026-11-02) es us-east-1 (antes
+  us-west-2, API-19), aunque la base está en sa-east-1: ahí Supabase apaga cada worker apenas termina
+  (EarlyDrop) y casi toda búsqueda semántica recarga el modelo.
 - La API key del ping vive en Supabase Vault, no en el texto del job.
-- Cada worker vive como máximo 150 s (plan Free): con un ping cada 30 s, el hueco frío después de
-  que un worker se recicla es de 30 s como máximo. Son ≈ 86 400 invocaciones al mes (el plan Free
-  incluye 500 000).
+- Cada worker vive como máximo 150 s (plan Free). Con un ping cada 30 s se suponía un hueco frío de
+  30 s como máximo, pero en el proyecto de API-23 los workers se apagaron a los pocos segundos
+  (EarlyDrop): no está probado que el ping los mantenga (Pendientes de API-22). Son ≈ 86 400
+  invocaciones al mes (el plan Free incluye 500 000).
+- Cada worker nuevo descarga el modelo (38,4 MB). Con el modelo en Supabase Storage, este ping agotó
+  el Cached Egress del plan Free y Supabase restringió el proyecto (API-22, 2026-11-02). Programarlo
+  solo si `SNOMED_MODELOS_URL` apunta a Hugging Face Hub y se verificó que ≈ 22 GB de
+  descarga por día entran en sus límites (API-22, punto 6).
 - Supabase solo: pg_cron, pg_net y Vault no existen en el PostgreSQL local de los tests.
 
 Uso (con DATABASE_URL de Supabase en el entorno, p. ej. `set -a; . ./.env.supabase; set +a`):
@@ -92,7 +98,7 @@ def main():
     parser.add_argument("--url", help="URL del proyecto, https://<ref>.supabase.co")
     parser.add_argument("--clave", help="API key del calentador (debe estar en los secretos de la función)")
     parser.add_argument("--claves", help="Archivo de claves; se usa SNOMED_API_KEY_CALENTADOR")
-    parser.add_argument("--region", default="us-west-2", help="Región que se calienta (la que mandan los clientes, API-19)")
+    parser.add_argument("--region", default="us-east-1", help="Región que se calienta (la que mandan los clientes, API-19)")
     parser.add_argument("--intervalo", default="30 seconds", help="Intervalo de pg_cron")
     parser.add_argument("--quitar", action="store_true", help="Elimina los trabajos programados")
     args = parser.parse_args()

@@ -1,0 +1,46 @@
+{
+  "fps": 30,
+  "total": 1740,
+  "intro": { "tituloSale": 115, "capas": [140, 158, 176] },
+  "regla": { "inicio": 190, "segundaLinea": 240 },
+  "ejemplos": [
+    {
+      "inicio": 300,
+      "fin": 630,
+      "q": "fiebre",
+      "tipeo": 318,
+      "framesPorLetra": 6,
+      "lanzamiento": 372,
+      "pasos": [{ "capa": 0, "llega": 398, "veredicto": 440, "resuelve": true }],
+      "salida": 475
+    },
+    {
+      "inicio": 630,
+      "fin": 1050,
+      "q": "dolor abdominall",
+      "tipeo": 648,
+      "framesPorLetra": 5,
+      "lanzamiento": 740,
+      "pasos": [
+        { "capa": 0, "llega": 766, "veredicto": 795, "resuelve": false },
+        { "capa": 1, "llega": 832, "veredicto": 942, "resuelve": true }
+      ],
+      "salida": 985
+    },
+    {
+      "inicio": 1050,
+      "fin": 1560,
+      "q": "tengo chuchos de frio",
+      "tipeo": 1068,
+      "framesPorLetra": 4,
+      "lanzamiento": 1160,
+      "pasos": [
+        { "capa": 0, "llega": 1186, "veredicto": 1214, "resuelve": false },
+        { "capa": 1, "llega": 1250, "veredicto": 1296, "resuelve": false },
+        { "capa": 2, "llega": 1332, "veredicto": 1462, "resuelve": true }
+      ],
+      "salida": 1490
+    }
+  ],
+  "cierre": { "inicio": 1560, "tarjetas": [1590, 1608, 1626], "frase": 1660, "fin": 1740 }
+}

@@ -1,5 +1,11 @@
 # DECISIONES.md — Registro de decisiones y cuestiones abiertas
 
+**Versión 1.4 · 2026-11-01.** Agrega dos decisiones sobre el modelo de datos:
+- **D-21:** cambio de requerimiento del PO sobre fechas de auditoría, comunicado por el usuario.
+- **D-22:** decisión del equipo sobre roles de usuario y normalización.
+
+Se conserva [v1.3 del 28/10/2026](historial/DECISIONES_v1.3_2026-10-28.md).
+
 **Versión 1.3 · 2026-10-28.** Actualiza D-09: el contrato de la API SNOMED ya no está pendiente (endpoint único, instrucción del equipo y de la cátedra del 2026-10-28; no es confirmación del PO). Se conserva [v1.2 del 21/10/2026](historial/DECISIONES_v1.2_2026-10-21.md). **v1.2 · 2026-10-21.** Incorporó once aclaraciones posteriores del PO suministradas por el usuario, fuente [PO-20261021](Documentaci%C3%B3n%20de%20requerimientos/Productos%20de%20especificaci%C3%B3n%20de%20requerimientos/ACLARACIONES_PO_2026-10-21.md), §§1–11. La fecha corresponde al registro; no se conoce la fecha de reunión. Las confirmaciones son específicas, no una aprobación integral de la especificación. Se conserva [v1.1 del 20/10/2026](historial/DECISIONES_v1.1_2026-10-20.md), incluidos los cambios preexistentes D-09. Documentación vigente: [índice](Documentaci%C3%B3n%20de%20requerimientos/Productos%20de%20especificaci%C3%B3n%20de%20requerimientos/ESPECIFICACION_VIGENTE.md).
 
 ## Decisiones consolidadas del proyecto
@@ -32,6 +38,13 @@ Todas las filas siguientes son **Firme** por PO-20261021. Los detalles, sustituc
 | D-18 | Llegada registrada dispara armado/completado automático de Sample sets con Muestras de distintos Transportistas | §9 | Sin botón administrativo; conserva origen, capacidad normal, sellado y Pompe. Política entre incompletos P-24; pérdida por Transportista fuera de alcance. |
 | D-19 | Creación conjunta de unidades de Cupones con porcentaje; asignación por grupo/cantidad a médico interno; distribución digital de unidad al paciente con reducción de disponibilidad | §10 | Sin Ministerio para seleccionar médico. Asignación ≠ aplicación al Pago. Límites/importe fijo adicional/obra social/vigencias P-07. |
 | D-20 | Paciente gestiona directamente el Reclamo ante Obra social | §11 | Sustituye intermediación administrativa y PDF obligatorio en aplicación; autorización inicial conserva Administrativo. Canal/endpoint/documento P-25. |
+
+## Cambios posteriores sobre el modelo de datos (2026-11-01)
+
+| ID | Regla vigente | Procedencia / evidencia | Efecto |
+|---|---|---|---|
+| D-21 | **Cambio de requerimiento del PO.** Las tablas principales del sistema registran fecha de creación y fecha de actualización de cada registro, para auditoría del sistema. | Comunicado por el usuario (Matías Caubet) el 2026-11-01 como cambio de requerimiento del PO. Fuente: PO-20261101. La fecha es la de registro; la fecha de la reunión con el PO no se conoce. | **Firme.** Se aplica en el [Modelo conceptual v1.1](Documentaci%C3%B3n%20de%20requerimientos/Productos%20de%20especificaci%C3%B3n%20de%20requerimientos/Modelo%20de%20datos/Modelo_Conceptual_Core_v1.1.md). Qué tablas son "principales" es una interpretación del equipo (Criterio técnico derivado): las entidades transaccionales y los catálogos mantenidos dentro del sistema. Sin definir: si también se registra el usuario que crea o modifica (pendiente relacionado con P-15). La etiqueta PO-20261101 solo remite a esta comunicación del usuario; no hay un documento de aclaraciones propio. Propagado a la zona 23 del Análisis v1.1 y al índice ESPECIFICACION_VIGENTE. |
+| D-22 | **Decisión del equipo.** Los tipos de usuario se modelan con una entidad **Rol** asociada a Usuario, no con una entidad por tipo. El acceso a funciones depende del rol. El modelo de datos debe estar al menos en **tercera forma normal** y simplificado para el ORM. | Instrucción del usuario (Matías Caubet), 2026-11-01. Es decisión del proyecto, no del PO. | Sustituye la jerarquía de subtipos del modelo conceptual v1.0. Los roles del dominio (Médico tratante, Paciente, Administrativo, Bioinformático, Transportista, Gerente médico; S02, S03 y S05–S08) se conservan como valores de Rol. El Tutor (S04) no es un valor de Rol mientras sus datos y su cuenta sigan pendientes. Por la simplificación para el ORM, el equipo no dibuja el Tutor como entidad hasta que tenga datos definidos: S04 sigue siendo Firme. Los datos propios del paciente quedan en una entidad Paciente vinculada a su Usuario. |
 
 **Aclaración del proyecto N-01:** se adopta documentalmente la nomenclatura propuesta por el usuario: En viaje a la Facility de secuenciación; Siendo procesado en la Facility de secuenciación; Datos crudos recibidos desde la Facility de secuenciación; En análisis de un bioinformático. El nombre genérico es confirmado; las etiquetas completas no son una cita literal aprobada por el PO. S18/E13–E16 conservan sus IDs.
 
@@ -85,6 +98,7 @@ Los restantes interrogantes de las treinta zonas grises originales se conservan 
 - P-07 anterior dejaba fijo/porcentaje abierto. D-19 confirma porcentaje y conserva pendiente el soporte adicional de importe fijo.
 - P-10 anterior decía «Quinta inasistencia: pérdida del pago y retorno a por pagar; fue improvisado en la entrevista» (seg. 060 según registro heredado). D-16 sustituye esa formulación por > 5 y retorno confirmado; no confirma pérdida contable, borrado ni devolución.
 - D-09 decía «Contrato pendiente» (v1.2). Desde v1.3 (2026-10-28) remite al contrato de la API (endpoint único); la redacción anterior está en la copia histórica v1.2.
+- D-22 (2026-11-01) sustituye la jerarquía Usuario → seis subtipos del modelo conceptual v1.0. Esa versión queda como antecedente en la carpeta «Modelo de datos».
 - El resto de sustituciones por documento, símbolo y escenario se detalla en PO-20261021 y la matriz. Las fuentes F1–F5/A1–A3 se preservan como referencias heredadas; no se afirma haberlas consultado en esta revisión.
 
 ## Procedimiento de cambio

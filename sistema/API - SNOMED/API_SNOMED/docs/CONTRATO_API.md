@@ -1,6 +1,6 @@
 # Contrato de la API de terminología SNOMED CT
 
-**Versión 2.2 · 2026-10-29 · Decisiones API-15 a API-21 (equipo y cátedra).** La v2.2 baja el mínimo de similitud de la estrategia `lexica` de 0,50 a 0,35 (API-20) y completa los resultados exactos con los de prefijo (API-21), sin cambiar la interfaz. La v2.1 agrega el ejemplo real, la nota sobre resultados vacíos, la latencia y el encabezado recomendado `x-region`, sin cambiar la interfaz de la v2.0 del mismo día. La v2.0 reemplazó a la v1.0 del 2026-10-23 (API-13), que definía tres endpoints. D-09 deja el contrato a cargo del equipo; esto **no** es una confirmación del Product Owner.
+**Versión 2.3 · 2026-11-02 · Decisiones API-15 a API-23 (equipo y cátedra).** La v2.3 cambia la base URL (proyecto nuevo en `sa-east-1`) y el valor recomendado de `x-region` a `us-east-1` (API-23), sin cambiar la interfaz ni las claves. La v2.2 baja el mínimo de similitud de la estrategia `lexica` de 0,50 a 0,35 (API-20) y completa los resultados exactos con los de prefijo (API-21), sin cambiar la interfaz. La v2.1 agrega el ejemplo real, la nota sobre resultados vacíos, la latencia y el encabezado recomendado `x-region`, sin cambiar la interfaz de la v2.0 del mismo día. La v2.0 reemplazó a la v1.0 del 2026-10-23 (API-13), que definía tres endpoints. D-09 deja el contrato a cargo del equipo; esto **no** es una confirmación del Product Owner.
 
 ## Alcance
 
@@ -11,13 +11,13 @@
 
 ## Convenciones
 
-- **Base:** `https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1` (desplegada el 2026-10-28). La API corre como Edge Function `terminologia` (API-16). En local se puede levantar con la imagen `supabase/edge-runtime`, y entonces la base es `http://127.0.0.1:9000`.
+- **Base:** `https://hwmpslajqivdqeaylhdc.supabase.co/functions/v1` (desde el 2026-11-02, API-23; antes `https://svxmwjvsnaqjhowilzgw.supabase.co/functions/v1`, hoy restringida). La API corre como Edge Function `terminologia` (API-16). En local se puede levantar con la imagen `supabase/edge-runtime`, y entonces la base es `http://127.0.0.1:9000`.
 - **Prueba de punta a punta:** `python scripts/prueba_punta_a_punta.py <base> <API key>`, que solo usa la biblioteca estándar.
 - Los nombres van en español, como en el core (API-04, API-12).
 - Los **SCTID son texto** en la salida (RN04).
 - Codificación UTF-8. Se aceptan tildes y ñ. Las capas exacta, prefijo y léxica comparan contra `termino_normalizado` (API-06). La semántica usa el texto tal cual (SEM-01).
 - **Acceso:** encabezado `X-API-Key` con la clave del consumidor.
-- **Región (API-19), recomendado:** encabezado `x-region: us-west-2`, o `?forceFunctionRegion=us-west-2` si no se pueden agregar encabezados. Se configura una vez en el cliente. Sin él la respuesta es la misma, pero desde Argentina tarda 5–8 s en lugar de ≈ 0,5 s.
+- **Región (API-19, API-23), recomendado:** encabezado `x-region: us-east-1`, o `?forceFunctionRegion=us-east-1` si no se pueden agregar encabezados. Se configura una vez en el cliente. Sin él la respuesta es la misma, pero casi toda búsqueda que llega a la capa semántica tarda ≈ 8 s.
 - **CORS** (API-17): la búsqueda responde a cualquier origen (`Access-Control-Allow-Origin: *`), con los métodos `GET` y `OPTIONS` y los encabezados `X-API-Key`, `Content-Type` y `x-region`. Swagger y Postman no lo necesitan; sirve para que un frontend llame desde el navegador. **Riesgo:** en ese caso la API key queda visible en el navegador. Conviene llamar desde el backend de cada grupo; si se expone una clave, se rota esa sola.
 - `publicacion`: fecha efectiva (AAAA-MM-DD) de la release cargada. Hay una sola publicación (RN05), así que no se puede elegir versión.
 
@@ -41,7 +41,7 @@ Busca síntomas por lo que escribe el Médico tratante y devuelve el resultado e
 ```http
 GET /functions/v1/terminologia/sintomas?q=tengo%20chuchos%20de%20fr%C3%ADo&limite=2
 X-API-Key: <clave del grupo>
-x-region: us-west-2
+x-region: us-east-1
 ```
 
 Respuesta, medida el 2026-10-28 contra la función desplegada (modelo q8):
@@ -97,15 +97,18 @@ Los errores tienen cuerpo `{"detalle": "<mensaje>"}`.
 
 ## Latencia
 
-Medida el 2026-10-28 contra la función desplegada, llamando desde Argentina:
+Medida el 2026-11-02 contra el proyecto de `sa-east-1` (API-23), llamando desde Argentina. Son 12 búsquedas semánticas por columna, con 2 s entre una y otra:
 
-| | Con `x-region: us-west-2` | Sin región (Supabase elige `sa-east-1`) |
-|---|---|---|
-| Búsqueda exacta | ≈ 0,6–0,8 s | ≈ 0,6 s |
-| Prefijo, léxica o semántica | **≈ 0,46–0,83 s** | 5–8 s |
-| Primer request de un worker (carga el modelo y los vectores) | ≈ 3,4 s | ≈ 7–12 s |
+| | Con `x-region: us-east-1` | Con `x-region: sa-east-1` | Sin región |
+|---|---|---|---|
+| Media | **≈ 2,6 s** | ≈ 7,0 s | ≈ 8,5 s |
+| Mediana | **≈ 1,2 s** | ≈ 8,2 s | ≈ 8,2 s |
+| Respuestas en menos de 3 s | 8 de 12 | 2 de 12 | 0 de 12 |
 
-La función caliente (API-18) mantiene cargado un worker en `us-west-2`.
+- Búsquedas exactas, sin capa semántica (10 por columna, misma fecha): con `x-region: us-east-1`, media ≈ 1,9 s y mediana ≈ 2,3 s, probablemente porque cada consulta cruza a São Paulo; sin encabezado, media ≈ 0,7 s y mediana ≈ 0,6 s. Es el costo de `us-east-1`: se recomienda igual porque la diferencia en la capa semántica es mayor.
+- La base está en `sa-east-1`, pero en esa región Supabase apagó los workers apenas terminaron, en los logs revisados (`EarlyDrop`), y el worker nuevo vuelve a descargar y cargar el modelo (≈ 8 s). En `us-east-1` los workers se reutilizan más, y en caliente una búsqueda semántica tarda ≈ 1,2 s, aunque cada consulta cruce a São Paulo.
+- La función caliente (API-18) está apagada desde el 2026-11-02 (API-22).
+- Las mediciones del proyecto anterior (`us-west-2`, 2026-10-28: ≈ 0,46–0,83 s en caliente) quedan como antecedente.
 
 ## Documentación interactiva
 
