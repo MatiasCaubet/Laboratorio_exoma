@@ -1,0 +1,14 @@
+{
+  "e5-small-es-fp16-v1/config.json": "37c57645a5b1e69bd0d1d5c8efc99fbf5c6fa69a02cd94510c23feb113757dee",
+  "e5-small-es-fp16-v1/onnx/model_fp16.onnx.parte0": "a82b09ca60ef474888f3b140f1bd39e9a88f491a1aaf33d12f68040827499351",
+  "e5-small-es-fp16-v1/onnx/model_fp16.onnx.parte1": "57e6faf2ed585b5c36b55422e7a00a12aadd4ca2ccae355a5dd1f73f2206d575",
+  "e5-small-es-fp16-v1/onnx/model_fp16.onnx.partes.json": "c06a5953216644e8366c1959d11e933abce467c96d145e1d40cba50504a91e33",
+  "e5-small-es-fp16-v1/special_tokens_map.json": "d05497f1da52c5e09554c0cd874037a083e1dc1b9cfd48034d1c717f1afc07a7",
+  "e5-small-es-fp16-v1/tokenizer.json": "f74271eff15f70ade02fdabdf2d7ec311fbf02b60cf75cb3e287f78b1ff451d9",
+  "e5-small-es-fp16-v1/tokenizer_config.json": "a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b",
+  "e5-small-es-q8-v1/config.json": "37c57645a5b1e69bd0d1d5c8efc99fbf5c6fa69a02cd94510c23feb113757dee",
+  "e5-small-es-q8-v1/onnx/model_quantized.onnx": "ffdf82ba8c514fdb6feebc149b24397457a9143e6607506e0b36c2d2ac753249",
+  "e5-small-es-q8-v1/special_tokens_map.json": "d05497f1da52c5e09554c0cd874037a083e1dc1b9cfd48034d1c717f1afc07a7",
+  "e5-small-es-q8-v1/tokenizer.json": "f74271eff15f70ade02fdabdf2d7ec311fbf02b60cf75cb3e287f78b1ff451d9",
+  "e5-small-es-q8-v1/tokenizer_config.json": "a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b"
+}

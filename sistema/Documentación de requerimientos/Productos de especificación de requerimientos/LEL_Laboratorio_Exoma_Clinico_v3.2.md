@@ -537,7 +537,7 @@ Tipo: Sujeto | Contexto: Sistema externo de terminología médica | Estado de co
 
 **Noción**
 
-API de terminología de Síntomas, separada de El sistema. El equipo desarrolla esta API a partir de RF2 SNOMED CT Argentina Edition 20260820 y la entrega antes del core (D-09). Su contrato está pendiente. D-10 no confirma que esta API sea la encargada de informar Patologías sospechadas.
+API de terminología de Síntomas, separada de El sistema. El equipo desarrolla esta API a partir de RF2 SNOMED CT Argentina Edition 20260820 y la entrega antes del core (D-09). **Aclaración del proyecto, 28/10/2026:** el equipo y la cátedra, no el PO, definieron su contrato. Es un endpoint único de búsqueda que, a partir del texto que escribe Médico tratante, devuelve el Síntoma exacto o los Síntomas más cercanos con su identificador SNOMED. Son candidatos, no un diagnóstico, y Médico tratante elige entre ellos. Está desplegado en Supabase (`API - SNOMED/API_SNOMED/docs/CONTRATO_API.md`, DECISIONES D-09). D-10 no confirma que esta API sea la encargada de informar Patologías sospechadas.
 
 
 **Impactos**
@@ -2752,3 +2752,4 @@ equivalen a aprobación integral del PO.
 
 - 08/10/2026, v3.0 y v3.1: registros completos conservados en el PDF v3.1, pp. 54–58. No se reescribe retroactivamente su terminología ni sus cifras.
 - 21/10/2026, v3.2: D-09 y once aclaraciones posteriores D-10–D-20. Conserva identificadores previos, reemplaza selección manual de patologías y genes requeridos, separa solicitud global de hallazgos y resultado, actualiza familiograma, terminología, inasistencias, bandeja, lotes, cupones y reclamo. Detalle de sustituciones y criterios en PO-20261021; detalle de símbolos y episodios en la matriz.
+- 28/10/2026, v3.2 (actualización de la noción de S13): la noción reemplaza «Su contrato está pendiente» por el contrato definido por el equipo y la cátedra (D-09, DECISIONES v1.3). Es una aclaración del proyecto, no del PO. No cambian identificadores, impactos ni inventario (108 símbolos; 675 impactos/pasos). S22 y P-19, la API de patologías, siguen pendientes.

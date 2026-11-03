@@ -2,14 +2,23 @@
 
 **Revisión documental 2026-10-21.** Los once cambios aportados por el usuario se incorporan como aclaraciones posteriores del PO y sustituyen las reglas incompatibles. Las revisiones completas siguientes son la referencia de trabajo. No se sobrescriben PDF ni se modifica código de la aplicación.
 
+**Actualización 2026-11-01.** Se incorporan dos decisiones:
+- **D-21:** fechas de creación y de actualización para auditoría. Es un cambio de requerimiento del PO (PO-20261101), comunicado por el usuario.
+- **D-22:** entidad Rol y modelo en tercera forma normal. Es una decisión del equipo.
+
+Se agregan el Modelo de datos v1.1, Decisiones v1.4 y Contexto v1.5. Los inventarios del LEL y de los escenarios no cambian.
+
+**Actualización 2026-10-28.** El equipo y la cátedra, no el PO, definieron el contrato de la API SNOMED (D-09): un endpoint único de búsqueda de síntomas, desplegado en Supabase ([contrato](../../API%20-%20SNOMED/API_SNOMED/docs/CONTRATO_API.md)). Se reflejó en Decisiones v1.3, Contexto v1.4, la noción de S13 del LEL v3.2 y el Análisis v1.1 (§1 y §5). Los inventarios no cambian.
+
 | Documento vigente | Función | Antecedente conservado |
 |---|---|---|
 | [Análisis v1.1](Analisis_Requerimientos_Laboratorio_Exoma_v1.1.md) | Requisitos completos por etapa, límites y treinta zonas grises actualizadas | [Análisis PDF](Analisis_Requerimientos_Laboratorio_Exoma%20(1).pdf), 6 pp. |
 | [LEL v3.2](LEL_Laboratorio_Exoma_Clinico_v3.2.md) | 108 símbolos; conserva 105 IDs de v3.1 y agrega S22/O46/O47; 19 Estados | [LEL v3.1 PDF](LEL_Laboratorio_Exoma_Clinico_v3.1.pdf), 58 pp. |
 | [Escenarios v1.1](Escenarios_Leite_v1.1.md) | 74 escenarios; conserva ESC-01–64 y agrega diez alternativas | [Escenarios PDF](Escenarios_Leite.pdf), 27 pp. |
 | [Aclaraciones posteriores](ACLARACIONES_PO_2026-10-21.md) | Evidencia PO-20261021 §§1–11, reglas sustituidas, criterios derivados y aceptación | Instrucción del usuario en esta sesión; reunión sin fecha ni transcripción identificada |
-| [Decisiones v1.2](../../DECISIONES.md) | D-01–D-20, N-01, CT-01–07 y P-01–P-25 | [v1.1](../../historial/DECISIONES_v1.1_2026-10-20.md) |
-| [Contexto v1.3](../../CONTEXTO_DOMINIO.md) | Mapa de dominio y recorrido completo | [v1.2](../../historial/CONTEXTO_DOMINIO_v1.2_2026-10-20.md) |
+| [Decisiones v1.4](../../DECISIONES.md) | D-01–D-22, N-01, CT-01–07 y P-01–P-25; D-09 con el contrato de la API SNOMED; D-21 (auditoría, PO-20261101) y D-22 (Rol, 3NF) | [v1.3](../../historial/DECISIONES_v1.3_2026-10-28.md), [v1.2](../../historial/DECISIONES_v1.2_2026-10-21.md), [v1.1](../../historial/DECISIONES_v1.1_2026-10-20.md) |
+| [Contexto v1.5](../../CONTEXTO_DOMINIO.md) | Mapa de dominio y recorrido completo | [v1.4](../../historial/CONTEXTO_DOMINIO_v1.4_2026-10-28.md), [v1.3](../../historial/CONTEXTO_DOMINIO_v1.3_2026-10-21.md), [v1.2](../../historial/CONTEXTO_DOMINIO_v1.2_2026-10-20.md) |
+| [Modelo conceptual v1.1](Modelo%20de%20datos/Modelo_Conceptual_Core_v1.1.md) y [texto para CasER v1.1](Modelo%20de%20datos/Especificacion_Core_CasER_v1.1.md) | Modelo de datos ER: Rol (D-22), auditoría (D-21), 3NF; proyecto CasER "Modelo conceptual - Core Exoma v1.1" | [v1.0](Modelo%20de%20datos/Modelo_Conceptual_Core_v1.0.md), [texto v1.0](Modelo%20de%20datos/Especificacion_Core_CasER_v1.0.md) |
 | [Trazabilidad](TRAZABILIDAD_CAMBIOS_2026-10-21.md) | Episodios, símbolos/impactos, fuente y comprobaciones | Identificadores históricos conservados |
 | [Instrucciones v1.1](../../AGENTS.md) | Reglas de trabajo y precedencia actualizadas | [v1.0](../../historial/AGENTS_v1.0_2026-10-08.md) |
 | [Guion v1.2](../Prototipo/GUION_VIDEO_BIOINFORMATICO_GERENTE_MEDICO.md) | Narración y referencias actualizadas | Historial de cambios al pie |

@@ -1,0 +1,32 @@
+<!doctype html>
+<!--
+  Swagger UI de la API publicada en Supabase (CONTRATO_API.md, «Documentación interactiva»).
+  Supabase entrega el HTML de las Edge Functions como text/plain, así que {base}/terminologia/docs
+  se ve como código fuente en *.supabase.co. Esta página se abre con doble clic (o desde cualquier
+  servidor) y lee la especificación publicada, que tiene CORS abierto.
+-->
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>API SNOMED — Swagger</title>
+    <!-- Los integrity son de swagger-ui-dist 5.17.14: si cambia la versión, hay que recalcularlos -->
+    <!-- (si no coinciden, el navegador no carga la página). -->
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css"
+          integrity="sha384-wxLW6kwyHktdDGr6Pv1zgm/VGJh99lfUbzSn6HNHBENZlCN7W602k9VkGdxuFvPn" crossorigin="anonymous" />
+  </head>
+  <body>
+    <div id="swagger-ui"></div>
+    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"
+            integrity="sha384-wmyclcVGX/WhUkdkATwhaK1X1JtiNrr2EoYJ+diV3vj4v6OC5yCeSu+yW13SYJep" crossorigin="anonymous"></script>
+    <script>
+      // forceFunctionRegion: la especificación también se pide a us-east-1 (API-19, API-23)
+      window.ui = SwaggerUIBundle({
+        url: "https://hwmpslajqivdqeaylhdc.supabase.co/functions/v1/terminologia/openapi.json?forceFunctionRegion=us-east-1",
+        dom_id: "#swagger-ui",
+        persistAuthorization: true, // la clave sobrevive a recargar la página (queda en este navegador)
+      });
+    </script>
+  </body>
+</html>

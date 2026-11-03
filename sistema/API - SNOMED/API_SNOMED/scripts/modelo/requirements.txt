@@ -1,0 +1,17 @@
+# Entorno aparte para recortar y verificar el modelo (SEM-01): torch y transformers pesan varios GB
+# y la API no los necesita. Son las versiones con que se generaron los archivos de huellas.json
+# (Python 3.12.10, 2026-10-28). torch se instaló en su variante CPU:
+#   python -m venv .venv-modelo
+#   .venv-modelo/Scripts/pip install -r scripts/modelo/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.14.1
+transformers==5.21.0
+huggingface_hub==2.3.0
+tokenizers==0.23.3
+onnx==1.23.2
+onnxscript==0.7.2
+onnxruntime==1.31.1
+numpy==2.5.4
+protobuf==7.36.2
+safetensors==0.8.0
+sympy==1.14.0
+sentence-transformers==6.2.0  # solo para verificar_recorte.py
