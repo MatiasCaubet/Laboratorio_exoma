@@ -1,0 +1,199 @@
+.claude/agents/analista-requerimientos.md
+.claude/agents/revisor-calidad.md
+.vscode/settings.json
+README.md
+sistema/.gitignore
+sistema/.idea/.gitignore
+sistema/.idea/.name
+sistema/.idea/inspectionProfiles/profiles_settings.xml
+sistema/.idea/misc.xml
+sistema/.idea/modules.xml
+sistema/.idea/sistema.iml
+sistema/.idea/vcs.xml
+sistema/AGENTS.md
+sistema/API - SNOMED/API_SNOMED/.env.example
+sistema/API - SNOMED/API_SNOMED/.env.supabase.example
+sistema/API - SNOMED/API_SNOMED/.gitignore
+sistema/API - SNOMED/API_SNOMED/AGENTS.md
+sistema/API - SNOMED/API_SNOMED/API_SNOMED_presentacion.pptx
+sistema/API - SNOMED/API_SNOMED/API_SNOMED_video_capas.mp4
+sistema/API - SNOMED/API_SNOMED/ESPECIFICACION_APLICACION_API_SNOMED_V5.md
+sistema/API - SNOMED/API_SNOMED/How your data gets wrapped layer by layer in the OSI model#OSIModel #Networking  #Encapsulation (1).mp4
+sistema/API - SNOMED/API_SNOMED/INSTRUCTIVO_GRUPOS.md
+sistema/API - SNOMED/API_SNOMED/MODELO_CONCEPTUAL_V5_VERSION_UNICA.md
+sistema/API - SNOMED/API_SNOMED/README.md
+sistema/API - SNOMED/API_SNOMED/api_terminologia_snomed_conceptual.jpg
+sistema/API - SNOMED/API_SNOMED/api_terminologia_snomed_fisico.jpg
+sistema/API - SNOMED/API_SNOMED/api_terminologia_snomed_logico.jpg
+sistema/API - SNOMED/API_SNOMED/apps/__init__.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/__init__.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/apps.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/controller.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/curaduria.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/glosario/coloquiales.tsv
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/importacion.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/management/__init__.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/management/commands/__init__.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/management/commands/cargar_coloquiales.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/management/commands/exportar_corpus.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/management/commands/importar_rf2.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/management/commands/indexar_vectores.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/migrations/0001_initial.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/migrations/0002_reglas_v5.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/migrations/0003_busqueda_y_vectores.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/migrations/__init__.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/models.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/normalizacion.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/schemas.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/semantica.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/services/__init__.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/services/candidato.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/services/capa1_exacta.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/services/capa2_lexica.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/services/capa3_semantica.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/services/elegibilidad.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/services/orquestador.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/subconjunto.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/__init__.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/conftest.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_auth.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_busqueda_directa.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_capa2_lexica.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_capa3_semantica.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_controller.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_corpus_modelo.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_curaduria.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_importacion.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_normalizacion.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_orquestador.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_proteccion_tests.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_reglas_v5.py
+sistema/API - SNOMED/API_SNOMED/apps/terminologia/tests/test_subconjunto.py
+sistema/API - SNOMED/API_SNOMED/config/__init__.py
+sistema/API - SNOMED/API_SNOMED/config/api.py
+sistema/API - SNOMED/API_SNOMED/config/auth.py
+sistema/API - SNOMED/API_SNOMED/config/proteccion_tests.py
+sistema/API - SNOMED/API_SNOMED/config/settings.py
+sistema/API - SNOMED/API_SNOMED/config/urls.py
+sistema/API - SNOMED/API_SNOMED/conftest.py
+sistema/API - SNOMED/API_SNOMED/docs/CONTRATO_API.md
+sistema/API - SNOMED/API_SNOMED/docs/DECISIONES.md
+sistema/API - SNOMED/API_SNOMED/docs/IMPORTACION.md
+sistema/API - SNOMED/API_SNOMED/docs/MODELO_DATOS.md
+sistema/API - SNOMED/API_SNOMED/docs/PO_PREGUNTAS.md
+sistema/API - SNOMED/API_SNOMED/docs/swagger.html
+sistema/API - SNOMED/API_SNOMED/manage.py
+sistema/API - SNOMED/API_SNOMED/poetry.lock
+sistema/API - SNOMED/API_SNOMED/pyproject.toml
+sistema/API - SNOMED/API_SNOMED/scripts/modelo/huellas.json
+sistema/API - SNOMED/API_SNOMED/scripts/modelo/recortar_vocabulario.py
+sistema/API - SNOMED/API_SNOMED/scripts/modelo/requirements.txt
+sistema/API - SNOMED/API_SNOMED/scripts/modelo/verificar_recorte.py
+sistema/API - SNOMED/API_SNOMED/scripts/modelo/verificar_storage.py
+sistema/API - SNOMED/API_SNOMED/scripts/programar_calentamiento.py
+sistema/API - SNOMED/API_SNOMED/scripts/prueba_punta_a_punta.py
+sistema/API - SNOMED/API_SNOMED/snomed_v5_postgresql.sql
+sistema/API - SNOMED/API_SNOMED/snomed_v5_pruebas.sql
+sistema/API - SNOMED/API_SNOMED/supabase/config.toml
+sistema/API - SNOMED/API_SNOMED/supabase/functions/terminologia/app.ts
+sistema/API - SNOMED/API_SNOMED/supabase/functions/terminologia/codificador.ts
+sistema/API - SNOMED/API_SNOMED/supabase/functions/terminologia/deno.json
+sistema/API - SNOMED/API_SNOMED/supabase/functions/terminologia/deno.lock
+sistema/API - SNOMED/API_SNOMED/supabase/functions/terminologia/descarga.ts
+sistema/API - SNOMED/API_SNOMED/supabase/functions/terminologia/index.ts
+sistema/API - SNOMED/API_SNOMED/supabase/functions/terminologia/orquestador.ts
+sistema/API - SNOMED/API_SNOMED/supabase/functions/terminologia/repositorio.ts
+sistema/API - SNOMED/API_SNOMED/supabase/functions/terminologia/semantica.ts
+sistema/API - SNOMED/API_SNOMED/supabase/functions/terminologia/tipos.ts
+sistema/API - SNOMED/API_SNOMED/supabase/functions/tests/terminologia_test.ts
+sistema/API - SNOMED/video_capas/.gitignore
+sistema/API - SNOMED/video_capas/audio/generar_audio.py
+sistema/API - SNOMED/video_capas/package-lock.json
+sistema/API - SNOMED/video_capas/package.json
+sistema/API - SNOMED/video_capas/src/Root.tsx
+sistema/API - SNOMED/video_capas/src/Video.tsx
+sistema/API - SNOMED/video_capas/src/datos.ts
+sistema/API - SNOMED/video_capas/src/estilo.ts
+sistema/API - SNOMED/video_capas/src/index.ts
+sistema/API - SNOMED/video_capas/src/tiempos.json
+sistema/API - SNOMED/video_capas/tsconfig.json
+sistema/CONTEXTO_DOMINIO.md
+sistema/DECISIONES.md
+"sistema/Documentaci\303\263n de requerimientos/Fuentes/Entrevista_Product Owner.m4a"
+"sistema/Documentaci\303\263n de requerimientos/Fuentes/Transcripcion_entrevista/Entrevista_Product Owner.json"
+"sistema/Documentaci\303\263n de requerimientos/Fuentes/Transcripcion_entrevista/Entrevista_Product Owner.srt"
+"sistema/Documentaci\303\263n de requerimientos/Fuentes/Transcripcion_entrevista/Entrevista_Product Owner.tsv"
+"sistema/Documentaci\303\263n de requerimientos/Fuentes/Transcripcion_entrevista/Entrevista_Product Owner.txt"
+"sistema/Documentaci\303\263n de requerimientos/Fuentes/Transcripcion_entrevista/Entrevista_Product Owner.vtt"
+"sistema/Documentaci\303\263n de requerimientos/Fuentes/Transcripcion_entrevista/Entrevista_Product Owner_roles.txt"
+"sistema/Documentaci\303\263n de requerimientos/Fuentes/Transcripcion_entrevista/Entrevista_Product Owner_roles.vtt"
+"sistema/Documentaci\303\263n de requerimientos/Fuentes/Transcripcion_entrevista/correccion nombres.py"
+"sistema/Documentaci\303\263n de requerimientos/Fuentes/Uso_de_Work_Breakdown_Structure_para_rel.pdf"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/ACLARACIONES_PO_2026-10-21.md"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/Analisis_Requerimientos_Laboratorio_Exoma (1).pdf"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/Analisis_Requerimientos_Laboratorio_Exoma_v1.1.md"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/ESPECIFICACION_VIGENTE.md"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/Escenarios_Leite.pdf"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/Escenarios_Leite_v1.1.md"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/LEL_Laboratorio_Exoma_Clinico_v3.1.pdf"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/LEL_Laboratorio_Exoma_Clinico_v3.2.md"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/Modelo de datos/Especificacion_Core_CasER_v1.0.md"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/Modelo de datos/Especificacion_Core_CasER_v1.1.md"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/Modelo de datos/Modelo_Conceptual_Core_v1.0.md"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/Modelo de datos/Modelo_Conceptual_Core_v1.1.md"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/Prototipo_Laboratorio_Exoma_v2.html"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/TRAZABILIDAD_CAMBIOS_2026-10-21.md"
+"sistema/Documentaci\303\263n de requerimientos/Productos de especificaci\303\263n de requerimientos/WBS.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/2026-10-11 20-39-35.mp4"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/2026-10-11 20-42-37.mp4"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/2026-10-11 20-46-57.mp4"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/2026-10-11 20-49-38.mp4"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/2026-10-11 20-50-54.mp4"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Admin_Bandeja.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Admin_Envios.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Admin_Muestras.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Admin_Presupuestos.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Bio_Bandeja.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Bio_Informados.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Bio_Variantes.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/GUION_VIDEO_BIOINFORMATICO_GERENTE_MEDICO.md"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Gerente_Catalogo.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Gerente_Cupones.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Main.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Medico_AltaEstudio.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Medico_AltaPaciente.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Medico_Cupones.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Medico_MisEstudios.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Paciente_Historial.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Paciente_Perfil.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Paciente_Presupuesto.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Paciente_Turno.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/README.md"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Transportista_Parada.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Transportista_Ruta.dc.html"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Video Bioinformatico Gerente Medico.mp4"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Video Grupo 4 - prototipo de soluci\303\263n.mp4"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Video_Administrativo_Transportista_Windows.mp4"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Video_Medico_Tratante_Unificado_Windows.mp4"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/Video_Paciente_Hans_Unificado_Windows.mp4"
+"sistema/Documentaci\303\263n de requerimientos/Prototipo/canvas.json"
+sistema/app/.env.example
+sistema/app/.gitignore
+sistema/app/Estructura_Repositorio_Exoma.md
+sistema/app/config/__init__.py
+sistema/app/config/asgi.py
+sistema/app/config/settings.py
+sistema/app/config/urls.py
+sistema/app/config/wsgi.py
+sistema/app/manage.py
+sistema/app/poetry.lock
+sistema/app/pyproject.toml
+sistema/app/usuarios/__init__.py
+sistema/historial/AGENTS_v1.0_2026-10-08.md
+sistema/historial/CONTEXTO_DOMINIO_v1.2_2026-10-20.md
+sistema/historial/CONTEXTO_DOMINIO_v1.3_2026-10-21.md
+sistema/historial/CONTEXTO_DOMINIO_v1.4_2026-10-28.md
+sistema/historial/DECISIONES_v1.1_2026-10-20.md
+sistema/historial/DECISIONES_v1.2_2026-10-21.md
+sistema/historial/DECISIONES_v1.3_2026-10-28.md
+sistema/historial/WBS_v1.0_2026-10-21.html
