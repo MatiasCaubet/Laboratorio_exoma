@@ -1,25 +1,33 @@
 # AGENTS.md — Estudio TTPS / Laboratorio de exoma clínico
 
-**Versión:** 1.1 · **Fecha:** 2026-10-21 · **Estado:** instrucciones propuestas; reglas actualizadas por aclaraciones posteriores del PO. Rutas de §2 actualizadas a la nueva estructura del repositorio el mismo día. [Historial v1.0](historial/AGENTS_v1.0_2026-10-08.md).
+**Versión:** 1.3 · **Fecha:** 2026-11-07 · **Estado:** instrucciones propuestas; reglas actualizadas por aclaraciones posteriores del PO. v1.3 registra la tecnología del frontend (React + Vite, instrucción del usuario del 2026-11-07) y la fuente de la cátedra «TTPS 2026 - Módulos adicionales.pdf» (DECISIONES D-23–D-25); actualiza en §7 los resúmenes de P-19 y FedEx según D-23/D-24, sin agregar reglas nuevas. [v1.2](historial/AGENTS_v1.2_2026-11-07.md). v1.2 agrega la jerarquía de instrucciones (§10), actualiza el árbol de §2, fija la consulta previa a `analista-requerimientos` en tareas del backend (§10) y reubica `Estructura_Repositorio_Exoma.md` en `sistema/` (instrucción del usuario del 2026-11-07); no cambia reglas de dominio. Historial: [v1.1](historial/AGENTS_v1.1_2026-10-21.md), [v1.0](historial/AGENTS_v1.0_2026-10-08.md).
+
+**Documento padre de instrucciones.** Este archivo rige el dominio y la documentación de requerimientos. `app/AGENTS.md` es su documento hijo técnico y se subordina a él; ver §10.
 
 ## 1. Misión y alcance
 Asistir en la ingeniería de requerimientos del **sistema core del laboratorio central de exoma clínico de La Plata**, desde el alta del paciente y estudio por un médico tratante hasta la publicación del informe individual. Modelar el **macrosistema**, incluyendo interacciones externas relevantes, sin atribuir al core la implementación de operaciones físicas o procesos internos tercerizados. No confundir necesidades del dominio con funcionalidades implementables del core.
 
 ## 2. Documentos obligatorios
-Rutas relativas a `sistema/`, según la estructura del repositorio del 21/10/2026 (ver [Estructura del repositorio](app/Estructura_Repositorio_Exoma.md)):
+Rutas relativas a `sistema/`, según la estructura del repositorio del 07/11/2026 (ver [Estructura del repositorio](Estructura_Repositorio_Exoma.md)):
 
 ```text
 sistema/
-├── AGENTS.md, CONTEXTO_DOMINIO.md, DECISIONES.md      # documentos operativos
+├── AGENTS.md, CONTEXTO_DOMINIO.md, DECISIONES.md      # documentos operativos (AGENTS.md = padre, §10)
+├── CLAUDE.md                                          # puntero de Claude Code hacia este archivo
+├── Estructura_Repositorio_Exoma.md                    # organización del repositorio
 ├── Documentación de requerimientos/
 │   ├── Fuentes/                                       # fuentes primarias y metodológicas
 │   ├── Productos de especificación de requerimientos/ # LEL, escenarios, análisis, aclaraciones, WBS
 │   └── Prototipo/                                     # maquetas .dc.html, README, guion y videos
-├── API - SNOMED/                                      # proyecto de la API SNOMED (la release RF2 no se versiona)
+├── API - SNOMED/                                      # API SNOMED (D-09; release RF2 no versionada); fuera de §10
 ├── app/                                               # backend Django + Ninja
-├── frontend/                                          # vacía: tecnología a definir
+│   ├── AGENTS.md, CLAUDE.md                           # documento hijo técnico (§10) y su puntero
+│   └── docs/guias/, plans/, skills/                   # guías, planes y skills del backend
+├── frontend/                                          # React + Vite (decisión del 2026-11-07); sin inicializar
 └── historial/                                         # versiones anteriores de documentos operativos y WBS
 ```
+
+En la raíz del repositorio (fuera de `sistema/`): `.claude/agents/` y `.opencode/agents/` (subagentes, copias sincronizadas) y `.opencode/config.jsonc` (carga instrucciones en orden padre → hija).
 
 Leer los documentos disponibles **antes** de crear o modificar artefactos. `PROD/` abrevia `Documentación de requerimientos/Productos de especificación de requerimientos/` y `FUENTES/` abrevia `Documentación de requerimientos/Fuentes/`:
 
@@ -30,7 +38,7 @@ Leer los documentos disponibles **antes** de crear o modificar artefactos. `PROD
 - `DECISIONES.md`: aclaraciones y acuerdos vigentes, distinguiendo su procedencia y grado de certeza.
 - `CONTEXTO_DOMINIO.md`: mapa de conceptos, flujo y alcance; documento derivado de consulta rápida.
 
-Fuentes primarias y metodológicas. Su lugar es `FUENTES/`; hoy están el audio de la entrevista (`Entrevista_Product Owner.m4a`), su transcripción automática sin revisar en `Transcripcion_entrevista/` (WhisperX: .txt/.srt/.vtt/.tsv/.json y versiones `_roles` con hablantes renombrados; incorporada el 2026-10-23, no es la entrevista etiquetada F3) y el artículo de WBS. Las seis siguientes **no están en el repositorio**:
+Fuentes primarias y metodológicas. Su lugar es `FUENTES/`; hoy están `TTPS 2026 - Módulos adicionales.pdf` (material de la cátedra con los diez módulos externos; no es aclaración del PO; ver DECISIONES D-23–D-25), el audio de la entrevista (`Entrevista_Product Owner.m4a`), su transcripción automática sin revisar en `Transcripcion_entrevista/` (WhisperX: .txt/.srt/.vtt/.tsv/.json y versiones `_roles` con hablantes renombrados; incorporada el 2026-10-23, no es la entrevista etiquetada F3) y el artículo de WBS. Las seis siguientes **no están en el repositorio**:
 
 - `FUENTES/download.pdf`: fuente metodológica proporcionada para **escenarios de Leite**; consultar directamente formato, definiciones y restricciones antes de redactar escenarios. No presumir que este AGENTS.md transcribe toda su gramática.
 - `FUENTES/EBNF LEL (2).pdf`: artículo Roldán Valdiviezo y Antonelli (2024), gramática para símbolos del LEL (sujeto, objeto, verbo y estado).
@@ -82,7 +90,7 @@ Para reglas de **formato y notación**, las fuentes metodológicas respectivas m
 
 ## 7. Reglas de dominio que no pueden perderse
 - Médico tratante es el único que da de alta un estudio. Paciente puede tener varios estudios, cada uno en un solo estado a la vez.
-- Médico registra Síntomas; El sistema consulta API y autocompleta Patología sospechada sin exigir ingreso manual como origen. No es diagnóstico definitivo. Identidad/contrato y respuestas cero/múltiples: P-19.
+- Médico registra Síntomas; El sistema consulta API y autocompleta Patología sospechada sin exigir ingreso manual como origen. No es diagnóstico definitivo. Identidad: CDSS (D-23); El sistema conserva V01. Endpoint, cero/múltiples coincidencias, respuesta «no compatible» y confirmación médica: P-19.
 - Todos los Genes de Patologías incluidas son obligatorios mientras alguna los requiera; Genes adicionales opcionales. Hallazgos secundarios como solicitud global del conjunto completo, distinta de resultados encontrados. Retiro de Patología P-21; catálogo P-22 y costo P-04. Integridad backend CT-02.
 - Información familiar distinta del Familiograma: cambiar el origen desactualiza la representación; obtener una actual antes de mostrarla como tal. Momento P-20; marca/versiones es CT-01, no tecnología fijada.
 - Validación descrita: síntoma cardinal o al menos dos síntomas secundarios; **tensión abierta** para sospecha familiar asintomática.
@@ -97,7 +105,7 @@ Para reglas de **formato y notación**, las fuentes metodológicas respectivas m
 - Bandeja inicial del Administrativo por actividades/cantidades, acceso a elementos/detalle; catálogo, compartida/asignada e intervención ministerial P-23. Ministerio conserva integración automática; Administrador general pendiente.
 - Cupones: Gerente crea conjuntamente cantidad con porcentaje y asigna por grupo/cantidad a Médico registrado interno sin Ministerio. Médico asigna digitalmente una unidad al Paciente y reduce disponibilidad; asignar no es aplicar al Pago. Límites/fijo adicional/obra social/vigencias P-07.
 - Acceso médico: **Estudios de mis pacientes**, sin cambio de entidad ni permisos.
-- CSV al Ministerio y PDF de autorización; FedEx retira mediante URL programada; lote sellado no se reabre.
+- CSV al Ministerio y PDF de autorización; El sistema programa el retiro y consulta la URL de estado que devuelve FedEx (D-24); lote sellado no se reabre.
 - Mantener diferenciados **En viaje a la Facility de secuenciación → Siendo procesado en la Facility de secuenciación → Datos crudos recibidos desde la Facility de secuenciación → En análisis de un bioinformático**. Señal de recepción/inicio P-03. Nombre genérico confirmado D-14; etiquetas completas normalizadas N-01.
 - Datos crudos por estudio; bioinformático toma el estudio, procesa fuera del core y carga variantes; PDF de informe individual y avisos.
 - Reanálisis del exoma sin nueva extracción, costo/inicio pendientes. Formulación histórica de quinta inasistencia sustituida por D-16: **cantidad de inasistencias > 5**, retorno a pago confirmado; cinco no dispara, sexta sí. Cancelación distinta. Contador, actor, reinicio, obra social y tratamiento económico P-10.
@@ -114,3 +122,28 @@ Para reglas de **formato y notación**, las fuentes metodológicas respectivas m
 Solicitar al agente: «Leé `AGENTS.md`, `DECISIONES.md`, `CONTEXTO_DOMINIO.md` y todas las fuentes referenciadas. Primero enumerá documentos accesibles, reglas metodológicas obligatorias, divergencias y puntos abiertos. No generes ni reescribas LEL o escenarios hasta confirmar que consultaste las fuentes metodológicas. Mantené trazabilidad de las decisiones».
 
 **Este archivo es una instrucción de uso:** no reemplaza el contexto interno de una conversación anterior ni garantiza por sí solo su lectura automática por cualquier plataforma.
+
+## 10. Jerarquía de instrucciones
+Instrucción del usuario del 2026-11-07 (decisión del proyecto, §3.1): la documentación de dominio es padre y `app/AGENTS.md` es hija técnica; API SNOMED queda fuera de la jerarquía; `Estructura_Repositorio_Exoma.md` pasa a `sistema/`. Las reglas de convivencia y los flujos de lectura de esta sección son **criterio derivado propuesto** para aplicar esa instrucción, no dictados literalmente por el usuario, salvo dos puntos del flujo del backend que el usuario aprobó el mismo día: la consulta a `analista-requerimientos` antes de implementar y la aprobación final de `revisor-calidad` después del ciclo técnico.
+
+```text
+Nivel 0 · padre (dominio)   sistema/AGENTS.md
+                            ├── DECISIONES.md, CONTEXTO_DOMINIO.md
+                            ├── Documentación de requerimientos/ (índice: PROD/ESPECIFICACION_VIGENTE.md)
+                            └── Estructura_Repositorio_Exoma.md
+Nivel 1 · hija (técnica)    sistema/app/AGENTS.md
+                            └── app/docs/guias/, app/plans/, app/skills/
+Fuera de la jerarquía       sistema/API - SNOMED/API_SNOMED/AGENTS.md (proyecto aparte, con instrucciones propias)
+```
+
+`CLAUDE.md` de cada nivel solo importa su `AGENTS.md` (`@AGENTS.md`) para que Claude Code lo cargue; no agrega reglas. El padre llega a las tareas del backend por `sistema/CLAUDE.md`, que se carga junto con el de la hija.
+
+Reglas de convivencia:
+1. **Qué y cómo.** El padre define el dominio, los requisitos y la precedencia de fuentes (§3). La hija define stack, convenciones, comandos y flujo de revisión técnica. La hija no reescribe reglas de dominio: las referencia por identificador (D-xx, P-xx, CT-xx, N-xx, símbolo LEL, ESC-xx).
+2. **Conflictos.** Ante una contradicción entre hija y padre prevalece el padre. No se resuelve en silencio: se señala y, si impide avanzar, se pide definición, como indica §3.
+3. **Decisiones técnicas.** Las decisiones propias de la app que no son de dominio se registran en la hija como *Criterio técnico derivado* (§4), sin atribuirlas al PO. Si una decisión técnica revela un vacío de dominio, se registra como pendiente en `DECISIONES.md`, no en la hija.
+4. **Dependencia en un solo sentido.** El padre no depende de documentos de la hija; la hija cita al padre.
+
+Flujo de lectura:
+- **Tarea de requerimientos** (LEL, escenarios, análisis, DECISIONES/CONTEXTO, prototipos): este archivo → `PROD/ESPECIFICACION_VIGENTE.md` → `PROD/ACLARACIONES_PO_2026-10-21.md` → `DECISIONES.md` y `CONTEXTO_DOMINIO.md` → productos vigentes. No requiere leer la hija.
+- **Tarea del backend:** este archivo (§3 precedencia, §4 evidencia, §5 vocabulario, §7 reglas de dominio) → `DECISIONES.md` (D/P/CT aplicables) → `app/AGENTS.md` → guía o plan del backend que corresponda. Antes de implementar se consulta al subagente `analista-requerimientos`, que recorre el resto de la documentación de requerimientos; el ciclo técnico de revisión y corrección lo define `app/AGENTS.md` y termina, como todo artefacto, en la aprobación de `revisor-calidad`.

@@ -1,9 +1,9 @@
 # CLAUDE.md — Backend sistema/app/
 
-Instrucciones de trabajo del backend en `sistema/app/AGENTS.md`.
+Puntero del nivel hijo. No duplicar contenido: este archivo solo importa `sistema/app/AGENTS.md`. El padre `sistema/AGENTS.md` llega por `sistema/CLAUDE.md`, que Claude Code carga junto con este.
 
-No duplicar contenido. Para correr, testear, convenciones y qué no tocar ver `sistema/app/AGENTS.md`.
+Orden de lectura:
+1. `sistema/AGENTS.md` — padre: dominio, precedencia de fuentes y jerarquía (§10). Prevalece ante conflicto.
+2. `sistema/app/AGENTS.md` — hija: cómo correr, testear, convenciones, flujo de trabajo y calidad, qué no tocar.
 
-Guías técnicas: `sistema/app/docs/guias/revision.md` y `sistema/app/docs/guias/correccion.md`.
-
-Fuentes de dominio: `sistema/AGENTS.md`, `sistema/DECISIONES.md`, `sistema/CONTEXTO_DOMINIO.md`.
+@AGENTS.md

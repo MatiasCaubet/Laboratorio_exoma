@@ -14,10 +14,10 @@
 
 Todo el proyecto está en `sistema/`:
 
-- `AGENTS.md`, `CONTEXTO_DOMINIO.md` y `DECISIONES.md`: instrucciones de trabajo, mapa de dominio y registro de decisiones y pendientes.
+- `AGENTS.md`, `CONTEXTO_DOMINIO.md` y `DECISIONES.md`: instrucciones de trabajo, mapa de dominio y registro de decisiones y pendientes. `AGENTS.md` es el documento **padre** de instrucciones; `app/AGENTS.md` es su **hijo** técnico (ver «Jerarquía de instrucciones» en `AGENTS.md`).
 - `Documentación de requerimientos/`: `Fuentes/` (audio de la entrevista, su transcripción automática y artículo de WBS; ahí van las fuentes metodológicas que faltan), `Productos de especificación de requerimientos/` (LEL, escenarios de Leite, análisis, aclaraciones del PO y trazabilidad; el índice es `ESPECIFICACION_VIGENTE.md`) y `Prototipo/` (maquetas por actor).
 - `API - SNOMED/`: proyecto de la API de terminología SNOMED en `API_SNOMED/` (Django + Ninja, modelo V5). La release RF2 de SNOMED CT no se versiona (`sistema/.gitignore`): cada integrante la descarga por separado.
-- `app/`: backend Django + Django Ninja. Su organización está en `app/Estructura_Repositorio_Exoma.md`.
+- `app/`: backend Django + Django Ninja. Su organización está en `Estructura_Repositorio_Exoma.md`.
 - `frontend/`: interfaz; todavía vacía, con tecnología a definir.
 - `historial/`: versiones anteriores de los documentos operativos y del WBS.
 
@@ -25,7 +25,12 @@ Todo el proyecto está en `sistema/`:
 ├── .claude/
 │   └── agents/
 │       ├── analista-requerimientos.md
+│       ├── corrector-backend.md
+│       ├── revisor-backend.md
 │       └── revisor-calidad.md
+├── .opencode/
+│   ├── config.jsonc
+│   └── agents/                  # copias sincronizadas de .claude/agents/
 ├── README.md
 └── sistema/
     ├── .idea/
@@ -39,13 +44,21 @@ Todo el proyecto está en `sistema/`:
     │   └── vcs.xml
     ├── .gitignore
     ├── AGENTS.md
+    ├── CLAUDE.md
     ├── CONTEXTO_DOMINIO.md
     ├── DECISIONES.md
+    ├── Estructura_Repositorio_Exoma.md
     │
     ├── historial/
     │   ├── AGENTS_v1.0_2026-10-08.md
+    │   ├── AGENTS_v1.1_2026-10-21.md
+    │   ├── app_AGENTS_v1.0_2026-11-04.md
     │   ├── CONTEXTO_DOMINIO_v1.2_2026-10-20.md
+    │   ├── CONTEXTO_DOMINIO_v1.3_2026-10-21.md
+    │   ├── CONTEXTO_DOMINIO_v1.4_2026-10-28.md
     │   ├── DECISIONES_v1.1_2026-10-20.md
+    │   ├── DECISIONES_v1.2_2026-10-21.md
+    │   ├── DECISIONES_v1.3_2026-10-28.md
     │   └── WBS_v1.0_2026-10-21.html
     │
     ├── API - SNOMED/
@@ -120,7 +133,19 @@ Todo el proyecto está en `sistema/`:
     ├── app/
     │   ├── .env.example
     │   ├── .gitignore
-    │   ├── Estructura_Repositorio_Exoma.md
+    │   ├── AGENTS.md            # documento hijo (técnico) de sistema/AGENTS.md
+    │   ├── CLAUDE.md
+    │   ├── README.md
+    │   ├── docs/
+    │   │   ├── README.md
+    │   │   └── guias/
+    │   │       ├── correccion.md
+    │   │       └── revision.md
+    │   ├── plans/
+    │   │   ├── README.md
+    │   │   └── plantilla.md
+    │   ├── skills/
+    │   │   └── README.md
     │   ├── manage.py
     │   ├── poetry.lock
     │   ├── pyproject.toml
@@ -155,7 +180,7 @@ Todo el proyecto está en `sistema/`:
         │   ├── Escenarios_Leite.pdf
         │   ├── ESPECIFICACION_VIGENTE.md
         │   ├── LEL_Laboratorio_Exoma_Clinico_v3.1.pdf
-        │   ├── LEL_Laboratorio_Exoma_Clinico_v3.2.html
+        │   ├── LEL_Laboratorio_Exoma_Clinico_v3.2.md
         │   ├── Prototipo_Laboratorio_Exoma_v2.html
         │   ├── TRAZABILIDAD_CAMBIOS_2026-10-21.md
         │   └── WBS.html

@@ -179,7 +179,7 @@ sistema/DECISIONES.md
 "sistema/Documentaci\303\263n de requerimientos/Prototipo/canvas.json"
 sistema/app/.env.example
 sistema/app/.gitignore
-sistema/app/Estructura_Repositorio_Exoma.md
+sistema/Estructura_Repositorio_Exoma.md
 sistema/app/config/__init__.py
 sistema/app/config/asgi.py
 sistema/app/config/settings.py

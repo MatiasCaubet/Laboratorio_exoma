@@ -1,5 +1,7 @@
 # DECISIONES.md — Registro de decisiones y cuestiones abiertas
 
+**Versión 1.5 · 2026-11-07.** Registra tres decisiones del proyecto sobre los módulos externos de la cátedra (D-23 a D-25) y siete pendientes que aparecieron al conciliar el modelo de datos v1.3 (P-26 a P-32), y reformula P-19. Propagado el mismo día a `CONTEXTO_DOMINIO.md` v1.6 y a `ESPECIFICACION_VIGENTE.md`. Queda pendiente revisar la redacción de V14, S17, O35, ESC-21 y ESC-22 por D-24. Fuente nueva: `Documentación de requerimientos/Fuentes/TTPS 2026 - Módulos adicionales.pdf` (material de la cátedra, **no** aclaración del PO), con diez módulos externos: 1 Familiograma, 2 Términos médicos SNOMED (grupo 4), 3 Vouchers, 4 CDSS, 5 Apigen, 6 Obras sociales, 7 Avisos, 8 Chatbot, 9 Optimización de recorrido y 10 FedEx. Se conserva [v1.4 del 01/11/2026](historial/DECISIONES_v1.4_2026-11-01.md).
+
 **Versión 1.4 · 2026-11-01.** Agrega dos decisiones sobre el modelo de datos:
 - **D-21:** cambio de requerimiento del PO sobre fechas de auditoría, comunicado por el usuario.
 - **D-22:** decisión del equipo sobre roles de usuario y normalización.
@@ -50,6 +52,16 @@ Todas las filas siguientes son **Firme** por PO-20261021. Los detalles, sustituc
 
 **Criterios técnicos derivados:** CT-01 marca/versión posible para actualidad del Familiograma; CT-02 integridad de genes en backend y gen compartido; CT-03 revisar contratos antes de renombres futuros; CT-04 exclusividad de Muestra por lote; CT-05 capacidad ante concurrencia; CT-06 no superar disponibilidad de Cupones; CT-07 exclusividad concurrente de unidad. No son decisiones de tecnología del PO. Detalle en PO-20261021.
 
+## Decisiones sobre los módulos externos de la cátedra (2026-11-07)
+
+Instrucciones del usuario (Matías Caubet) del 2026-11-07. Son decisiones del proyecto (AGENTS §3.1), no del PO. Surgen de contrastar el PDF de módulos adicionales con el nivel 0, a partir de la consulta de Fase 0 a `analista-requerimientos`.
+
+| ID | Decisión vigente | Procedencia / evidencia | Efecto |
+|---|---|---|---|
+| D-23 | **CDSS (módulo 4) y validación clínica.** El sistema conserva su propia validación V01 (síntoma cardinal o al menos dos síntomas secundarios) con el catálogo del Gerente médico. Usa el CDSS solo como fuente de la Patología sospechada (D-10). | Instrucción del usuario, 2026-11-07. El CDSS exige al menos un síntoma cardinal y devuelve «no compatible con patologías lisosomales», lo que contradice V01, O17–O20, ESC-51/52 y PO-20261021 §1. | No sustituye V01 ni ESC-51/52. La identidad del módulo deja de ser incierta: P-19 se reformula y conserva el tratamiento de la respuesta (cero o múltiples coincidencias, la respuesta «no compatible» y la confirmación o descarte médico). El caso familiar asintomático sigue en P-01; quién configura la estrategia, en P-28. |
+| D-24 | **FedEx (módulo 10).** Se adopta el contrato de la cátedra: El sistema programa el retiro enviando día, hora y lugar, y guarda la URL que devuelve FedEx para consultar el estado del retiro. El paso a «En viaje a la Facility de secuenciación» se obtiene de ese estado. | Instrucción del usuario, 2026-11-07. Invierte el sentido de lo documentado: el Administrativo entrega a FedEx una URL del Sample set y FedEx la impacta al retirar. Afecta a V14 pasos 3–4, S17 I2, O35 I8 e I16, ESC-21 ep. 4 y su recurso «URL del Sample set», ESC-22 ep. 1–2 y CONTEXTO_DOMINIO §10. | Sustituye la entrega de una URL del laboratorio a FedEx. Se conservan la franja de 9 a 18, el Sample set sellado como paquete independiente y la programación a cargo del Administrativo (ESC-21). V14, S17, O35, ESC-21 y ESC-22 quedan señalados para revisar su redacción, sin reescribirlos en esta versión. |
+| D-25 | **Obras sociales (módulo 6).** El catálogo de obras sociales se obtiene del módulo. El Administrativo del laboratorio central sigue gestionando la autorización y registrando la decisión Autorizada o Rechazada (ESC-14, ESC-39). El sistema no toma la decisión desde la web del módulo. Si El sistema invoca el alta del estudio en el módulo queda pendiente (P-32). | Instrucción del usuario, 2026-11-07. El módulo propone que la obra social decida desde su web, lo que difiere de V05, ESC-14 y D-20. | Conserva D-20 y ESC-14. El % de cobertura que informa el módulo se guarda como dato del catálogo, **sin aplicarlo al cobro**: la cobertura parcial sigue pendiente (P-06, R-02). El módulo no ofrece un canal de reclamo, en línea con P-25. |
+
 ## Reglas respaldadas pero con riesgos de interpretación
 | ID | Aspecto | Fuente | Cuidado al modelar |
 |---|---|---|---|
@@ -81,13 +93,20 @@ Todas las filas siguientes son **Firme** por PO-20261021. Los detalles, sustituc
 | P-16 | Origen/formato del aviso automático de extracción; identificación y duplicados | LEL v3.1 pp. 12/53; análisis anterior zona gris 9 |
 | P-17 | Quién comunica Muestra inutilizable y en qué punto, sin procesos internos de Facility | LEL v3.1 pp. 40/53 |
 | P-18 | Actor del cierre físico y señal que registra sellado del lote | LEL v3.1 p. 53 |
-| P-19 | API de Patologías: identidad, endpoint, respuesta, cero/múltiples coincidencias y confirmación/descarte médico | PO-20261021 §1; no atribuir a SNOMED |
+| P-19 | API de Patologías: tratamiento de la respuesta, cero/múltiples coincidencias, respuesta «no compatible con patologías lisosomales» cuando V01 se cumple, y confirmación/descarte médico | PO-20261021 §1; no atribuir a SNOMED. Reformulado por D-23 (2026-11-07): la identidad es el CDSS (módulo 4 de la cátedra); su endpoint concreto llega con la clave del grupo |
 | P-20 | Nueva consulta del Familiograma inmediata al guardar o al visualizar | PO-20261021 §2 |
 | P-21 | Retiro de Patología en el nuevo flujo y tratamiento de Genes que dejan de ser obligatorios | PO-20261021 §3; sin eliminación automática supuesta |
 | P-22 | Versión del catálogo de Genes de Hallazgos secundarios | PO-20261021 §4; costo conserva P-04 |
 | P-23 | Catálogo de actividades, bandeja compartida/asignada e intervención administrativa en autorización ministerial | PO-20261021 §8; integración automática vigente |
 | P-24 | Orden de selección de Muestras y política entre varios lotes incompletos elegibles | PO-20261021 §9; no se establece un único lote abierto |
 | P-25 | Canal del reclamo a obra social, existencia de endpoint, formato y operación dentro/fuera de la aplicación | PO-20261021 §11; la transcripción referida termina sin confirmarlo |
+| P-26 | Quién arma la Orden del día y cuándo queda fija; si el orden lo propone el módulo de optimización de recorrido (deseable, P-11) | O34 I3 («El sistema pone a disposición»); ESC-19; módulo 9 de la cátedra; conciliación del modelo v1.3, 2026-11-07 |
+| P-27 | Quién da de alta y mantiene los Centros de extracción y las Provincias, y con qué dirección | O30, O34, S10; el modelo v1.3 solo tiene `ubicación`; conciliación 2026-11-07 |
+| P-28 | Quién configura la estrategia del CDSS (más síntomas, más cardinales coincidentes o menor diferencia) y cuál se usa por defecto. La estrategia de «más cardinales coincidentes» supone varios cardinales por patología, contra O11 y S08 I3 (uno solo) | Módulo 4 de la cátedra; D-23; conciliación 2026-11-07 |
+| P-29 | Umbral de edad del Tutor: el Análisis v1.1 §2.2 indica menores de 18 años con correo del tutor asociado, y el Modelo conceptual v1.1 C12 afirma que el umbral no está documentado | S04, D-22, ESC-46/59–63; conciliación 2026-11-07 |
+| P-30 | Canales de aviso: el módulo 7 ofrece WhatsApp, Telegram y mail; el Análisis v1.1 §1 deja WhatsApp fuera de alcance y los canales adicionales son la zona 27. Mientras no se decida, solo correo | O41; Análisis v1.1 §1 y §5 zona 27; conciliación 2026-11-07 |
+| P-31 | Uso de `confirmaDiagnostico` y `hallazgosSecundarios` del módulo Apigen. El core no infiere diagnóstico definitivo (O38, PO-20261021 §1) y el resultado lo consigna el Bioinformático (S06 I13); el registro de hallazgos secundarios encontrados no tiene modelo (O23) | Módulo 5 de la cátedra; S12; conciliación 2026-11-07 |
+| P-32 | Si El sistema invoca el alta del estudio en el módulo de Obras sociales (nombre del paciente y fecha) y con qué uso, dado que la decisión la registra el Administrativo | Módulo 6 de la cátedra; D-25; ESC-14 |
 
 Los restantes interrogantes de las treinta zonas grises originales se conservan con estado actualizado en [Análisis v1.1 §5](Documentaci%C3%B3n%20de%20requerimientos/Productos%20de%20especificaci%C3%B3n%20de%20requerimientos/Analisis_Requerimientos_Laboratorio_Exoma_v1.1.md#5-cuestiones-abiertas-y-antecedentes); no se consideran cerrados por no tener un ID P propio.
 
@@ -99,6 +118,8 @@ Los restantes interrogantes de las treinta zonas grises originales se conservan 
 - P-10 anterior decía «Quinta inasistencia: pérdida del pago y retorno a por pagar; fue improvisado en la entrevista» (seg. 060 según registro heredado). D-16 sustituye esa formulación por > 5 y retorno confirmado; no confirma pérdida contable, borrado ni devolución.
 - D-09 decía «Contrato pendiente» (v1.2). Desde v1.3 (2026-10-28) remite al contrato de la API (endpoint único); la redacción anterior está en la copia histórica v1.2.
 - D-22 (2026-11-01) sustituye la jerarquía Usuario → seis subtipos del modelo conceptual v1.0. Esa versión queda como antecedente en la carpeta «Modelo de datos».
+- D-24 (2026-11-07) sustituye la entrega de una URL del laboratorio a FedEx (V14 pasos 3–4, S17 I2, O35 I8/I16, ESC-21 ep. 4, ESC-22 ep. 1–2): ahora FedEx devuelve la URL de estado. La redacción anterior está en la copia histórica v1.4.
+- P-19 (v1.4) decía «identidad, endpoint, respuesta, cero/múltiples coincidencias y confirmación/descarte médico». D-23 (2026-11-07) fija la identidad (CDSS) y P-19 conserva el tratamiento de la respuesta.
 - El resto de sustituciones por documento, símbolo y escenario se detalla en PO-20261021 y la matriz. Las fuentes F1–F5/A1–A3 se preservan como referencias heredadas; no se afirma haberlas consultado en esta revisión.
 
 ## Procedimiento de cambio

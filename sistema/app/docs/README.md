@@ -1,10 +1,12 @@
 # Docs backend
 
-Documentación técnica del backend.
+Documentación técnica del backend, subordinada a `sistema/AGENTS.md` (padre) y `sistema/app/AGENTS.md` (hija).
 
 ## Guias
 - `guias/revision.md` — criterio de revisión para revisor-backend
 - `guias/correccion.md` — criterio de corrección para corrector-backend
+- `guias/modelo_datos.md` — modelo de datos v1.3 conciliado con el nivel 0: ajustes, estados y valores de negocio
+- `guias/integraciones.md` — los 10 módulos externos de la cátedra, simuladores internos y el patrón de cliente stub/HTTP
 
 Fuentes de dominio en raíz:
 `sistema/AGENTS.md`, `sistema/DECISIONES.md`, `sistema/CONTEXTO_DOMINIO.md`

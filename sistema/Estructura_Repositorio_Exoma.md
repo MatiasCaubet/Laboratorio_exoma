@@ -1,6 +1,6 @@
 # Estructura del repositorio — Laboratorio Exoma
 
-Actualizado: 21 de octubre de 2026.
+Actualizado: 21 de octubre de 2026; reubicado en `sistema/` el 7 de noviembre de 2026 (antes en `sistema/app/`). El 7 de noviembre de 2026 se fija la tecnología del frontend (instrucción del usuario).
 
 Documento de organización técnica basado en la estructura conversada. Describe la estructura objetivo; no implica que todas las carpetas estén creadas ni modifica requisitos funcionales del laboratorio. La documentación y la API SNOMED ya están organizadas como muestra el árbol; los módulos del backend y `frontend/` son la organización objetivo.
 
@@ -8,13 +8,15 @@ Documento de organización técnica basado en la estructura conversada. Describe
 
 Backend con Django + Django Ninja y ORM de Django, organizado como monolito modular: módulos funcionales con separación de responsabilidades interna. PostgreSQL es la base propuesta; el proyecto inicial utiliza SQLite hasta configurar la conexión definitiva.
 
-Frontend separado en una carpeta hermana del backend. La tecnología del frontend queda pendiente de decisión del equipo; esta estructura no presupone React ni Vue.
+Frontend separado en una carpeta hermana del backend. Tecnología del frontend: **React + Vite**, por instrucción del usuario del 7 de noviembre de 2026. Sigue la disposición, presentación y navegación de `Documentación de requerimientos/Prototipo/`.
 
 ## Árbol general
 
 ```text
 sistema/
-├── AGENTS.md                    # Instrucciones de trabajo, precedencia de fuentes y reglas de dominio
+├── AGENTS.md                    # Documento padre: instrucciones de dominio, precedencia de fuentes y jerarquía
+├── CLAUDE.md                    # Puntero para Claude Code hacia AGENTS.md
+├── Estructura_Repositorio_Exoma.md   # Este documento
 ├── CONTEXTO_DOMINIO.md          # Mapa de dominio
 ├── DECISIONES.md                # Decisiones D-xx, pendientes P-xx y criterios CT-xx
 ├── .gitignore                   # Excluye la release RF2 de SNOMED
@@ -39,7 +41,11 @@ sistema/
 ├── historial/                   # Versiones anteriores de AGENTS, CONTEXTO, DECISIONES y WBS
 │
 ├── app/                         # Backend Django + Ninja
-│   ├── Estructura_Repositorio_Exoma.md   # Este documento
+│   ├── AGENTS.md                # Documento hijo: instrucciones técnicas del backend
+│   ├── CLAUDE.md                # Puntero para Claude Code: importa app/AGENTS.md
+│   ├── docs/guias/              # Guías de revisión y corrección del backend
+│   ├── plans/                   # Planes de cambio (plantilla.md)
+│   ├── skills/                  # Skills reutilizables del backend
 │   ├── manage.py
 │   ├── pyproject.toml
 │   ├── poetry.lock
@@ -140,7 +146,7 @@ La lógica de negocio no debe depender del objeto HTTP `request`. El controlador
 
 ## Frontend
 
-Una vez elegida una aplicación frontend basada en herramientas como React o Vue, puede adoptar esta organización orientativa:
+La aplicación React + Vite adopta esta organización orientativa:
 
 ```text
 frontend/
@@ -157,7 +163,7 @@ frontend/
     └── ...punto de entrada y navegación según framework
 ```
 
-La estructura concreta se genera cuando se elija la tecnología. La clave secreta de Django y las credenciales de base de datos pertenecen exclusivamente al backend: nunca al frontend.
+La estructura concreta se genera cuando se inicialice el frontend. La clave secreta de Django y las credenciales de base de datos pertenecen exclusivamente al backend: nunca al frontend.
 
 ## Entorno y configuración
 
