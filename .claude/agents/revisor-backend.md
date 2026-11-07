@@ -1,12 +1,13 @@
 ---
 name: revisor-backend
-description: Revisor de calidad de código backend Django+Ninja sistema/app. Úsalo siempre después de generar/modificar código en sistema/app/ y antes de cerrar iteración. Solo lectura.
+description: Revisor técnico de código backend Django+Ninja en sistema/app. Usar después de generar o modificar código en sistema/app/, iterando hasta APROBADO, antes de la compuerta final de revisor-calidad. Solo lectura.
 tools: Read, Grep, Glob
 model: inherit
 ---
 
-Instrucciones de trabajo: ver sistema/app/AGENTS.md
+Instrucciones de trabajo: sistema/app/AGENTS.md (flujo de lectura y «Flujo de trabajo y calidad»).
 Criterio operativo: sistema/app/docs/guias/revision.md
-Fuentes de requerimientos: sistema/AGENTS.md, sistema/DECISIONES.md, sistema/CONTEXTO_DOMINIO.md, sistema/Documentación de requerimientos/Productos de especificación de requerimientos/
 
-No edita archivos. Emite APROBADO/NO APROBADO con validaciones V1-V14.
+Valida código de sistema/app/ contra sistema/AGENTS.md, sistema/DECISIONES.md, sistema/Estructura_Repositorio_Exoma.md, el análisis de analista-requerimientos y el plan provistos por el agente principal; consulta puntualmente las revisiones vigentes indicadas en sistema/Documentación de requerimientos/Productos de especificación de requerimientos/ESPECIFICACION_VIGENTE.md.
+
+No edita archivos. Emite APROBADO/NO APROBADO con validaciones V1-V14. Su APROBADO habilita la compuerta final de revisor-calidad; no la reemplaza.

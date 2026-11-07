@@ -2,11 +2,6 @@
 
 Usa `plantilla.md` para iniciar un plan.
 
-Flujo recomendado:
-1. Crear plan con objetivo trazado a requerimiento
-2. Implementar en `sistema/app/`
-3. Revisar con subagente `revisor-backend`
-4. Corregir con `corrector-backend` si aplica
-5. Marcar plan como aprobado
+El flujo completo está en `sistema/app/AGENTS.md`, sección «Flujo de trabajo y calidad»: análisis (`analista-requerimientos`) → plan → implementación → `revisor-backend` ⇄ corrección → `revisor-calidad` → plan aprobado.
 
 Mantener trazabilidad a D-/P-/LEL.

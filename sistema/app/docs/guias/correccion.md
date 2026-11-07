@@ -1,18 +1,20 @@
 # Guía de Corrección — Backend sistema/app/
 
-Criterio operativo para el subagente corrector-backend.
+Criterio operativo para el subagente corrector-backend, o para el agente principal cuando corrige directamente. Subordinada a `sistema/AGENTS.md` (padre; prevalece ante conflicto) y `sistema/app/AGENTS.md` («Flujo de trabajo y calidad», paso 5).
 
 ## Alcance
-Solo edita archivos explícitamente marcados por revisor-backend. No introduce requisitos nuevos ni resuelve pendientes P-xx por suposición.
+Solo edita archivos explícitamente marcados por revisor-backend o revisor-calidad. No introduce requisitos nuevos ni resuelve pendientes P-xx por suposición.
 
 ## Reglas
-- Mantener trazabilidad a `sistema/AGENTS.md`, `sistema/DECISIONES.md`, `sistema/CONTEXTO_DOMINIO.md`.
-- Respetar convenciones de `sistema/app/Estructura_Repositorio_Exoma.md`.
+- Mantener trazabilidad a `sistema/AGENTS.md` y `sistema/DECISIONES.md`.
+- Respetar convenciones de `sistema/Estructura_Repositorio_Exoma.md`.
 - No tocar `sistema/API - SNOMED/` ni documentación de requerimientos.
 - Los cambios deben quedar dentro de `sistema/app/`.
-- Después de corregir, dejar validaciones anteriores resueltas y no romper otras.
+- Resolver las validaciones fallidas sin romper otras.
+- No modificar subagentes.
 
 ## Procedimiento
-1. Recibir lista de validaciones fallidas del revisor.
-2. Aplicar correcciones mínimas necesarias.
-3. No modificar subagentes.
+1. Recibir la lista de validaciones fallidas y el número de iteración.
+2. Aplicar las correcciones mínimas necesarias.
+3. Informar al agente principal qué archivos cambiaron y qué falla resuelve cada cambio.
+4. El agente principal vuelve a invocar a revisor-backend con el número de iteración siguiente y el informe anterior. El ciclo se repite hasta APROBADO; luego sigue la compuerta final de revisor-calidad.

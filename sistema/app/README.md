@@ -12,12 +12,10 @@ poetry run python manage.py runserver
 ```
 
 ## Instrucciones de trabajo
-Ver `sistema/app/AGENTS.md` para cómo correr, testear, convenciones y qué no tocar.
+Ver `sistema/app/AGENTS.md` para cómo correr, testear, convenciones, flujo de trabajo y calidad, y qué no tocar.
 
 ## Estructura
-Ver `sistema/app/Estructura_Repositorio_Exoma.md`.
-
-Módulos propuestos: `usuarios`, `pacientes`, `estudios`, `gestion_economica`, `extracciones`, `logistica`, `resultados`, `notificaciones`, `integraciones`.
+Ver `sistema/Estructura_Repositorio_Exoma.md`.
 
 ## Documentación técnica
 `sistema/app/docs/guias/revision.md`
@@ -27,4 +25,4 @@ Módulos propuestos: `usuarios`, `pacientes`, `estudios`, `gestion_economica`, `
 `sistema/app/skills/` para instrucciones reutilizables del backend.
 
 ## Planes
-`sistema/app/plans/` — usa `plantilla.md` para cada cambio. Flujo: plan → implementación → revisor-backend → corrector-backend.
+`sistema/app/plans/` — usa `plantilla.md` para cada cambio. Flujo: ver «Flujo de trabajo y calidad» en `sistema/app/AGENTS.md`.

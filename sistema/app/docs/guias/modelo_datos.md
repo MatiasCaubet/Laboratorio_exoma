@@ -1,0 +1,129 @@
+# Guía — Modelo de datos del backend (v1.3 conciliado con el nivel 0)
+
+**Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md`. Surge de la consulta de Fase 0 a `analista-requerimientos` (plan `plans/00-fase0-conciliacion.md`).
+
+**Fuente del modelo:** imágenes `sistema/app/modelo_conceptual_-_core_exoma_v1_3_{conceptual,logico,fisico}.jpg`, dibujadas por el equipo. El modelo v1.3 **no figura en el nivel 0**, donde el vigente es v1.1. Antecedente de nivel 0: `Documentación de requerimientos/Productos de especificación de requerimientos/Modelo de datos/Modelo_Conceptual_Core_v1.1.md`.
+
+**Regla:** si el modelo v1.3 contradice el nivel 0, prevalece el nivel 0 (instrucción del usuario, 2026-11-07). Cada ajuste está trazado. Los ajustes técnicos sin respaldo de dominio se marcan **CT** (*Criterio técnico derivado*).
+
+**Estado:** el equipo está armando el modelado básico en la base. Esta guía es el insumo para escribir los models de Django. No se generan migraciones ni tablas hasta que el equipo lo indique.
+
+## 1. Ajustes al modelo v1.3
+
+| # | Elemento v1.3 | Ajuste | Referencia |
+|---|---|---|---|
+| 1 | `pago.porcentaje_cobertura?` | Se quita: aplica una cobertura parcial no definida. | P-06, R-02, D-25 |
+| 2 | `obra_social.porcentaje_cobertura` | Se conserva como dato del catálogo del módulo 6, **sin lógica de cobro**. | D-25, S21 I2, ESC-49 |
+| 3 | `pago.origen` | Hay que definir su significado. No representa la cobertura de obra social: una Autorizada se considera pagada (E04) y no genera un Pago. Pago es 0..N por Estudio y nunca se borra. | O25, E04, D-16, P-10 |
+| 3b | Registro financiero (O26) | Es Firme registrar la información financiera del Pago particular (O26 I1) y de la cobertura por Obra social (O26 I2, ESC-14 ep. 5–6). El v1.3 cubre el primero con `pago`, pero **no tiene dónde registrar la cobertura de obra social**. Queda **sin modelar / a definir** con el equipo, sin inventar importes ni cobertura parcial (P-06). | O26, ESC-12 ep. 3–4, ESC-14 ep. 5–6 |
+| 4 | `autorización.pdf_decisión_judicial?` | Se quita. El reclamo lo gestiona el Paciente; su canal es P-25. | D-20, O28, V06, ESC-40 |
+| 5 | `autorización` única por estudio | 0..N por Estudio (CT), para no perder la historia Rechazada → Autorizada. `resultado` ∈ {Autorizada, Rechazada}. «Pendiente de autorización» es estado del Estudio. | E03–E05, ESC-39 |
+| 6 | `cupón` | Cada fila es **una unidad** (D-19); el grupo se deriva por porcentaje. Falta un identificador de la unidad para validarla y marcarla como usada en el módulo 3 (CT); el PDF no define su formato. La vigencia la valida el módulo; las reglas son P-07. | D-19, S15, O29, ESC-30/31/33 |
+| 7 | `asigna_una_cantidad`, `asigna_digitalmente` (N:M) | Se reemplazan por FK nulas en cupón: `medico` y `paciente`. Cada unidad tiene 0..1 médico y 0..1 paciente. Asignar no es aplicar. | CT-06, CT-07, ESC-74 |
+| 8 | `aplicar` (N:M pago–cupón) | Cada cupón se aplica a lo sumo una vez: UNIQUE sobre el cupón (CT-07). Solo para Pago particular (O29). Que un Pago admita un solo cupón es una **hipótesis** (Modelo v1.1 R22), no una decisión: P-07 no lo trata. | V04, ESC-33, CT-07 |
+| 9 | `traslada` (N:M muestra–transportista) | FK `muestra.transportista`, obligatoria al registrar la recogida. El centro de origen se deriva por turno → centro (CT). | D-18, ESC-72 |
+| 10 | `muestra.estado_logístico` | El dominio es exactamente O33 (ver §2). «Insuficiente» es una condición derivada de `volumen_ml < 2`. `volumen_ml` es nulo hasta que se carga (P-02). Falta una marca de muestra inutilizable; quién la comunica es P-17. | O33, E07–E09, E13, E14, E18, V19, ESC-50 |
+| 11 | Inasistencias | No se persiste un contador: se cuenta `turno.inasistencia`. `cancelado` e `inasistencia` son excluyentes; la cancelación no cuenta. El alcance (paciente o estudio) y el actor son P-10. | D-16, P-10, ESC-69 |
+| 12 | Tutor | No se modela la entidad (D-22), pero el modelo no debe impedir asociar un correo de tutor al paciente menor. Umbral de edad: P-29. | S04, D-22, P-29 |
+| 13 | `toma`, `queda_asociado`, `relacionado` (N:M) | FK nulas en estudio (`bioinformatico`, `obra_social`) y en aviso (`estudio`). La cardinalidad es 0..1. | Modelo v1.1 R23, R33, R39; V16; O41 |
+| 14 | `paciente.id_persona` | Se quita: repite `paciente.usuario → usuario.persona` (dependencia transitiva, 3FN, D-22). | D-22 |
+| 15 | `familiar.nombre` | Se usa `persona.nombre` del familiar. DNI y correo admiten nulo para familiares, porque O46 no los pide (CT). La política de privacidad familiar sigue pendiente (zona 25). | O46, Análisis zona 25 |
+| 16 | `telefono` (N por persona) | Sin respaldo para varios teléfonos: se guarda un `telefono` en persona. | O43, V01 p. 1 |
+| 17 | `cambio_de_estado.fecha_hora` | Se quita: repite `fecha_creacion`. | D-21 |
+| 18 | `usuario.matrícula?` y especialidades | Son obligatorias para el Médico tratante, por validación de servicio según el rol. No se exigen al Gerente sin decisión. | O43, ESC-01, ESC-07, P-09 |
+| 19 | `se_caracteriza.tipo` | Exactamente un síntoma Cardinal por Patología (restricción). Los demás son Secundarios. | O11, O18, S08 I3 |
+| 20 | `se_registran.clasificación` | Texto libre, no lista cerrada: P-08. Restricción: el gen de la variante debe estar incluido en el estudio. | O09, V17, P-08 |
+| 21 | `provincia.id_usuario` | Nulo, porque el alta del Transportista es P-09. Un Transportista por provincia (S07). Que un Transportista cubra a lo sumo una provincia (UNIQUE) es CT, no dominio. | S07, P-09 |
+| 22 | `orden_del_día` | UNIQUE (transportista, fecha). Solo de lunes a viernes, sin feriados. Los centros deben ser de la provincia del transportista. El orden queda fijo una vez establecido. Quién la arma: P-26. | O34, ESC-19 |
+| 23 | Centros de extracción | Alta, mantenimiento y dirección: P-27. | O30, P-27 |
+| 24 | Sample set | Estados derivados en dimensiones independientes: cantidad (incompleto/completo), `sellado` y `localización`. Pompe urgente se deriva: paciente menor de 4 meses (E19, D-08). El momento de evaluar la edad está pendiente (Análisis §2.7, zona 10). | O35, E10–E13, E19, D-08, P-18, P-24 |
+| 25 | CSV y PDF por estudio | Se derivan por estudio → turno → muestra → sample_set (CT). Que una muestra insuficiente viaje en un lote no está documentado. | ESC-20 ep. 10–11, O36, O45 |
+| 26 | Sin modelar | Hallazgos secundarios encontrados (O23, P-31), resultados del reanálisis (P-05, P-14), catálogo versionado de hallazgos secundarios (P-22) e historial de estados de muestra y lote (P-15). | — |
+| 27 | Auditoría | Las tablas principales tienen `fecha_creacion` y `fecha_actualizacion`. | D-21 |
+| 28 | `rol` | 6 valores: Médico tratante, Paciente, Administrativo, Bioinformático, Transportista y Gerente médico. Ni Tutor ni Administrador general. | D-22, P-11 |
+
+## 2. Estados (etiquetas N-01, LEL v3.2)
+
+**Estudio** (`estudio.estado`, orden de O01):
+1. Creado (E01)
+2. Por pagar (E02)
+3. Pendiente de autorización (E03)
+4. Turno sacado (E06)
+5. Listo para retirar (E07)
+6. En viaje a la Facility de secuenciación (E13)
+7. Siendo procesado en la Facility de secuenciación (E14)
+8. Datos crudos recibidos desde la Facility de secuenciación (E15)
+9. En análisis de un bioinformático (E16)
+10. Informado (E17)
+
+Pompe urgente (E19) es una condición, no un estado. Autorizada y Rechazada (E04/E05) son valores de la autorización.
+
+**Bloqueante: P-13.** No hay estado nombrado entre la habilitación económica y el turno. No se implementa esa transición hasta tener una decisión.
+
+**Transiciones pendientes:**
+- Destino tras una cancelación o una inasistencia ≤ 5 (P-14).
+- Estados durante la logística (P-14).
+- Reanálisis desde Informado (P-05/P-14).
+- Señal de inicio del procesamiento en la Facility (P-03).
+
+**Transiciones con respaldo** (no es una lista exhaustiva: las ordinarias E01→E02/E03, E06→E07, V15, V16 e Informado están en la tabla de O01 del LEL v3.2 y en la consulta de Fase 0):
+- Más de 5 inasistencias → Por pagar (D-16).
+- Reserva de un nuevo Turno tras una Muestra inutilizable → Turno sacado (ESC-50 ep. 1–2). No hay transición automática al marcar la muestra: el estado intermedio es P-14 y quién comunica la inutilidad es P-17.
+- Rechazada mantiene el Estudio en Pendiente de autorización (E03 I2, ESC-39).
+- FedEx: el paso a En viaje se obtiene del estado de la URL de retiro (D-24).
+
+**Muestra** (O33):
+1. Listo para retirar (aviso del Bot, P-16)
+2. En transporte al laboratorio central (recogida del Transportista)
+3. Recibida en laboratorio central (llegada; dispara el armado automático, D-18)
+4. En viaje a la Facility de secuenciación (retiro de FedEx, D-24)
+5. Siendo procesado en la Facility de secuenciación (P-03)
+
+Condición aparte: Muestra insuficiente (E18), cuando el volumen es menor de 2 ml.
+
+**Sample set** (O35):
+- Sample set incompleto (E10): se forma automáticamente al registrar la llegada, sin botón (D-18, ESC-44).
+- Sample set completo (E11): con 10 muestras.
+- CSV → Ministerio → PDF (V13).
+- Sample set sellado (E12): actor y señal en P-18.
+- En viaje (E13): cuando FedEx confirma.
+
+Pompe urgente: el lote sale tal como esté, con el mismo camino de pago y retiro (D-08). Política entre varios lotes incompletos: P-24. CT-04 y CT-05: una muestra en un solo lote; capacidad controlada ante concurrencia.
+
+## 3. Valores de negocio documentados (Firme)
+
+Tabla de consulta para implementar. Rigen los documentos de nivel 0 citados: ante cualquier diferencia, prevalecen ellos.
+
+| Regla | Valor | Ref. |
+|---|---|---|
+| Presupuesto | USD 500 hasta 5 genes + USD 30 por gen adicional; precio base no modificable; lo emite el Administrativo | O24, V03, ESC-10/57 |
+| Turnos | Bloques de 15 minutos, lunes a viernes de 9 a 18, sin feriados, una persona por turno y centro; solo con pago o Autorizada | O30, V07, ESC-15/61, R-02 |
+| Cancelación | Sin penalidad; no cuenta como inasistencia | V08, ESC-41, D-16 |
+| Inasistencias | > 5 vuelve a Por pagar (5 no dispara, la 6.ª sí) | D-16, ESC-69 |
+| Remuestreo | < 2 ml: nuevo turno y nueva muestra del mismo estudio, sin nuevo cobro | E18, V19, ESC-43, R-03 |
+| Lotes | 10 normales; Pompe urgente = paciente menor de 4 meses | R-04, D-08 |
+| Retiro de FedEx | Entre las 9 y las 18 | V14, ESC-21 |
+
+Sin valor documentado: costo de hallazgos secundarios (P-04), reanálisis (P-05), moneda y tipo de cambio (zona 14), nuevo importe tras > 5 inasistencias (P-10), fuente de feriados y último bloque horario.
+
+## 4. Distribución por módulo (propuesta, `Estructura_Repositorio_Exoma.md`)
+
+| Módulo | Entidades |
+|---|---|
+| `usuarios` | Persona, Usuario (`AUTH_USER_MODEL`), Rol, Especialidad |
+| `pacientes` | Paciente, Familiar, Familiograma, Síntoma, relaciones presenta/manifiesta/diagnóstico |
+| `estudios` | Estudio, Patología, Gen, se_caracteriza, se_asocia, investiga, incluye, CambioDeEstado, Reanálisis |
+| `gestion_economica` | Presupuesto, Pago, Cupón, ObraSocial, Autorización |
+| `extracciones` | CentroDeExtracción, Provincia, Turno, Muestra |
+| `logistica` | OrdenDelDía, recorre, SampleSet |
+| `resultados` | Variante, se_registran, Informe |
+| `notificaciones` | Aviso |
+
+## 5. Actores sin documentar (no inventarlos)
+- Registro de inasistencias: P-10.
+- Carga de mililitros: P-02.
+- Sellado del lote: P-18.
+- Armado de la Orden del día: P-26.
+- Mantenimiento de centros y provincias: P-27.
+- Configuración de la estrategia del CDSS: P-28.
+- Alta de Transportistas, Bioinformáticos y Gerentes, y seguridad del autorregistro: P-09.
