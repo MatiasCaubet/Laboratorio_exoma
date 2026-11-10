@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "usuarios",
     "pacientes",
     "estudios",
+    "logistica",
 ]
 
 MIDDLEWARE = [

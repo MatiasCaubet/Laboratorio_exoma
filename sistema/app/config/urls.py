@@ -17,9 +17,7 @@ Including another URLconf
 
 from django.contrib import admin
 from django.urls import path
-from ninja import NinjaAPI
-
-api = NinjaAPI(title="Laboratorio Exoma API", version="1.0.0")
+from config.api import api
 
 urlpatterns = [
     path("admin/", admin.site.urls),
