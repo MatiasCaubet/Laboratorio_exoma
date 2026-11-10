@@ -1,0 +1,170 @@
+from django.db import models
+from usuarios.models import Usuario
+from pacientes.models import Paciente, Familiar
+
+
+class Sintoma(models.Model):
+    sctid = models.CharField(max_length=50, primary_key=True)
+    termino_preferido = models.CharField(max_length=255)
+    publicacion = models.CharField(max_length=255, null=True, blank=True)
+
+    class Meta:
+        db_table = 'sintoma'
+
+
+class Patologia(models.Model):
+    id_patologia = models.AutoField(primary_key=True)
+    nombre = models.CharField(max_length=255)
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_actualizacion = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'patologia'
+
+
+class Gen(models.Model):
+    id_gen = models.AutoField(primary_key=True)
+    nombre = models.CharField(max_length=255)
+
+    class Meta:
+        db_table = 'gen'
+
+
+class Variante(models.Model):
+    id_variante = models.AutoField(primary_key=True)
+    nombre = models.CharField(max_length=255)
+    id_gen = models.ForeignKey(Gen, db_column='id_gen', on_delete=models.PROTECT)
+
+    class Meta:
+        db_table = 'variante'
+
+
+class Estudio(models.Model):
+    id_estudio = models.AutoField(primary_key=True)
+    estado = models.CharField(max_length=100)
+    solicita_hallazgos_secundarios = models.BooleanField(default=False)
+    modalidad_economica = models.CharField(max_length=100)
+    resultado = models.CharField(max_length=100, null=True, blank=True)
+    archivo_datos_crudos = models.FileField(upload_to='estudios/datos_crudos/', null=True, blank=True)
+    fecha_recepcion_datos_crudos = models.DateTimeField(null=True, blank=True)
+    id_usuario = models.ForeignKey(Usuario, db_column='id_usuario', on_delete=models.PROTECT, related_name='estudios_solicitados')
+    id_paciente = models.ForeignKey(Paciente, db_column='id_paciente', on_delete=models.PROTECT)
+    id_bioinformatico = models.ForeignKey(Usuario, db_column='id_bioinformatico', null=True, blank=True, on_delete=models.SET_NULL, related_name='estudios_tomados')
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_actualizacion = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'estudio'
+
+
+class CambioDeEstado(models.Model):
+    id_cambio = models.AutoField(primary_key=True)
+    estado = models.CharField(max_length=100)
+    id_estudio = models.ForeignKey(Estudio, db_column='id_estudio', on_delete=models.CASCADE)
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'cambio_de_estado'
+
+
+class Reanalisis(models.Model):
+    id_reanalisis = models.AutoField(primary_key=True)
+    id_estudio = models.ForeignKey(Estudio, db_column='id_estudio', on_delete=models.CASCADE)
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_actualizacion = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'reanalisis'
+
+
+class SeCaracteriza(models.Model):
+    id = models.AutoField(primary_key=True)
+    id_patologia = models.ForeignKey(Patologia, db_column='id_patologia', on_delete=models.CASCADE)
+    id_sintoma = models.ForeignKey(Sintoma, db_column='id_sintoma', to_field='sctid', on_delete=models.CASCADE)
+    tipo = models.CharField(max_length=50)
+
+    class Meta:
+        db_table = 'se_caracteriza'
+        unique_together = ('id_patologia', 'id_sintoma')
+
+
+class SeAsocia(models.Model):
+    id = models.AutoField(primary_key=True)
+    id_patologia = models.ForeignKey(Patologia, db_column='id_patologia', on_delete=models.CASCADE)
+    id_gen = models.ForeignKey(Gen, db_column='id_gen', on_delete=models.CASCADE)
+
+    class Meta:
+        db_table = 'se_asocia'
+        unique_together = ('id_patologia', 'id_gen')
+
+
+class Investiga(models.Model):
+    id = models.AutoField(primary_key=True)
+    id_estudio = models.ForeignKey(Estudio, db_column='id_estudio', on_delete=models.CASCADE)
+    id_patologia = models.ForeignKey(Patologia, db_column='id_patologia', on_delete=models.CASCADE)
+
+    class Meta:
+        db_table = 'investiga'
+        unique_together = ('id_estudio', 'id_patologia')
+
+
+class Incluye(models.Model):
+    id = models.AutoField(primary_key=True)
+    id_estudio = models.ForeignKey(Estudio, db_column='id_estudio', on_delete=models.CASCADE)
+    id_gen = models.ForeignKey(Gen, db_column='id_gen', on_delete=models.CASCADE)
+    agregado_por_medico = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = 'incluye'
+        unique_together = ('id_estudio', 'id_gen')
+
+
+class SeRegistran(models.Model):
+    id = models.AutoField(primary_key=True)
+    id_estudio = models.ForeignKey(Estudio, db_column='id_estudio', on_delete=models.CASCADE)
+    id_variante = models.ForeignKey(Variante, db_column='id_variante', on_delete=models.CASCADE)
+    clasificacion = models.CharField(max_length=100)
+
+    class Meta:
+        db_table = 'se_registran'
+        unique_together = ('id_estudio', 'id_variante')
+
+
+class Presentar(models.Model):
+    id = models.AutoField(primary_key=True)
+    id_paciente = models.ForeignKey(Paciente, db_column='id_paciente', on_delete=models.CASCADE)
+    id_sintoma = models.ForeignKey(Sintoma, db_column='id_sintoma', to_field='sctid', on_delete=models.CASCADE)
+
+    class Meta:
+        db_table = 'presentar'
+        unique_together = ('id_paciente', 'id_sintoma')
+
+
+class Manifiesta(models.Model):
+    id = models.AutoField(primary_key=True)
+    id_familiar = models.ForeignKey(Familiar, db_column='id_familiar', on_delete=models.CASCADE)
+    id_sintoma = models.ForeignKey(Sintoma, db_column='id_sintoma', to_field='sctid', on_delete=models.CASCADE)
+
+    class Meta:
+        db_table = 'manifiesta'
+        unique_together = ('id_familiar', 'id_sintoma')
+
+
+class DiagnosticoPresuntivo(models.Model):
+    id = models.AutoField(primary_key=True)
+    id_paciente = models.ForeignKey(Paciente, db_column='id_paciente', on_delete=models.CASCADE)
+    id_patologia = models.ForeignKey(Patologia, db_column='id_patologia', on_delete=models.CASCADE)
+
+    class Meta:
+        db_table = 'diagnostico_presuntivo'
+        unique_together = ('id_paciente', 'id_patologia')
+
+
+class TieneUnDiagnosticoConocidoDe(models.Model):
+    id = models.AutoField(primary_key=True)
+    id_familiar = models.ForeignKey(Familiar, db_column='id_familiar', on_delete=models.CASCADE)
+    id_patologia = models.ForeignKey(Patologia, db_column='id_patologia', on_delete=models.CASCADE)
+
+    class Meta:
+        db_table = 'tiene_un_diagnostico_conocido_de'
+        unique_together = ('id_familiar', 'id_patologia')
