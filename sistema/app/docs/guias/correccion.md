@@ -7,7 +7,7 @@ Solo edita archivos explícitamente marcados por revisor-backend o revisor-calid
 
 ## Reglas
 - Mantener trazabilidad a `sistema/AGENTS.md` y `sistema/DECISIONES.md`.
-- Respetar convenciones de `sistema/Estructura_Repositorio_Exoma.md`.
+- Respetar convenciones de `sistema/Estructura_Repositorio_Exoma.md` y de las skills aplicadas (API: `sistema/app/skills/django-ninja-api/SKILL.md`).
 - No tocar `sistema/API - SNOMED/` ni documentación de requerimientos.
 - Los cambios deben quedar dentro de `sistema/app/`.
 - Resolver las validaciones fallidas sin romper otras.
