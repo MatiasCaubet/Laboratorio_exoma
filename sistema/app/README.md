@@ -22,7 +22,7 @@ Ver `sistema/Estructura_Repositorio_Exoma.md`.
 `sistema/app/docs/guias/correccion.md`
 
 ## Skills
-`sistema/app/skills/` para instrucciones reutilizables del backend.
+Las skills reutilizables se gestionan con Claude Code en `.claude/skills/<nombre>/SKILL.md`. Guía: `sistema/app/docs/guias/skills.md`.
 
 ## Planes
 `sistema/app/plans/` — usa `plantilla.md` para cada cambio. Flujo: ver «Flujo de trabajo y calidad» en `sistema/app/AGENTS.md`.

@@ -27,7 +27,7 @@ sistema/
 └── historial/                                         # versiones anteriores de documentos operativos y WBS
 ```
 
-En la raíz del repositorio (fuera de `sistema/`): `.claude/agents/` y `.opencode/agents/` (subagentes, copias sincronizadas) y `.opencode/config.jsonc` (carga instrucciones en orden padre → hija).
+En la raíz del repositorio (fuera de `sistema/`): `CLAUDE.md` (puente a `sistema/AGENTS.md` y `sistema/app/AGENTS.md`), `.claude/agents/` y `.opencode/agents/` (subagentes, copias sincronizadas) y `.opencode/config.jsonc` (carga instrucciones en orden padre → hija).
 
 Leer los documentos disponibles **antes** de crear o modificar artefactos. `PROD/` abrevia `Documentación de requerimientos/Productos de especificación de requerimientos/` y `FUENTES/` abrevia `Documentación de requerimientos/Fuentes/`:
 

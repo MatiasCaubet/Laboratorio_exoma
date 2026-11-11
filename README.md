@@ -23,7 +23,8 @@ Todo el proyecto está en `sistema/`:
 
 ## Estructura del proyecto en forma de arbol 
 ├── .claude/
-│   └── agents/
+│   ├── agents/
+│   └── skills/
 │       ├── analista-requerimientos.md
 │       ├── corrector-backend.md
 │       ├── revisor-backend.md
@@ -31,6 +32,7 @@ Todo el proyecto está en `sistema/`:
 ├── .opencode/
 │   ├── config.jsonc
 │   └── agents/                  # copias sincronizadas de .claude/agents/
+├── CLAUDE.md
 ├── README.md
 └── sistema/
     ├── .idea/
@@ -76,8 +78,6 @@ Todo el proyecto está en `sistema/`:
     │   ├── plans/
     │   │   ├── README.md
     │   │   └── plantilla.md
-    │   ├── skills/
-    │   │   └── README.md
     │   ├── manage.py
     │   ├── poetry.lock
     │   ├── pyproject.toml

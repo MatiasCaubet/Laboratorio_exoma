@@ -13,6 +13,7 @@ Frontend separado en una carpeta hermana del backend. Tecnología del frontend: 
 ## Árbol general
 
 ```text
+En la raíz del repositorio: .claude/skills/  # Skills reutilizables del proyecto
 sistema/
 ├── AGENTS.md                    # Documento padre: instrucciones de dominio, precedencia de fuentes y jerarquía
 ├── CLAUDE.md                    # Puntero para Claude Code hacia AGENTS.md
@@ -42,7 +43,6 @@ sistema/
 │   ├── docs/guias/              # Guías de revisión y corrección del backend
 │   ├── docs/integraciones/snomed/  # Contrato e instructivo de la API SNOMED externa, D-09. Código en tag archivo-api-snomed
 │   ├── plans/                   # Planes de cambio (plantilla.md)
-│   ├── skills/                  # Skills reutilizables del backend
 │   ├── manage.py
 │   ├── pyproject.toml
 │   ├── poetry.lock
