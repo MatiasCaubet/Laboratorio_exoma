@@ -42,14 +42,14 @@ Antes de implementar o revisar código del backend:
 1. `sistema/AGENTS.md` — §3 precedencia, §4 evidencia, §5 vocabulario, §7 reglas de dominio.
 2. `sistema/DECISIONES.md` — D/P/CT aplicables a la funcionalidad.
 3. Este archivo.
-4. Guía (`docs/guias/`) o plan (`plans/`) que corresponda.
+4. Guía (`docs/guias/`) o plan (`plans/fases/` o `plans/features/`) que corresponda.
 
 El resto de la documentación de requerimientos (índice `sistema/Documentación de requerimientos/Productos de especificación de requerimientos/ESPECIFICACION_VIGENTE.md`, aclaraciones del PO, LEL, escenarios, análisis) se consulta a través del subagente `analista-requerimientos`.
 
 ## Flujo de trabajo y calidad
 Instrucción del usuario del 2026-11-07. Aplica a todo cambio de código en `sistema/app/`:
 1. **Análisis.** El agente principal consulta a `analista-requerimientos` por la funcionalidad antes de implementar.
-2. **Plan.** Crear el plan en `plans/` con `plans/plantilla.md`, trazado a D-/P-/símbolo LEL/ESC-xx según el análisis.
+2. **Plan.** Crear el plan en `plans/fases/` o `plans/features/` con `plans/plantilla-fase.md` o `plans/plantilla-feature.md`, trazado a D-/P-/símbolo LEL/ESC-xx según el análisis.
 3. **Implementación** en `sistema/app/`.
 4. **Revisión técnica.** Invocar a `revisor-backend` (criterio: `docs/guias/revision.md`) con los archivos cambiados y la salida real de tests y build.
 5. **Corrección.** Si el veredicto es NO APROBADO, corrige el agente principal o delega en `corrector-backend` (criterio: `docs/guias/correccion.md`) y vuelve al paso 4 con el número de iteración y el informe anterior, hasta APROBADO.
@@ -77,3 +77,12 @@ Si se modifica un subagente, se actualizan ambas copias en el mismo cambio, con 
 - `.opencode/agents/` en raíz del repositorio
 
 Las rutas en los agentes usan rutas relativas a la raíz del repositorio, como los agentes existentes.
+
+## Dónde está cada cosa
+- Plan global: plans/plan-global-implementacion.md → índice de fases, objetivo, estado y link.
+- Fases: plans/fases/NN-<nombre>.md → explicación completa de la fase, alcance y criterios de terminado.
+- Features: plans/features/<modulo>.md → plan de implementación de una feature, indica Fase: NN a la que pertenece.
+- Plantillas: plans/plantilla-fase.md y plans/plantilla-feature.md.
+La fase define alcance y criterios de terminado; la feature define la implementación y enlaza a su fase. No repetir contenido.
+Lectura: plan global → fase correspondiente → feature que corresponda.
+

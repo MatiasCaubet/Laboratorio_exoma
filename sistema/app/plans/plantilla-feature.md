@@ -1,4 +1,6 @@
-# Plan — <nombre del cambio>
+# Plan — Feature <nombre>
+
+**Fase:** NN
 
 **Objetivo:** <qué se busca lograr, trazado a requerimiento>
 

@@ -25,4 +25,4 @@ Ver `sistema/Estructura_Repositorio_Exoma.md`.
 Las skills reutilizables se gestionan con Claude Code en `.claude/skills/<nombre>/SKILL.md`. Guía: `sistema/app/docs/guias/skills.md`.
 
 ## Planes
-`sistema/app/plans/` — usa `plantilla.md` para cada cambio. Flujo: ver «Flujo de trabajo y calidad» en `sistema/app/AGENTS.md`.
+`sistema/app/plans/` — usa `plantilla-fase.md` para fases y `plantilla-feature.md` para features. Flujo: ver «Flujo de trabajo y calidad» en `sistema/app/AGENTS.md`.

@@ -77,7 +77,8 @@ Todo el proyecto está en `sistema/`:
     │   │       └── revision.md
     │   ├── plans/
     │   │   ├── README.md
-    │   │   └── plantilla.md
+    │   │   ├── plantilla-fase.md
+    │   │   └── plantilla-feature.md
     │   ├── manage.py
     │   ├── poetry.lock
     │   ├── pyproject.toml

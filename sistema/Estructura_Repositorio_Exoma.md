@@ -42,7 +42,7 @@ sistema/
 │   ├── CLAUDE.md                # Puntero para Claude Code: importa app/AGENTS.md
 │   ├── docs/guias/              # Guías de revisión y corrección del backend
 │   ├── docs/integraciones/snomed/  # Contrato e instructivo de la API SNOMED externa, D-09. Código en tag archivo-api-snomed
-│   ├── plans/                   # Planes de cambio (plantilla.md)
+│   ├── plans/                   # Planes de cambio (plantilla-fase.md, plantilla-feature.md)
 │   ├── manage.py
 │   ├── pyproject.toml
 │   ├── poetry.lock
