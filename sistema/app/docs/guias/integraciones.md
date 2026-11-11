@@ -1,6 +1,6 @@
 # Guía — Integraciones con sistemas externos
 
-**Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md` (D-09, D-23 a D-25). Fuente de los contratos: `Documentación de requerimientos/Fuentes/TTPS 2026 - Módulos adicionales.pdf` (cátedra) y, para SNOMED, `API - SNOMED/API_SNOMED/INSTRUCTIVO_GRUPOS.md`.
+**Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md` (D-09, D-23 a D-25). Fuente de los contratos: `Documentación de requerimientos/Fuentes/TTPS 2026 - Módulos adicionales.pdf` (cátedra) y, para SNOMED, `sistema/app/docs/integraciones/snomed/INSTRUCTIVO_GRUPOS.md`.
 
 ## 1. Patrón (Criterio técnico derivado)
 
@@ -61,4 +61,4 @@ Los endpoints que reciben estos avisos son simulaciones del core. Su autenticaci
 - Errores: el cuerpo es `{"detalle": ...}` con 400, 401, 500 o 503.
 - Hay que guardar el `sctid` y la `publicacion` con el Síntoma.
 - El frontend usa un proxy del backend con debounce de unos 300 ms y un mínimo de 3 caracteres.
-- Contrato completo: `API - SNOMED/API_SNOMED/docs/CONTRATO_API.md`.
+- Contrato completo: `sistema/app/docs/integraciones/snomed/CONTRATO_API.md`.

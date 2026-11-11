@@ -1,3 +1,5 @@
+> Documento rescatado de la API SNOMED original. Código completo en tag git archivo-api-snomed. API desplegada en Supabase.
+
 # Contrato de la API de terminología SNOMED CT
 
 **Versión 2.3 · 2026-11-02 · Decisiones API-15 a API-23 (equipo y cátedra).** La v2.3 cambia la base URL (proyecto nuevo en `sa-east-1`) y el valor recomendado de `x-region` a `us-east-1` (API-23), sin cambiar la interfaz ni las claves. La v2.2 baja el mínimo de similitud de la estrategia `lexica` de 0,50 a 0,35 (API-20) y completa los resultados exactos con los de prefijo (API-21), sin cambiar la interfaz. La v2.1 agrega el ejemplo real, la nota sobre resultados vacíos, la latencia y el encabezado recomendado `x-region`, sin cambiar la interfaz de la v2.0 del mismo día. La v2.0 reemplazó a la v1.0 del 2026-10-23 (API-13), que definía tres endpoints. D-09 deja el contrato a cargo del equipo; esto **no** es una confirmación del Product Owner.

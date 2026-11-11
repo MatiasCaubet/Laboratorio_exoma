@@ -34,16 +34,13 @@ sistema/
 │   │   └── WBS.html                               # Copia estática; el WBS de trabajo es el compartido en claude.ai
 │   └── Prototipo/               # Maquetas .dc.html por actor, canvas.json, README, guion y videos
 │
-├── API - SNOMED/
-│   ├── API_SNOMED/              # Proyecto de la API SNOMED (D-09): README, AGENTS, INSTRUCTIVO_GRUPOS, docs, modelos y Edge Function de Supabase (supabase/)
-│   └── SnomedCT_Argentina-EditionRelease_PRODUCTION_…/   # Release RF2 (≈ 5,4 GB); no se versiona
-│
 ├── historial/                   # Versiones anteriores de AGENTS, CONTEXTO, DECISIONES y WBS
 │
 ├── app/                         # Backend Django + Ninja
 │   ├── AGENTS.md                # Documento hijo: instrucciones técnicas del backend
 │   ├── CLAUDE.md                # Puntero para Claude Code: importa app/AGENTS.md
 │   ├── docs/guias/              # Guías de revisión y corrección del backend
+│   ├── docs/integraciones/snomed/  # Contrato e instructivo de la API SNOMED externa, D-09. Código en tag archivo-api-snomed
 │   ├── plans/                   # Planes de cambio (plantilla.md)
 │   ├── skills/                  # Skills reutilizables del backend
 │   ├── manage.py

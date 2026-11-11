@@ -16,7 +16,7 @@ Todo el proyecto está en `sistema/`:
 
 - `AGENTS.md`, `CONTEXTO_DOMINIO.md` y `DECISIONES.md`: instrucciones de trabajo, mapa de dominio y registro de decisiones y pendientes. `AGENTS.md` es el documento **padre** de instrucciones; `app/AGENTS.md` es su **hijo** técnico (ver «Jerarquía de instrucciones» en `AGENTS.md`).
 - `Documentación de requerimientos/`: `Fuentes/` (audio de la entrevista, su transcripción automática y artículo de WBS; ahí van las fuentes metodológicas que faltan), `Productos de especificación de requerimientos/` (LEL, escenarios de Leite, análisis, aclaraciones del PO y trazabilidad; el índice es `ESPECIFICACION_VIGENTE.md`) y `Prototipo/` (maquetas por actor).
-- `API - SNOMED/`: proyecto de la API de terminología SNOMED en `API_SNOMED/` (Django + Ninja, modelo V5). La release RF2 de SNOMED CT no se versiona (`sistema/.gitignore`): cada integrante la descarga por separado.
+- API SNOMED externa, desarrollada por nuestro equipo (decisión D-09). El código completo está en el tag git `archivo-api-snomed`. El contrato e instructivo se conservan en `sistema/app/docs/integraciones/snomed/`. La API sigue desplegada en Supabase. La release RF2 no se versiona (`sistema/.gitignore`): cada integrante la descarga por separado.
 - `app/`: backend Django + Django Ninja. Su organización está en `Estructura_Repositorio_Exoma.md`.
 - `frontend/`: interfaz; todavía vacía, con tecnología a definir.
 - `historial/`: versiones anteriores de los documentos operativos y del WBS.
@@ -61,75 +61,7 @@ Todo el proyecto está en `sistema/`:
     │   ├── DECISIONES_v1.3_2026-10-28.md
     │   └── WBS_v1.0_2026-10-21.html
     │
-    ├── API - SNOMED/
-    │   └── API_SNOMED/
-    │       ├── .env.example
-    │       ├── .env.supabase.example
-    │       ├── .gitignore
-    │       ├── AGENTS.md
-    │       ├── README.md
-    │       ├── manage.py
-    │       ├── pyproject.toml
-    │       ├── poetry.lock
-    │       ├── MODELO_CONCEPTUAL_V5_VERSION_U….md
-    │       ├── api_terminologia_snomed_conceptual.jpg
-    │       ├── api_terminologia_snomed_logico.jpg
-    │       ├── api_terminologia_snomed_fisico.jpg
-    │       ├── snomed_v5_postgresql.sql
-    │       ├── snomed_v5_pruebas.sql
-    │       │
-    │       ├── config/
-    │       │   ├── __init__.py
-    │       │   ├── api.py
-    │       │   ├── settings.py
-    │       │   └── urls.py
-    │       │
-    │       ├── docs/
-    │       │   ├── CONTRATO_API.md
-    │       │   ├── DECISIONES.md
-    │       │   ├── IMPORTACION.md
-    │       │   ├── MODELO_DATOS.md
-    │       │   └── PO_PREGUNTAS.md
-    │       │
-    │       └── apps/
-    │           ├── __init__.py
-    │           └── terminologia/
-    │               ├── __init__.py
-    │               ├── apps.py
-    │               ├── controller.py
-    │               ├── curaduria.py
-    │               ├── importacion.py
-    │               ├── models.py
-    │               ├── normalizacion.py
-    │               ├── schemas.py
-    │               ├── management/
-    │               │   ├── __init__.py
-    │               │   └── commands/
-    │               │       ├── __init__.py
-    │               │       └── importar_rf2.py
-    │               ├── migrations/
-    │               │   ├── __init__.py
-    │               │   ├── 0001_initial.py
-    │               │   └── 0002_reglas_v5.py
-    │               ├── tests/
-    │               │    ├── __init__.py
-    │               │    ├── conftest.py
-    │               │    ├── test_busqueda_directa.py
-    │               │    ├── test_controller.py
-    │               │    ├── test_curaduria.py
-    │               │    ├── test_importacion.py
-    │               │    ├── test_normalizacion.py
-    │               │    ├── test_orquestador.py
-    │               │    └── test_reglas_v5.py
-    │               │    ├── test_routes.py
-    │               └── services/
-    │                   ├── __init__.py
-    │                   ├── candidato.py
-    │                   ├── capa1_exacta.py
-    │                   ├── capa2_lexica.py
-    │                   ├── capa3_semantica.py
-    │                   ├── orquestador.py
-    │                   └── elegibilidad.py
+    ├── [API SNOMED externa – código en tag archivo-api-snomed, contrato en sistema/app/docs/integraciones/snomed/]
     ├── app/
     │   ├── .env.example
     │   ├── .gitignore

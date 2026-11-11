@@ -1,6 +1,8 @@
+> Documento rescatado de la API SNOMED original. Código completo en tag git archivo-api-snomed. API desplegada en Supabase.
+
 # Instructivo para los grupos: API de síntomas SNOMED CT
 
-**Versión 1.1 · 2026-11-02** (URL nueva y `x-region: us-east-1`, API-23) · Contrato completo: [docs/CONTRATO_API.md](docs/CONTRATO_API.md) v2.3
+**Versión 1.1 · 2026-11-02** (URL nueva y `x-region: us-east-1`, API-23) · Contrato completo: [CONTRATO_API.md](CONTRATO_API.md) v2.3
 
 Esta API recibe lo que escribe un Médico tratante («me falta el aire», «cefal», «fiebrre») y devuelve los síntomas de **SNOMED CT Edición Argentina** que más se parecen. Ya está publicada en Supabase: **no hay que instalar nada**. Cada grupo la usa con una petición HTTP `GET` desde su código.
 

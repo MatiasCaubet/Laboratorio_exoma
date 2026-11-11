@@ -11,7 +11,7 @@ Siempre, según el flujo de lectura de `sistema/app/AGENTS.md`:
 
 Cuando una validación lo requiera, consultar puntualmente las revisiones vigentes que indica `sistema/Documentación de requerimientos/Productos de especificación de requerimientos/ESPECIFICACION_VIGENTE.md` (aclaraciones PO-20261021, LEL v3.2, escenarios, análisis, trazabilidad) y, para pantallas, `sistema/Documentación de requerimientos/Prototipo/`. Si el análisis necesario excede una lectura puntual, dejar la validación NO VERIFICABLE con la consulta concreta para `analista-requerimientos`.
 
-No modificar `sistema/API - SNOMED/` ni tomarlo como referencia de convenciones (proyecto fuera de la jerarquía); su contrato `API_SNOMED/docs/CONTRATO_API.md` sí es la referencia de la integración, según D-09.
+El contrato vigente de integración SNOMED es `sistema/app/docs/integraciones/snomed/CONTRATO_API.md`, según D-09. El código de la API está en el tag git `archivo-api-snomed` y la API sigue desplegada en Supabase.
 
 ## Insumos
 Archivos cambiados (o `git diff`), salida real de tests y build con el comando usado, análisis y plan. En iteraciones siguientes: número de iteración e informe anterior; verificar primero cada falla previa y después revisar todo de nuevo.

@@ -1,9 +1,0 @@
-# Configuración de la CLI de Supabase para la Edge Function de la API (API-16).
-# El proyecto se vincula con `npx supabase link --project-ref <ref>`; el ref no se versiona aquí.
-project_id = "api-terminologia-snomed"
-
-[functions.terminologia]
-# La API usa su propia clave (X-API-Key), no el JWT de Supabase: los grupos la prueban con
-# Swagger o Postman sin tener cuenta en el proyecto.
-verify_jwt = false
-import_map = "./functions/terminologia/deno.json"

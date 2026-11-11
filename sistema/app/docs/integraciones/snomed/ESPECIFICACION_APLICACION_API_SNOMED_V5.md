@@ -1,3 +1,5 @@
+> Documento rescatado de la API SNOMED original. Código completo en tag git archivo-api-snomed. API desplegada en Supabase.
+
 # Microservicio SNOMED CT — Especificación de la capa de aplicación
 
 **Proyecto:** API de terminología de síntomas SNOMED CT (Edición Argentina)  
@@ -26,7 +28,7 @@ Esta especificación describe **la capa de aplicación**: un **orquestador** que
 
 1. **Ejecución escalonada con corte temprano:** no ejecutar una capa más costosa si una anterior resuelve la consulta según sus criterios.
 2. **Capa 1:** ante coincidencias exactas, mostrar **todos los conceptos elegibles encontrados** (sin elegir uno automáticamente). En autocompletado se admiten coincidencias por prefijo, con paginación o límite de resultados.
-3. **Capa 2:** mostrar candidatos de similitud de trigramas **≥ 0,35**, ordenados de mayor a menor. Si la mejor similitud alcanza **0,80**, detener la búsqueda aquí. Ambos valores son **parámetros iniciales de configuración, sujetos a pruebas y calibración**. El mínimo era 0,50 y bajó a **0,35** el 2026-10-29 (API-20 de `docs/DECISIONES.md`).
+3. **Capa 2:** mostrar candidatos de similitud de trigramas **≥ 0,35**, ordenados de mayor a menor. Si la mejor similitud alcanza **0,80**, detener la búsqueda aquí. Ambos valores son **parámetros iniciales de configuración, sujetos a pruebas y calibración**. El mínimo era 0,50 y bajó a **0,35** el 2026-10-29 (API-20 de `DECISIONES_API_SNOMED.md`).
 4. **Capa 3:** ejecutar solamente si la Capa 2 no alcanza el umbral de corte. Devolver candidatos semánticos ordenados, sin presentarlos como equivalencias clínicas verificadas.
 5. **Sin asignación automática:** un resultado de similitud alta puede ser un candidato prioritario, pero la selección final pertenece siempre al médico.
 6. **Un resultado por concepto (SCTID):** agrupar las descripciones que remiten al mismo concepto; conservar la descripción que produjo la mejor coincidencia y mostrar como título el término preferido del refset elegido.
@@ -86,7 +88,7 @@ Recibe `texto`, `limite` y, si se expone paginación, su cursor o desplazamiento
 
 1. **Validación:** texto no vacío, longitud razonable, límite permitido. Una consulta demasiado corta puede devolverse sin buscar; no debe disparar un modelo semántico con cada pulsación.
 2. **Normalización:** recortar espacios, unificar separadores, pasar a minúsculas, quitar tildes pero **conservar `ñ`**. Reutilizar una implementación compatible con `termino_normalizado` de PostgreSQL.
-3. **Capa 1 exacta:** si devuelve al menos un concepto elegible, completar con los de prefijo, **cortar** y devolver el listado completo mediante paginación. Hasta el 2026-10-29 se cortaba sin prefijo (API-21 de `docs/DECISIONES.md`).
+3. **Capa 1 exacta:** si devuelve al menos un concepto elegible, completar con los de prefijo, **cortar** y devolver el listado completo mediante paginación. Hasta el 2026-10-29 se cortaba sin prefijo (API-21 de `DECISIONES_API_SNOMED.md`).
 4. **Capa 1 prefijo (autocompletado):** si hay suficientes caracteres y existe un listado de sugerencias directas, **cortar** y devolverlo; si no, continuar.
 5. **Capa 2 trigramas:** recuperar todas las coincidencias relevantes **≥ 0,35**, con una ventana de resultados acotada; ordenar por similitud descendente.
 6. **Decisión:** si el mejor candidato léxico tiene similitud **≥ 0,80**, **cortar** y devolver los candidatos léxicos elegibles **≥ 0,35**. Si no, conservarlos como candidatos parciales y llamar a Capa 3.

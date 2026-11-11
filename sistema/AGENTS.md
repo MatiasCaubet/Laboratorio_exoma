@@ -19,9 +19,9 @@ sistema/
 │   ├── Fuentes/                                       # fuentes primarias y metodológicas
 │   ├── Productos de especificación de requerimientos/ # LEL, escenarios, análisis, aclaraciones, WBS
 │   └── Prototipo/                                     # maquetas .dc.html, README, guion y videos
-├── API - SNOMED/                                      # API SNOMED (D-09; release RF2 no versionada); fuera de §10
 ├── app/                                               # backend Django + Ninja
 │   ├── AGENTS.md, CLAUDE.md                           # documento hijo técnico (§10) y su puntero
+│   ├── docs/integraciones/snomed/                     # Contrato e instructivo de la API SNOMED externa, D-09. Código en tag archivo-api-snomed
 │   └── docs/guias/, plans/, skills/                   # guías, planes y skills del backend
 ├── frontend/                                          # React + Vite (decisión del 2026-11-07); sin inicializar
 └── historial/                                         # versiones anteriores de documentos operativos y WBS
@@ -124,7 +124,7 @@ Solicitar al agente: «Leé `AGENTS.md`, `DECISIONES.md`, `CONTEXTO_DOMINIO.md` 
 **Este archivo es una instrucción de uso:** no reemplaza el contexto interno de una conversación anterior ni garantiza por sí solo su lectura automática por cualquier plataforma.
 
 ## 10. Jerarquía de instrucciones
-Instrucción del usuario del 2026-11-07 (decisión del proyecto, §3.1): la documentación de dominio es padre y `app/AGENTS.md` es hija técnica; API SNOMED queda fuera de la jerarquía; `Estructura_Repositorio_Exoma.md` pasa a `sistema/`. Las reglas de convivencia y los flujos de lectura de esta sección son **criterio derivado propuesto** para aplicar esa instrucción, no dictados literalmente por el usuario, salvo dos puntos del flujo del backend que el usuario aprobó el mismo día: la consulta a `analista-requerimientos` antes de implementar y la aprobación final de `revisor-calidad` después del ciclo técnico.
+Instrucción del usuario del 2026-11-07 (decisión del proyecto, §3.1): la documentación de dominio es padre y `app/AGENTS.md` es hija técnica; la API SNOMED es un servicio externo desarrollado por nuestro equipo (decisión D-09) y su código ya no está en este repositorio. El código completo está en el tag git `archivo-api-snomed` y su contrato e instructivo se conservan en `sistema/app/docs/integraciones/snomed/`; `Estructura_Repositorio_Exoma.md` pasa a `sistema/`. Las reglas de convivencia y los flujos de lectura de esta sección son **criterio derivado propuesto** para aplicar esa instrucción, no dictados literalmente por el usuario, salvo dos puntos del flujo del backend que el usuario aprobó el mismo día: la consulta a `analista-requerimientos` antes de implementar y la aprobación final de `revisor-calidad` después del ciclo técnico.
 
 ```text
 Nivel 0 · padre (dominio)   sistema/AGENTS.md
@@ -133,7 +133,7 @@ Nivel 0 · padre (dominio)   sistema/AGENTS.md
                             └── Estructura_Repositorio_Exoma.md
 Nivel 1 · hija (técnica)    sistema/app/AGENTS.md
                             └── app/docs/guias/, app/plans/, app/skills/
-Fuera de la jerarquía       sistema/API - SNOMED/API_SNOMED/AGENTS.md (proyecto aparte, con instrucciones propias)
+Fuera del repositorio        Código de la API SNOMED. Contrato conservado en sistema/app/docs/integraciones/snomed/. Código completo en tag archivo-api-snomed
 ```
 
 `CLAUDE.md` de cada nivel solo importa su `AGENTS.md` (`@AGENTS.md`) para que Claude Code lo cargue; no agrega reglas. El padre llega a las tareas del backend por `sistema/CLAUDE.md`, que se carga junto con el de la hija.

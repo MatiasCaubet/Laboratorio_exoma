@@ -32,7 +32,7 @@ No inventar comandos de test que no estén verificados en el repositorio.
 La arquitectura, la estructura interna de un módulo, la distribución funcional, la conexión de Django Ninja y los criterios de mantenibilidad están en `sistema/Estructura_Repositorio_Exoma.md` (documento del padre). No se duplican acá; ante una diferencia, rige ese documento.
 
 ## Qué no tocar
-- `sistema/API - SNOMED/` — proyecto aparte, fuera de esta jerarquía y con instrucciones propias; no modificar ni tomar como referencia de convenciones.
+- La API SNOMED es externa, desarrollada por nuestro equipo (decisión D-09). Código completo en tag `archivo-api-snomed`. Contrato e instructivo en `sistema/app/docs/integraciones/snomed/`. No modificar ni tomar como referencia de convenciones.
 - `sistema/Documentación de requerimientos/` — documentación de requerimientos, solo leer.
 - `sistema/historial/` — versiones anteriores, solo referencia.
 - `sistema/frontend/` — React + Vite (padre §2 y `Estructura_Repositorio_Exoma.md`); se inicializa en la fase del frontend, no desde este backend.
