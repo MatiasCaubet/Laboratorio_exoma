@@ -22,7 +22,7 @@ sistema/
 ├── app/                                               # backend Django + Ninja
 │   ├── AGENTS.md, CLAUDE.md                           # documento hijo técnico (§10) y su puntero
 │   ├── docs/integraciones/snomed/                     # Contrato e instructivo de la API SNOMED externa, D-09. Código en tag archivo-api-snomed
-│   └── docs/guias/, plans/, skills/                   # guías, planes y skills del backend
+│   └── docs/guias/, plans/                            # guías y planes del backend. Skills en .claude/skills/
 ├── frontend/                                          # React + Vite (decisión del 2026-11-07); sin inicializar
 └── historial/                                         # versiones anteriores de documentos operativos y WBS
 ```
@@ -132,7 +132,7 @@ Nivel 0 · padre (dominio)   sistema/AGENTS.md
                             ├── Documentación de requerimientos/ (índice: PROD/ESPECIFICACION_VIGENTE.md)
                             └── Estructura_Repositorio_Exoma.md
 Nivel 1 · hija (técnica)    sistema/app/AGENTS.md
-                            └── app/docs/guias/, app/plans/, app/skills/
+                            └── app/docs/guias/, app/plans/  # Skills en .claude/skills/
 Fuera del repositorio        Código de la API SNOMED. Contrato conservado en sistema/app/docs/integraciones/snomed/. Código completo en tag archivo-api-snomed
 ```
 
