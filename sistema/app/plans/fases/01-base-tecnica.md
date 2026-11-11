@@ -1,0 +1,7 @@
+Fase 1 — Base técnica (WBS t-3-1-2, t-3-1-3, t-3-1-6)
+
+- Crear las apps de Estructura_Repositorio_Exoma.md: pacientes, estudios, gestion_economica, extracciones, logistica, resultados y notificaciones, más el paquete integraciones/ sin app. Seguir la estructura interna models/schemas/services/controller/tests.
+- Crear config/api.py con la NinjaAPI y el registro de routers; config/urls.py lo importa.
+- Ajustar settings: AUTH_USER_MODEL = "usuarios.Usuario", que se define antes de la primera migración. Además es-ar, America/Argentina/Buenos_Aires, las apps y las variables de integraciones en .env.example.
+- Autenticación con sesión de Django + CSRF, usando django_auth de Ninja. Endpoints login, logout, me y cambiar-contraseña (ESC-05). Un helper requiere_rol(...) en usuarios/services.py; los servicios reciben el actor, no el request.
+- Agregar httpx en pyproject.toml para los clientes.

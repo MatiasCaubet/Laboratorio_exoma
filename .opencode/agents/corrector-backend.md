@@ -4,6 +4,7 @@ mode: subagent
 permission:
   edit: allow
   write: allow
+  bash: deny
 ---
 
 Instrucciones de trabajo: sistema/app/AGENTS.md (flujo de lectura y «Flujo de trabajo y calidad», paso 5).

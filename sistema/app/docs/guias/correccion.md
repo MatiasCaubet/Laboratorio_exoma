@@ -8,7 +8,7 @@ Solo edita archivos explícitamente marcados por revisor-backend o revisor-calid
 ## Reglas
 - Mantener trazabilidad a `sistema/AGENTS.md` y `sistema/DECISIONES.md`.
 - Respetar convenciones de `sistema/Estructura_Repositorio_Exoma.md`.
-- No tocar `sistema/API - SNOMED/` ni documentación de requerimientos.
+- No tocar la API SNOMED externa ni documentación de requerimientos. El contrato de integración está en `sistema/app/docs/integraciones/snomed/CONTRATO_API.md`; el código de la API está en el tag `archivo-api-snomed`.
 - Los cambios deben quedar dentro de `sistema/app/`.
 - Resolver las validaciones fallidas sin romper otras.
 - No modificar subagentes.

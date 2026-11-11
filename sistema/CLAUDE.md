@@ -4,6 +4,6 @@ Puntero del nivel padre. No duplicar contenido: las instrucciones están en `sis
 
 - Padre (dominio y documentación de requerimientos): `sistema/AGENTS.md`, con jerarquía y flujo de lectura en su §10.
 - Hija (técnica del backend): `sistema/app/AGENTS.md`, subordinada al padre.
-- `sistema/API - SNOMED/` queda fuera de esta jerarquía.
+- La API SNOMED es externa, desarrollada por nuestro equipo (decisión D-09). El código completo está en el tag git `archivo-api-snomed` y el contrato está en `sistema/app/docs/integraciones/snomed/`.
 
 @AGENTS.md

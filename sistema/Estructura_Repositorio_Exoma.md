@@ -13,6 +13,7 @@ Frontend separado en una carpeta hermana del backend. Tecnología del frontend: 
 ## Árbol general
 
 ```text
+En la raíz del repositorio: .claude/skills/  # Skills reutilizables del proyecto
 sistema/
 ├── AGENTS.md                    # Documento padre: instrucciones de dominio, precedencia de fuentes y jerarquía
 ├── CLAUDE.md                    # Puntero para Claude Code hacia AGENTS.md
@@ -34,18 +35,14 @@ sistema/
 │   │   └── WBS.html                               # Copia estática; el WBS de trabajo es el compartido en claude.ai
 │   └── Prototipo/               # Maquetas .dc.html por actor, canvas.json, README, guion y videos
 │
-├── API - SNOMED/
-│   ├── API_SNOMED/              # Proyecto de la API SNOMED (D-09): README, AGENTS, INSTRUCTIVO_GRUPOS, docs, modelos y Edge Function de Supabase (supabase/)
-│   └── SnomedCT_Argentina-EditionRelease_PRODUCTION_…/   # Release RF2 (≈ 5,4 GB); no se versiona
-│
 ├── historial/                   # Versiones anteriores de AGENTS, CONTEXTO, DECISIONES y WBS
 │
 ├── app/                         # Backend Django + Ninja
 │   ├── AGENTS.md                # Documento hijo: instrucciones técnicas del backend
 │   ├── CLAUDE.md                # Puntero para Claude Code: importa app/AGENTS.md
 │   ├── docs/guias/              # Guías de revisión y corrección del backend
-│   ├── plans/                   # Planes de cambio (plantilla.md)
-│   ├── skills/                  # Skills reutilizables del backend
+│   ├── docs/integraciones/snomed/  # Contrato e instructivo de la API SNOMED externa, D-09. Código en tag archivo-api-snomed
+│   ├── plans/                   # Planes de cambio (plantilla-fase.md, plantilla-feature.md)
 │   ├── manage.py
 │   ├── pyproject.toml
 │   ├── poetry.lock

@@ -17,7 +17,7 @@ Rutas desde la raíz del repositorio (detalle en `sistema/Estructura_Repositorio
 - `sistema/Documentación de requerimientos/Productos de especificación de requerimientos/`: ESPECIFICACION_VIGENTE, ACLARACIONES, LEL v3.2, Escenarios v1.1, Análisis v1.1, TRAZABILIDAD, los PDF antecedentes, `Prototipo_Laboratorio_Exoma_v2.html` y la copia estática `WBS.html`.
 - `sistema/Documentación de requerimientos/Fuentes/`: audio de la entrevista y artículo de WBS. Ahí van las fuentes metodológicas que AGENTS §2 declara obligatorias y hoy faltan.
 - `sistema/Documentación de requerimientos/Prototipo/`: maquetas `.dc.html`, `canvas.json`, README, guion y videos.
-- `sistema/API - SNOMED/API_SNOMED/`: proyecto de la API SNOMED. La release RF2 (`sistema/API - SNOMED/SnomedCT_…/`) no se versiona.
+- La API SNOMED es externa, desarrollada por nuestro equipo (decisión D-09). Contrato e instructivo en `sistema/app/docs/integraciones/snomed/`. Código completo en tag `archivo-api-snomed`. La release RF2 no se versiona.
 - `sistema/app/` (backend; instrucciones técnicas en `sistema/app/AGENTS.md`) y `sistema/frontend/` (vacía); `sistema/historial/`: versiones anteriores.
 - WBS de trabajo: versión compartida en claude.ai (https://claude.ai/artifact/88rDUvbdJ2Wj6KfiVuyd1R), que no podés leer; usá la copia estática solo como referencia y avisá que puede estar desactualizada.
 
