@@ -10,7 +10,7 @@
 
 Se agregan el Modelo de datos v1.1, Decisiones v1.4 y Contexto v1.5. Los inventarios del LEL y de los escenarios no cambian.
 
-**Actualización 2026-10-28.** El equipo y la cátedra, no el PO, definieron el contrato de la API SNOMED (D-09): un endpoint único de búsqueda de síntomas, desplegado en Supabase ([contrato](../../API%20-%20SNOMED/API_SNOMED/docs/CONTRATO_API.md)). Se reflejó en Decisiones v1.3, Contexto v1.4, la noción de S13 del LEL v3.2 y el Análisis v1.1 (§1 y §5). Los inventarios no cambian.
+**Actualización 2026-10-28.** El equipo y la cátedra, no el PO, definieron el contrato de la API SNOMED (D-09): un endpoint único de búsqueda de síntomas, desplegado en Supabase ([contrato](../../../app/docs/integraciones/snomed/CONTRATO_API.md)). Se reflejó en Decisiones v1.3, Contexto v1.4, la noción de S13 del LEL v3.2 y el Análisis v1.1 (§1 y §5). Los inventarios no cambian.
 
 | Documento vigente | Función | Antecedente conservado |
 |---|---|---|

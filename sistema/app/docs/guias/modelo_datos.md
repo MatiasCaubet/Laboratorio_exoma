@@ -1,6 +1,6 @@
 # Guía — Modelo de datos del backend (v1.3 conciliado con el nivel 0)
 
-**Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md`. Surge de la consulta de Fase 0 a `analista-requerimientos` (plan `plans/00-fase0-conciliacion.md`).
+**Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md`. Surge de la consulta de Fase 0 a `analista-requerimientos` (plan `plans/fases/00-conciliacion.md`).
 
 **Fuente del modelo:** imágenes `sistema/app/modelo_conceptual_-_core_exoma_v1_3_{conceptual,logico,fisico}.jpg`, dibujadas por el equipo. El modelo v1.3 **no figura en el nivel 0**, donde el vigente es v1.1. Antecedente de nivel 0: `Documentación de requerimientos/Productos de especificación de requerimientos/Modelo de datos/Modelo_Conceptual_Core_v1.1.md`.
 
