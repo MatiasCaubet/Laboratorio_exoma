@@ -1,6 +1,6 @@
 # AGENTS.md — Backend Django sistema/app/
 
-**Versión:** 1.2 · **Fecha:** 2026-11-07 · v1.2 agrega las guías `modelo_datos.md` e `integraciones.md` y la sección «Criterios técnicos derivados» (Fase 0, plan `plans/00-fase0-conciliacion.md`). [Historial v1.1](../historial/app_AGENTS_v1.1_2026-11-07.md). v1.1 declara la subordinación a `sistema/AGENTS.md`, agrega el flujo de lectura, define el flujo de trabajo y calidad del código (instrucción del usuario del 2026-11-07), remite las convenciones a `sistema/Estructura_Repositorio_Exoma.md` sin duplicarlas y corrige la descripción de API SNOMED. [Historial v1.0](../historial/app_AGENTS_v1.0_2026-11-04.md).
+**Versión:** 1.3 · **Fecha:** 2026-11-11 · v1.3 incorpora la skill `.claude/skills/django-ninja-api/` al flujo de trabajo y calidad (pasos 2–4), agrega la sección «Skills del backend» y registra como criterio técnico el framework de API y la autenticación de la fase 01 (instrucción del usuario del 2026-11-11; el usuario eligió mantener Django Ninja en lugar de Django REST Framework). Integra además los cambios de `development` (API SNOMED archivada, planes en fases y features, skills en `.claude/skills/`). [Historial v1.2](../historial/app_AGENTS_v1.2_2026-11-07.md). v1.2 agrega las guías `modelo_datos.md` e `integraciones.md` y la sección «Criterios técnicos derivados» (Fase 0, plan `plans/00-fase0-conciliacion.md`). [Historial v1.1](../historial/app_AGENTS_v1.1_2026-11-07.md). v1.1 declara la subordinación a `sistema/AGENTS.md`, agrega el flujo de lectura, define el flujo de trabajo y calidad del código (instrucción del usuario del 2026-11-07), remite las convenciones a `sistema/Estructura_Repositorio_Exoma.md` sin duplicarlas y corrige la descripción de API SNOMED. [Historial v1.0](../historial/app_AGENTS_v1.0_2026-11-04.md).
 
 Fuente única de instrucciones **técnicas** del backend del laboratorio de exoma clínico.
 
@@ -43,15 +43,16 @@ Antes de implementar o revisar código del backend:
 2. `sistema/DECISIONES.md` — D/P/CT aplicables a la funcionalidad.
 3. Este archivo.
 4. Guía (`docs/guias/`) o plan (`plans/fases/` o `plans/features/`) que corresponda.
+5. Skill que aplique (`.claude/skills/`, en la raíz del repositorio; para endpoints, schemas y servicios: `.claude/skills/django-ninja-api/SKILL.md`).
 
 El resto de la documentación de requerimientos (índice `sistema/Documentación de requerimientos/Productos de especificación de requerimientos/ESPECIFICACION_VIGENTE.md`, aclaraciones del PO, LEL, escenarios, análisis) se consulta a través del subagente `analista-requerimientos`.
 
 ## Flujo de trabajo y calidad
 Instrucción del usuario del 2026-11-07. Aplica a todo cambio de código en `sistema/app/`:
 1. **Análisis.** El agente principal consulta a `analista-requerimientos` por la funcionalidad antes de implementar.
-2. **Plan.** Crear el plan en `plans/fases/` o `plans/features/` con `plans/plantilla-fase.md` o `plans/plantilla-feature.md`, trazado a D-/P-/símbolo LEL/ESC-xx según el análisis.
-3. **Implementación** en `sistema/app/`.
-4. **Revisión técnica.** Invocar a `revisor-backend` (criterio: `docs/guias/revision.md`) con los archivos cambiados y la salida real de tests y build.
+2. **Plan.** Crear el plan en `plans/fases/` o `plans/features/` con `plans/plantilla-fase.md` o `plans/plantilla-feature.md`, trazado a D-/P-/símbolo LEL/ESC-xx según el análisis, indicando las skills aplicadas.
+3. **Implementación** en `sistema/app/`, siguiendo las skills aplicadas (API: `.claude/skills/django-ninja-api/`). Antes de pedir revisión, completar `.claude/skills/django-ninja-api/recursos/checklist_endpoint.md` para cada endpoint nuevo o modificado.
+4. **Revisión técnica.** Invocar a `revisor-backend` (criterio: `docs/guias/revision.md`, que usa la skill como criterio técnico) con los archivos cambiados y la salida real de tests y build.
 5. **Corrección.** Si el veredicto es NO APROBADO, corrige el agente principal o delega en `corrector-backend` (criterio: `docs/guias/correccion.md`) y vuelve al paso 4 con el número de iteración y el informe anterior, hasta APROBADO.
 6. **Compuerta final.** Con `revisor-backend` en APROBADO, invocar a `revisor-calidad` con los mismos insumos y el último informe de `revisor-backend`. Si no aprueba, se corrige y se repite desde el paso 4.
 7. Marcar el plan como aprobado.
@@ -65,11 +66,19 @@ Documentación técnica en `sistema/app/docs/guias/`:
 - `docs/guias/modelo_datos.md` — modelo de datos v1.3 conciliado con el nivel 0 (insumo para los models)
 - `docs/guias/integraciones.md` — APIs externas, simuladores internos y patrón stub/HTTP
 
+## Skills del backend
+Instrucciones reutilizables en `.claude/skills/`, en la raíz del repositorio (convención y listado: `docs/guias/skills.md`). Se aplican en la implementación y sirven de criterio técnico en la revisión y la corrección:
+- `.claude/skills/django-ninja-api/` — API con Django Ninja: capas, schemas, controllers, roles y pertenencia, errores, transiciones y concurrencia, endpoints que no se exponen, listados, integraciones y tests. Recursos: `recursos/checklist_endpoint.md` y `recursos/plantilla_modulo.md`.
+
+Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con el padre, con `Estructura_Repositorio_Exoma.md` o con este archivo, prevalecen esos documentos.
+
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
 - **Frontend:** la tecnología (React + Vite) la fija el padre (§2 y `Estructura_Repositorio_Exoma.md`). Para el backend implica una API JSON bajo `/api/` consumida por una SPA separada. El uso de TypeScript está pendiente de confirmar por el equipo.
 - **Integraciones:** cada API externa tiene un cliente HTTP y un stub intercambiables, que se eligen con `INTEGRACION_<API>_MODO`. Las claves solo las usa el backend. Instrucción del usuario del 2026-11-07; el detalle está en `docs/guias/integraciones.md`.
 - **Base de datos:** no se ejecuta `migrate` contra la base PostgreSQL compartida sin aviso del equipo.
+- **Framework de API:** Django Ninja (el usuario lo ratificó el 2026-11-11 al descartar Django REST Framework). Las convenciones de uso están en `.claude/skills/django-ninja-api/`.
+- **Autenticación de la API:** sesión de Django + CSRF con `django_auth` de Ninja, y helper `requiere_rol(...)` en `usuarios/services.py`, según `plans/fases/01-base-tecnica.md`. No es requisito del PO. Uso en `.claude/skills/django-ninja-api/SKILL.md` §6.
 
 ## Sincronización de agentes
 Si se modifica un subagente, se actualizan ambas copias en el mismo cambio, con el mismo cuerpo (solo el encabezado YAML difiere según la herramienta):
