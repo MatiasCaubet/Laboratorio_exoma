@@ -58,7 +58,7 @@
 | Fase | Objetivo | Estado | Archivo | Pantallas del prototipo | Escenarios clave |
 |------|----------|--------|---------|-------------------------|------------------|
 | 00 | Conciliación sin código: modelo v1.3 vs LEL/Escenarios, guías modelo_datos e integraciones | aprobado | plans/fases/00-conciliacion.md |  |  |
-| 01 | Base técnica: apps, NinjaAPI, settings, auth sesión+CSRF, httpx | en curso | plans/fases/01-base-tecnica.md |  |  |
+| 01 | Base técnica: apps, NinjaAPI, settings, auth sesión+CSRF, httpx | aprobado | plans/fases/01-base-tecnica.md |  |  |
 | 02 | Modelo de dominio: Auditable, Rol, models por tabla v1.3, estados TextChoices, restricciones | en curso | plans/fases/02-modelo-dominio.md |  |  |
 | 03 | Integraciones: protocolo stub/HTTP, fábrica, SNOMED real, simuladores | pendiente | plans/fases/03-integraciones.md |  |  |
 | 04 | Frontend React+Vite, tokens, shell prototipo, menús por rol | pendiente | plans/fases/04-frontend.md |  |  |
@@ -72,8 +72,8 @@
 | 12 | notificaciones t-3-10 y bandeja t-3-12-1 | pendiente | plans/fases/12-notificaciones.md | Admin_Bandeja, avisos | ESC-70/48; D-17 |
 
 Notas fases en curso
-- 01 Base técnica: falta autenticación login/logout/me/cambiar-contraseña, helper requiere_rol, httpx, apps gestion_economica/extracciones/resultados/notificaciones.
 - 02 Modelo de dominio: falta base Auditable, TextChoices de estados, CambioDeEstado, restricciones, comando cargar_datos_iniciales.
+- 10 Logistica: models sin campos definidos, services con NotImplementedError, sin endpoints funcionales.
 - 10 Logistica: models sin campos definidos, services con NotImplementedError, sin endpoints funcionales.
 
  Seguimiento del WBS (ArtifactData, colección nodes, con if_version)
