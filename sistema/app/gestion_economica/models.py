@@ -1,0 +1,102 @@
+from django.db import models
+
+
+class ObraSocial(models.Model):
+    id_obra_social = models.AutoField(primary_key=True)
+    nombre = models.CharField(max_length=150)
+    # Dato de catálogo del módulo 6, SIN lógica de cobro (ajuste 2; D-25, P-06).
+    porcentaje_cobertura = models.DecimalField(max_digits=5, decimal_places=2)
+
+    class Meta:
+        db_table = 'obra_social'
+
+    def __str__(self):
+        return self.nombre
+
+
+class Presupuesto(models.Model):
+    id_presupuesto = models.AutoField(primary_key=True)
+    importe = models.DecimalField(max_digits=12, decimal_places=2)
+    id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_actualizacion = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'presupuesto'
+
+    def __str__(self):
+        return f"Presupuesto {self.id_presupuesto}"
+
+
+class Cupon(models.Model):
+    """Cada fila es UNA unidad de cupón (D-19); el grupo se deriva por porcentaje."""
+    id_cupon = models.AutoField(primary_key=True)
+    # CT (ajuste 6): identificador de la unidad para validarla y marcarla como usada.
+    # El PDF no define su formato.
+    codigo = models.CharField(max_length=50, unique=True)
+    porcentaje_descuento = models.DecimalField(max_digits=5, decimal_places=2)
+    # 'crea': el Gerente que lo crea.
+    id_usuario = models.ForeignKey(
+        'usuarios.Usuario', db_column='id_usuario', on_delete=models.PROTECT,
+        related_name='cupones_creados',
+    )
+    # Asignar no es aplicar. Cada unidad tiene 0..1 médico y 0..1 paciente (ajuste 7; CT-06, CT-07).
+    id_medico = models.ForeignKey(
+        'usuarios.Usuario', db_column='id_medico', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='cupones_asignados_como_medico',
+    )
+    id_paciente = models.ForeignKey(
+        'pacientes.Paciente', db_column='id_paciente', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='cupones_asignados',
+    )
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_actualizacion = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'cupon'
+
+    def __str__(self):
+        return self.codigo
+
+
+class Pago(models.Model):
+    """Pago particular. Una Autorizada se considera pagada (E04) y no genera Pago.
+    Es 0..N por Estudio y nunca se borra (O25, D-16)."""
+    id_pago = models.AutoField(primary_key=True)
+    importe = models.DecimalField(max_digits=12, decimal_places=2)
+    # Significado de `origen` pendiente de definir con el equipo (ajuste 3).
+    origen = models.CharField(max_length=100)
+    id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
+    # 'aplicar': cada cupón se aplica a lo sumo una vez (UNIQUE, CT-07).
+    # Que un Pago admita un solo cupón es una hipótesis (Modelo v1.1 R22).
+    id_cupon = models.OneToOneField(
+        Cupon, db_column='id_cupon', null=True, blank=True, on_delete=models.PROTECT,
+    )
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_actualizacion = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'pago'
+
+    def __str__(self):
+        return f"Pago {self.id_pago}"
+
+
+class Autorizacion(models.Model):
+    """0..N por Estudio, para no perder la historia Rechazada -> Autorizada (ajuste 5)."""
+
+    class Resultado(models.TextChoices):
+        AUTORIZADA = 'Autorizada', 'Autorizada'
+        RECHAZADA = 'Rechazada', 'Rechazada'
+
+    id_autorizacion = models.AutoField(primary_key=True)
+    resultado = models.CharField(max_length=50, choices=Resultado.choices)
+    id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_actualizacion = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'autorizacion'
+
+    def __str__(self):
+        return f"Autorizacion {self.id_autorizacion}: {self.resultado}"

@@ -50,6 +50,7 @@ class Estudio(models.Model):
     id_usuario = models.ForeignKey(Usuario, db_column='id_usuario', on_delete=models.PROTECT, related_name='estudios_solicitados')
     id_paciente = models.ForeignKey(Paciente, db_column='id_paciente', on_delete=models.PROTECT)
     id_bioinformatico = models.ForeignKey(Usuario, db_column='id_bioinformatico', null=True, blank=True, on_delete=models.SET_NULL, related_name='estudios_tomados')
+    id_obra_social = models.ForeignKey('gestion_economica.ObraSocial', db_column='id_obra_social', null=True, blank=True, on_delete=models.SET_NULL)
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)
 
