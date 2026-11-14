@@ -87,6 +87,14 @@ class SeCaracteriza(models.Model):
     class Meta:
         db_table = 'se_caracteriza'
         unique_together = ('id_patologia', 'id_sintoma')
+        constraints = [
+            # Ajuste 19 (O11, O18, S08 I3): como máximo un síntoma Cardinal por patología.
+            # "Exactamente uno" lo valida el servicio: la base no puede exigir que exista.
+            models.UniqueConstraint(
+                fields=['id_patologia'], condition=models.Q(tipo='Cardinal'),
+                name='se_caracteriza_un_solo_cardinal_por_patologia',
+            ),
+        ]
 
 
 class SeAsocia(models.Model):
