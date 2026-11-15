@@ -75,6 +75,8 @@ Notas fases en curso
 - 02 Modelo de dominio: implementados Auditable, roles, enums, historial de Estudio, primitivas de integridad y semillas. Continúa en curso por pendientes de dominio; ver features/cierre-base-y-modelo-dominio.md.
 - 10 Logistica: models definidos y primitiva de integridad de lotes; servicios funcionales pendientes.
 
+ **Actualización WBS Fase 01 (2026-11-14):** fase marcada s: "hecho" con h: "2026-11-14" al quedar APROBADO por revisor-calidad (iteración 2). t-3-1-5: «React + Vite» anotado (2026-11-07). t-3-11: hojas reescritas para 10 APIs del PDF con clientes Avisos/Chatbot/Recorridos + Ministerio/Facility/Bot como simuladores internos. Divergencias documentadas con prevalencia nivel 0.
+
  Seguimiento del WBS (ArtifactData, colección nodes, con if_version)
 
  - Al aprobar el plan:
