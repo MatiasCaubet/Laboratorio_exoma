@@ -11,7 +11,7 @@ Fase 2 — Modelo de dominio (WBS t-3-2-1 a t-3-2-5)
 
 
 ## Cierre de los cinco entregables — 2026-11-15
-Estado de implementación: completo; revisión final en curso.
+Estado: completo y aprobado. Backend iteración 3 y calidad iteración 2, 2026-11-15. WBS observado 5/5 hecho.
 - t-3-2-1: entidades iniciales, Rol y Auditable; columnas/PK conservadas.
 - t-3-2-2: modelos económicos y O26 RegistroFinanciero con fuente única protegida, sin inventar importe de cobertura.
 - t-3-2-3: extracción/logística/resultados, condiciones E18/E19 y dimensiones derivadas del lote.

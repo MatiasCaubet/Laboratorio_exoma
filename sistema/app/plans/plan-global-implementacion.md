@@ -3,7 +3,7 @@
 
  Context
 
- El backend sistema/app/ tiene Django+Ninja, routers por módulo, autenticación por sesión y modelos conciliados en evolución. La fase 01 cuenta con cierre técnico revisado y la fase 02 mantiene pendientes explícitos. Frontend y clientes reales de APIs externas siguen pendientes. El usuario pide implementar el Sistema core (rama t-3 del WBS) con estas condiciones:
+ El backend sistema/app/ tiene Django+Ninja, routers por módulo, autenticación por sesión y modelos conciliados en evolución. La fase 01 cuenta con cierre técnico revisado y la fase 02 está completa como modelo estructural; los módulos funcionales conservan sus pendientes. Frontend y clientes reales de APIs externas siguen pendientes. El usuario pide implementar el Sistema core (rama t-3 del WBS) con estas condiciones:
  - Seguir la disposición, presentación y navegación del prototipo (Documentación de requerimientos/Prototipo/*.dc.html).
  - Consumir las 10 APIs de TTPS 2026 – Módulos adicionales.pdf. La SNOMED (grupo 4) ya es real; las demás quedan con stubs hasta tener las claves.
  - Seguir el modelo de datos v1.3 (las imágenes conceptual/lógico/físico en app/). Ante inconsistencias prevalece el nivel 0.
@@ -59,7 +59,7 @@
 |------|----------|--------|---------|-------------------------|------------------|
 | 00 | Conciliación sin código: modelo v1.3 vs LEL/Escenarios, guías modelo_datos e integraciones | aprobado | plans/fases/00-conciliacion.md |  |  |
 | 01 | Base técnica: apps, NinjaAPI, settings, auth sesión+CSRF, httpx | aprobado | plans/fases/01-base-tecnica.md |  |  |
-| 02 | Modelo de dominio: Auditable, Rol, models por tabla v1.3, estados TextChoices, restricciones | en curso | plans/fases/02-modelo-dominio.md |  |  |
+| 02 | Modelo de dominio: Auditable, Rol, models por tabla v1.3, estados TextChoices, restricciones | aprobado | plans/fases/02-modelo-dominio.md |  |  |
 | 03 | Integraciones: protocolo stub/HTTP, fábrica, SNOMED real, simuladores | pendiente | plans/fases/03-integraciones.md |  |  |
 | 04 | Frontend React+Vite, tokens, shell prototipo, menús por rol | pendiente | plans/fases/04-frontend.md |  |  |
 | 05 | usuarios t-3-3 | pendiente | plans/fases/05-usuarios.md | login, Paciente_Perfil, autorregistro Médico/Admin/Gerente | ESC-01/02/05/07; P-09 |
@@ -72,7 +72,7 @@
 | 12 | notificaciones t-3-10 y bandeja t-3-12-1 | pendiente | plans/fases/12-notificaciones.md | Admin_Bandeja, avisos | ESC-70/48; D-17 |
 
 Notas fases en curso
-- 02 Modelo de dominio: implementados Auditable, roles, enums, historial de Estudio, primitivas de integridad y semillas. Continúa en curso por pendientes de dominio; ver features/cierre-base-y-modelo-dominio.md.
+- 02 Modelo de dominio: completo y aprobado; incluye O26, historia por entidad, E18/E19 y concurrencia de turnos. Evidencia en features/completar-modelo-dominio.md; los P-xx permanecen en sus fases funcionales.
 - 10 Logistica: models definidos y primitiva de integridad de lotes; servicios funcionales pendientes.
 
  **Actualización WBS Fase 01 (2026-11-14):** fase marcada s: "hecho" con h: "2026-11-14" al quedar APROBADO por revisor-calidad (iteración 2). t-3-1-5: «React + Vite» anotado (2026-11-07). t-3-11: hojas reescritas para 10 APIs del PDF con clientes Avisos/Chatbot/Recorridos + Ministerio/Facility/Bot como simuladores internos. Divergencias documentadas con prevalencia nivel 0.
@@ -105,4 +105,4 @@ Notas fases en curso
  - Frontend: npm run build y npm run lint. Recorrido manual con runserver (SQLite) + npm run dev, comparando cada pantalla con su .dc.html en Chrome (claude-in-chrome).
  - Por fase: revisor-backend y revisor-calidad en APROBADO.
 
-Actualización 2026-11-15: GenLab incorporado al flujo técnico mediante docs/guias/conciliacion_genlab.md. WBS compartido: sincronización pendiente (sin conector de escritura disponible); no modificar copia estática ni responsables.
+Actualización 2026-11-15: GenLab incorporado al flujo técnico mediante docs/guias/conciliacion_genlab.md. WBS compartido: posteriormente actualizado mediante UI a 5/5 entregables del modelo hechos (2026-11-15). Recarga no verificada por detención de Computer Use. Copia estática, responsables y plazos conservados.
