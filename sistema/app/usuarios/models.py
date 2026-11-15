@@ -1,16 +1,16 @@
 from django.db import models
+from config.models import Auditable
+from .roles import ROLES
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 
 
-class Persona(models.Model):
+class Persona(Auditable):
     id_persona = models.AutoField(primary_key=True)
     nombre = models.CharField(max_length=150)
     apellido = models.CharField(max_length=150)
     dni = models.CharField(max_length=20, unique=True, null=True, blank=True)
     correo = models.EmailField(unique=True, null=True, blank=True)
     telefono = models.CharField(max_length=30, null=True, blank=True)
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'persona'
@@ -19,24 +19,21 @@ class Persona(models.Model):
         return f"{self.apellido}, {self.nombre}"
 
 
-class Rol(models.Model):
+class Rol(Auditable):
     id_rol = models.AutoField(primary_key=True)
-    nombre = models.CharField(max_length=100)
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
+    nombre = models.CharField(max_length=100, unique=True)
 
     class Meta:
         db_table = 'rol'
+        constraints = [models.CheckConstraint(condition=models.Q(nombre__in=ROLES), name='rol_nombre_valido')]
 
     def __str__(self):
         return self.nombre
 
 
-class Especialidad(models.Model):
+class Especialidad(Auditable):
     id_especialidad = models.AutoField(primary_key=True)
     nombre = models.CharField(max_length=150)
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'especialidad'
@@ -60,7 +57,7 @@ class UsuarioManager(BaseUserManager):
         return self.create_user(login, password, **extra_fields)
 
 
-class Usuario(AbstractBaseUser):
+class Usuario(AbstractBaseUser, Auditable):
     id_usuario = models.AutoField(primary_key=True)
     login = models.CharField(max_length=150, unique=True)
     password = models.CharField(max_length=128, db_column='contrasena')
@@ -68,8 +65,6 @@ class Usuario(AbstractBaseUser):
     debe_cambiar_contrasena = models.BooleanField(default=False)
     id_rol = models.ForeignKey(Rol, db_column='id_rol', on_delete=models.PROTECT)
     id_persona = models.OneToOneField(Persona, db_column='id_persona', on_delete=models.CASCADE)
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
     last_login = models.DateTimeField(null=True, blank=True)
 
     USERNAME_FIELD = 'login'

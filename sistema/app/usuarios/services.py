@@ -1,29 +1,31 @@
 from django.contrib.auth import authenticate
-from django.contrib.auth.hashers import check_password
-from .models import Usuario
-from ninja.security import django_auth
-from typing import Optional
+from django.contrib.auth.password_validation import validate_password
+from django.db import transaction
 from config.errores import PermisoDenegado
+from .models import Usuario
 
 
 def requiere_rol(actor, *roles: str) -> None:
-    if actor is None or actor.id_rol.nombre not in roles:
+    if (not getattr(actor, 'is_authenticated', False)
+            or getattr(getattr(actor, 'id_rol', None), 'nombre', None) not in roles):
         raise PermisoDenegado("Operación no permitida para el rol del usuario.")
 
 
-def autenticar(login: str, password: str) -> Optional[Usuario]:
-    user = authenticate(username=login, password=password)
-    return user
+def autenticar(login: str, password: str):
+    return authenticate(username=login, password=password)
 
 
 def obtener_usuario_actual(usuario):
     return Usuario.objects.filter(pk=usuario.pk).first()
 
 
-def cambiar_contrasena(usuario: Usuario, password_actual: str, password_nueva: str) -> bool:
-    if not usuario.check_password(password_actual):
-        return False
-    usuario.set_password(password_nueva)
-    usuario.debe_cambiar_contrasena = False
-    usuario.save()
-    return True
+@transaction.atomic
+def cambiar_contrasena(usuario: Usuario, password_actual: str, password_nueva: str):
+    actualizado = Usuario.objects.select_for_update().get(pk=usuario.pk)
+    if not actualizado.check_password(password_actual):
+        raise PermisoDenegado("Contraseña actual incorrecta")
+    validate_password(password_nueva, actualizado)
+    actualizado.set_password(password_nueva)
+    actualizado.debe_cambiar_contrasena = False
+    actualizado.save(update_fields=['password', 'debe_cambiar_contrasena', 'fecha_actualizacion'])
+    return actualizado

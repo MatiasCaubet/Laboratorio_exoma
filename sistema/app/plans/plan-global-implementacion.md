@@ -3,7 +3,7 @@
 
  Context
 
- El backend sistema/app/ hoy tiene Django 6.1 + Ninja, config/api.py con NinjaAPI y router de logistica, y modelos en usuarios, pacientes y estudios. No hay frontend ni clientes de APIs externas. El usuario pide implementar el Sistema core (rama t-3 del WBS) con estas condiciones:
+ El backend sistema/app/ tiene Django+Ninja, routers por módulo, autenticación por sesión y modelos conciliados en evolución. La fase 01 cuenta con cierre técnico revisado y la fase 02 mantiene pendientes explícitos. Frontend y clientes reales de APIs externas siguen pendientes. El usuario pide implementar el Sistema core (rama t-3 del WBS) con estas condiciones:
  - Seguir la disposición, presentación y navegación del prototipo (Documentación de requerimientos/Prototipo/*.dc.html).
  - Consumir las 10 APIs de TTPS 2026 – Módulos adicionales.pdf. La SNOMED (grupo 4) ya es real; las demás quedan con stubs hasta tener las claves.
  - Seguir el modelo de datos v1.3 (las imágenes conceptual/lógico/físico en app/). Ante inconsistencias prevalece el nivel 0.
@@ -72,9 +72,8 @@
 | 12 | notificaciones t-3-10 y bandeja t-3-12-1 | pendiente | plans/fases/12-notificaciones.md | Admin_Bandeja, avisos | ESC-70/48; D-17 |
 
 Notas fases en curso
-- 02 Modelo de dominio: falta base Auditable, TextChoices de estados, CambioDeEstado, restricciones, comando cargar_datos_iniciales.
-- 10 Logistica: models sin campos definidos, services con NotImplementedError, sin endpoints funcionales.
-- 10 Logistica: models sin campos definidos, services con NotImplementedError, sin endpoints funcionales.
+- 02 Modelo de dominio: implementados Auditable, roles, enums, historial de Estudio, primitivas de integridad y semillas. Continúa en curso por pendientes de dominio; ver features/cierre-base-y-modelo-dominio.md.
+- 10 Logistica: models definidos y primitiva de integridad de lotes; servicios funcionales pendientes.
 
  Seguimiento del WBS (ArtifactData, colección nodes, con if_version)
 
@@ -103,3 +102,5 @@ Notas fases en curso
  - Smoke test real de SNOMED con la clave del .env.
  - Frontend: npm run build y npm run lint. Recorrido manual con runserver (SQLite) + npm run dev, comparando cada pantalla con su .dc.html en Chrome (claude-in-chrome).
  - Por fase: revisor-backend y revisor-calidad en APROBADO.
+
+Actualización 2026-11-15: GenLab incorporado al flujo técnico mediante docs/guias/conciliacion_genlab.md. WBS compartido: sincronización pendiente (sin conector de escritura disponible); no modificar copia estática ni responsables.

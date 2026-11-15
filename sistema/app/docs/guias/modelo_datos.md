@@ -15,7 +15,7 @@
 | 1 | `pago.porcentaje_cobertura?` | Se quita: aplica una cobertura parcial no definida. | P-06, R-02, D-25 |
 | 2 | `obra_social.porcentaje_cobertura` | Se conserva como dato del catálogo del módulo 6, **sin lógica de cobro**. | D-25, S21 I2, ESC-49 |
 | 3 | `pago.origen` | Hay que definir su significado. No representa la cobertura de obra social: una Autorizada se considera pagada (E04) y no genera un Pago. Pago es 0..N por Estudio y nunca se borra. | O25, E04, D-16, P-10 |
-| 3b | Registro financiero (O26) | Es Firme registrar la información financiera del Pago particular (O26 I1) y de la cobertura por Obra social (O26 I2, ESC-14 ep. 5–6). El v1.3 cubre el primero con `pago`, pero **no tiene dónde registrar la cobertura de obra social**. Queda **sin modelar / a definir** con el equipo, sin inventar importes ni cobertura parcial (P-06). | O26, ESC-12 ep. 3–4, ESC-14 ep. 5–6 |
+| 3b | Registro financiero (O26) | Es Firme registrar la información financiera del Pago particular (O26 I1) y de la cobertura por Obra social (O26 I2, ESC-14 ep. 5–6). El v1.3 cubre el primero con `pago`, pero **no tiene dónde registrar la cobertura de obra social**. La primera conciliación lo dejó sin modelar. **Actualización estructural al pie:** RegistroFinanciero cubre operación/procedencia, manteniendo importes de cobertura pendientes (P-06). | O26, ESC-12 ep. 3–4, ESC-14 ep. 5–6 |
 | 4 | `autorización.pdf_decisión_judicial?` | Se quita. El reclamo lo gestiona el Paciente; su canal es P-25. | D-20, O28, V06, ESC-40 |
 | 5 | `autorización` única por estudio | 0..N por Estudio (CT), para no perder la historia Rechazada → Autorizada. `resultado` ∈ {Autorizada, Rechazada}. «Pendiente de autorización» es estado del Estudio. | E03–E05, ESC-39 |
 | 6 | `cupón` | Cada fila es **una unidad** (D-19); el grupo se deriva por porcentaje. Falta un identificador de la unidad para validarla y marcarla como usada en el módulo 3 (CT); el PDF no define su formato. La vigencia la valida el módulo; las reglas son P-07. | D-19, S15, O29, ESC-30/31/33 |
@@ -38,7 +38,7 @@
 | 23 | Centros de extracción | Alta, mantenimiento y dirección: P-27. | O30, P-27 |
 | 24 | Sample set | Estados derivados en dimensiones independientes: cantidad (incompleto/completo), `sellado` y `localización`. Pompe urgente se deriva: paciente menor de 4 meses (E19, D-08). El momento de evaluar la edad está pendiente (Análisis §2.7, zona 10). | O35, E10–E13, E19, D-08, P-18, P-24 |
 | 25 | CSV y PDF por estudio | Se derivan por estudio → turno → muestra → sample_set (CT). Que una muestra insuficiente viaje en un lote no está documentado. | ESC-20 ep. 10–11, O36, O45 |
-| 26 | Sin modelar | Hallazgos secundarios encontrados (O23, P-31), resultados del reanálisis (P-05, P-14), catálogo versionado de hallazgos secundarios (P-22) e historial de estados de muestra y lote (P-15). | — |
+| 26 | Sin modelar | Hallazgos secundarios encontrados (O23, P-31), resultados del reanálisis (P-05, P-14), catálogo versionado de hallazgos secundarios (P-22) e historial de estados de muestra y lote (P-15; representación técnica incorporada en la actualización estructural al pie). | — |
 | 27 | Auditoría | Las tablas principales tienen `fecha_creacion` y `fecha_actualizacion`. | D-21 |
 | 28 | `rol` | 6 valores: Médico tratante, Paciente, Administrativo, Bioinformático, Transportista y Gerente médico. Ni Tutor ni Administrador general. | D-22, P-11 |
 
@@ -127,3 +127,15 @@ Sin valor documentado: costo de hallazgos secundarios (P-04), reanálisis (P-05)
 - Mantenimiento de centros y provincias: P-27.
 - Configuración de la estrategia del CDSS: P-28.
 - Alta de Transportistas, Bioinformáticos y Gerentes, y seguridad del autorregistro: P-09.
+
+
+## Actualización estructural 2026-11-15 — cierre fase 02
+Pedido explícito del usuario de completar fase02. Criterios técnicos derivados:
+- Ajuste3b: RegistroFinanciero representa O26 con una única fuente Pago o Autorización, enlaces únicos PROTECT y obra social de cobertura conservada. Estudio/importe particular derivados de fuente; no importe de cobertura ni porcentaje aplicado. No resuelve P-06.
+- Ajuste26: se incorpora historia de Muestra y SampleSet. Reemplaza expresamente la limitación técnica previa «solo Estudio». RegistroInmutable impide edición/borrado por instancia; primitivas de dominio registran cada mutación conocida en su transacción. ORM directo/queryset no constituye API de mutación del dominio.
+- Muestra.es_insuficiente conserva desconocido para volumen nulo. es_pompe_urgente exige fecha_referencia explícita; no decide el momento operativo (zona10).
+- SampleSet.estado_cantidad deriva completo/incompleto sin mezclar sellado ni localización.
+- Turno se persiste mediante extracciones.integridad._persistir_turno, validación de calendario inyectado y bloqueo por centro. Es infraestructura interna: fase09 valida habilitación/actor y resuelve la transición P-13.
+- No se amplía el catálogo de estados ni se inventan señales de la Facility. Las primitivas de recogida/llegada son internas; la integración con armado automático sigue fase10.
+
+Estas ampliaciones completan los cinco entregables estructurales t-3-2, sin declarar terminados los módulos de negocio. Los pendientes de hallazgos/reanálisis/catálogo versionado subsisten y no se sustituyen por entidades inventadas.

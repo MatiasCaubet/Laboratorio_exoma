@@ -1,2 +1,3 @@
 from ninja import Router
-router = Router(tags=["notificaciones"])
+from ninja.security import django_auth
+router = Router(tags=["notificaciones"], auth=django_auth)

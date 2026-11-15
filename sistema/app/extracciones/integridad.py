@@ -1,0 +1,45 @@
+"""Infraestructura de fase 02; no endpoint de reserva ni disparadores externos."""
+from django.db import transaction, IntegrityError
+from config.errores import ErrorDeDominio, TransicionInvalida
+from .models import Turno, CentroDeExtraccion, Muestra, CambioEstadoMuestra
+from .services import validar_bloque_turno
+
+
+@transaction.atomic
+def _persistir_turno(*, id_estudio, id_centro, fecha_hora, es_feriado):
+    """Servicio de fase09 valida actor/habilitación y transición P-13 antes de llamar."""
+    validar_bloque_turno(fecha_hora, es_feriado=es_feriado)
+    # Serializa las reservas por centro; la restricción única protege también escrituras directas.
+    centro = CentroDeExtraccion.objects.select_for_update().get(pk=id_centro)
+    if Turno.objects.filter(id_centro_de_extraccion=centro, fecha_hora=fecha_hora, cancelado=False).exists():
+        raise ErrorDeDominio("Horario ocupado.")
+    try:
+        with transaction.atomic():
+            return Turno.objects.create(id_estudio_id=id_estudio,
+                id_centro_de_extraccion=centro, fecha_hora=fecha_hora)
+    except IntegrityError as exc:
+        raise ErrorDeDominio("No se pudo persistir el turno; revisar integridad.") from exc
+
+
+@transaction.atomic
+def _transicionar_muestra(*, id_muestra, estado_esperado, destino, id_transportista=None):
+    """O33: solo recogida/llegada conocidas. P-03 y D-24 requieren sus servicios."""
+    muestra = Muestra.objects.select_for_update().get(pk=id_muestra)
+    permitidas = {
+        Muestra.EstadoLogistico.LISTO_PARA_RETIRAR: Muestra.EstadoLogistico.EN_TRANSPORTE,
+        Muestra.EstadoLogistico.EN_TRANSPORTE: Muestra.EstadoLogistico.RECIBIDA,
+    }
+    if muestra.estado_logistico != estado_esperado or permitidas.get(estado_esperado) != destino:
+        raise TransicionInvalida("Transición de muestra no respaldada.")
+    if destino == Muestra.EstadoLogistico.EN_TRANSPORTE:
+        from usuarios.models import Usuario
+        from usuarios.roles import TRANSPORTISTA
+        if not Usuario.objects.filter(pk=id_transportista, id_rol__nombre=TRANSPORTISTA).exists():
+            raise ErrorDeDominio("Debe conservarse un transportista válido.")
+        muestra.id_transportista_id = id_transportista
+    if muestra.id_transportista_id is None:
+        raise ErrorDeDominio("Origen de transporte requerido.")
+    muestra.estado_logistico = destino
+    muestra.save(update_fields=['estado_logistico', 'id_transportista', 'fecha_actualizacion'])
+    CambioEstadoMuestra.objects.create(muestra=muestra, estado=destino)
+    return muestra

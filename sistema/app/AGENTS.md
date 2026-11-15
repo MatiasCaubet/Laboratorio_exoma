@@ -21,10 +21,9 @@ poetry run python manage.py runserver
 `config/settings.py` carga `.env` con python-dotenv.
 
 ## Cómo testear
-`pyproject.toml` no define suite de tests ni dependencias de test. El proyecto es Django+Ninja.
-Cuando exista suite, el runner estándar es Django:
+Suite Django con configuración aislada de la base compartida:
 ```
-poetry run python manage.py test
+poetry run python manage.py test --settings=config.test_settings
 ```
 No inventar comandos de test que no estén verificados en el repositorio.
 
@@ -55,7 +54,7 @@ Instrucción del usuario del 2026-11-07. Aplica a todo cambio de código en `sis
 4. **Revisión técnica.** Invocar a `revisor-backend` (criterio: `docs/guias/revision.md`, que usa la skill como criterio técnico) con los archivos cambiados y la salida real de tests y build.
 5. **Corrección.** Si el veredicto es NO APROBADO, corrige el agente principal o delega en `corrector-backend` (criterio: `docs/guias/correccion.md`) y vuelve al paso 4 con el número de iteración y el informe anterior, hasta APROBADO.
 6. **Compuerta final.** Con `revisor-backend` en APROBADO, invocar a `revisor-calidad` con los mismos insumos y el último informe de `revisor-backend`. Si no aprueba, se corrige y se repite desde el paso 4.
-7. Marcar el plan como aprobado.
+7. Marcar el alcance revisado como aprobado; mantener criterios pendientes visibles. Actualizar planes y documentación; sincronizar WBS compartido con evidencia o registrar sincronización pendiente.
 
 Una validación NO VERIFICABLE por falta de análisis de requerimientos se resuelve consultando a `analista-requerimientos` y reenviando la respuesta al revisor.
 
@@ -96,3 +95,11 @@ Las rutas en los agentes usan rutas relativas a la raíz del repositorio, como l
 La fase define alcance y criterios de terminado; la feature define la implementación y enlaza a su fase. No repetir contenido.
 Lectura: plan global → fase correspondiente → feature que corresponda.
 
+
+## Actualización técnica 2026-11-15
+
+Antes de implementar una integración leer `docs/guias/integraciones.md`, `docs/guias/conciliacion_genlab.md` y las secciones aplicables de `explicaciones-APIs/Documentacion_integrada_APIs_GenLab.md`. El dominio prevalece; contratos disponibles no autorizan nuevos flujos.
+
+Fase 02: Auditable en config/models.py; roles centralizados; estados por entidad; historial de Estudio, Muestra y dimensiones de SampleSet (ampliación CT del 2026-11-15 por pedido de completar fase02). Primitivas con prefijo _ son internas, sin endpoint y llamadas por servicios de operación que validan actor/evento. Matriz: docs/guias/matriz_modelos_fase02.md. No aplicar migraciones ni semillas a PostgreSQL compartido.
+
+Fase02 completada estructuralmente: O26 en RegistroFinanciero; fuente única protegida, sin importes de cobertura inferidos. Historial por entidad y condiciones derivadas documentados en modelo_datos.md actualización2026-11-15. Mutaciones mediante primitivas de dominio; no usar update/bulk_update/delete de QuerySet para eludir invariantes de historia/finanzas.

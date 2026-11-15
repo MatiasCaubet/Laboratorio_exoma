@@ -1,7 +1,8 @@
 from ninja import Router
+from ninja.security import django_auth
 from . import schemas, services
 
-router = Router(tags=["logistica"])
+router = Router(tags=["logistica"], auth=django_auth)
 
 
 @router.get("/orden-dia/{transportista_id}/{fecha}", response=schemas.OrdenDiaOut)

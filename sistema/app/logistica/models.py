@@ -1,7 +1,8 @@
 from django.db import models
+from config.models import Auditable, RegistroInmutable
 
 
-class OrdenDelDia(models.Model):
+class OrdenDelDia(Auditable):
     """Solo de lunes a viernes, sin feriados; los centros deben ser de la provincia del
     transportista (validación de servicio). Quién la arma y cuándo queda fija: P-26."""
     id_orden = models.AutoField(primary_key=True)
@@ -14,8 +15,6 @@ class OrdenDelDia(models.Model):
     centros = models.ManyToManyField(
         'extracciones.CentroDeExtraccion', through='Recorre', related_name='ordenes_del_dia',
     )
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'orden_del_dia'
@@ -45,7 +44,7 @@ class Recorre(models.Model):
         ordering = ['posicion']
 
 
-class SampleSet(models.Model):
+class SampleSet(Auditable):
     """Estados derivados en dimensiones independientes (ajuste 24): cantidad (se cuenta
     desde `muestras`: incompleto/completo), `sellado` y `localizacion`. Pompe urgente se
     deriva de la edad del paciente (E19, D-08). Capacidad concurrente: CT-05 (servicio)."""
@@ -56,11 +55,31 @@ class SampleSet(models.Model):
     pdf_autorizacion_ministerio = models.FileField(upload_to='sample_sets/autorizaciones/', null=True, blank=True)
     fecha_hora_retiro_fedex = models.DateTimeField(null=True, blank=True)
     url_retiro_fedex = models.URLField(max_length=500, null=True, blank=True)  # D-24
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
+
+    class EstadoCantidad(models.TextChoices):
+        INCOMPLETO = 'Sample set incompleto', 'Sample set incompleto'
+        COMPLETO = 'Sample set completo', 'Sample set completo'
+
+    @property
+    def estado_cantidad(self):
+        cantidad = self.muestras.count()
+        if cantidad > 10:
+            raise ValueError("Lote con capacidad inválida.")
+        return self.EstadoCantidad.COMPLETO if cantidad == 10 else self.EstadoCantidad.INCOMPLETO
 
     class Meta:
         db_table = 'sample_set'
 
     def __str__(self):
         return f"SampleSet {self.id_sample_set}"
+
+
+class CambioEstadoSampleSet(RegistroInmutable):
+    """CT: instantánea de dimensiones independientes; localización sin enum inventado."""
+    sample_set = models.ForeignKey(SampleSet, on_delete=models.PROTECT, related_name='historial_estados')
+    cantidad = models.PositiveSmallIntegerField()
+    sellado = models.BooleanField()
+    localizacion = models.CharField(max_length=100, blank=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(cantidad__lte=10), name='historial_lote_capacidad')]

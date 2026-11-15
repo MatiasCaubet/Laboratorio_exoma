@@ -62,3 +62,6 @@ Los endpoints que reciben estos avisos son simulaciones del core. Su autenticaci
 - Hay que guardar el `sctid` y la `publicacion` con el Síntoma.
 - El frontend usa un proxy del backend con debounce de unos 300 ms y un mínimo de 3 caracteres.
 - Contrato completo: `sistema/app/docs/integraciones/snomed/CONTRATO_API.md`.
+
+
+Actualización 2026-11-15: consultar la conciliación `docs/guias/conciliacion_genlab.md` (desde app) y GenLab secciones 0–16 según servicio. Contratos técnicos subordinados al dominio; Vouchers no incluido. No copiar credenciales ni activar flujos incompatibles.

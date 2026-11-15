@@ -1,7 +1,8 @@
 from django.db import models
+from config.models import Auditable
 
 
-class Aviso(models.Model):
+class Aviso(Auditable):
     id_aviso = models.AutoField(primary_key=True)
     evento = models.CharField(max_length=100)
     canal = models.CharField(max_length=50)

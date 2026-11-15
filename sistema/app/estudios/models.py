@@ -1,4 +1,6 @@
 from django.db import models
+from config.models import Auditable, RegistroInmutable
+from .estados import EstadoEstudio, TipoSintoma
 from usuarios.models import Usuario
 from pacientes.models import Paciente, Familiar
 
@@ -12,11 +14,9 @@ class Sintoma(models.Model):
         db_table = 'sintoma'
 
 
-class Patologia(models.Model):
+class Patologia(Auditable):
     id_patologia = models.AutoField(primary_key=True)
     nombre = models.CharField(max_length=255)
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'patologia'
@@ -39,9 +39,9 @@ class Variante(models.Model):
         db_table = 'variante'
 
 
-class Estudio(models.Model):
+class Estudio(Auditable):
     id_estudio = models.AutoField(primary_key=True)
-    estado = models.CharField(max_length=100)
+    estado = models.CharField(max_length=100, choices=EstadoEstudio.choices)
     solicita_hallazgos_secundarios = models.BooleanField(default=False)
     modalidad_economica = models.CharField(max_length=100)
     resultado = models.CharField(max_length=100, null=True, blank=True)
@@ -51,28 +51,25 @@ class Estudio(models.Model):
     id_paciente = models.ForeignKey(Paciente, db_column='id_paciente', on_delete=models.PROTECT)
     id_bioinformatico = models.ForeignKey(Usuario, db_column='id_bioinformatico', null=True, blank=True, on_delete=models.SET_NULL, related_name='estudios_tomados')
     id_obra_social = models.ForeignKey('gestion_economica.ObraSocial', db_column='id_obra_social', null=True, blank=True, on_delete=models.SET_NULL)
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'estudio'
+        constraints = [models.CheckConstraint(condition=models.Q(estado__in=EstadoEstudio.values), name='estudio_estado_valido')]
 
 
-class CambioDeEstado(models.Model):
+class CambioDeEstado(RegistroInmutable):
     id_cambio = models.AutoField(primary_key=True)
-    estado = models.CharField(max_length=100)
+    estado = models.CharField(max_length=100, choices=EstadoEstudio.choices)
     id_estudio = models.ForeignKey(Estudio, db_column='id_estudio', on_delete=models.CASCADE)
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         db_table = 'cambio_de_estado'
+        constraints = [models.CheckConstraint(condition=models.Q(estado__in=EstadoEstudio.values), name='cambio_estado_valido')]
 
 
-class Reanalisis(models.Model):
+class Reanalisis(Auditable):
     id_reanalisis = models.AutoField(primary_key=True)
     id_estudio = models.ForeignKey(Estudio, db_column='id_estudio', on_delete=models.CASCADE)
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'reanalisis'
@@ -82,12 +79,13 @@ class SeCaracteriza(models.Model):
     id = models.AutoField(primary_key=True)
     id_patologia = models.ForeignKey(Patologia, db_column='id_patologia', on_delete=models.CASCADE)
     id_sintoma = models.ForeignKey(Sintoma, db_column='id_sintoma', to_field='sctid', on_delete=models.CASCADE)
-    tipo = models.CharField(max_length=50)
+    tipo = models.CharField(max_length=50, choices=TipoSintoma.choices)
 
     class Meta:
         db_table = 'se_caracteriza'
         unique_together = ('id_patologia', 'id_sintoma')
         constraints = [
+            models.CheckConstraint(condition=models.Q(tipo__in=TipoSintoma.values), name='tipo_sintoma_valido'),
             # Ajuste 19 (O11, O18, S08 I3): como máximo un síntoma Cardinal por patología.
             # "Exactamente uno" lo valida el servicio: la base no puede exigir que exista.
             models.UniqueConstraint(

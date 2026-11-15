@@ -1,8 +1,9 @@
 from django.db import models
+from config.models import Auditable, RegistroInmutable
 from django.db.models import Q
 
 
-class Provincia(models.Model):
+class Provincia(Auditable):
     id_provincia = models.AutoField(primary_key=True)
     nombre = models.CharField(max_length=150)
     # 'cubre': nulo porque el alta del Transportista es P-09. Un Transportista por provincia (S07).
@@ -10,8 +11,6 @@ class Provincia(models.Model):
         'usuarios.Usuario', db_column='id_usuario', null=True, blank=True,
         on_delete=models.SET_NULL, related_name='provincias_cubiertas',
     )
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'provincia'
@@ -20,13 +19,11 @@ class Provincia(models.Model):
         return self.nombre
 
 
-class CentroDeExtraccion(models.Model):
+class CentroDeExtraccion(Auditable):
     """Alta, mantenimiento y dirección: P-27."""
     id_centro = models.AutoField(primary_key=True)
     ubicacion = models.CharField(max_length=255)
     id_provincia = models.ForeignKey('extracciones.Provincia', db_column='id_provincia', on_delete=models.PROTECT)
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'centro_de_extraccion'
@@ -35,7 +32,7 @@ class CentroDeExtraccion(models.Model):
         return self.ubicacion
 
 
-class Turno(models.Model):
+class Turno(Auditable):
     """Bloques de 15 min, lunes a viernes de 9 a 18, sin feriados (O30, V07).
     Esas reglas de calendario se validan en el servicio, no en el model."""
     id_turno = models.AutoField(primary_key=True)
@@ -47,8 +44,6 @@ class Turno(models.Model):
     id_centro_de_extraccion = models.ForeignKey(
         CentroDeExtraccion, db_column='id_centro_de_extraccion', on_delete=models.PROTECT,
     )
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'turno'
@@ -70,7 +65,28 @@ class Turno(models.Model):
         return f"Turno {self.id_turno}"
 
 
-class Muestra(models.Model):
+class Muestra(Auditable):
+
+    @property
+    def es_insuficiente(self):
+        """E18: None significa volumen todavía desconocido (P-02)."""
+        return None if self.volumen_ml is None else self.volumen_ml < 2
+
+    def es_pompe_urgente(self, *, fecha_referencia):
+        """E19: el llamador elige explícitamente cuándo evaluar; no resuelve zona 10."""
+        from calendar import monthrange
+        from datetime import date
+        if type(fecha_referencia) is not date:
+            raise ValueError("Se requiere una fecha de referencia explícita.")
+        estudio = self.id_turno.id_estudio
+        nacimiento = estudio.id_paciente.fecha_nacimiento
+        if fecha_referencia < nacimiento:
+            raise ValueError("Fecha anterior al nacimiento.")
+        meses = nacimiento.year * 12 + nacimiento.month - 1 + 4
+        anio, mes = divmod(meses, 12)
+        limite = date(anio, mes + 1, min(nacimiento.day, monthrange(anio, mes + 1)[1]))
+        return (fecha_referencia < limite
+                and estudio.investiga_set.filter(id_patologia__nombre='Pompe').exists())
 
     class EstadoLogistico(models.TextChoices):
         # O33 (docs/guias/modelo_datos.md, §2). "Insuficiente" NO es un estado:
@@ -104,11 +120,23 @@ class Muestra(models.Model):
         'logistica.SampleSet', db_column='id_sample_set', null=True, blank=True,
         on_delete=models.SET_NULL, related_name='muestras',
     )
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'muestra'
+        constraints = [models.CheckConstraint(condition=models.Q(estado_logistico__in=[
+            'Listo para retirar', 'En transporte al laboratorio central',
+            'Recibida en laboratorio central', 'En viaje a la Facility de secuenciación',
+            'Siendo procesado en la Facility de secuenciación',
+        ]), name='muestra_estado_valido')]
 
     def __str__(self):
         return f"Muestra {self.id_muestra}"
+
+
+class CambioEstadoMuestra(RegistroInmutable):
+    """CT de fase 02: historial de mutaciones conocidas, sin inventar disparadores."""
+    muestra = models.ForeignKey(Muestra, on_delete=models.PROTECT, related_name='historial_estados')
+    estado = models.CharField(max_length=100, choices=Muestra.EstadoLogistico.choices)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(estado__in=Muestra.EstadoLogistico.values), name='historial_muestra_estado_valido')]

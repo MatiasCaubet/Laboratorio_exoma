@@ -1,4 +1,5 @@
 from django.db import models
+from config.models import Auditable, RegistroInmutable
 
 
 class ObraSocial(models.Model):
@@ -14,12 +15,10 @@ class ObraSocial(models.Model):
         return self.nombre
 
 
-class Presupuesto(models.Model):
+class Presupuesto(Auditable):
     id_presupuesto = models.AutoField(primary_key=True)
     importe = models.DecimalField(max_digits=12, decimal_places=2)
     id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'presupuesto'
@@ -28,7 +27,7 @@ class Presupuesto(models.Model):
         return f"Presupuesto {self.id_presupuesto}"
 
 
-class Cupon(models.Model):
+class Cupon(Auditable):
     """Cada fila es UNA unidad de cupón (D-19); el grupo se deriva por porcentaje."""
     id_cupon = models.AutoField(primary_key=True)
     # CT (ajuste 6): identificador de la unidad para validarla y marcarla como usada.
@@ -49,8 +48,6 @@ class Cupon(models.Model):
         'pacientes.Paciente', db_column='id_paciente', null=True, blank=True,
         on_delete=models.SET_NULL, related_name='cupones_asignados',
     )
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'cupon'
@@ -59,7 +56,7 @@ class Cupon(models.Model):
         return self.codigo
 
 
-class Pago(models.Model):
+class Pago(Auditable):
     """Pago particular. Una Autorizada se considera pagada (E04) y no genera Pago.
     Es 0..N por Estudio y nunca se borra (O25, D-16)."""
     id_pago = models.AutoField(primary_key=True)
@@ -72,8 +69,6 @@ class Pago(models.Model):
     id_cupon = models.OneToOneField(
         Cupon, db_column='id_cupon', null=True, blank=True, on_delete=models.PROTECT,
     )
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'pago'
@@ -82,7 +77,7 @@ class Pago(models.Model):
         return f"Pago {self.id_pago}"
 
 
-class Autorizacion(models.Model):
+class Autorizacion(Auditable):
     """0..N por Estudio, para no perder la historia Rechazada -> Autorizada (ajuste 5)."""
 
     class Resultado(models.TextChoices):
@@ -92,11 +87,24 @@ class Autorizacion(models.Model):
     id_autorizacion = models.AutoField(primary_key=True)
     resultado = models.CharField(max_length=50, choices=Resultado.choices)
     id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'autorizacion'
+        constraints = [models.CheckConstraint(condition=models.Q(resultado__in=['Autorizada', 'Rechazada']), name='autorizacion_resultado_valido')]
 
     def __str__(self):
         return f"Autorizacion {self.id_autorizacion}: {self.resultado}"
+
+
+class RegistroFinanciero(RegistroInmutable):
+    """O26: operación y fuente; no fija monto de cobertura ni resuelve P-06."""
+    pago = models.OneToOneField(Pago, null=True, blank=True, on_delete=models.PROTECT)
+    autorizacion = models.OneToOneField(Autorizacion, null=True, blank=True, on_delete=models.PROTECT)
+    obra_social = models.ForeignKey(ObraSocial, null=True, blank=True, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=(models.Q(pago__isnull=False, autorizacion__isnull=True, obra_social__isnull=True)
+                       | models.Q(pago__isnull=True, autorizacion__isnull=False, obra_social__isnull=False)),
+            name='registro_financiero_fuente_unica',
+        )]

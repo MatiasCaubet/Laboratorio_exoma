@@ -10,3 +10,6 @@ Documentación técnica del backend, subordinada a `sistema/AGENTS.md` (padre) y
 
 Fuentes de dominio en raíz:
 `sistema/AGENTS.md`, `sistema/DECISIONES.md`, `sistema/CONTEXTO_DOMINIO.md`
+
+
+Actualización 2026-11-15: consultar la conciliación `guias/conciliacion_genlab.md` (ruta relativa al índice documental) y GenLab secciones 0–16 según servicio. Contratos técnicos subordinados al dominio; Vouchers no incluido. No copiar credenciales ni activar flujos incompatibles.

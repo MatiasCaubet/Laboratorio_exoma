@@ -6,3 +6,6 @@ Fase 3 — Integraciones (WBS t-3-11)
 - Hay un proxy /api/sintomas en el backend para que la clave nunca llegue al frontend.
 - Los stubs devuelven datos plausibles y deterministas: genes reales de las 5 patologías y variantes ficticias marcadas como tales.
 - Simuladores internos para Ministerio (CSV → PDF), Facility (estados y datos ACTG) y Bot de mensajería.
+
+
+Actualización 2026-11-15: consultar la conciliación `docs/guias/conciliacion_genlab.md` (desde app) y GenLab secciones 0–16 según servicio. Contratos técnicos subordinados al dominio; Vouchers no incluido. No copiar credenciales ni activar flujos incompatibles.

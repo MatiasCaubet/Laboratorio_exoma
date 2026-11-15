@@ -1,164 +1,89 @@
+import json
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from django.test import TestCase, Client
-from django.urls import reverse
-from .models import Usuario, Rol, Persona
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.contrib.auth.models import AnonymousUser
+from config.factories import usuario
+from config.errores import PermisoDenegado
 from .services import requiere_rol
+from .roles import MEDICO_TRATANTE
+from .models import Rol, Especialidad
+from estudios.models import Patologia
+from extracciones.models import Provincia
 
 
 class UsuariosTests(TestCase):
     def setUp(self):
-        self.client = Client()
-        self.rol = Rol.objects.create(nombre="Medico")
-        self.persona = Persona.objects.create(nombre="Ana", apellido="Perez", correo="ana@test.com")
-        self.user = Usuario.objects.create_user(
-            login="ana",
-            password="pass123",
-            id_rol=self.rol,
-            id_persona=self.persona
-        )
+        self.user = usuario('ana')
+        self.client = Client(enforce_csrf_checks=True)
 
-    def test_requiere_rol_true(self):
-        # No debe lanzar excepción
-        requiere_rol(self.user, "Medico")
+    def token(self):
+        self.client.get('/api/usuarios/csrf-token')
+        return self.client.cookies['csrftoken'].value
 
-    def test_requiere_rol_false(self):
-        from config.errores import PermisoDenegado
-        with self.assertRaises(PermisoDenegado):
-            requiere_rol(self.user, "Admin")
+    def post(self, ruta, datos):
+        return self.client.post('/api/usuarios/'+ruta, datos, content_type='application/json',
+                                HTTP_X_CSRFTOKEN=self.token())
 
-    def test_login_ok_crea_sesion(self):
-        response = self.client.post(
-            "/api/usuarios/login",
-            {"login": "ana", "password": "pass123"},
-            content_type="application/json"
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("sessionid", self.client.cookies)
+    def login(self):
+        return self.post('login', {'login':'ana','password':'Segura-Exoma-2026!'})
 
-    def test_login_fail(self):
-        response = self.client.post(
-            "/api/usuarios/login",
-            {"login": "ana", "password": "wrong"},
-            content_type="application/json"
-        )
-        self.assertEqual(response.status_code, 401)
+    def test_login_csrf_y_sesion(self):
+        self.assertEqual(self.client.post('/api/usuarios/login', {'login':'ana','password':'x'}, content_type='application/json').status_code,403)
+        self.assertEqual(self.login().status_code,200)
+        self.assertEqual(self.client.get('/api/usuarios/me').status_code,200)
+        self.assertEqual(self.post('logout',{}).status_code,200)
+        self.assertEqual(self.client.get('/api/usuarios/me').status_code,401)
 
-    def test_me_sin_autenticacion(self):
-        response = self.client.get("/api/usuarios/me")
-        self.assertEqual(response.status_code, 401)
+    def test_credenciales_invalidas(self):
+        self.assertEqual(self.post('login',{'login':'ana','password':'incorrecta'}).status_code,401)
 
-    def test_me_con_autenticacion(self):
-        self.client.post(
-            "/api/usuarios/login",
-            {"login": "ana", "password": "pass123"},
-            content_type="application/json"
-        )
-        response = self.client.get("/api/usuarios/me")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["login"], "ana")
+    def test_csrf_autenticado(self):
+        self.login()
+        self.assertEqual(self.client.post('/api/usuarios/logout',{},content_type='application/json').status_code,403)
 
-    def test_logout_cierra_sesion(self):
-        self.client.post(
-            "/api/usuarios/login",
-            {"login": "ana", "password": "pass123"},
-            content_type="application/json"
-        )
-        response = self.client.post(
-            "/api/usuarios/logout",
-            content_type="application/json"
-        )
-        self.assertEqual(response.status_code, 200)
-        # tras logout, me debe fallar
-        response = self.client.get("/api/usuarios/me")
-        self.assertEqual(response.status_code, 401)
-
-    def test_cambiar_contrasena_exitoso(self):
-        # set flag initially
-        self.user.debe_cambiar_contrasena = True
+    def test_esc05_cambio_obligatorio_y_validacion(self):
+        self.user.debe_cambiar_contrasena=True
         self.user.save()
-        self.client.post(
-            "/api/usuarios/login",
-            {"login": "ana", "password": "pass123"},
-            content_type="application/json"
-        )
-        response = self.client.post(
-            "/api/usuarios/cambiar-contrasena",
-            {"password_actual": "pass123", "password_nueva": "nueva123"},
-            content_type="application/json"
-        )
-        self.assertEqual(response.status_code, 200)
+        self.login()
+        response=self.client.get('/api/logistica/orden-dia/1/2026-11-16')
+        self.assertEqual(response.status_code,403)
+        self.assertIn('detail',response.json())
+        self.assertEqual(self.post('cambiar-contrasena',{'password_actual':'Segura-Exoma-2026!','password_nueva':'1'}).status_code,422)
+        self.assertEqual(self.post('cambiar-contrasena',{'password_actual':'incorrecta','password_nueva':'Nueva-Exoma-2026!'}).status_code,403)
+        self.assertEqual(self.post('cambiar-contrasena',{'password_actual':'Segura-Exoma-2026!','password_nueva':'Nueva-Exoma-2026!'}).status_code,200)
+        self.assertEqual(self.client.get('/api/usuarios/me').status_code,200)
         self.user.refresh_from_db()
         self.assertFalse(self.user.debe_cambiar_contrasena)
-        # login con nueva contraseña
-        self.client.logout()
-        response = self.client.post(
-            "/api/usuarios/login",
-            {"login": "ana", "password": "nueva123"},
-            content_type="application/json"
-        )
-        self.assertEqual(response.status_code, 200)
+        self.assertTrue(self.user.check_password('Nueva-Exoma-2026!'))
 
-    def test_cambiar_contrasena_password_actual_incorrecta(self):
-        self.client.post(
-            "/api/usuarios/login",
-            {"login": "ana", "password": "pass123"},
-            content_type="application/json"
-        )
-        response = self.client.post(
-            "/api/usuarios/cambiar-contrasena",
-            {"password_actual": "incorrecta", "password_nueva": "x"},
-            content_type="application/json"
-        )
-        self.assertEqual(response.status_code, 403)
+    def test_roles(self):
+        requiere_rol(self.user,MEDICO_TRATANTE)
+        for actor in [None,AnonymousUser(),self.user]:
+            with self.assertRaises(PermisoDenegado):
+                requiere_rol(actor,'Transportista')
 
-    def test_post_sin_csrf_rechazado(self):
-        # Test CSRF protection with enforce_csrf_checks on authenticated endpoint
-        csrf_client = Client(enforce_csrf_checks=True)
-        # login first with normal client to obtain session
-        self.client.post(
-            "/api/usuarios/login",
-            {"login": "ana", "password": "pass123"},
-            content_type="application/json"
-        )
-        # copy session cookie to csrf client
-        session_cookie = self.client.cookies['sessionid']
-        csrf_client.cookies['sessionid'] = session_cookie
-        # attempt POST to protected endpoint without CSRF token
-        response = csrf_client.post(
-            "/api/usuarios/cambiar-contrasena",
-            {"password_actual": "pass123", "password_nueva": "x"},
-            content_type="application/json"
-        )
-        self.assertEqual(response.status_code, 403)
 
-    def test_debe_cambiar_contrasena_bloquea_endpoints(self):
-        # activar flag
-        self.user.debe_cambiar_contrasena = True
-        self.user.save()
-        self.client.post(
-            "/api/usuarios/login",
-            {"login": "ana", "password": "pass123"},
-            content_type="application/json"
-        )
-        # endpoints permitidos
-        r_me = self.client.get("/api/usuarios/me")
-        self.assertEqual(r_me.status_code, 200)
-        # logout permitido mientras flag está activo
-        r_logout = self.client.post("/api/usuarios/logout", content_type="application/json")
-        self.assertEqual(r_logout.status_code, 200)
-        # volver a loguear para probar cambio de contraseña
-        self.client.post(
-            "/api/usuarios/login",
-            {"login": "ana", "password": "pass123"},
-            content_type="application/json"
-        )
-        # cambiar contraseña permitido
-        r_cambio = self.client.post(
-            "/api/usuarios/cambiar-contrasena",
-            {"password_actual": "pass123", "password_nueva": "nueva123"},
-            content_type="application/json"
-        )
-        self.assertEqual(r_cambio.status_code, 200)
-        # después de cambiar, flag se resetea
-        self.user.refresh_from_db()
-        self.assertFalse(self.user.debe_cambiar_contrasena)
+class SemillasTests(TestCase):
+    def test_idempotencia_y_catalogos(self):
+        with TemporaryDirectory() as carpeta:
+            archivo=Path(carpeta)/'catalogos.json'
+            archivo.write_text(json.dumps({'especialidades':[{'nombre':'Del equipo'}],
+                                          'provincias':[{'nombre':'Provincia de prueba'}]}),encoding='utf-8')
+            for _ in range(2):
+                call_command('cargar_datos_iniciales',catalogos=archivo,stdout=StringIO())
+        self.assertEqual(Rol.objects.count(),6)
+        self.assertEqual(Patologia.objects.count(),5)
+        self.assertEqual(Especialidad.objects.count(),1)
+        self.assertEqual(Provincia.objects.count(),1)
 
+    def test_archivo_invalido_no_escribe(self):
+        with TemporaryDirectory() as carpeta:
+            archivo=Path(carpeta)/'catalogos.json'
+            archivo.write_text('{"especialidades":[{"nombre":""}],"provincias":[]}',encoding='utf-8')
+            with self.assertRaises(CommandError):
+                call_command('cargar_datos_iniciales',catalogos=archivo)
+        self.assertEqual(Rol.objects.count(),0)
