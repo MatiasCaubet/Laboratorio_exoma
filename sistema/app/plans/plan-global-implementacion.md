@@ -76,6 +76,8 @@ Notas fases en curso
 - 10 Logistica: models sin campos definidos, services con NotImplementedError, sin endpoints funcionales.
 - 10 Logistica: models sin campos definidos, services con NotImplementedError, sin endpoints funcionales.
 
+ **Actualización WBS Fase 01 (2026-11-14):** fase marcada s: "hecho" con h: "2026-11-14" al quedar APROBADO por revisor-calidad (iteración 2). t-3-1-5: «React + Vite» anotado (2026-11-07). t-3-11: hojas reescritas para 10 APIs del PDF con clientes Avisos/Chatbot/Recorridos + Ministerio/Facility/Bot como simuladores internos. Divergencias documentadas con prevalencia nivel 0.
+
  Seguimiento del WBS (ArtifactData, colección nodes, con if_version)
 
  - Al aprobar el plan:

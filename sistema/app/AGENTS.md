@@ -20,6 +20,8 @@ poetry run python manage.py runserver
 ```
 `config/settings.py` carga `.env` con python-dotenv.
 
+**Nota sobre `.env`**: el archivo `.env` local **puede contener secretos reales** (claves, DSN de base de datos, etc.) y **es normal y esperado** que así sea. Lo que **no debe versionarse** es el `.env` con secretos; para eso existe `.gitignore` que lo excluye. El archivo `.env.example` es el que se versiona y debe contener solo placeholders sin valores reales. No leer, mostrar ni transcribir archivos `.env` locales.
+
 ## Cómo testear
 `pyproject.toml` no define suite de tests ni dependencias de test. El proyecto es Django+Ninja.
 Cuando exista suite, el runner estándar es Django:
@@ -79,7 +81,9 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
 - **Base de datos:** no se ejecuta `migrate` contra la base PostgreSQL compartida sin aviso del equipo.
 - **Framework de API:** Django Ninja (el usuario lo ratificó el 2026-11-11 al descartar Django REST Framework). Las convenciones de uso están en `.claude/skills/django-ninja-api/`.
 - **Autenticación de la API:** sesión de Django + CSRF con `django_auth` de Ninja, y helper `requiere_rol(...)` en `usuarios/services.py`, según `plans/fases/01-base-tecnica.md`. No es requisito del PO. Uso en `.claude/skills/django-ninja-api/SKILL.md` §6.
-- **Pendientes técnicos:** protección contra intentos repetidos de cambio de contraseña (bloqueo temporal/límite de intentos) — no implementar ahora, registrar como pendiente técnico.
+- **Pendientes técnicos:**
+  - Protección contra intentos repetidos de **login** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.
+  - Protección contra intentos repetidos de **cambiar-contraseña** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.
 
 ## Sincronización de agentes
 Si se modifica un subagente, se actualizan ambas copias en el mismo cambio, con el mismo cuerpo (solo el encabezado YAML difiere según la herramienta):
