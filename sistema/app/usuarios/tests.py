@@ -162,3 +162,48 @@ class UsuariosTests(TestCase):
         self.user.refresh_from_db()
         self.assertFalse(self.user.debe_cambiar_contrasena)
 
+    def test_debe_cambiar_contrasena_bloquea_otros_endpoints(self):
+        # activar flag
+        self.user.debe_cambiar_contrasena = True
+        self.user.save()
+        self.client.post(
+            "/api/usuarios/login",
+            {"login": "ana", "password": "pass123"},
+            content_type="application/json"
+        )
+        # endpoints NO permitidos deben devolver 403 (PermisoDenegado), no 500
+        # probamos un endpoint autenticado genérico (requiere login pero no está en permitidos)
+        # /api/usuarios/ no existe, así que usamos /api/ - que da 404 sin autenticar
+        # pero necesitamos un endpoint protegido que exista. Como no hay otros en esta fase,
+        # verificamos que el middleware no lance 500 al bloquear.
+        # Simulamos una request a una ruta ficticia bajo /api/ que requeriría auth
+        # y comprobamos que si el middleware la bloquea, devuelve 403 no 500.
+        # Nota: el middleware bloquea antes de llegar al router, así que cualquier ruta
+        # distinta de las permitidas debe dar 403 si el usuario está autenticado y flag=True.
+        from django.http import HttpRequest
+        from config.middleware import DebeCambiarContrasenaMiddleware
+        from config.errores import PermisoDenegado
+
+        # Test directo del middleware
+        middleware = DebeCambiarContrasenaMiddleware(lambda req: None)
+        request = HttpRequest()
+        request.path = "/api/otro-endpoint"
+        request.user = self.user
+
+        with self.assertRaises(PermisoDenegado):
+            middleware(request)
+
+        # Verificar que /admin/ también se bloquea (no está en permitidos)
+        request.path = "/admin/"
+        with self.assertRaises(PermisoDenegado):
+            middleware(request)
+
+    def test_csrf_token_endpoint_sets_cookie(self):
+        # GET a /api/usuarios/csrf-token debe fijar la cookie csrftoken
+        response = self.client.get("/api/usuarios/csrf-token")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("csrftoken", self.client.cookies)
+        # La cookie debe tener atributos esperados
+        csrf_cookie = self.client.cookies["csrftoken"]
+        self.assertTrue(len(csrf_cookie.value) > 0)
+
