@@ -1,0 +1,13 @@
+/* Global styles - imports tokens and applies base styles */
+@import './tokens.css';
+
+/* Additional global styles if needed */
+html {
+  scroll-behavior: smooth;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
