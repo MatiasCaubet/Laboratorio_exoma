@@ -19,7 +19,7 @@ const logoSVG = (
 );
 
 export function Header() {
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
 
   if (loading) {
     return (
@@ -47,7 +47,31 @@ export function Header() {
         </div>
       </div>
       <div className="header-user">
-        {user && <span style={{ fontSize: '14px' }}>{user.nombre_completo}</span>}
+        {user && <span style={{ fontSize: '14px', marginRight: '12px' }}>{user.nombre_completo}</span>}
+        {user && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => logout()}
+            style={{
+              padding: '6px 12px',
+              fontSize: '13px',
+              background: 'transparent',
+              borderColor: '#9FD6D2',
+              color: '#9FD6D2',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = '#9FD6D2';
+              e.currentTarget.style.color = '#12313A';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'transparent';
+              e.currentTarget.style.color = '#9FD6D2';
+            }}
+          >
+            Cerrar sesión
+          </button>
+        )}
       </div>
     </header>
   );
