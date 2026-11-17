@@ -33,11 +33,23 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-insegura-cambiar")
 DEBUG = os.environ.get("DJANGO_DEBUG", "True") == "True"
 SESSION_COOKIE_SECURE = os.getenv("DJANGO_SESSION_COOKIE_SECURE", "False") == "True"
 CSRF_COOKIE_SECURE = os.getenv("DJANGO_CSRF_COOKIE_SECURE", "False") == "True"
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SAMESITE = "Lax"
 
 ALLOWED_HOSTS = [
-                host.strip()
-                for host in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",")
-                if host.strip()
+    host.strip()
+    for host in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",")
+    if host.strip()
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "DJANGO_CSRF_TRUSTED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
 ]
 
 
@@ -106,10 +118,10 @@ if TESTING:
         }
     }
 else:
+    database_url = os.getenv("DATABASE_URL", "").strip().strip("'\"")
     DATABASES = {
-        "default": dj_database_url.config(
-            default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-            env="DATABASE_URL",
+        "default": dj_database_url.parse(
+            database_url or f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
         )
     }
 

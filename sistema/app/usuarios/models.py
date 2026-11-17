@@ -78,6 +78,37 @@ class Usuario(AbstractBaseUser, Auditable):
     def __str__(self):
         return self.login
 
+    @property
+    def email(self) -> str:
+        return self.id_persona.correo if self.id_persona else ''
+
+    @property
+    def nombre_completo(self) -> str:
+        if self.id_persona:
+            return f"{self.id_persona.nombre} {self.id_persona.apellido}".strip()
+        return ''
+
+    @property
+    def rol(self) -> str:
+        """Valor técnico del rol para routing: 'medico', 'paciente', etc."""
+        if self.id_rol:
+            nombre = self.id_rol.nombre.lower()
+            mapping = {
+                'médico tratante': 'medico',
+                'paciente': 'paciente',
+                'administrativo': 'administrativo',
+                'bioinformático': 'bioinformatico',
+                'transportista': 'transportista',
+                'gerente médico': 'gerente',
+            }
+            return mapping.get(nombre, nombre.replace(' ', '_').replace('á', 'a').replace('é', 'e').replace('í', 'i').replace('ó', 'o').replace('ú', 'u'))
+        return ''
+
+    @property
+    def rol_nombre(self) -> str:
+        """Nombre legible del rol para mostrar en UI."""
+        return self.id_rol.nombre if self.id_rol else ''
+
 
 class Declara(models.Model):
     id = models.AutoField(primary_key=True)

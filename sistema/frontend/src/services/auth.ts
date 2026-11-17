@@ -21,11 +21,11 @@ export interface CambiarContrasenaPayload {
 }
 
 export async function login(payload: LoginPayload): Promise<Usuario> {
-  return api.post<Usuario>('/usuarios/login', payload);
+  return api.post<Usuario>('/usuarios/login', payload, { skipAuthRedirect: true });
 }
 
 export async function logout(): Promise<void> {
-  await api.post<void>('/usuarios/logout', {});
+  await api.post<void>('/usuarios/logout', {}, { skipAuthRedirect: true });
 }
 
 export async function me(): Promise<Usuario> {

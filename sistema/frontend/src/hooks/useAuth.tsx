@@ -43,8 +43,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const handleLogout = async () => {
-    await logout();
-    setUser(null);
+    try {
+      await logout();
+    } finally {
+      setUser(null);
+      setAuthChecked(false);
+      setLoading(false);
+      // Redirigir a login
+      window.location.href = '/login';
+    }
   };
 
   return (
