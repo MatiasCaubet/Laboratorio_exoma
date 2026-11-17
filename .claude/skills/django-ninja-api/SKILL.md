@@ -5,8 +5,8 @@ description: Cómo implementar la API del backend del laboratorio de exoma con D
 
 # Skill — API del backend con Django Ninja
 
-**Versión:** 1.1 · **Fecha:** 2026-11-11 · **Nivel:** 1 (hija técnica), subordinada a `sistema/AGENTS.md` y a `sistema/app/AGENTS.md`. Ubicación: `.claude/skills/django-ninja-api/`, según la convención de `sistema/app/docs/guias/skills.md`.
-**Cambios v1.1:** se mueve de `sistema/app/skills/` a `.claude/skills/`; adopta la autenticación (`django_auth`, sesión + CSRF) y el helper `requiere_rol` en `usuarios/services.py` que fija `sistema/app/plans/fases/01-base-tecnica.md`; actualiza rutas de planes y guías.
+**Versión:** 1.2 · **Fecha:** 2026-11-17 · **Nivel:** 1 (hija técnica), subordinada a `sistema/AGENTS.md` y a `sistema/app/AGENTS.md`. Ubicación: `.claude/skills/django-ninja-api/`, según la convención de `sistema/app/docs/guias/skills.md`.
+**Cambios v1.2:** adapta la skill 100% a la estructura real del proyecto: autenticación con `django_auth` de `ninja.security`, helper `requiere_rol` en `usuarios/services.py`, excepciones de dominio en `config/errores.py`, middleware `DebeCambiarContrasenaMiddleware`, roles en `usuarios/roles.py` con valores exactos de `modelo_datos.md` ítem 28, paginación `PageNumberPagination` con `page_size=20`, tests con `django.test.TestCase` + `ninja.testing.TestClient` (no pytest), comando `poetry run python manage.py test --settings=config.test_settings`.
 **Origen:** instrucción del usuario del 2026-11-11 (armar una skill de framework de API para implementar el sistema e incorporarla al flujo). El usuario eligió mantener **Django Ninja**, el stack ya fijado, en lugar de Django REST Framework.
 **Versiones verificadas en el entorno:** django-ninja 1.7.1, Django 6.1.2, Pydantic 2.14.1.
 
@@ -65,19 +65,43 @@ Regla corta: **el controller traduce HTTP ↔ Python; el servicio decide.**
 ```python
 # config/api.py
 from ninja import NinjaAPI
-from logistica.controller import router as logistica_router
+from usuarios.controller import router as usuarios_router
+from pacientes.controller import router as pacientes_router
 from estudios.controller import router as estudios_router
+from logistica.controller import router as logistica_router
+from resultados.controller import router as resultados_router
+from notificaciones.controller import router as notificaciones_router
+from config.errores import PermisoDenegado, TransicionInvalida, ErrorDeDominio
 
 api = NinjaAPI(title="Sistema core Exoma Clínico", version="1.0.0")
 
-api.add_router("/logistica/", logistica_router)
+@api.exception_handler(PermisoDenegado)
+def permiso_denegado_handler(request, exc):
+    return api.create_response(request, {"detail": str(exc)}, status=exc.status_code)
+
+@api.exception_handler(TransicionInvalida)
+def transicion_invalida_handler(request, exc):
+    return api.create_response(request, {"detail": str(exc)}, status=exc.status_code)
+
+@api.exception_handler(ErrorDeDominio)
+def error_dominio_handler(request, exc):
+    return api.create_response(request, {"detail": str(exc)}, status=exc.status_code)
+
+api.add_router("/usuarios/", usuarios_router)
+api.add_router("/pacientes/", pacientes_router)
 api.add_router("/estudios/", estudios_router)
+api.add_router("/gestion-economica/", gestion_economica_router)
+api.add_router("/extracciones/", extracciones_router)
+api.add_router("/logistica/", logistica_router)
+api.add_router("/resultados/", resultados_router)
+api.add_router("/notificaciones/", notificaciones_router)
 ```
 
 - Un `Router` por módulo, con `tags=["<modulo>"]` para agruparlo en la documentación OpenAPI (`/api/docs`).
 - Prefijo del router = nombre del módulo, con guiones en lugar de guiones bajos (`gestion_economica` → `/gestion-economica/`). Rutas en minúscula con guiones (`/sample-sets/{id}`). (CT)
 - Los nombres de recursos usan el vocabulario del LEL v3.2. No se inventan sinónimos (V5).
 - No hay un endpoint por cada operación interna: solo se expone lo que un **rol** del core ejecuta (ver §9).
+- Los exception handlers para `PermisoDenegado` (403), `TransicionInvalida` (409) y `ErrorDeDominio` (400/404) se registran **una sola vez** en `config/api.py`.
 
 ---
 
@@ -146,6 +170,7 @@ El mecanismo lo fija el equipo en `sistema/app/plans/fases/01-base-tecnica.md`: 
 - Los routers se declaran con `auth=django_auth` (`from ninja.security import django_auth`). En Ninja 1.7.1, `django_auth` es una instancia de `SessionAuth`: reutiliza la sesión de Django, devuelve `request.user` si está autenticado y **exige CSRF**, porque hereda de `APIKeyCookie` con `csrf=True`.
 - **`request.auth` lo completa solo el objeto `auth`.** Sin `auth` en el router, `request.auth` es `None` y todo chequeo de rol falla. El valor que devuelve `authenticate(...)` (con `django_auth`, el `request.user`) es el actor que se pasa al servicio.
 - Endpoints de sesión según la fase 01: login, logout, me y cambiar-contraseña (ESC-05). El autoregistro del Médico tratante y de los administrativos es Firme (ESC-01; Análisis §2.1), igual que el cambio obligatorio de la contraseña inicial del Paciente. Pendiente P-09: quién da de alta a Transportista, Bioinformático y Gerente médico, y cómo se protege el autoregistro de administrativos.
+- El middleware `config/middleware.py` (`DebeCambiarContrasenaMiddleware`) intercepta peticiones a `/api/` y bloquea con 403 si `usuario.debe_cambiar_contrasena` es True, salvo en `/usuarios/me`, `/usuarios/logout`, `/usuarios/cambiar-contrasena`, `/usuarios/login`, `/usuarios/csrf-token`.
 - Ningún endpoint del core queda sin `auth`, salvo login (y el autoregistro, cuando se implemente). Los endpoints que reciben avisos de simuladores tienen autenticación propia, que se define como CT en la fase de cada módulo (`sistema/app/docs/guias/integraciones.md` §3).
 
 ### 6.2 Roles (D-22)
@@ -174,7 +199,8 @@ GERENTE_MEDICO = "Gerente médico"
 from config.errores import PermisoDenegado
 
 def requiere_rol(actor, *roles: str) -> None:
-    if actor is None or actor.id_rol.nombre not in roles:
+    if (not getattr(actor, 'is_authenticated', False)
+            or getattr(getattr(actor, 'id_rol', None), 'nombre', None) not in roles):
         raise PermisoDenegado("Operación no permitida para el rol del usuario.")
 ```
 
@@ -215,29 +241,41 @@ Si la pertenencia no se cumple, respondé **404**, no 403, cuando revelar la exi
 |---|---|---|
 | Entrada mal formada | 422 | Automático: lo produce el schema |
 | Sin autenticación | 401 | Automático: lo produce `auth` |
-| Rol no permitido | 403 | `HttpError(403, ...)` o `PermisoDenegado` |
-| Recurso inexistente o ajeno | 404 | `get_object_or_404` o `HttpError(404, ...)` |
-| Regla de negocio violada (transición inválida, lote sellado, turno ocupado) | 409 | Excepción de dominio |
+| Rol no permitido | 403 | `PermisoDenegado` (handler en config/api.py) |
+| Recurso inexistente o ajeno | 404 | `get_object_or_404` o `RecursoNoEncontrado` |
+| Regla de negocio violada (transición inválida, lote sellado, turno ocupado) | 409 | `TransicionInvalida` (handler en config/api.py) |
 | Integración externa caída | 503 | El cliente de `integraciones/` la traduce |
 
 Patrón preferido: los servicios lanzan **excepciones de dominio** y `config/api.py` las traduce a HTTP una sola vez:
 
 ```python
 # config/errores.py
-class ErrorDeDominio(Exception): ...
-class TransicionInvalida(ErrorDeDominio): ...
-class PermisoDenegado(ErrorDeDominio): ...
+class PermisoDenegado(Exception):
+    status_code = 403
+
+class TransicionInvalida(Exception):
+    status_code = 409
+
+class ErrorDeDominio(Exception):
+    status_code = 400
+
+class RecursoNoEncontrado(ErrorDeDominio):
+    status_code = 404
 
 # config/api.py
-from config.errores import TransicionInvalida, PermisoDenegado
-
-@api.exception_handler(TransicionInvalida)
-def _transicion_invalida(request, exc):
-    return api.create_response(request, {"detail": str(exc)}, status=409)
+from config.errores import PermisoDenegado, TransicionInvalida, ErrorDeDominio
 
 @api.exception_handler(PermisoDenegado)
-def _permiso_denegado(request, exc):
-    return api.create_response(request, {"detail": str(exc)}, status=403)
+def permiso_denegado_handler(request, exc):
+    return api.create_response(request, {"detail": str(exc)}, status=exc.status_code)
+
+@api.exception_handler(TransicionInvalida)
+def transicion_invalida_handler(request, exc):
+    return api.create_response(request, {"detail": str(exc)}, status=exc.status_code)
+
+@api.exception_handler(ErrorDeDominio)
+def error_dominio_handler(request, exc):
+    return api.create_response(request, {"detail": str(exc)}, status=exc.status_code)
 ```
 
 - Los mensajes de error **no incluyen datos clínicos ni genéticos**: ni nombres de pacientes, ni variantes, ni diagnósticos.
@@ -328,7 +366,7 @@ Seguí `sistema/app/docs/guias/integraciones.md`. Desde la API:
 
 ## 12. Tests
 
-Comando estándar (cuando exista la suite): `poetry run python manage.py test`. No inventes otros comandos.
+Comando estándar: `poetry run python manage.py test --settings=config.test_settings`. No inventes otros comandos (no se usa pytest).
 
 Dos niveles:
 

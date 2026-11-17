@@ -1,0 +1,123 @@
+import { createBrowserRouter } from 'react-router-dom';
+import { Shell } from '@/layout';
+import { RequireAuth, PublicOnly } from './guards';
+import { Login } from '@/pages/Login';
+
+// Médico pages
+import { AltaPaciente } from '@/pages/medico/AltaPaciente';
+import { AltaEstudio } from '@/pages/medico/AltaEstudio';
+import { MisEstudios } from '@/pages/medico/MisEstudios';
+import { Cupones as MedicoCupones } from '@/pages/medico/Cupones';
+
+// Paciente pages
+import { Presupuesto } from '@/pages/paciente/Presupuesto';
+import { Turno } from '@/pages/paciente/Turno';
+import { Historial } from '@/pages/paciente/Historial';
+import { Perfil as PacientePerfil } from '@/pages/paciente/Perfil';
+
+// Admin pages
+import { Bandeja as AdminBandeja } from '@/pages/admin/Bandeja';
+import { Presupuestos } from '@/pages/admin/Presupuestos';
+import { Muestras } from '@/pages/admin/Muestras';
+import { Envios } from '@/pages/admin/Envios';
+
+// Transportista pages
+import { TransportistaLayout } from '@/pages/transportista/TransportistaLayout';
+import { Recorrido } from '@/pages/transportista/Recorrido';
+import { Historial as TransportistaHistorial } from '@/pages/transportista/Historial';
+import { Perfil as TransportistaPerfil } from '@/pages/transportista/Perfil';
+import { Parada } from '@/pages/transportista/Parada';
+
+// Bioinformático pages
+import { Bandeja as BioBandeja } from '@/pages/bioinformatico/Bandeja';
+import { Informados } from '@/pages/bioinformatico/Informados';
+import { Variantes } from '@/pages/bioinformatico/Variantes';
+
+// Gerente pages
+import { Catalogo } from '@/pages/gerente/Catalogo';
+import { Cupones as GerenteCupones } from '@/pages/gerente/Cupones';
+
+export const router = createBrowserRouter([
+  {
+    path: '/',
+    element: <Shell />,
+    children: [
+      { path: 'login', element: <PublicOnly><Login /></PublicOnly> },
+      {
+        path: '/',
+        element: <RequireAuth />,
+        children: [
+          // Médico
+          {
+            path: 'medico',
+            element: <RequireAuth allowedRoles={['medico']} />,
+            children: [
+              { path: 'pacientes/alta', element: <AltaPaciente /> },
+              { path: 'estudios/alta', element: <AltaEstudio /> },
+              { path: 'estudios', element: <MisEstudios /> },
+              { path: 'cupones', element: <MedicoCupones /> },
+            ],
+          },
+          // Paciente
+          {
+            path: 'paciente',
+            element: <RequireAuth allowedRoles={['paciente']} />,
+            children: [
+              { path: 'presupuesto', element: <Presupuesto /> },
+              { path: 'turno', element: <Turno /> },
+              { path: 'historial', element: <Historial /> },
+              { path: 'perfil', element: <PacientePerfil /> },
+            ],
+          },
+          // Administrativo
+          {
+            path: 'admin',
+            element: <RequireAuth allowedRoles={['administrativo']} />,
+            children: [
+              { path: 'bandeja', element: <AdminBandeja /> },
+              { path: 'presupuestos', element: <Presupuestos /> },
+              { path: 'muestras', element: <Muestras /> },
+              { path: 'envios', element: <Envios /> },
+            ],
+          },
+          // Transportista
+          {
+            path: 'transportista',
+            element: <RequireAuth allowedRoles={['transportista']} />,
+            children: [
+              {
+                path: '',
+                element: <TransportistaLayout />,
+                children: [
+                  { path: 'recorrido', element: <Recorrido /> },
+                  { path: 'recorrido/:paradaId', element: <Parada /> },
+                  { path: 'historial', element: <TransportistaHistorial /> },
+                  { path: 'perfil', element: <TransportistaPerfil /> },
+                ],
+              },
+            ],
+          },
+          // Bioinformático
+          {
+            path: 'bioinformatico',
+            element: <RequireAuth allowedRoles={['bioinformatico']} />,
+            children: [
+              { path: 'bandeja', element: <BioBandeja /> },
+              { path: 'informados', element: <Informados /> },
+              { path: 'variantes/:estudioId', element: <Variantes /> },
+            ],
+          },
+          // Gerente
+          {
+            path: 'gerente',
+            element: <RequireAuth allowedRoles={['gerente']} />,
+            children: [
+              { path: 'catalogo', element: <Catalogo /> },
+              { path: 'cupones', element: <GerenteCupones /> },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+]);

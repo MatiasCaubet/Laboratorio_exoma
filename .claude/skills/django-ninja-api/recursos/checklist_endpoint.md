@@ -19,6 +19,7 @@ Para el implementador antes de pedir revisión y para `revisor-backend` como apo
 
 ## Acceso
 - [ ] El router o el endpoint tiene `auth=django_auth`; sin él, `request.auth` es `None` (§6.1).
+- [ ] El middleware `DebeCambiarContrasenaMiddleware` no bloquea el endpoint indebidamente (§6.1).
 - [ ] El servicio chequea el rol con las constantes de `usuarios/roles.py`, iguales a modelo_datos ítem 28 / D-22, y lanza una excepción de dominio, no `HttpError` (§6.2, §6.3).
 - [ ] Se filtra por pertenencia, y las reglas CT están marcadas como CT en el código (§6.4).
 - [ ] No se resuelve el alcance de «Estudios de mis pacientes» ni otro P-xx por suposición (§6.4).
@@ -31,6 +32,7 @@ Para el implementador antes de pedir revisión y para `revisor-backend` como apo
 ## Errores
 - [ ] Los códigos son coherentes con la tabla de §7 (401, 403, 404, 409, 422, 503).
 - [ ] Los mensajes no contienen datos clínicos ni genéticos ni excepciones internas (§7).
+- [ ] Se usan las excepciones de `config/errores.py` (PermisoDenegado, TransicionInvalida, ErrorDeDominio, RecursoNoEncontrado) y no `HttpError` directo en servicios (§7).
 
 ## Tests (§12)
 - [ ] Caso feliz.
@@ -40,7 +42,7 @@ Para el implementador antes de pedir revisión y para `revisor-backend` como apo
 - [ ] 409 por regla violada, si aplica.
 - [ ] Un test por excepción documentada (D-04).
 - [ ] Los nombres de los tests llevan ESC-xx, R-xx o D-xx.
-- [ ] La salida real de `poetry run python manage.py test` se adjunta para los revisores.
+- [ ] La salida real de `poetry run python manage.py test --settings=config.test_settings` se adjunta para los revisores.
 
 ## Trazabilidad
 - [ ] Hay comentarios con ESC-xx, símbolo LEL o D-xx en las reglas implementadas.

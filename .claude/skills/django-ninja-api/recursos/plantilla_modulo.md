@@ -60,6 +60,7 @@ Reglas trazadas a: D-xx, ESC-xx, símbolo LEL.
 Pendientes visibles: P-xx (no resolver por suposición).
 """
 from django.db import transaction
+from config.errores import PermisoDenegado, TransicionInvalida, ErrorDeDominio, RecursoNoEncontrado
 from usuarios.services import requiere_rol
 from usuarios.roles import <ROL>
 

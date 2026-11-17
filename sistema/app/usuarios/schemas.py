@@ -2,11 +2,19 @@ from ninja import Schema
 from typing import Optional
 
 
+class RolOut(Schema):
+    id_rol: int
+    nombre: str
+
+
 class UsuarioOut(Schema):
     id_usuario: int
     login: str
-    id_rol_id: int
-    id_persona_id: int
+    email: str
+    nombre_completo: str
+    rol: str  # valor técnico: 'medico', 'paciente', etc.
+    rol_nombre: str  # nombre legible: 'Médico tratante', 'Paciente', etc.
+    debe_cambiar_contrasena: bool
 
 
 class LoginIn(Schema):

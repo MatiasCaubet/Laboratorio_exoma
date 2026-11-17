@@ -1,0 +1,150 @@
+// Shared types for frontend
+
+export interface Usuario {
+  id: number;
+  username: string;
+  email: string;
+  nombre_completo: string;
+  rol: string;
+  rol_nombre: string;
+  debe_cambiar_contrasena: boolean;
+}
+
+export type Rol =
+  | 'medico'
+  | 'paciente'
+  | 'administrativo'
+  | 'transportista'
+  | 'bioinformatico'
+  | 'gerente';
+
+export interface Estudio {
+  id: string;
+  paciente_nombre: string;
+  paciente_dni: string;
+  medico_nombre: string;
+  patologias: string[];
+  genes: number;
+  hallazgos_secundarios: boolean;
+  estado: string;
+  fecha_creacion: string;
+  presupuesto?: number;
+}
+
+export interface Paciente {
+  id: number;
+  dni: string;
+  nombre: string;
+  apellido: string;
+  fecha_nacimiento: string;
+  telefono: string;
+  email: string;
+  tutor_nombre?: string;
+  tutor_email?: string;
+}
+
+export interface Muestra {
+  id: string;
+  estudio_id: string;
+  centro: string;
+  volumen_ml: number | null;
+  estado: string;
+  fecha_recogida?: string;
+  fecha_llegada?: string;
+}
+
+export interface SampleSet {
+  id: string;
+  estado: string;
+  cantidad_muestras: number;
+  sellado: boolean;
+  fecha_sellado?: string;
+  retiro_programado?: boolean;
+}
+
+export interface Variante {
+  id: number;
+  estudio_id: string;
+  gen: string;
+  variante_hgvs: string;
+  clasificacion: string;
+  en_informe: boolean;
+}
+
+export interface Informe {
+  id: number;
+  estudio_id: string;
+  resultado: string;
+  variantes: Variante[];
+  fecha_emision: string;
+  medico_nombre: string;
+  aviso_enviado: boolean;
+}
+
+export interface Presupuesto {
+  estudio_id: string;
+  base_usd: number;
+  genes_adicionales: number;
+  hallazgos_secundarios_usd: number | null;
+  total_usd: number;
+  cupon_aplicado?: {
+    id: string;
+    porcentaje: number;
+  };
+}
+
+export interface Pago {
+  id: number;
+  estudio_id: string;
+  importe_usd: number;
+  fecha: string;
+  cupon_id?: string;
+}
+
+export interface Autorizacion {
+  id: number;
+  estudio_id: string;
+  obra_social: string;
+  numero_afiliado: string;
+  decision: 'autorizada' | 'rechazada';
+  fecha: string;
+  registrado_por: string;
+}
+
+export interface Cupón {
+  id: string;
+  porcentaje: number;
+  medico_id: number | null;
+  paciente_id: number | null;
+  usado: boolean;
+  fecha_vencimiento: string;
+}
+
+export interface OrdenDelDiaItem {
+  id: number;
+  orden: number;
+  centro_id: number;
+  centro_nombre: string;
+  centro_direccion: string;
+  centro_localidad: string;
+  muestras_pendientes: number;
+  estado: 'pendiente' | 'recogida' | 'entregada';
+  fecha_recogida?: string;
+  fecha_entrega?: string;
+}
+
+export interface ParadaDetalle {
+  parada_id: number;
+  centro_nombre: string;
+  centro_direccion: string;
+  centro_localidad: string;
+  muestras: MuestraParada[];
+}
+
+export interface MuestraParada {
+  id: string;
+  estudio_id: string;
+  volumen_ml: number;
+  es_pompe_urgente: boolean;
+  estado: string;
+}
