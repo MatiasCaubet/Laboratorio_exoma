@@ -1,10 +1,23 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { login, logout, me, getCsrfToken, Usuario } from '@/services/auth';
+import { login, logout, me, getCsrfToken, registroMedico, obtenerPerfil, actualizarPerfil, cambiarContrasena, Usuario, PerfilPaciente } from '@/services/auth';
 
 interface AuthContextType {
   user: Usuario | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
+  registerMedico: (data: {
+    matricula: string;
+    especialidades: number[];
+    nombre: string;
+    apellido: string;
+    telefono?: string;
+    email: string;
+    login: string;
+    password: string;
+  }) => Promise<void>;
+  obtenerPerfil: () => Promise<PerfilPaciente>;
+  actualizarPerfil: (data: { telefono?: string | null; email?: string | null }) => Promise<PerfilPaciente>;
+  cambiarContrasena: (passwordActual: string, passwordNueva: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -17,14 +30,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authChecked, setAuthChecked] = useState(false);
 
   const refreshUser = useCallback(async () => {
-    if (authChecked) return;
+    // Permitir refrescar aunque authChecked sea true (para logout/cambio de contraseña)
+    const shouldCheck = !authChecked;
     try {
       const userData = await me();
       setUser(userData);
     } catch {
       setUser(null);
     } finally {
-      setAuthChecked(true);
+      if (shouldCheck) {
+        setAuthChecked(true);
+      }
       setLoading(false);
     }
   }, [authChecked]);
@@ -42,6 +58,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(userData);
   };
 
+  const handleRegisterMedico = async (data: {
+    matricula: string;
+    especialidades: number[];
+    nombre: string;
+    apellido: string;
+    telefono?: string;
+    email: string;
+    login: string;
+    password: string;
+  }) => {
+    const userData = await registroMedico(data);
+    setUser(userData);
+  };
+
+  const handleObtenerPerfil = async () => {
+    return await obtenerPerfil();
+  };
+
+  const handleActualizarPerfil = async (data: { telefono?: string | null; email?: string | null }) => {
+    const perfil = await actualizarPerfil(data);
+    // Refrescar user para que tenga email actualizado
+    await refreshUser();
+    return perfil;
+  };
+
+  const handleCambiarContrasena = async (passwordActual: string, passwordNueva: string) => {
+    await cambiarContrasena({ password_actual: passwordActual, password_nueva: passwordNueva });
+    // Refrescar user para que debe_cambiar_contrasena pase a false
+    await refreshUser();
+  };
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -55,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login: handleLogin, logout: handleLogout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login: handleLogin, registerMedico: handleRegisterMedico, obtenerPerfil: handleObtenerPerfil, actualizarPerfil: handleActualizarPerfil, cambiarContrasena: handleCambiarContrasena, logout: handleLogout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

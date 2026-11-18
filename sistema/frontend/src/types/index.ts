@@ -10,6 +10,37 @@ export interface Usuario {
   debe_cambiar_contrasena: boolean;
 }
 
+export interface Especialidad {
+  id_especialidad: number;
+  nombre: string;
+}
+
+export interface RegistroMedicoPayload {
+  matricula: string;
+  especialidades: number[];
+  nombre: string;
+  apellido: string;
+  telefono?: string;
+  email: string;
+  login: string;
+  password: string;
+}
+
+export interface PerfilPaciente {
+  dni: string;
+  nombre: string;
+  apellido: string;
+  fecha_nacimiento: string;
+  telefono: string | null;
+  email: string | null;
+  obra_social: string | null;
+}
+
+export interface ActualizarPerfilPayload {
+  telefono?: string | null;
+  email?: string | null;
+}
+
 export type Rol =
   | 'medico'
   | 'paciente'

@@ -24,6 +24,15 @@ export function RequireAuth({ allowedRoles }: RequireAuthProps) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
+  // ESC-05: Forzar cambio de contraseña si es el primer acceso
+  if (user.debe_cambiar_contrasena) {
+    // Permitir acceso a la página de cambio de contraseña y logout
+    const allowedPaths = ['/cambiar-contrasena', '/login'];
+    if (!allowedPaths.includes(location.pathname)) {
+      return <Navigate to="/cambiar-contrasena" state={{ from: location }} replace />;
+    }
+  }
+
   if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.rol)) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '300px' }}>
@@ -57,6 +66,10 @@ export function PublicOnly({ children }: { children: ReactNode }) {
   }
 
   if (user) {
+    // ESC-05: Si debe cambiar contraseña, redirigir a esa página
+    if (user.debe_cambiar_contrasena) {
+      return <Navigate to="/cambiar-contrasena" replace />;
+    }
     const roleHome: Record<string, string> = {
       medico: '/medico/estudios',
       paciente: '/paciente/presupuesto',

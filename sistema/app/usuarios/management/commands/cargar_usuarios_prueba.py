@@ -12,7 +12,7 @@ No modifica usuarios existentes; actualiza contraseña y flags si ya existen.
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.contrib.auth.hashers import make_password
-from usuarios.models import Rol, Persona, Usuario
+from usuarios.models import Rol, Persona, Usuario, Especialidad
 from usuarios.roles import ROLES
 from pacientes.models import Paciente
 
@@ -26,6 +26,17 @@ class Command(BaseCommand):
             rol_medico = Rol.objects.get(nombre="Médico tratante")
             rol_paciente = Rol.objects.get(nombre="Paciente")
             rol_admin = Rol.objects.get(nombre="Administrativo")
+
+            # --- Especialidades de prueba ---
+            especialidades_nombres = [
+                "Genética clínica",
+                "Pediatría",
+                "Neurología",
+                "Medicina interna",
+                "Oncología",
+            ]
+            for nombre in especialidades_nombres:
+                Especialidad.objects.get_or_create(nombre=nombre)
 
             # --- 1. MÉDICO TRATANTE ---
             persona_medico, _ = Persona.objects.get_or_create(

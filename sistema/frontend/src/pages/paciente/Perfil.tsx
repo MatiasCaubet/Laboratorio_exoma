@@ -1,45 +1,120 @@
-import { Card, SectionHeader, Input, Button, Tag } from '@/components/ui';
+import { Card, SectionHeader, Input, PasswordInput, Button, Tag } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
-import { cambiarContrasena } from '@/services/auth';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 export function Perfil() {
-  const { user } = useAuth();
+  const { obtenerPerfil, actualizarPerfil, cambiarContrasena } = useAuth();
+  const [perfil, setPerfil] = useState<{
+    dni: string;
+    nombre: string;
+    apellido: string;
+    fecha_nacimiento: string;
+    telefono: string | null;
+    email: string | null;
+    obra_social: string | null;
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Form state for editable fields
+  const [telefono, setTelefono] = useState('');
+  const [email, setEmail] = useState('');
+
+  // Change password state
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [pwdError, setPwdError] = useState('');
+  const [pwdSuccess, setPwdSuccess] = useState('');
+  const [pwdLoading, setPwdLoading] = useState(false);
 
-  const handleChangePassword = async (e: React.FormEvent) => {
+  // Load profile on mount
+  useEffect(() => {
+    const cargarPerfil = async () => {
+      try {
+        const data = await obtenerPerfil();
+        setPerfil(data);
+        setTelefono(data.telefono || '');
+        setEmail(data.email || '');
+      } catch (err) {
+        setError('Error al cargar el perfil');
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    cargarPerfil();
+  }, [obtenerPerfil]);
+
+  const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSuccess('');
+    setSaving(true);
+
+    try {
+      const data = await actualizarPerfil({
+        telefono: telefono.trim() || null,
+        email: email.trim() || null,
+      });
+      setPerfil(data);
+      setTelefono(data.telefono || '');
+      setEmail(data.email || '');
+      setSuccess('Datos de contacto actualizados correctamente');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al actualizar perfil');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdError('');
+    setPwdSuccess('');
 
     if (newPassword !== confirmPassword) {
-      setError('Las contraseñas no coinciden');
+      setPwdError('Las contraseñas no coinciden');
       return;
     }
 
     if (newPassword.length < 8) {
-      setError('La contraseña debe tener al menos 8 caracteres');
+      setPwdError('La contraseña debe tener al menos 8 caracteres');
       return;
     }
 
-    setLoading(true);
+    setPwdLoading(true);
     try {
-      await cambiarContrasena({ password_actual: currentPassword, password_nueva: newPassword });
-      setSuccess('Contraseña cambiada correctamente');
+      await cambiarContrasena(currentPassword, newPassword);
+      setPwdSuccess('Contraseña cambiada correctamente');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      // refreshUser ya se llama dentro de cambiarContrasena en useAuth
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al cambiar contraseña');
+      setPwdError(err instanceof Error ? err.message : 'Error al cambiar contraseña');
     } finally {
-      setLoading(false);
+      setPwdLoading(false);
     }
   };
+
+  if (loading) {
+    return (
+      <div>
+        <div className="page-header">
+          <h1 className="page-title">Mi perfil</h1>
+          <p className="page-subtitle">Cargando...</p>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '48px' }}>
+          <div className="card" style={{ textAlign: 'center' }}>
+            <div className="sec">Cargando perfil...</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -48,52 +123,84 @@ export function Perfil() {
         <p className="page-subtitle">Datos personales y seguridad de la cuenta.</p>
       </div>
 
+      {perfil && (
+        <Card>
+          <SectionHeader title="Datos personales" tag={<Tag variant="bd">1 · BD: paciente</Tag>} />
+          <div className="grid-2">
+            <Input label="DNI" defaultValue={perfil.dni || '[DNI]'} readOnly />
+            <Input label="Nombre" defaultValue={perfil.nombre || '[Nombre]'} readOnly />
+            <Input label="Apellido" defaultValue={perfil.apellido || '[Apellido]'} readOnly />
+            <Input label="Fecha de nacimiento" defaultValue={perfil.fecha_nacimiento || '[Fecha]'} readOnly />
+            <Input label="Obra social" defaultValue={perfil.obra_social || 'Sin obra social asignada'} readOnly />
+          </div>
+        </Card>
+      )}
+
       <Card>
-        <SectionHeader title="Datos personales" tag={<Tag variant="bd">1 · BD: paciente</Tag>} />
-        <div className="grid-2">
-          <Input label="DNI" defaultValue={user?.username || '[DNI]'} readOnly />
-          <Input label="Nombre completo" defaultValue={user?.nombre_completo || '[Nombre Apellido]'} readOnly />
-          <Input label="Email" type="email" defaultValue={user?.email || '[email]'} readOnly />
-          <Input label="Rol" defaultValue={user?.rol_nombre || 'Paciente'} readOnly />
-        </div>
+        <SectionHeader title="Datos de contacto" tag={<Tag variant="bd">2 · PATCH /api/usuarios/perfil</Tag>} />
+        <form onSubmit={handleSaveContact}>
+          <div className="grid-2">
+            <Input
+              label="Teléfono"
+              type="tel"
+              value={telefono}
+              onChange={(e) => setTelefono(e.target.value)}
+              autoComplete="tel"
+              disabled={saving}
+            />
+            <Input
+              label="Email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              disabled={saving}
+            />
+          </div>
+          {error && <div className="alert alert-danger" style={{ marginBottom: '12px', marginTop: '12px' }}>{error}</div>}
+          {success && <div className="alert alert-info" style={{ marginBottom: '12px', marginTop: '12px' }}>{success}</div>}
+          <Button variant="primary" type="submit" isLoading={saving} style={{ width: '100%', marginTop: 'var(--space-lg)' }}>
+            Guardar cambios
+          </Button>
+        </form>
       </Card>
 
       <Card>
-        <SectionHeader title="Cambiar contraseña" tag={<Tag variant="bd">2 · BD: usuario</Tag>} />
+        <SectionHeader title="Cambiar contraseña" tag={<Tag variant="bd">3 · POST /api/usuarios/cambiar-contrasena</Tag>} />
         <form onSubmit={handleChangePassword}>
-          <Input
+          <PasswordInput
             label="Contraseña actual"
-            type="password"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
             required
-            disabled={loading}
+            disabled={pwdLoading}
+            showToggle
           />
-          <Input
+          <PasswordInput
             label="Nueva contraseña"
-            type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             required
-            disabled={loading}
+            disabled={pwdLoading}
             helperText="Mínimo 8 caracteres"
+            showToggle
           />
-          <Input
+          <PasswordInput
             label="Confirmar nueva contraseña"
-            type="password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             required
-            disabled={loading}
+            disabled={pwdLoading}
+            showToggle
           />
-          {error && <div className="alert alert-danger" style={{ marginBottom: '12px' }}>{error}</div>}
-          {success && <div className="alert alert-info" style={{ marginBottom: '12px' }}>{success}</div>}
-          <Button variant="primary" type="submit" isLoading={loading} style={{ width: '100%' }}>
+          {pwdError && <div className="alert alert-danger" style={{ marginBottom: '12px' }}>{pwdError}</div>}
+          {pwdSuccess && <div className="alert alert-info" style={{ marginBottom: '12px' }}>{pwdSuccess}</div>}
+          <Button variant="primary" type="submit" isLoading={pwdLoading} style={{ width: '100%', marginTop: 'var(--space-lg)' }}>
             Cambiar contraseña
           </Button>
         </form>
         <p style={{ fontSize: '13px', color: '#4A5563', marginTop: '12px' }}>
-          <Tag variant="bd">3 · POST /api/usuarios/cambiar-contrasena</Tag> Requiere sesión activa.
+          Requiere sesión activa.
         </p>
       </Card>
     </div>

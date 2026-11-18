@@ -1,14 +1,7 @@
 import { api } from './api';
+import type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload } from '@/types';
 
-export interface Usuario {
-  id: number;
-  username: string;
-  email: string;
-  nombre_completo: string;
-  rol: string;
-  rol_nombre: string;
-  debe_cambiar_contrasena: boolean;
-}
+export type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload };
 
 export interface LoginPayload {
   login: string;
@@ -39,4 +32,20 @@ export async function cambiarContrasena(payload: CambiarContrasenaPayload): Prom
 
 export async function getCsrfToken(): Promise<void> {
   await api.get<{ detail: string }>('/usuarios/csrf-token');
+}
+
+export async function obtenerEspecialidades(): Promise<Especialidad[]> {
+  return api.get<Especialidad[]>('/usuarios/especialidades', { skipAuthRedirect: true });
+}
+
+export async function registroMedico(payload: RegistroMedicoPayload): Promise<Usuario> {
+  return api.post<Usuario>('/usuarios/registro/medico', payload, { skipAuthRedirect: true });
+}
+
+export async function obtenerPerfil(): Promise<PerfilPaciente> {
+  return api.get<PerfilPaciente>('/usuarios/perfil');
+}
+
+export async function actualizarPerfil(payload: ActualizarPerfilPayload): Promise<PerfilPaciente> {
+  return api.patch<PerfilPaciente>('/usuarios/perfil', payload);
 }

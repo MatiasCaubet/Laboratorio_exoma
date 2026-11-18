@@ -1,6 +1,5 @@
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
-import { useState, useEffect } from 'react';
 
 const MENU_ITEMS: Record<string, { label: string; path: string }[]> = {
   medico: [
@@ -37,97 +36,44 @@ const MENU_ITEMS: Record<string, { label: string; path: string }[]> = {
   ],
 };
 
-export function Sidebar() {
+export function Sidebar({ isOpen, onClose, isMobile }: { isOpen: boolean; onClose: () => void; isMobile: boolean }) {
   const { user, loading } = useAuth();
-  const [isOpen, setIsOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
 
-  useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth <= 768);
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
-  }, []);
-
-  if (loading || !user) {
-    return <nav className="sidebar" aria-label="Menú principal" />;
+  if (loading || !user || user.debe_cambiar_contrasena) {
+    return <nav className="sidebar" aria-label="Menú principal" style={{ display: 'none' }} />;
   }
 
   const menuItems = MENU_ITEMS[user.rol] || [];
 
-  if (isMobile) {
-    return (
-      <>
-        <button
-          className="hamburger"
-          aria-label={isOpen ? 'Cerrar menú' : 'Abrir menú'}
-          aria-expanded={isOpen}
-          aria-controls="mobile-menu"
-          onClick={() => setIsOpen(!isOpen)}
-        >
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            {isOpen ? (
-              <path d="M6 18L18 6M6 6l12 12" />
-            ) : (
-              <path d="M3 12h18M3 6h18M3 18h18" />
-            )}
-          </svg>
-        </button>
-
-        <div className={`sidebar-overlay ${isOpen ? 'open' : ''}`} onClick={() => setIsOpen(false)} />
-
-        <nav
-          id="mobile-menu"
-          className={`sidebar ${isOpen ? 'open' : ''}`}
-          aria-label="Menú principal"
-          role="navigation"
-        >
-          <div style={{ marginBottom: '16px', fontWeight: 600, fontSize: '16px' }}>
-            Menú {user.rol_nombre}
-          </div>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-            {menuItems.map((item) => (
-              <li key={item.path} style={{ marginBottom: '4px' }}>
-                <NavLink
-                  to={item.path}
-                  className={({ isActive }) =>
-                    `nav-link ${isActive ? 'active' : ''}`
-                  }
-                  onClick={() => setIsOpen(false)}
-                  style={{
-                    display: 'block',
-                    padding: '14px 16px',
-                    fontSize: '16px',
-                  }}
-                >
-                  {item.label}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </>
-    );
-  }
-
-  return (
-    <nav className="sidebar" aria-label="Menú principal" role="navigation">
+  const navContent = (
+    <nav
+      className="sidebar"
+      aria-label="Menú principal"
+      role="navigation"
+      style={{
+        background: 'var(--color-card-bg)',
+        borderRight: '1px solid var(--color-border)',
+        boxShadow: 'var(--shadow-card)',
+      }}
+    >
+      <div style={{ padding: '16px 12px 8px', fontWeight: 600, fontSize: '13px', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', borderBottom: '1px solid var(--color-divider)', marginBottom: '8px' }}>
+        Menú {user.rol_nombre}
+      </div>
       <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
         {menuItems.map((item) => (
-          <li key={item.path} style={{ marginBottom: '4px' }}>
+          <li key={item.path} style={{ marginBottom: '2px' }}>
             <NavLink
               to={item.path}
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+              onClick={onClose}
+              style={{
+                display: 'block',
+                padding: '12px 16px',
+                fontSize: '14px',
+                borderRadius: 'var(--radius-md)',
+                margin: '0 8px',
+                transition: 'background var(--transition-fast), color var(--transition-fast)',
+              }}
             >
               {item.label}
             </NavLink>
@@ -136,4 +82,50 @@ export function Sidebar() {
       </ul>
     </nav>
   );
+
+  if (isMobile) {
+    return (
+      <>
+        <div className={`sidebar-overlay ${isOpen ? 'open' : ''}`} onClick={onClose} />
+        <nav
+          id="mobile-menu"
+          className={`sidebar ${isOpen ? 'open' : ''}`}
+          aria-label="Menú principal"
+          role="navigation"
+          style={{
+            background: 'var(--color-card-bg)',
+            borderRight: '1px solid var(--color-border)',
+            boxShadow: 'var(--shadow-card)',
+          }}
+        >
+          <div style={{ padding: '16px 12px 8px', fontWeight: 600, fontSize: '16px', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', borderBottom: '1px solid var(--color-divider)', marginBottom: '8px' }}>
+            Menú {user.rol_nombre}
+          </div>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            {menuItems.map((item) => (
+              <li key={item.path} style={{ marginBottom: '2px' }}>
+                <NavLink
+                  to={item.path}
+                  className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                  onClick={onClose}
+                  style={{
+                    display: 'block',
+                    padding: '14px 16px',
+                    fontSize: '16px',
+                    borderRadius: 'var(--radius-md)',
+                    margin: '0 8px',
+                  }}
+                >
+                  {item.label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className={`sidebar-overlay ${isOpen ? 'open' : ''}`} onClick={onClose} />
+      </>
+    );
+  }
+
+  return navContent;
 }
