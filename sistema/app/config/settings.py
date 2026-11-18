@@ -167,6 +167,10 @@ STATIC_URL = "static/"
 MEDIA_ROOT = Path(os.getenv("DJANGO_MEDIA_ROOT", str(BASE_DIR / "media")))
 MEDIA_URL = "media/"
 
+# Fase 09 (CT): feriados configurados por entorno (fechas ISO separadas por coma). No es una fuente
+# oficial: la fuente de feriados sigue pendiente. Por defecto, ninguno.
+FERIADOS = [d.strip() for d in os.getenv("DJANGO_FERIADOS", "").split(",") if d.strip()]
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration

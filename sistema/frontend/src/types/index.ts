@@ -295,3 +295,43 @@ export interface SampleSetLote {
   localizacion: string;
   fecha_creacion: string;
 }
+
+// ---------------------------------------------------------------- Fase 09: extracciones
+// Espejo de sistema/app/extracciones/schemas.py.
+
+export interface CentroExtraccion {
+  id_centro: number;
+  ubicacion: string;
+  provincia: string;
+}
+
+export interface TurnoExtraccion {
+  id_turno: number;
+  id_estudio: number;
+  fecha_hora: string;
+  centro: string;
+  cancelado: boolean;
+}
+
+export interface EstudioTurno {
+  id_estudio: number;
+  estado: string;
+  patologias: string[];
+  habilitado: boolean;
+  motivo: string;
+  inasistencias: number;
+  remuestreo: boolean;
+  turno_activo: TurnoExtraccion | null;
+}
+
+export interface AvisoMuestra {
+  id_muestra: number;
+  recibido: string;
+  estudio: string;
+  centro: string;
+  provincia: string;
+  volumen_ml: string | null;
+  insuficiente: boolean | null;
+  estado_logistico: string;
+  remuestreo: boolean;
+}

@@ -2,7 +2,7 @@
 from django.db import transaction, IntegrityError
 from config.errores import ErrorDeDominio, TransicionInvalida
 from .models import Turno, CentroDeExtraccion, Muestra, CambioEstadoMuestra
-from .services import validar_bloque_turno
+from .calendario import validar_bloque_turno
 
 
 @transaction.atomic
@@ -12,13 +12,13 @@ def _persistir_turno(*, id_estudio, id_centro, fecha_hora, es_feriado):
     # Serializa las reservas por centro; la restricción única protege también escrituras directas.
     centro = CentroDeExtraccion.objects.select_for_update().get(pk=id_centro)
     if Turno.objects.filter(id_centro_de_extraccion=centro, fecha_hora=fecha_hora, cancelado=False).exists():
-        raise ErrorDeDominio("Horario ocupado.")
+        raise TransicionInvalida("Horario ocupado.")
     try:
         with transaction.atomic():
             return Turno.objects.create(id_estudio_id=id_estudio,
                 id_centro_de_extraccion=centro, fecha_hora=fecha_hora)
     except IntegrityError as exc:
-        raise ErrorDeDominio("No se pudo persistir el turno; revisar integridad.") from exc
+        raise TransicionInvalida("Horario ocupado.") from exc
 
 
 @transaction.atomic
@@ -51,4 +51,19 @@ def _transicionar_muestra(*, id_muestra, estado_esperado, destino, id_transporti
         campos.append('fecha_llegada_central')
     muestra.save(update_fields=campos)
     CambioEstadoMuestra.objects.create(muestra=muestra, estado=destino)
+    return muestra
+
+
+@transaction.atomic
+def _crear_muestra_avisada(*, id_turno, volumen_ml=None):
+    """V09 pasos 3–6 (fase 09, CT): al recibir el aviso del Bot se crea la Muestra del turno en «Listo para
+    retirar». Una sola Muestra por turno. El volumen lo registra un actor pendiente (P-02)."""
+    turno = Turno.objects.select_for_update().get(pk=id_turno)
+    if turno.cancelado or turno.inasistencia:
+        raise TransicionInvalida("El turno no está activo.")
+    if Muestra.objects.filter(id_turno=turno).exists():
+        raise TransicionInvalida("El turno ya tiene una Muestra avisada.")
+    muestra = Muestra.objects.create(id_turno=turno, volumen_ml=volumen_ml,
+                                     estado_logistico=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+    CambioEstadoMuestra.objects.create(muestra=muestra, estado=muestra.estado_logistico)
     return muestra

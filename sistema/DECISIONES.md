@@ -1,5 +1,7 @@
 # DECISIONES.md — Registro de decisiones y cuestiones abiertas
 
+**Versión 1.9 · 2026-11-18.** Registra la decisión del usuario sobre la reserva del Turno de extracción (D-28, resuelve P-13 sin crear un estado) y anota en P-02, P-10, P-14 y P-16 los criterios técnicos provisorios de la fase 09 de extracciones, que no los resuelven. Se conserva [v1.8](historial/DECISIONES_v1.8_2026-11-17.md).
+
 **Versión 1.8 · 2026-11-17.** Registra la decisión del usuario sobre el sellado del Sample set (D-27, resuelve P-18 en cuanto al actor) y un pendiente surgido al planificar la fase 10 de logística: P-37 (si la Muestra insuficiente viaja en un lote). P-24 y P-26 siguen abiertos; la fase 10 usa un criterio técnico provisorio y un comando de simulación. Se conserva [v1.7](historial/DECISIONES_v1.7_2026-11-17.md).
 
 **Versión 1.7 · 2026-11-17.** Registra la decisión del usuario sobre el acceso al Informe individual (D-26) y dos pendientes surgidos al planificar la fase 11 de resultados: P-35 (Apigen no informa la clasificación de la variante en su contrato) y P-36 (orden entre los avisos y el paso a Informado: V18 frente a ESC-26/27). Se conserva [v1.6](historial/DECISIONES_v1.6_2026-11-17.md).
@@ -84,6 +86,14 @@ Instrucción del usuario (Matías Caubet) del 2026-11-17, al planificar la fase 
 |---|---|---|---|
 | D-27 | **Sellado del Sample set.** El Administrativo del laboratorio central registra en el sistema el sellado (cierre físico) del Sample set, después de que el lote tiene la Autorización del Ministerio. Un lote sellado no admite Muestras ni se reabre (R-04). | Instrucción del usuario, 2026-11-17. P-18 dejaba abiertos el actor del cierre físico y la señal que registra el sellado; ESC-21 exige un lote autorizado y sellado para programar el retiro de FedEx. | Resuelve el actor de P-18 para el core. No define el procedimiento físico del cierre. P-24 (orden y lotes incompletos) y P-26 (quién arma la Orden del día) siguen abiertos: la fase 10 usa un criterio técnico provisorio (llenar primero el lote incompleto más antiguo) y un comando de simulación, sin resolverlos. |
 
+## Decisiones sobre extracciones (2026-11-18)
+
+Instrucción del usuario (Matías Caubet) del 2026-11-18, al planificar la fase 09 de extracciones. Es decisión del proyecto (AGENTS §3.1), no del PO.
+
+| ID | Decisión vigente | Procedencia / evidencia | Efecto |
+|---|---|---|---|
+| D-28 | **Reserva del Turno de extracción.** Con habilitación económica vigente (un Pago registrado o una Autorización de obra social Autorizada), la reserva del Turno pasa el Estudio de Por pagar o Pendiente de autorización directamente a Turno sacado. No se crea un estado intermedio. | Instrucción del usuario, 2026-11-18. P-13 dejaba sin nombre el estado posterior al pago o a la autorización y anterior al turno; ESC-15 y O30 confirman la habilitación y el paso a Turno sacado. | Resuelve P-13 sin agregar un estado. «Vigente» significa posterior al último retorno a Por pagar (D-16). P-14 sigue abierto: tras una cancelación o una inasistencia (5 o menos) la fase 09 deja el Estudio en Turno sacado sin turno activo, como criterio técnico provisorio. |
+
 ## Reglas respaldadas pero con riesgos de interpretación
 | ID | Aspecto | Fuente | Cuidado al modelar |
 |---|---|---|---|
@@ -98,7 +108,7 @@ Instrucción del usuario (Matías Caubet) del 2026-11-17, al planificar la fase 
 | ID | Pendiente | Fuente / observación |
 |---|---|---|
 | P-01 | Cómo conciliar validación de síntoma cardinal o dos secundarios con sospecha familiar asintomática | LEL kernel v2 §9; entrevista segmentos 032 y 103–104 |
-| P-02 | Actor que registra el volumen de la muestra | LEL kernel v2 §9; entrevista segmento 059 |
+| P-02 | Actor que registra el volumen de la muestra | LEL kernel v2 §9; entrevista segmento 059; fase 09 (2026-11-18): un comando de simulación del Bot admite el volumen, como criterio técnico sin resolver el actor |
 | P-03 | Señal/evento mediante el cual El sistema conoce recepción e inicio de procesamiento en la Facility de secuenciación | LEL kernel v2 §§8–9; LEL v3.1 E13/E14; D-14 no lo resuelve |
 | P-04 | Costo de hallazgos secundarios | Destilación §7; LEL kernel v2 §9 |
 | P-05 | Precio y actor que solicita/selecciona nuevos genes para reanálisis | LEL kernel v2 §9 |
@@ -106,13 +116,13 @@ Instrucción del usuario (Matías Caubet) del 2026-11-17, al planificar la fase 
 | P-07 | Límites de generación/asignación, soporte adicional de importe fijo, compatibilidad con obra social y agrupación de igual descuento con distintas vigencias | Reformulado por D-19, PO-20261021 §10: descuento porcentual confirmado; no confirma importes fijos ni reglas concretas de vigencia |
 | P-08 | Si variantes benignas e inocuas son categorías distintas | Destilación §7; LEL kernel v2 §9 |
 | P-09 | Quién da de alta transportistas, bioinformáticos y gerentes médicos; seguridad del autoregistro de administrativos | Destilación §7; LEL kernel v2 §9 |
-| P-10 | Contador global por Paciente o por Estudio; actor/mecanismo que registra inasistencia; reinicio; estudios con obra social; conservación/vinculación del pago anterior y nuevo importe | Reformulado por D-16, PO-20261021 §7. Umbral > 5 y retorno a pago confirmados; no borrar pago ni inventar devolución. El antecedente de quinta inasistencia queda sustituido |
+| P-10 | Contador global por Paciente o por Estudio; actor/mecanismo que registra inasistencia; reinicio; estudios con obra social; conservación/vinculación del pago anterior y nuevo importe | Reformulado por D-16, PO-20261021 §7. Umbral > 5 y retorno a pago confirmados; no borrar pago ni inventar devolución. El antecedente de quinta inasistencia queda sustituido; fase 09 (2026-11-18): criterio técnico provisorio, contador por Estudio sin reinicio y registro por comando de simulación; tras el retorno a Por pagar solo rehabilita un Pago posterior, y el caso de obra social y el importe siguen abiertos; sin reinicio, la siguiente inasistencia después de un Pago nuevo vuelve a Por pagar |
 | P-11 | Inclusión definitiva del administrador general, optimización de rutas y mejoras deseables | Destilación §§5–7; LEL kernel v2 §9 |
 | P-12 | Lista de avisos internos: evidencia con diferente firmeza entre entrevista y destilación | Entrevista y LEL kernel v2, símbolo Aviso |
-| P-13 | Denominación del estado posterior a pago/autorización y anterior a turno | LEL v3.1 p. 52; habilitación confirmada, nombre pendiente |
-| P-14 | Otros destinos del Estudio tras cancelación, inasistencia, logística, remuestreo y reanálisis | LEL v3.1 p. 52; D-16 resuelve retorno > 5, no los demás intervalos ni tratamiento del reanálisis |
+| P-13 | Denominación del estado posterior a pago/autorización y anterior a turno | LEL v3.1 p. 52; habilitación confirmada, nombre pendiente; resuelto por D-28 (2026-11-18) |
+| P-14 | Otros destinos del Estudio tras cancelación, inasistencia, logística, remuestreo y reanálisis | LEL v3.1 p. 52; D-16 resuelve retorno > 5, no los demás intervalos ni tratamiento del reanálisis; fase 09 (2026-11-18): tras cancelación o inasistencia (5 o menos) el Estudio queda en Turno sacado sin turno activo, y con Muestra insuficiente queda en Listo para retirar hasta el nuevo turno (ESC-43), como criterios técnicos provisorios |
 | P-15 | Eventos temporales, métricas y granularidad | LEL v3.1 p. 52; tablero fuera del alcance implementado |
-| P-16 | Origen/formato del aviso automático de extracción; identificación y duplicados | LEL v3.1 pp. 12/53; análisis anterior zona gris 9 |
+| P-16 | Origen/formato del aviso automático de extracción; identificación y duplicados | LEL v3.1 pp. 12/53; análisis anterior zona gris 9; fase 09 (2026-11-18): un comando simula el aviso y crea la Muestra del turno, como criterio técnico |
 | P-17 | Quién comunica Muestra inutilizable y en qué punto, sin procesos internos de Facility | LEL v3.1 pp. 40/53 |
 | P-18 | Actor del cierre físico y señal que registra sellado del lote | LEL v3.1 p. 53; el actor lo fija D-27 (2026-11-17) |
 | P-19 | API de Patologías: tratamiento de la respuesta, cero/múltiples coincidencias, respuesta «no compatible con patologías lisosomales» cuando V01 se cumple, y confirmación/descarte médico | PO-20261021 §1; no atribuir a SNOMED. Reformulado por D-23 (2026-11-07): la identidad es el CDSS (módulo 4 de la cátedra); su endpoint concreto llega con la clave del grupo |

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Alert, Card, SectionHeader, StatePill, Table, Tag } from '@/components/ui';
+import { Alert, Button, Card, SectionHeader, StatePill, Table, Tag } from '@/components/ui';
+import { extraccionesService } from '@/services/extracciones';
+import { TAMANIO_PAGINA } from '@/services/resultados';
 import { codigoLote, codigoMuestra, formatearFechaHora, logisticaService } from '@/services/logistica';
-import type { MuestraRecibida, SampleSetLote } from '@/types';
+import type { AvisoMuestra, MuestraRecibida, SampleSetLote } from '@/types';
 
 function volumen(m: MuestraRecibida) {
   if (m.volumen_ml === null) return <span style={{ color: '#4A5563' }}>Sin dato <Tag variant="pend">P-02</Tag></span>;
@@ -11,20 +13,39 @@ function volumen(m: MuestraRecibida) {
 export function Muestras() {
   const [muestras, setMuestras] = useState<MuestraRecibida[]>([]);
   const [lotes, setLotes] = useState<SampleSetLote[]>([]);
+  const [avisos, setAvisos] = useState<AvisoMuestra[]>([]);
+  const [totalAvisos, setTotalAvisos] = useState(0);
+  const [paginaAvisos, setPaginaAvisos] = useState(1);
+  const [cargandoAvisos, setCargandoAvisos] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([logisticaService.muestrasRecibidas(), logisticaService.sampleSets()])
-      .then(([m, l]) => {
+    Promise.all([logisticaService.muestrasRecibidas(), logisticaService.sampleSets(), extraccionesService.avisos()])
+      .then(([m, l, a]) => {
         setMuestras(m.items);
         setLotes(l.items);
+        setAvisos(a.items);
+        setTotalAvisos(a.count);
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar las muestras.'))
       .finally(() => setCargando(false));
   }, []);
 
   const urgentes = muestras.filter((m) => m.pompe_urgente).length;
+  const paginasAvisos = Math.max(1, Math.ceil(totalAvisos / TAMANIO_PAGINA));
+
+  const irAPaginaAvisos = (numero: number) => {
+    setCargandoAvisos(true);
+    extraccionesService.avisos(numero)
+      .then((a) => {
+        setAvisos(a.items);
+        setTotalAvisos(a.count);
+        setPaginaAvisos(numero);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar los avisos.'))
+      .finally(() => setCargandoAvisos(false));
+  };
 
   return (
     <div>
@@ -39,6 +60,44 @@ export function Muestras() {
       {urgentes > 0 && (
         <Alert variant="warn">Hay {urgentes} muestra(s) Pompe urgente: su lote se envía tal como esté.</Alert>
       )}
+
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ padding: '16px 20px' }}>
+          <SectionHeader title="Avisos de centros de extracción" subtitle="Últimos 90 días"
+            tag={<Tag variant="api">Bot de mensajería</Tag>} />
+        </div>
+        {!cargando && (
+          <Table<AvisoMuestra>
+            columns={[
+              { key: 'recibido', header: 'Recibido', render: (a) => formatearFechaHora(a.recibido) },
+              { key: 'centro', header: 'Centro · Provincia', render: (a) => `${a.centro} · ${a.provincia}` },
+              { key: 'estudio', header: 'Estudio', render: (a) => a.estudio },
+              {
+                key: 'volumen', header: 'Volumen', render: (a) => a.volumen_ml === null
+                  ? <span style={{ color: '#4A5563' }}>Sin dato <Tag variant="pend">P-02</Tag></span>
+                  : a.insuficiente ? <StatePill variant="urgent">{a.volumen_ml} ml · Muestra insuficiente</StatePill> : `${a.volumen_ml} ml`,
+              },
+              { key: 'estado', header: 'Estado', render: (a) => <StatePill>{a.estado_logistico}</StatePill> },
+              { key: 'obs', header: 'Observación', render: (a) => (a.remuestreo ? 'Remuestreo habilitado' : '—') },
+            ]}
+            data={avisos}
+            keyExtractor={(a) => String(a.id_muestra)}
+            emptyMessage="No hay avisos de muestras en los últimos 90 días."
+          />
+        )}
+        {totalAvisos > TAMANIO_PAGINA && (
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '13px', padding: '10px 20px' }}>
+            <Button size="sm" type="button" disabled={paginaAvisos <= 1 || cargandoAvisos}
+              onClick={() => irAPaginaAvisos(paginaAvisos - 1)}>Anterior</Button>
+            <span>Página {paginaAvisos} de {paginasAvisos} · {totalAvisos} avisos</span>
+            <Button size="sm" type="button" disabled={paginaAvisos >= paginasAvisos || cargandoAvisos}
+              onClick={() => irAPaginaAvisos(paginaAvisos + 1)}>Siguiente</Button>
+          </div>
+        )}
+        <div style={{ padding: '10px 20px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <Tag variant="pend">P-16</Tag> Formato e identificación del aviso. <Tag variant="pend">P-23</Tag> Vista del Administrativo: criterio técnico.
+        </div>
+      </Card>
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '16px 20px' }}><SectionHeader title="Muestras recibidas en laboratorio central" /></div>
