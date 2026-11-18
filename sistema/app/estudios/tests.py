@@ -58,3 +58,63 @@ class DominioTests(TestCase):
         v.id_gen=g; v.save()
         registrar_variante(actor=bio,id_estudio=e.pk,id_variante=v.pk,clasificacion='Texto libre P-08')
         self.assertEqual(SeRegistran.objects.count(),1)
+
+
+class ProxySintomasApiTests(TestCase):
+    """Fase 03: GET /api/sintomas/ (ESC-03 ep. 3; S13 I1; D-09). Usa el stub de SNOMED."""
+
+    def setUp(self):
+        import os
+        self.entorno = patch.dict(os.environ, {"INTEGRACION_SNOMED_MODO": "stub"})
+        self.entorno.start()
+        self.addCleanup(self.entorno.stop)
+        self.medico = usuario('medico-sintomas')
+        self.gerente = usuario('gerente-sintomas', GERENTE_MEDICO)
+
+    def get(self, user, **params):
+        from django.test import Client
+        cliente = Client()
+        if user:
+            cliente.force_login(user)
+        return cliente.get('/api/sintomas/', params)
+
+    def test_esc03_medico_obtiene_sintomas_estandarizados(self):
+        r = self.get(self.medico, q='fiebre', limite=2)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertTrue(cuerpo['simulado'])
+        self.assertEqual(cuerpo['resultados'][0]['sctid'], '386661006')
+        self.assertIsInstance(cuerpo['resultados'][0]['sctid'], str)
+        self.assertEqual(len(cuerpo['resultados']), 2)
+
+    def test_sin_sesion_401(self):
+        self.assertEqual(self.get(None, q='fiebre').status_code, 401)
+
+    def test_otro_rol_403(self):
+        self.assertEqual(self.get(self.gerente, q='fiebre').status_code, 403)
+
+    def test_consulta_corta_o_limite_invalido_422(self):
+        self.assertEqual(self.get(self.medico, q='fi').status_code, 422)
+        self.assertEqual(self.get(self.medico, q='fiebre', limite=51).status_code, 422)
+
+    def test_integracion_caida_503_sin_detalle(self):
+        from config.errores import IntegracionNoDisponible
+        with patch('integraciones.snomed.stub.StubSnomed.buscar_sintomas',
+                   side_effect=IntegracionNoDisponible('La integración SNOMED no responde.',
+                                                       detalle_proveedor='secreto')):
+            r = self.get(self.medico, q='fiebre')
+        self.assertEqual(r.status_code, 503)
+        self.assertNotIn('secreto', r.content.decode())
+        self.assertEqual(r.json()['detail'], 'Servicio externo no disponible.')
+
+    def test_rechazo_del_proveedor_502_con_texto_fijo(self):
+        from config.errores import IntegracionRechazada
+        with patch('integraciones.snomed.stub.StubSnomed.buscar_sintomas',
+                   side_effect=IntegracionRechazada('La integración SNOMED rechazó la solicitud.',
+                                                    detalle_proveedor='q muy corta')):
+            r = self.get(self.medico, q='fiebre')
+        self.assertEqual(r.status_code, 502)
+        self.assertEqual(r.json()['detail'], 'El servicio externo rechazó la solicitud.')
+
+    def test_consulta_con_espacios_422(self):
+        self.assertEqual(self.get(self.medico, q='   ab').status_code, 422)

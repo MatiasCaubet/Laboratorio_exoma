@@ -1,6 +1,6 @@
 # Guía — Integraciones con sistemas externos
 
-**Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md` (D-09, D-23 a D-25). Fuente de los contratos: `Documentación de requerimientos/Fuentes/TTPS 2026 - Módulos adicionales.pdf` (cátedra) y, para SNOMED, `sistema/app/docs/integraciones/snomed/INSTRUCTIVO_GRUPOS.md`.
+**Versión 1.1 · 2026-11-17.** Agrega §5 con el estado implementado en la fase 03 (variables, errores, operaciones expuestas y divergencias), sin cambiar el patrón de §1. **Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md` (D-09, D-23 a D-25). Fuente de los contratos: `Documentación de requerimientos/Fuentes/TTPS 2026 - Módulos adicionales.pdf` (cátedra) y, para SNOMED, `sistema/app/docs/integraciones/snomed/INSTRUCTIVO_GRUPOS.md`.
 
 ## 1. Patrón (Criterio técnico derivado)
 
@@ -65,3 +65,33 @@ Los endpoints que reciben estos avisos son simulaciones del core. Su autenticaci
 
 
 Actualización 2026-11-15: consultar la conciliación `docs/guias/conciliacion_genlab.md` (desde app) y GenLab secciones 0–16 según servicio. Contratos técnicos subordinados al dominio; Vouchers no incluido. No copiar credenciales ni activar flujos incompatibles.
+
+
+## 5. Estado implementado en la fase 03 (2026-11-17)
+
+Plan: `plans/fases/03-integraciones.md`. Código: `integraciones/`.
+
+**Variables (CT).** Además de `_MODO`, `_URL` y `_KEY`, cada integración admite `INTEGRACION_<API>_TIMEOUT` (segundos). Valores por defecto: SNOMED 15 s, Apigen 5 s, Chatbot 20 s, FedEx 15 s y el resto 10 s. Extras por proveedor: `INTEGRACION_SNOMED_REGION` (por defecto `us-east-1`), `INTEGRACION_APIGEN_GRUPO_ID`, `INTEGRACION_CHATBOT_TOKEN`, `INTEGRACION_FEDEX_USER` y `INTEGRACION_FEDEX_PASSWORD`. SNOMED usa `http` por defecto (D-09), toma como URL la base pública del contrato si `_URL` está vacío y acepta la clave también como `SNOMED_API_KEY` (nombre del instructivo y del plan de la fase).
+
+**Errores (CT).** `IntegracionNoDisponible` → 503 (red, timeout, 5xx, 429, credenciales inválidas o configuración faltante) e `IntegracionRechazada` → 502 (otro 4xx del proveedor). El mensaje al cliente es genérico; `detalle_proveedor` queda solo para depuración. Las lecturas se reintentan una vez solo donde el contrato lo sugiere (SNOMED); las altas nunca se reintentan solas (GenLab §5.3).
+
+**Operaciones expuestas.** La tabla del plan de la fase resume qué ofrece cada adaptador y qué queda fuera por P-xx. En particular, CDSS no expone el cambio de estrategia (P-28), Apigen no expone diagnóstico ni hallazgos (P-31) y Obras sociales solo expone el catálogo (D-25, P-32).
+
+**Simuladores.** `integraciones/simuladores.py`: Ministerio, Facility, Bot de mensajería y pago particular, solo en modo stub, con los límites de §3.
+
+**Proxy de síntomas.** `GET /api/sintomas/?q=&limite=`, solo para el Médico tratante (S13 I1, ESC-03 ep. 3). Devuelve `publicacion`, `resultados[]` y `simulado`.
+
+**Divergencias GenLab ↔ nivel 0** (prevalece el nivel 0; no se resuelven en el código):
+1. Obras sociales: autorizar o rechazar por URL de simulación y cargar demandas (GenLab §4.4) contradice D-20, D-25 y ESC-14.
+2. CDSS: ranking y cambio de estrategia (GenLab §4.1) quedan subordinados a P-19 y P-28.
+3. Apigen: la reevaluación anual de VUS (GenLab §4.2) no está en el nivel 0 (P-05, P-14). Apigen tiene seis patologías base; el core se limita a las cinco de D-01.
+4. Familiograma: el módulo devuelve SVG y el LEL nombra PDF (O22). Registrado como P-34.
+5. FedEx: `RETIRADO` solo indica que se alcanzó la fecha, no el retiro físico. CT: el estado se consulta con la base configurada más el id del retiro (equivalente a `url_seguimiento`, GenLab §11.3), para no consultar una URL arbitraria recibida del proveedor; la `url_seguimiento` se conserva igual (D-24). La redacción de V14, S17, ESC-21 y ESC-22 sigue pendiente de revisión por D-24.
+6. SNOMED y CDSS no tienen equivalencia de catálogos demostrada (GenLab P04), y el catálogo de síntomas del Gerente médico no tiene identidad común con los SCTID. Registrado como P-33.
+7. Vouchers no tiene contrato publicado: solo stub. Su rango 0 < % ≤ 100 es CT; los límites siguen en P-07.
+8. La clasificación de variante (S12 I3/I6) no figura como servicio de Apigen: a confirmar con el grupo del módulo.
+9. El grupo de integración y sus credenciales no están definidos (GenLab P18): no se deduce `grupo3` ni `G10`.
+10. El stub de Apigen usa GLA, GBA1 e IDUA para Fabry, Gaucher y MPS I: son genes de referencia conocidos, no surgen de GenLab (que solo documenta GAA y SMPD1). Están marcados como simulados; el catálogo válido sale de Apigen.
+
+**Verificación remota.** Ningún adaptador fue probado contra el servicio real en esta fase: los tests usan `httpx.MockTransport` y el smoke de SNOMED queda pendiente hasta cargar la clave en el `.env` local.
+

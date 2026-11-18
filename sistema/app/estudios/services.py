@@ -132,3 +132,22 @@ def registrar_variante(*, actor, id_estudio, id_variante, clasificacion):
         id_estudio=estudio, id_variante=variante, defaults={'clasificacion': clasificacion},
     )
     return registro
+
+
+# ---------------------------------------------------------------- Fase 03: proxy SNOMED
+def buscar_sintomas(*, actor, consulta: str, limite: int, cliente=None):
+    """Síntomas estandarizados para el Médico tratante (S13 I1, ESC-03 ep. 3, D-09).
+
+    Solo consulta: no persiste ni sugiere Patologías (D-09, S22) y no interpreta negaciones.
+    Otros roles (p. ej. Gerente médico en ESC-08) no están documentados como consumidores.
+    """
+    from integraciones import obtener_cliente
+    from integraciones.snomed.protocolo import LARGO_MINIMO_CONSULTA, LIMITE_MAXIMO, LIMITE_MINIMO
+    from usuarios.roles import MEDICO_TRATANTE
+
+    requiere_rol(actor, MEDICO_TRATANTE)
+    consulta = (consulta or "").strip()
+    if len(consulta) < LARGO_MINIMO_CONSULTA or not LIMITE_MINIMO <= limite <= LIMITE_MAXIMO:
+        from config.errores import DatosInvalidos
+        raise DatosInvalidos("La consulta requiere al menos 3 caracteres y un límite entre 1 y 50.")
+    return (cliente or obtener_cliente("snomed")).buscar_sintomas(consulta, limite)
