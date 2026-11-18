@@ -24,8 +24,13 @@ def _obtener(queryset, **filtros):
 # O01, E01-E03, V09, V15-V16. No inferir P-13/P-14/P-03.
 _TRANSICIONES = {
     EstadoEstudio.CREADO: {EstadoEstudio.POR_PAGAR, EstadoEstudio.PENDIENTE_AUTORIZACION},
-    EstadoEstudio.TURNO_SACADO: {EstadoEstudio.LISTO_PARA_RETIRAR},
-    EstadoEstudio.LISTO_PARA_RETIRAR: {EstadoEstudio.EN_VIAJE},     # D-24: retiro informado por FedEx
+    # D-28: la reserva del turno con habilitación vigente pasa directo a Turno sacado (sin estado P-13).
+    EstadoEstudio.POR_PAGAR: {EstadoEstudio.TURNO_SACADO},
+    EstadoEstudio.PENDIENTE_AUTORIZACION: {EstadoEstudio.TURNO_SACADO},
+    EstadoEstudio.TURNO_SACADO: {EstadoEstudio.LISTO_PARA_RETIRAR,
+                                 EstadoEstudio.POR_PAGAR},            # D-16: más de 5 inasistencias
+    EstadoEstudio.LISTO_PARA_RETIRAR: {EstadoEstudio.EN_VIAJE,       # D-24: retiro informado por FedEx
+                                       EstadoEstudio.TURNO_SACADO},  # ESC-43: remuestreo sin nuevo cobro
     EstadoEstudio.PROCESANDO: {EstadoEstudio.DATOS_RECIBIDOS},
     EstadoEstudio.DATOS_RECIBIDOS: {EstadoEstudio.EN_ANALISIS},
     EstadoEstudio.EN_ANALISIS: {EstadoEstudio.INFORMADO},

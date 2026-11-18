@@ -58,7 +58,7 @@
 
 Pompe urgente (E19) es una condición, no un estado. Autorizada y Rechazada (E04/E05) son valores de la autorización.
 
-**Bloqueante: P-13.** No hay estado nombrado entre la habilitación económica y el turno. No se implementa esa transición hasta tener una decisión.
+**Bloqueante: P-13.** No hay estado nombrado entre la habilitación económica y el turno. No se implementa esa transición hasta tener una decisión. **Actualización 2026-11-18:** D-28 (decisión del usuario) resuelve P-13 sin estado nuevo: con habilitación vigente la reserva pasa de Por pagar / Pendiente de autorización a Turno sacado.
 
 **Transiciones pendientes:**
 - Destino tras una cancelación o una inasistencia ≤ 5 (P-14).
@@ -135,7 +135,7 @@ Pedido explícito del usuario de completar fase02. Criterios técnicos derivados
 - Ajuste26: se incorpora historia de Muestra y SampleSet. Reemplaza expresamente la limitación técnica previa «solo Estudio». RegistroInmutable impide edición/borrado por instancia; primitivas de dominio registran cada mutación conocida en su transacción. ORM directo/queryset no constituye API de mutación del dominio.
 - Muestra.es_insuficiente conserva desconocido para volumen nulo. es_pompe_urgente exige fecha_referencia explícita; no decide el momento operativo (zona10).
 - SampleSet.estado_cantidad deriva completo/incompleto sin mezclar sellado ni localización.
-- Turno se persiste mediante extracciones.integridad._persistir_turno, validación de calendario inyectado y bloqueo por centro. Es infraestructura interna: fase09 valida habilitación/actor y resuelve la transición P-13.
+- Turno se persiste mediante extracciones.integridad._persistir_turno, validación de calendario inyectado y bloqueo por centro. Es infraestructura interna: fase09 valida habilitación/actor y resuelve la transición P-13. **Corrección 2026-11-18:** la transición la resuelve D-28 (decisión del usuario), no la fase por sí misma.
 - No se amplía el catálogo de estados ni se inventan señales de la Facility. Las primitivas de recogida/llegada son internas; la integración con armado automático sigue fase10.
 
 Estas ampliaciones completan los cinco entregables estructurales t-3-2, sin declarar terminados los módulos de negocio. Los pendientes de hallazgos/reanálisis/catálogo versionado subsisten y no se sustituyen por entidades inventadas.

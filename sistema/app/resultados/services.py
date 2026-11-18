@@ -22,7 +22,7 @@ from estudios.estados import EstadoEstudio, ResultadoEstudio
 from estudios.models import Estudio, Gen, Incluye, Variante
 from estudios.reglas import es_pompe_urgente
 from integraciones import obtener_cliente
-from notificaciones.models import Aviso
+from notificaciones.services import avisar
 from usuarios.models import Usuario
 from usuarios.roles import BIOINFORMATICO, MEDICO_TRATANTE, PACIENTE
 from usuarios.services import requiere_rol
@@ -60,25 +60,7 @@ def _estudio_asignado(actor, id_estudio, *, bloquear=False):
 
 
 # ---------------------------------------------------------------- avisos (O41)
-def _avisar(*, evento, usuarios, asunto, mensaje, clave, estudio):
-    """Aviso por correo (P-30) después del commit. Si falla, solo log: Aviso no tiene estado."""
-    destinatarios = [u for u in usuarios if u.email]
-    if not destinatarios:
-        logger.warning("Aviso %s sin destinatarios con correo (estudio %s).", evento, estudio.pk)
-        return
-    try:
-        obtener_cliente("avisos").enviar_aviso(
-            asunto=asunto, mensaje=mensaje, destinatarios=[u.email for u in destinatarios],
-            clave_idempotencia=clave, referencia=f"EST-{estudio.pk}",
-        )
-    except (ErrorDeIntegracion, ErrorDeDominio) as exc:
-        logger.warning("No se pudo enviar el aviso %s del estudio %s: %s", evento, estudio.pk, exc)
-        return
-    ahora = timezone.now()
-    Aviso.objects.bulk_create([
-        Aviso(evento=evento, canal=CANAL_CORREO, fecha_envio=ahora, id_usuario=u, id_estudio=estudio)
-        for u in destinatarios
-    ])
+_avisar = avisar        # fase 09: aviso compartido en notificaciones/services.py
 
 
 # ---------------------------------------------------------------- V15 / ESC-24

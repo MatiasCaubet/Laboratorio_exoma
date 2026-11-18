@@ -16,7 +16,8 @@ class DominioTests(TestCase):
         _transicionar_estudio(id_estudio=e.pk,estado_esperado=e.estado,destino=EstadoEstudio.POR_PAGAR)
         self.assertEqual(CambioDeEstado.objects.get().estado,EstadoEstudio.POR_PAGAR)
         with self.assertRaises(TransicionInvalida):
-            _transicionar_estudio(id_estudio=e.pk,estado_esperado=EstadoEstudio.POR_PAGAR,destino=EstadoEstudio.TURNO_SACADO)
+            # Por pagar → Turno sacado ahora existe (D-28); se verifica una transición sin respaldo.
+            _transicionar_estudio(id_estudio=e.pk,estado_esperado=EstadoEstudio.POR_PAGAR,destino=EstadoEstudio.INFORMADO)
         with patch('estudios.services.CambioDeEstado.objects.create',side_effect=RuntimeError):
             with self.assertRaises(RuntimeError):
                 otro=Estudio.objects.get(pk=e.pk)
