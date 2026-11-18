@@ -38,6 +38,14 @@ class UsuariosTests(TestCase):
         self.assertEqual(self.post('logout',{}).status_code,200)
         self.assertEqual(self.client.get('/api/usuarios/me').status_code,401)
 
+    def test_me_sin_correo_devuelve_email_vacio(self):
+        # Persona.correo es opcional: /me no debe fallar con 500 (fix postmerge fase 04).
+        self.assertIsNone(self.user.id_persona.correo)
+        self.assertEqual(self.login().status_code, 200)
+        r = self.client.get('/api/usuarios/me')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()['email'], '')
+
     def test_credenciales_invalidas(self):
         self.assertEqual(self.post('login',{'login':'ana','password':'incorrecta'}).status_code,401)
 
