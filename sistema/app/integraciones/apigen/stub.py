@@ -46,7 +46,7 @@ class StubApigen:
                                       simulado=True)
 
     def variantes_por_gen(self, gen: str, *, limite: int = 50, desplazamiento: int = 0,
-                          clasificacion: str | None = None) -> PaginaVariantes:
+                          clasificacion: str | None = None, identificador: str | None = None) -> PaginaVariantes:
         gen = gen.upper()
         todas = [
             VarianteGenetica(identificador=f"{gen}:c.{100 + i}SIM>T", hgvs_c=f"c.{100 + i}SIM>T",
@@ -55,5 +55,7 @@ class StubApigen:
         ]
         if clasificacion:
             todas = [v for v in todas if v.clasificacion == clasificacion]
+        if identificador:
+            todas = [v for v in todas if v.identificador == identificador]
         return PaginaVariantes(gen=gen, variantes=todas[desplazamiento:desplazamiento + limite],
                                total=len(todas), limite=limite, desplazamiento=desplazamiento, simulado=True)

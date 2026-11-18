@@ -74,19 +74,8 @@ class Muestra(Auditable):
 
     def es_pompe_urgente(self, *, fecha_referencia):
         """E19: el llamador elige explícitamente cuándo evaluar; no resuelve zona 10."""
-        from calendar import monthrange
-        from datetime import date
-        if type(fecha_referencia) is not date:
-            raise ValueError("Se requiere una fecha de referencia explícita.")
-        estudio = self.id_turno.id_estudio
-        nacimiento = estudio.id_paciente.fecha_nacimiento
-        if fecha_referencia < nacimiento:
-            raise ValueError("Fecha anterior al nacimiento.")
-        meses = nacimiento.year * 12 + nacimiento.month - 1 + 4
-        anio, mes = divmod(meses, 12)
-        limite = date(anio, mes + 1, min(nacimiento.day, monthrange(anio, mes + 1)[1]))
-        return (fecha_referencia < limite
-                and estudio.investiga_set.filter(id_patologia__nombre='Pompe').exists())
+        from estudios.reglas import es_pompe_urgente
+        return es_pompe_urgente(self.id_turno.id_estudio, fecha_referencia=fecha_referencia)
 
     class EstadoLogistico(models.TextChoices):
         # O33 (docs/guias/modelo_datos.md, §2). "Insuficiente" NO es un estado:

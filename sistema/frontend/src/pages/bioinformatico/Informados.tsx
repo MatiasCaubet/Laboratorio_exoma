@@ -1,99 +1,117 @@
-import { Card, SectionHeader, Tag, StatePill, Button, Table, Input, Label } from '@/components/ui';
-
-const mockInformados = [
-  { id: 'EST-0007', patologias: 'Gaucher', genes: 5, variantes: 3, tomado: '01/03', informado: '10/03', estado: 'Informado' },
-  { id: 'EST-0016', patologias: 'Fabry', genes: 6, variantes: 4, tomado: '05/03', informado: '12/03', estado: 'Informado' },
-  { id: 'EST-0017', patologias: 'Pompe', genes: 4, variantes: 2, tomado: '08/03', informado: '14/03', estado: 'Informado' },
-];
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Button, Card, SectionHeader, Table, Tag } from '@/components/ui';
+import { TAMANIO_PAGINA, codigoEstudio, formatearFecha, resultadosService, type FiltrosInformados } from '@/services/resultados';
+import type { EstudioInformado } from '@/types';
 
 export function Informados() {
+  const [filtros, setFiltros] = useState<FiltrosInformados>({});
+  const [estudios, setEstudios] = useState<EstudioInformado[]>([]);
+  const [total, setTotal] = useState(0);
+  const [pagina, setPagina] = useState(1);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [seleccionado, setSeleccionado] = useState<EstudioInformado | null>(null);
+
+  const cargar = useCallback((aplicados: FiltrosInformados, numero = 1) =>
+    resultadosService.informados(aplicados, numero)
+      .then((respuesta) => {
+        setEstudios(respuesta.items);
+        setTotal(respuesta.count);
+        setPagina(numero);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar los estudios informados.'))
+      .finally(() => setCargando(false)), []);
+
+  const irA = (numero: number) => {
+    setCargando(true);
+    setError(null);
+    void cargar(filtros, numero);
+  };
+  const filtrar = () => irA(1);
+  const paginas = Math.max(1, Math.ceil(total / TAMANIO_PAGINA));
+
+  useEffect(() => {
+    void cargar({});
+  }, [cargar]);
+
+  const descargar = (id: number) =>
+    void resultadosService.descargarInforme(id).catch((e) => setError(e instanceof Error ? e.message : 'No se pudo descargar.'));
+
+  const campo = (clave: keyof FiltrosInformados, etiqueta: string, tipo = 'text') => (
+    <div>
+      <label className="lbl" htmlFor={`f-${clave}`}>{etiqueta}</label>
+      <input id={`f-${clave}`} className="in" type={tipo} value={filtros[clave] ?? ''}
+        onChange={(e) => setFiltros({ ...filtros, [clave]: e.target.value })} />
+    </div>
+  );
+
   return (
     <div>
       <div className="page-header">
         <h1 className="page-title">Estudios informados</h1>
-        <p className="page-subtitle">Estudios que este bioinformático analizó y que ya tienen el informe emitido.</p>
+        <p className="page-subtitle">Estudios que tomaste y que ya tienen el informe individual publicado.</p>
       </div>
 
       <Card>
-        <SectionHeader
-          title="Filtros"
-          actions={
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <Input placeholder="Buscar estudio" style={{ width: '240px' }} />
-              <Input placeholder="Patología" style={{ width: '180px' }} />
-              <Input placeholder="Fecha de informe" style={{ width: '200px' }} />
-              <Button variant="secondary" type="button">Filtrar</Button>
-            </div>
-          }
-        />
-        <Table
-          columns={[
-            { key: 'id', header: 'Estudio' },
-            { key: 'patologias', header: 'Patologías' },
-            { key: 'genes', header: 'Genes' },
-            { key: 'variantes', header: 'Variantes registradas' },
-            { key: 'tomado', header: 'Tomado' },
-            { key: 'informado', header: 'Informado' },
-            {
-              key: 'estado',
-              header: 'Estado',
-              render: () => <StatePill variant="success">Informado</StatePill>,
-            },
-            {
-              key: 'actions',
-              header: 'Informe',
-              render: () => (
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <Button size="sm" variant="primary">Ver PDF</Button>
-                  <Button size="sm" variant="secondary">Descargar</Button>
-                </div>
-              ),
-            },
-          ]}
-          data={mockInformados}
-          keyExtractor={(item) => item.id}
-          emptyMessage="No hay estudios informados"
-        />
+        <form className="grid-3" style={{ alignItems: 'end' }}
+          onSubmit={(e) => { e.preventDefault(); filtrar(); }}>
+          {campo('estudio', 'N.º de estudio', 'number')}
+          {campo('patologia', 'Patología')}
+          {campo('desde', 'Informado desde', 'date')}
+          {campo('hasta', 'Informado hasta', 'date')}
+          <Button variant="primary" type="submit">Filtrar</Button>
+        </form>
       </Card>
 
-      <Card>
-        <SectionHeader title="Detalle · [EST-0007]" tag={<Tag variant="bd">1 · BD: informe, variantes e historial</Tag>} />
-        <div className="grid-3" style={{ marginBottom: '16px', fontSize: '14px' }}>
-          <div><Label>Resultado</Label> [Resultado del informe]</div>
-          <div><Label>Médico tratante</Label> Dr/a. [Nombre Apellido]</div>
-          <div><Label>Aviso enviado</Label> Médico y paciente · [dd/mm/aaaa hh:mm]</div>
-        </div>
-        <div style={{ overflowX: 'auto', border: '1px solid var(--color-divider)', borderRadius: '6px', marginBottom: '16px' }}>
-          <Table
+      {error && <Alert variant="danger" role="alert">{error}</Alert>}
+
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        {cargando ? (
+          <p style={{ padding: '20px' }} aria-live="polite">Cargando…</p>
+        ) : (
+          <Table<EstudioInformado>
             columns={[
-              { key: 'gen', header: 'Gen' },
-              { key: 'variante', header: 'Variante' },
-              { key: 'clasificacion', header: 'Clasificación' },
-              { key: 'enInforme', header: 'En informe' },
+              { key: 'estudio', header: 'Estudio', render: (e) => codigoEstudio(e.id_estudio) },
+              { key: 'patologias', header: 'Patologías', render: (e) => e.patologias.join(', ') },
+              { key: 'genes', header: 'Genes', render: (e) => e.cantidad_genes },
+              { key: 'variantes', header: 'Variantes', render: (e) => e.cantidad_variantes },
+              { key: 'fecha', header: 'Informado', render: (e) => formatearFecha(e.fecha_publicacion) },
+              {
+                key: 'acciones', header: 'Acciones', render: (e) => (
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <Button size="sm" type="button" onClick={() => setSeleccionado(e)}>Ver detalle</Button>
+                    <Button size="sm" type="button" onClick={() => descargar(e.id_estudio)}>Descargar PDF</Button>
+                  </div>
+                ),
+              },
             ]}
-            data={[
-              { gen: '[GEN 1]', variante: '[c.XXXX>X]', clasificacion: '[Clasificación]', enInforme: 'Sí' },
-              { gen: '[GEN 2]', variante: '[c.XXXX>X]', clasificacion: '[Clasificación]', enInforme: 'No' },
-            ]}
-            keyExtractor={(item) => item.gen}
+            data={estudios}
+            keyExtractor={(e) => String(e.id_estudio)}
+            emptyMessage="No hay estudios informados con esos filtros."
           />
-        </div>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          <Button variant="primary" type="button">Descargar informe (PDF)</Button>
-          <Tag variant="out">2 · SALIDA: PDF</Tag>
-        </div>
-        <p style={{ fontSize: '13px', color: '#4A5563', marginTop: '12px' }}>
-          <Tag variant="pend">P-05</Tag> Reanálisis: reutiliza los datos crudos sin nueva extracción; actor que lo solicita y precio pendientes.
-          <Tag variant="pend">A definir</Tag> Corrección de un informe ya emitido.
-        </p>
+        )}
       </Card>
 
-      <div style={{ padding: '12px', borderRadius: '8px', background: '#FFFFFF', border: '1px solid var(--color-border)', fontSize: '12px', lineHeight: 1.5, color: '#2B3440', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <span style={{ fontWeight: 600, fontSize: '11px', letterSpacing: '.06em', textTransform: 'uppercase', color: '#4A5563' }}>Flujo de datos</span>
-        <span><Tag variant="bd">1</Tag> Lectura de los estudios asignados a este bioinformático que están en estado Informado.</span>
-        <span><Tag variant="bd">2</Tag> Lectura del resultado, las variantes registradas, las fechas de toma e informe y el aviso enviado.</span>
-        <span><Tag variant="out">3</Tag> Nueva descarga del informe individual ya emitido.</span>
-        <span><Tag variant="pend">P-05 · P-08</Tag> Reanálisis y distinción entre variantes benignas e inocuas: pendientes.</span>
+      {paginas > 1 && (
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '13px', marginBottom: '12px' }}>
+          <Button size="sm" type="button" disabled={pagina <= 1} onClick={() => irA(pagina - 1)}>Anterior</Button>
+          <span>Página {pagina} de {paginas} · {total} estudios</span>
+          <Button size="sm" type="button" disabled={pagina >= paginas} onClick={() => irA(pagina + 1)}>Siguiente</Button>
+        </div>
+      )}
+
+      {seleccionado && (
+        <Card>
+          <SectionHeader title={`Detalle · ${codigoEstudio(seleccionado.id_estudio)}`} />
+          <p style={{ fontSize: '14px' }}><strong>Resultado consignado:</strong> {seleccionado.resultado ?? '—'}</p>
+          <p style={{ fontSize: '14px' }}><strong>Variantes registradas:</strong> {seleccionado.cantidad_variantes}</p>
+          <Button variant="primary" type="button" onClick={() => descargar(seleccionado.id_estudio)}>Descargar informe</Button>
+        </Card>
+      )}
+
+      <div style={{ marginTop: '12px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <Tag variant="pend">P-05</Tag> Reanálisis sin nueva extracción: iniciador y costo pendientes.
+        <Tag variant="pend">Zona 20</Tag> Corrección de un informe ya emitido.
       </div>
     </div>
   );

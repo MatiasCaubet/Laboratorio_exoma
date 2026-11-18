@@ -83,7 +83,7 @@
 | 08   | gestion_economica t-3-6                                                                      | pendiente | plans/fases/08-gestion-economica.md | Admin_Presupuestos, Paciente_Presupuesto, Gerente_Cupones, Medico_Cupones | ESC-10–14/30–33/39/40/46/49/57–60/63/74 |
 | 09   | extracciones t-3-7                                                                           | pendiente | plans/fases/09-extracciones.md      | Paciente_Turno, Admin_Muestras (avisos)                                   | ESC-15–18/41–43/50/61/69; D-16          |
 | 10   | logistica t-3-8                                                                              | en curso  | plans/fases/10-logistica.md         | Transportista_Ruta/Parada, Admin_Muestras (lotes), Admin_Envios           | ESC-19–23/44/45/71/72; D-08, D-18       |
-| 11   | resultados t-3-9                                                                             | pendiente | plans/fases/11-resultados.md        | Bio_Bandeja, Bio_Variantes, Bio_Informados, Paciente_Historial            | ESC-24–28/47/62                         |
+| 11   | resultados t-3-9                                                                             | aprobado  | plans/fases/11-resultados.md        | Bio_Bandeja, Bio_Variantes, Bio_Informados, Paciente_Historial            | ESC-24–28/47/62                         |
 | 12   | notificaciones t-3-10 y bandeja t-3-12-1                                                     | pendiente | plans/fases/12-notificaciones.md    | Admin_Bandeja, avisos                                                     | ESC-70/48; D-17                         |
 
 Notas fases en curso

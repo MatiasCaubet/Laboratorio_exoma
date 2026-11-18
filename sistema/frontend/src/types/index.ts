@@ -148,3 +148,86 @@ export interface MuestraParada {
   es_pompe_urgente: boolean;
   estado: string;
 }
+// ---------------------------------------------------------------- Fase 11: resultados
+// Espejo de sistema/app/resultados/schemas.py (snake_case del backend).
+
+export interface Pagina<T> {
+  items: T[];
+  count: number;
+}
+
+export interface EstudioBandeja {
+  id_estudio: number;
+  estado: string;
+  patologias: string[];
+  cantidad_genes: number;
+  solicita_hallazgos_secundarios: boolean;
+  fecha_recepcion_datos_crudos: string | null;
+  pompe_urgente: boolean;
+}
+
+export interface GenIncluido {
+  nombre: string;
+  obligatorio: boolean;
+}
+
+export interface VarianteRegistrada {
+  id_variante: number;
+  gen: string;
+  identificador: string;
+  clasificacion: string;
+}
+
+export interface DetalleEstudioBio {
+  id_estudio: number;
+  estado: string;
+  paciente: string;
+  medico_tratante: string | null;
+  patologias: string[];
+  solicita_hallazgos_secundarios: boolean;
+  fecha_recepcion_datos_crudos: string | null;
+  tiene_datos_crudos: boolean;
+  genes: GenIncluido[];
+  variantes: VarianteRegistrada[];
+}
+
+export interface VarianteDisponible {
+  identificador: string;
+  hgvs_c: string | null;
+  proteina: string | null;
+  clasificacion: string | null;
+}
+
+export interface VariantesDisponibles {
+  gen: string;
+  variantes: VarianteDisponible[];
+  total: number | null;
+  limite: number;
+  desplazamiento: number;
+  simulado: boolean;
+}
+
+export interface InformeEmitido {
+  id_informe: number;
+  id_estudio: number;
+  fecha_publicacion: string;
+}
+
+export interface EstudioInformado {
+  id_estudio: number;
+  patologias: string[];
+  cantidad_genes: number;
+  cantidad_variantes: number;
+  resultado: string | null;
+  fecha_publicacion: string | null;
+}
+
+export interface EstudioHistorial {
+  id_estudio: number;
+  estado: string;
+  patologias: string[];
+  medico_tratante: string | null;
+  fecha_creacion: string;
+  informe_disponible: boolean;
+  fecha_publicacion: string | null;
+}

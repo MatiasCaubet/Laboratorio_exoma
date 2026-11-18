@@ -28,7 +28,7 @@ const MENU_ITEMS: Record<string, { label: string; path: string }[]> = {
   ],
   bioinformatico: [
     { label: 'Estudios disponibles', path: '/bioinformatico/bandeja' },
-    { label: 'Mis estudios en análisis', path: '/bioinformatico/bandeja?tab=mis-estudios' },
+    { label: 'Estudios asignados en análisis', path: '/bioinformatico/bandeja?tab=asignados' },
     { label: 'Informados', path: '/bioinformatico/informados' },
   ],
   gerente: [

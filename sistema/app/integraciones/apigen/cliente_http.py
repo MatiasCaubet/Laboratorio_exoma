@@ -73,12 +73,15 @@ class ClienteHttpApigen(ClienteHttpBase):
         return ResultadoBusquedaGenes(genes=genes)
 
     def variantes_por_gen(self, gen: str, *, limite: int = 50, desplazamiento: int = 0,
-                          clasificacion: str | None = None) -> PaginaVariantes:
+                          clasificacion: str | None = None, identificador: str | None = None) -> PaginaVariantes:
         self.configuracion.requerir("url", "clave")
         params = {"gen": f"eq.{_gen_valido(gen)}", "select": "id,hgvs_c,proteina,clasificacion",
                   "limit": limite, "offset": desplazamiento}
         if clasificacion:
             params["clasificacion"] = f"eq.{clasificacion}"
+        if identificador:
+            # Fase 11: verificar una variante puntual (id completo GEN:c.…, GenLab §8.8). httpx codifica el valor.
+            params["id"] = f"eq.{identificador}"
         respuesta = self.solicitar(
             "GET", f"{self.configuracion.url}/variantes", lectura=True, params=params,
             headers={"Prefer": "count=exact"}, estados_validos=(200, 206),

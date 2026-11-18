@@ -162,6 +162,11 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 
+# Fase 11 (CT): archivos de salud (datos crudos, informes). No se sirven públicamente:
+# se descargan por endpoints con control de acceso. No agregar rutas MEDIA_URL a urls.py.
+MEDIA_ROOT = Path(os.getenv("DJANGO_MEDIA_ROOT", str(BASE_DIR / "media")))
+MEDIA_URL = "media/"
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration

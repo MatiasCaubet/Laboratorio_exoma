@@ -140,6 +140,14 @@ Pedido explícito del usuario de completar fase02. Criterios técnicos derivados
 
 Estas ampliaciones completan los cinco entregables estructurales t-3-2, sin declarar terminados los módulos de negocio. Los pendientes de hallazgos/reanálisis/catálogo versionado subsisten y no se sustituyen por entidades inventadas.
 
+## Nota fase 11 (2026-11-17)
+
+- `Informe`: un solo Informe por Estudio (`UniqueConstraint id_estudio`) y `fecha_publicacion` por defecto `timezone.now`. Corrección o reemisión: zona 20.
+- `Variante.nombre` guarda el identificador completo `GEN:c.…` que informa Apigen; unicidad `(nombre, id_gen)`. `SeRegistran.clasificacion` es la clasificación que informa la API (S06 I11); si falta, no se registra (P-35).
+- `Estudio.resultado`: choices «Positivo» / «Negativo» (O38; Modelo conceptual v1.1, entidad 10), `estudios.estados.ResultadoEstudio`.
+- Pompe urgente a nivel Estudio: `estudios/reglas.py::es_pompe_urgente` (la fecha de evaluación la elige el llamador, zona 10).
+- Archivos (datos crudos e informes) bajo `MEDIA_ROOT`, sin servirse públicamente.
+
 ## Nota fase 03 (2026-11-17)
 
 `Sintoma` usa `sctid` como clave primaria y `SeCaracteriza` la referencia con `to_field='sctid'`. Eso supone que el catálogo de síntomas del Gerente médico usa SCTID de SNOMED, identidad que P-33 deja abierta (DECISIONES v1.6). Si P-33 se resuelve de otra forma, esta clave cambia.
