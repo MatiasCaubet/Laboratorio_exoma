@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { login, logout, me, getCsrfToken, registroMedico, Usuario } from '@/services/auth';
+import { login, logout, me, getCsrfToken, registroMedico, obtenerPerfil, actualizarPerfil, Usuario, PerfilPaciente } from '@/services/auth';
 
 interface AuthContextType {
   user: Usuario | null;
@@ -15,6 +15,8 @@ interface AuthContextType {
     login: string;
     password: string;
   }) => Promise<void>;
+  obtenerPerfil: () => Promise<PerfilPaciente>;
+  actualizarPerfil: (data: { telefono?: string | null; email?: string | null }) => Promise<PerfilPaciente>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -66,6 +68,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(userData);
   };
 
+  const handleObtenerPerfil = async () => {
+    return await obtenerPerfil();
+  };
+
+  const handleActualizarPerfil = async (data: { telefono?: string | null; email?: string | null }) => {
+    const perfil = await actualizarPerfil(data);
+    // Refrescar user para que tenga email actualizado
+    await refreshUser();
+    return perfil;
+  };
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -79,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login: handleLogin, registerMedico: handleRegisterMedico, logout: handleLogout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login: handleLogin, registerMedico: handleRegisterMedico, obtenerPerfil: handleObtenerPerfil, actualizarPerfil: handleActualizarPerfil, logout: handleLogout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

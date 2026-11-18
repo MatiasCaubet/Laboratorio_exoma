@@ -1,7 +1,7 @@
 import { api } from './api';
-import type { Usuario, Especialidad, RegistroMedicoPayload } from '@/types';
+import type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload } from '@/types';
 
-export type { Usuario, Especialidad, RegistroMedicoPayload };
+export type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload };
 
 export interface LoginPayload {
   login: string;
@@ -40,4 +40,12 @@ export async function obtenerEspecialidades(): Promise<Especialidad[]> {
 
 export async function registroMedico(payload: RegistroMedicoPayload): Promise<Usuario> {
   return api.post<Usuario>('/usuarios/registro/medico', payload, { skipAuthRedirect: true });
+}
+
+export async function obtenerPerfil(): Promise<PerfilPaciente> {
+  return api.get<PerfilPaciente>('/usuarios/perfil');
+}
+
+export async function actualizarPerfil(payload: ActualizarPerfilPayload): Promise<PerfilPaciente> {
+  return api.patch<PerfilPaciente>('/usuarios/perfil', payload);
 }

@@ -26,6 +26,21 @@ export interface RegistroMedicoPayload {
   password: string;
 }
 
+export interface PerfilPaciente {
+  dni: string;
+  nombre: string;
+  apellido: string;
+  fecha_nacimiento: string;
+  telefono: string | null;
+  email: string | null;
+  obra_social: string | null;
+}
+
+export interface ActualizarPerfilPayload {
+  telefono?: string | null;
+  email?: string | null;
+}
+
 export type Rol =
   | 'medico'
   | 'paciente'

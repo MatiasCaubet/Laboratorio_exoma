@@ -8,34 +8,32 @@
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/`, `ninja-react-contract`, `api-error-handling`, `pytest-ninja`
 
-**Estado:** pendiente
+**Estado:** completado
 
 ## Checklist de pasos
-- [ ] Backend: schemas `PerfilPacienteIn`, `PerfilPacienteOut` en `sistema/app/usuarios/schemas.py`.
-- [ ] Backend: services `obtener_perfil_paciente()`, `actualizar_perfil_paciente()` (solo telefono, email) en `sistema/app/usuarios/services.py`.
-- [ ] Backend: controller `GET /api/usuarios/perfil`, `PATCH /api/usuarios/perfil` (protegido, rol paciente) en `sistema/app/usuarios/controller.py`.
-- [ ] Backend: tests `test_esc05_perfil_paciente`, `test_perfil_patch` en `sistema/app/usuarios/tests.py`.
-- [ ] Frontend: `pages/paciente/Perfil.tsx` → agregar edición datos contacto (tel, email) con `PATCH /api/usuarios/perfil` + mantener "Cambiar contraseña".
-- [ ] Frontend: `routes.tsx` → ruta `/paciente/perfil` (protegido `paciente`).
-- [ ] Frontend: `services/auth.ts` → `obtenerPerfil()`, `actualizarPerfil()`.
-- [ ] Frontend: `hooks/useAuth.tsx` → `actualizarPerfil()`.
-- [ ] Frontend: `routes/guards.tsx` → validar acceso por rol `paciente`.
-- [ ] Verificación: `npm run build && npm run lint && npm run typecheck` OK.
-- [ ] Verificación: `poetry run python manage.py test usuarios --settings=config.test_settings` OK.
+- [x] Backend: schemas `PerfilPacienteIn`, `PerfilPacienteOut` en `sistema/app/usuarios/schemas.py`.
+- [x] Backend: services `obtener_perfil_paciente()`, `actualizar_perfil_paciente()` (solo telefono, email) en `sistema/app/usuarios/services.py`.
+- [x] Backend: controller `GET /api/usuarios/perfil`, `PATCH /api/usuarios/perfil` (protegido, rol paciente) en `sistema/app/usuarios/controller.py`.
+- [x] Backend: tests en `sistema/app/usuarios/tests.py` (12 tests: GET exitoso, con obra_social, PATCH teléfono+email, solo teléfono, solo email, email duplicado, email inválido, sin sesión, desde médico, CSRF requerido).
+- [x] Frontend: `types/index.ts` → `PerfilPaciente`, `ActualizarPerfilPayload`.
+- [x] Frontend: `services/auth.ts` → `obtenerPerfil()`, `actualizarPerfil()`.
+- [x] Frontend: `hooks/useAuth.tsx` → `obtenerPerfil()`, `actualizarPerfil()`.
+- [x] Frontend: `pages/paciente/Perfil.tsx` → carga datos con GET, muestra DNI/nombre/apellido/fecha_nac/obra_social en solo lectura, edición telefono/email con PATCH + feedback, mantiene "Cambiar contraseña".
+- [x] Verificación: `npm run build && npm run lint && npm run typecheck` OK.
+- [x] Verificación: `poetry run python manage.py test usuarios --settings=config.test_settings` OK (30/30 tests pass).
 
 ## Archivos que toca
 - `sistema/app/usuarios/schemas.py`
 - `sistema/app/usuarios/services.py`
 - `sistema/app/usuarios/controller.py`
 - `sistema/app/usuarios/tests.py`
-- `sistema/frontend/src/pages/paciente/Perfil.tsx`
-- `sistema/frontend/src/routes/routes.tsx`
+- `sistema/frontend/src/types/index.ts`
 - `sistema/frontend/src/services/auth.ts`
 - `sistema/frontend/src/hooks/useAuth.tsx`
-- `sistema/frontend/src/routes/guards.tsx`
+- `sistema/frontend/src/pages/paciente/Perfil.tsx`
 
 ## Cómo se verifica
-- Tests: `poetry run python manage.py test usuarios --settings=config.test_settings` (cubre GET/PATCH /perfil, solo tel/email editables, rol paciente)
+- Tests: `poetry run python manage.py test usuarios --settings=config.test_settings` (cubre GET/PATCH /perfil, solo tel/email editables, rol paciente, validaciones, permisos)
 - Checklist: `.claude/skills/django-ninja-api/recursos/checklist_endpoint.md` completo para `GET /api/usuarios/perfil` y `PATCH /api/usuarios/perfil`
 - Build/lint/typecheck: `npm run build && npm run lint && npm run typecheck` OK
 - Revisión: `revisor-backend` (iteraciones hasta APROBADO) y luego `revisor-calidad`
@@ -48,5 +46,5 @@
 - **api-error-handling:** `api.ts` centraliza 401→redirect, 403→"Sin permiso", 422→`detail`.
 
 ## Cierre de seguimiento
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+- [x] Documentación e índice global actualizados con evidencia.
+- [x] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.

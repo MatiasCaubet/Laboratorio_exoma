@@ -4,6 +4,9 @@ from django.core.exceptions import ValidationError
 from django.db import transaction, IntegrityError
 from config.errores import PermisoDenegado
 from .models import Usuario, Persona, Rol, Especialidad
+from pacientes.models import Paciente
+from estudios.models import Estudio
+from gestion_economica.models import ObraSocial
 
 
 def requiere_rol(actor, *roles: str) -> None:
@@ -98,3 +101,74 @@ def registrar_medico(data):
         Declara.objects.create(id_usuario=usuario, id_especialidad=esp)
     
     return usuario
+
+
+def obtener_perfil_paciente(usuario: Usuario) -> dict:
+    """
+    Obtiene el perfil completo del paciente autenticado.
+    Incluye datos personales (solo lectura), contacto (editable) y obra social (solo lectura).
+    Valida que el usuario tenga rol 'paciente'.
+    """
+    if usuario.rol != 'paciente':
+        raise PermisoDenegado("Solo pacientes pueden acceder a este perfil")
+    
+    persona = usuario.id_persona
+    if not persona:
+        raise ValidationError("Usuario sin datos de persona asociados")
+    
+    # Obtener paciente asociado
+    try:
+        paciente = Paciente.objects.get(id_usuario=usuario)
+    except Paciente.DoesNotExist:
+        raise ValidationError("Perfil de paciente no encontrado")
+    
+    # Obtener obra social del estudio más reciente (si existe)
+    obra_social_nombre = None
+    estudio_reciente = Estudio.objects.filter(id_paciente=paciente).order_by('-fecha_creacion').first()
+    if estudio_reciente and estudio_reciente.id_obra_social:
+        obra_social_nombre = estudio_reciente.id_obra_social.nombre
+    
+    return {
+        'dni': persona.dni or '',
+        'nombre': persona.nombre,
+        'apellido': persona.apellido,
+        'fecha_nacimiento': paciente.fecha_nacimiento.isoformat() if paciente.fecha_nacimiento else '',
+        'telefono': persona.telefono,
+        'email': persona.correo,
+        'obra_social': obra_social_nombre,
+    }
+
+
+@transaction.atomic
+def actualizar_perfil_paciente(usuario: Usuario, telefono: str = None, email: str = None) -> dict:
+    """
+    Actualiza los datos de contacto del paciente (teléfono y/o email).
+    Valida email duplicado y formato.
+    """
+    if usuario.rol != 'paciente':
+        raise PermisoDenegado("Solo pacientes pueden actualizar su perfil")
+    
+    persona = usuario.id_persona
+    if not persona:
+        raise ValidationError("Usuario sin datos de persona asociados")
+    
+    # Validar email si se proporciona
+    if email is not None:
+        email = email.strip()
+        if email:
+            # Validar formato básico
+            if '@' not in email:
+                raise ValidationError("Formato de email inválido")
+            # Verificar duplicado (excluyendo el propio usuario)
+            if Persona.objects.filter(correo__iexact=email).exclude(pk=persona.pk).exists():
+                raise ValidationError("El email ya está registrado por otro usuario")
+        persona.correo = email or None
+    
+    # Actualizar teléfono si se proporciona
+    if telefono is not None:
+        persona.telefono = telefono.strip() or None
+    
+    persona.save(update_fields=['correo', 'telefono', 'fecha_actualizacion'])
+    
+    # Retornar perfil actualizado
+    return obtener_perfil_paciente(usuario)

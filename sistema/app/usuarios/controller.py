@@ -74,3 +74,33 @@ def cambiar_contrasena(request, payload: schemas.CambiarContrasenaIn):
 def csrf_token(request):
     get_token(request)
     return {"detail": "csrf cookie set"}
+
+
+@router.get("/perfil", response={200: schemas.PerfilPacienteOut, 403: dict})
+def obtener_perfil(request):
+    """Obtiene el perfil del paciente autenticado (solo rol paciente)."""
+    try:
+        perfil = services.obtener_perfil_paciente(request.auth)
+    except services.PermisoDenegado as exc:
+        return 403, {"detail": str(exc)}
+    except ValidationError as exc:
+        return 422, {"detail": exc.messages}
+    return 200, perfil
+
+
+@router.patch("/perfil", response={200: schemas.PerfilPacienteOut, 403: dict, 422: dict})
+def actualizar_perfil(request, payload: schemas.PerfilPacienteIn):
+    """Actualiza datos de contacto del paciente (teléfono, email). Solo rol paciente."""
+    if check_csrf(request) is not None:
+        raise HttpError(403, "CSRF inválido o ausente")
+    try:
+        perfil = services.actualizar_perfil_paciente(
+            request.auth,
+            telefono=payload.telefono,
+            email=payload.email,
+        )
+    except services.PermisoDenegado as exc:
+        return 403, {"detail": str(exc)}
+    except ValidationError as exc:
+        return 422, {"detail": exc.messages}
+    return 200, perfil

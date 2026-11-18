@@ -41,3 +41,20 @@ class RegistroMedicoIn(Schema):
     email: str
     login: str
     password: str
+
+
+class PerfilPacienteOut(Schema):
+    """Datos de perfil del paciente (solo lectura + contacto editable)."""
+    dni: str
+    nombre: str
+    apellido: str
+    fecha_nacimiento: str
+    telefono: Optional[str] = None
+    email: Optional[str] = None
+    obra_social: Optional[str] = None
+
+
+class PerfilPacienteIn(Schema):
+    """Datos editables del perfil del paciente (solo teléfono y email)."""
+    telefono: Optional[str] = None
+    email: Optional[str] = None
