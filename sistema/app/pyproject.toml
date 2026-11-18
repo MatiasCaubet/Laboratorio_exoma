@@ -16,6 +16,20 @@ dependencies = [
 ]
 
 
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+testpaths = ["usuarios", "pacientes", "estudios", "gestion_economica", "extracciones", "logistica", "resultados", "notificaciones"]
+python_files = ["test_*.py"]
+python_classes = ["*Tests"]
+python_functions = ["test_*"]
+addopts = "-v --tb=short"
+norecursedirs = ["extracciones/test_fase02.py"]
+
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+dev = [
+    "pytest-django (>=4.14.0,<5.0.0)"
+]
