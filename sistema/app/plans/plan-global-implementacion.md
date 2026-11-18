@@ -62,7 +62,7 @@ Las funciones que dependen de un stub muestran claramente que el dato es simulad
 | 02 | Modelo de dominio: Auditable, Rol, models por tabla v1.3, estados TextChoices, restricciones | aprobado | plans/fases/02-modelo-dominio.md |  |  |
 | 03 | Integraciones: protocolo stub/HTTP, fábrica, SNOMED real, simuladores | pendiente | plans/fases/03-integraciones.md |  |  |
 | 04 | Frontend React+Vite, tokens, shell prototipo, menús por rol | aprobado | plans/fases/04-frontend.md | 22 pantallas (Login, 4 Médico, 4 Paciente, 4 Admin, 3 Transportista, 3 Bioinformático, 2 Gerente, 2 detalle) | Login, menús por rol, logout, rol/rol_nombre, guards, proxy /api |
-| 05 | usuarios t-3-3 | pendiente | plans/fases/05-usuarios.md | login, Paciente_Perfil, autorregistro Médico/Admin/Gerente | ESC-01/02/05/07; P-09 |
+| 05 | usuarios t-3-3 | aprobado | plans/fases/05-usuarios.md | login, Paciente_Perfil, autorregistro Médico/Admin/Gerente | ESC-01/02/05/07; P-09 |
 | 06 | pacientes t-3-4 | pendiente | plans/fases/06-pacientes.md | Medico_AltaPaciente (SNOMED + CDSS + familiograma) | ESC-03/04/35–38/51/52/65/66 |
 | 07 | estudios t-3-5 | pendiente | plans/fases/07-estudios.md | Medico_AltaEstudio, Medico_MisEstudios, Gerente_Catalogo | ESC-06/08/09/29/53–56/67/68/73 |
 | 08 | gestion_economica t-3-6 | pendiente | plans/fases/08-gestion-economica.md | Admin_Presupuestos, Paciente_Presupuesto, Gerente_Cupones, Medico_Cupones | ESC-10–14/30–33/39/40/46/49/57–60/63/74 |
@@ -78,6 +78,8 @@ Notas fases en curso
 **Actualización WBS Fase 01 (2026-11-14):** fase marcada s: "hecho" con h: "2026-11-14" al quedar APROBADO por revisor-calidad (iteración 2). t-3-1-5: «React + Vite» anotado (2026-11-07). t-3-11: hojas reescritas para 10 APIs del PDF con clientes Avisos/Chatbot/Recorridos + Ministerio/Facility/Bot como simuladores internos. Divergencias documentadas con prevalencia nivel 0.
 
 **Actualización WBS Fase 04 (2026-11-17):** fase marcada s: "hecho" con h: "2026-11-17" al quedar APROBADO por revisor-calidad. 22 pantallas base navegables (Login + 19 menú + 2 detalle), login/logout con sesión Django+CSRF, menús por 6 roles, guards de ruta, proxy /api, botón logout en Header, tokens CSS, TypeScript confirmado. Evidencia: build OK, lint OK, typecheck OK, login/3 roles probados contra backend real (Fases 1-2).
+
+**Actualización WBS Fase 05 (2026-11-18):** fase marcada s: "hecho" con h: "2026-11-18" al quedar APROBADO por revisor-calidad. 3 features: Autoregistro Médico (ESC-01) con `GET /especialidades`, `POST /registro/medico` y `RegistroMedico.tsx`; Perfil Paciente con `GET/PATCH /perfil` (solo tel/email) y `Perfil.tsx` actualizado; Primer acceso ESC-05 con redirección obligatoria en guards (`debe_cambiar_contrasena`), `CambiarContrasena.tsx`, refresh `me()` tras cambio. Tests backend 30/30, frontend build/lint/typecheck OK. Bloqueos P-09 respetados (sin /registro/admin/gerente/transportista/bio).
 
 Seguimiento del WBS (ArtifactData, colección nodes, con if_version)
 

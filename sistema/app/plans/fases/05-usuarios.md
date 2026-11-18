@@ -4,7 +4,7 @@
 
 **Análisis:** La documentación de nivel 0 (LEL v3.2, Escenarios v1.1, ACLARACIONES PO-20261021, DECISIONES.md, CONTEXTO_DOMINIO) y el prototipo en `sistema/Documentación de requerimientos/Prototipo/` definen los requisitos. Fase 1 y 2 están implementadas y testeadas: existen endpoints `/api/usuarios/login`, `/api/usuarios/logout`, `/api/usuarios/me`, `/api/usuarios/cambiar-contrasena`, `/api/usuarios/csrf-token` (`sistema/app/usuarios/controller.py:13-48`), autenticación por sesión Django + CSRF, y modelos de dominio con propiedades `rol`, `rol_nombre`, `email`, `nombre_completo`. Fase 4 (frontend base) está implementada y pendiente de verificación manual antes de iniciar Fase 5. Fase 3 (integraciones) está pendiente: proveerá stubs y el proxy `/api/sintomas` para SNOMED. Reglas de la actualización 2026-11-15: contratos técnicos subordinados al dominio; Vouchers no incluido; no copiar credenciales ni activar flujos incompatibles.
 
-**Estado:** pendiente
+**Estado:** aprobado
 
 ---
 
@@ -99,5 +99,5 @@
 ---
 
 ## Cierre de seguimiento
-- [ ] Documentación e índice global actualizados con evidencia (`sistema/app/docs/README.md`, `sistema/app/plans/plan-global-implementacion.md`)
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos
+- [x] Documentación e índice global actualizados con evidencia (`sistema/app/docs/README.md`, `sistema/app/plans/plan-global-implementacion.md`)
+- [x] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos

@@ -1,4 +1,4 @@
-import { Card, SectionHeader, Input, Button, Tag } from '@/components/ui';
+import { Card, SectionHeader, Input, PasswordInput, Button, Tag } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useState } from 'react';
 
@@ -63,34 +63,34 @@ export function Perfil() {
       <Card>
         <SectionHeader title="Cambiar contraseña" tag={<Tag variant="bd">2 · BD: usuario</Tag>} />
         <form onSubmit={handleChangePassword}>
-          <Input
+          <PasswordInput
             label="Contraseña actual"
-            type="password"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
             required
             disabled={loading}
+            showToggle
           />
-          <Input
+          <PasswordInput
             label="Nueva contraseña"
-            type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             required
             disabled={loading}
             helperText="Mínimo 8 caracteres"
+            showToggle
           />
-          <Input
+          <PasswordInput
             label="Confirmar nueva contraseña"
-            type="password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             required
             disabled={loading}
+            showToggle
           />
           {error && <div className="alert alert-danger" style={{ marginBottom: '12px' }}>{error}</div>}
           {success && <div className="alert alert-info" style={{ marginBottom: '12px' }}>{success}</div>}
-          <Button variant="primary" type="submit" isLoading={loading} style={{ width: '100%' }}>
+          <Button variant="primary" type="submit" isLoading={loading} style={{ width: '100%', marginTop: 'var(--space-lg)' }}>
             Cambiar contraseña
           </Button>
         </form>

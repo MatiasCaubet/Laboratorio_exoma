@@ -37,7 +37,7 @@ class RegistroMedicoIn(Schema):
     especialidades: List[int]  # IDs de especialidades
     nombre: str
     apellido: str
-    telefono: Optional[str] = None
+    telefono: str
     email: str
     login: str
     password: str

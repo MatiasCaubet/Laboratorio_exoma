@@ -1,4 +1,4 @@
-import { Card, SectionHeader, Input, Button, Tag } from '@/components/ui';
+import { Card, SectionHeader, Input, PasswordInput, Button, Tag } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useState, useEffect } from 'react';
 
@@ -159,7 +159,7 @@ export function Perfil() {
           </div>
           {error && <div className="alert alert-danger" style={{ marginBottom: '12px', marginTop: '12px' }}>{error}</div>}
           {success && <div className="alert alert-info" style={{ marginBottom: '12px', marginTop: '12px' }}>{success}</div>}
-          <Button variant="primary" type="submit" isLoading={saving} style={{ width: '100%' }}>
+          <Button variant="primary" type="submit" isLoading={saving} style={{ width: '100%', marginTop: 'var(--space-lg)' }}>
             Guardar cambios
           </Button>
         </form>
@@ -168,34 +168,34 @@ export function Perfil() {
       <Card>
         <SectionHeader title="Cambiar contraseña" tag={<Tag variant="bd">3 · POST /api/usuarios/cambiar-contrasena</Tag>} />
         <form onSubmit={handleChangePassword}>
-          <Input
+          <PasswordInput
             label="Contraseña actual"
-            type="password"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
             required
             disabled={pwdLoading}
+            showToggle
           />
-          <Input
+          <PasswordInput
             label="Nueva contraseña"
-            type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             required
             disabled={pwdLoading}
             helperText="Mínimo 8 caracteres"
+            showToggle
           />
-          <Input
+          <PasswordInput
             label="Confirmar nueva contraseña"
-            type="password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             required
             disabled={pwdLoading}
+            showToggle
           />
           {pwdError && <div className="alert alert-danger" style={{ marginBottom: '12px' }}>{pwdError}</div>}
           {pwdSuccess && <div className="alert alert-info" style={{ marginBottom: '12px' }}>{pwdSuccess}</div>}
-          <Button variant="primary" type="submit" isLoading={pwdLoading} style={{ width: '100%' }}>
+          <Button variant="primary" type="submit" isLoading={pwdLoading} style={{ width: '100%', marginTop: 'var(--space-lg)' }}>
             Cambiar contraseña
           </Button>
         </form>

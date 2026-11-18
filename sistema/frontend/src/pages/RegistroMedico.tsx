@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { obtenerEspecialidades } from '@/services/auth';
-import { Card, Button, Input, SectionHeader } from '@/components/ui';
+import { Card, Button, Input, PasswordInput, SelectChips, SectionHeader } from '@/components/ui';
 
 export function RegistroMedico() {
   const navigate = useNavigate();
@@ -38,10 +38,8 @@ export function RegistroMedico() {
     cargar();
   }, []);
 
-  const handleEspecialidadChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const selectedOptions = Array.from(e.target.selectedOptions);
-    const values = selectedOptions.map(opt => Number(opt.value));
-    setEspecialidadesSeleccionadas(values);
+  const handleEspecialidadChange = (value: number[]) => {
+    setEspecialidadesSeleccionadas(value);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -59,6 +57,10 @@ export function RegistroMedico() {
     }
     if (!nombre.trim() || !apellido.trim()) {
       setError('Nombre y apellido son obligatorios');
+      return;
+    }
+    if (!telefono.trim()) {
+      setError('El teléfono es obligatorio');
       return;
     }
     if (!email.trim()) {
@@ -117,11 +119,11 @@ export function RegistroMedico() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
-      <Card style={{ width: '100%', maxWidth: '500px' }}>
+      <Card style={{ width: '100%', maxWidth: '600px' }}>
         <SectionHeader title="Registro de Médico" subtitle="Laboratorio Central · Exoma Clínico" />
         <form onSubmit={handleSubmit}>
           <Input
-            label="Matrícula"
+            label="Matrícula *"
             type="text"
             value={matricula}
             onChange={(e) => setMatricula(e.target.value)}
@@ -131,68 +133,61 @@ export function RegistroMedico() {
           />
 
           <div className="form-group" style={{ width: '100%' }}>
-            <label htmlFor="especialidades" className="lbl">Especialidades <span style={{color: '#8F3E07'}}>*</span></label>
-            <select
-              id="especialidades"
-              multiple
-              className="in"
-              disabled={submitting || loadingEspecialidades}
-              style={{ minHeight: '120px' }}
+            <label className="lbl">Especialidades *</label>
+            <SelectChips
+              options={especialidades.map(e => ({ value: e.id_especialidad, label: e.nombre }))}
+              value={especialidadesSeleccionadas}
               onChange={handleEspecialidadChange}
+              disabled={submitting || loadingEspecialidades}
               required
-            >
-              {loadingEspecialidades ? (
-                <option disabled>Cargando especialidades...</option>
-              ) : (
-                especialidades.map(esp => (
-                  <option key={esp.id_especialidad} value={esp.id_especialidad} selected={especialidadesSeleccionadas.includes(esp.id_especialidad)}>
-                    {esp.nombre}
-                  </option>
-                ))
-              )}
-            </select>
-            <p style={{ color: '#666', fontSize: '12px', marginTop: '4px' }}>
-              Mantenga Ctrl (Cmd en Mac) para seleccionar múltiples
-            </p>
+              maxHeight="200px"
+            />
+            {loadingEspecialidades && (
+              <p style={{ color: '#666', fontSize: '12px', marginTop: '4px' }}>Cargando especialidades...</p>
+            )}
+          </div>
+
+          <div className="grid-2">
+            <Input
+              label="Nombre *"
+              type="text"
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              autoComplete="given-name"
+              required
+              disabled={submitting}
+            />
+            <Input
+              label="Apellido *"
+              type="text"
+              value={apellido}
+              onChange={(e) => setApellido(e.target.value)}
+              autoComplete="family-name"
+              required
+              disabled={submitting}
+            />
+            <Input
+              label="Teléfono *"
+              type="tel"
+              value={telefono}
+              onChange={(e) => setTelefono(e.target.value)}
+              autoComplete="tel"
+              required
+              disabled={submitting}
+            />
+            <Input
+              label="Email *"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              required
+              disabled={submitting}
+            />
           </div>
 
           <Input
-            label="Nombre"
-            type="text"
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            autoComplete="given-name"
-            required
-            disabled={submitting}
-          />
-          <Input
-            label="Apellido"
-            type="text"
-            value={apellido}
-            onChange={(e) => setApellido(e.target.value)}
-            autoComplete="family-name"
-            required
-            disabled={submitting}
-          />
-          <Input
-            label="Teléfono (opcional)"
-            type="tel"
-            value={telefono}
-            onChange={(e) => setTelefono(e.target.value)}
-            autoComplete="tel"
-            disabled={submitting}
-          />
-          <Input
-            label="Email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-            required
-            disabled={submitting}
-          />
-          <Input
-            label="Login (usuario)"
+            label="Login (usuario) *"
             type="text"
             value={login}
             onChange={(e) => setLogin(e.target.value)}
@@ -200,24 +195,25 @@ export function RegistroMedico() {
             required
             disabled={submitting}
           />
-          <Input
+
+          <PasswordInput
             label="Contraseña"
-            type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="new-password"
             required
             disabled={submitting}
+            showToggle
             helperText="Mínimo 8 caracteres, mayúscula, minúscula, número y carácter especial"
           />
-          <Input
+          <PasswordInput
             label="Confirmar contraseña"
-            type="password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             autoComplete="new-password"
             required
             disabled={submitting}
+            showToggle
           />
 
           {error && (
@@ -226,7 +222,7 @@ export function RegistroMedico() {
             </div>
           )}
 
-          <Button type="submit" variant="primary" className="btn-primary" style={{ width: '100%' }} isLoading={submitting || loadingEspecialidades} disabled={loadingEspecialidades}>
+          <Button type="submit" variant="primary" className="btn-primary" style={{ width: '100%', marginTop: 'var(--space-lg)' }} isLoading={submitting || loadingEspecialidades} disabled={loadingEspecialidades}>
             {loadingEspecialidades ? 'Cargando...' : 'Registrarse'}
           </Button>
         </form>

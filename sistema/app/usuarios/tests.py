@@ -192,6 +192,7 @@ class UsuariosTests(TestCase):
             "especialidades": [esp.id_especialidad],
             "nombre": "Juan",
             "apellido": "Pérez",
+            "telefono": "1122334455",
             "email": "juan1@test.com",
             "login": "medico_test",  # Login ya existe
             "password": "Segura-Exoma-2026!",
@@ -232,6 +233,7 @@ class UsuariosTests(TestCase):
             "especialidades": [esp.id_especialidad],
             "nombre": "Juan",
             "apellido": "Pérez",
+            "telefono": "1122334455",
             "email": "medico_test@test.com",  # Email ya existe
             "login": "nuevomedico",
             "password": "Segura-Exoma-2026!",
@@ -260,6 +262,7 @@ class UsuariosTests(TestCase):
             "especialidades": [99999],  # ID inexistente
             "nombre": "Juan",
             "apellido": "Pérez",
+            "telefono": "1122334455",
             "email": "juan3@test.com",
             "login": "juanperez3",
             "password": "Segura-Exoma-2026!",
@@ -288,6 +291,7 @@ class UsuariosTests(TestCase):
             "especialidades": [],
             "nombre": "Juan",
             "apellido": "Pérez",
+            "telefono": "1122334455",
             "email": "juan4@test.com",
             "login": "juanperez4",
             "password": "Segura-Exoma-2026!",
@@ -313,7 +317,7 @@ class UsuariosTests(TestCase):
 
         payload = {
             "matricula": "MAT55555",
-            # Falta especialidades, nombre, apellido, email, login, password
+            # Falta especialidades, nombre, apellido, telefono, email, login, password
         }
 
         response = self.client.post(
@@ -334,6 +338,7 @@ class UsuariosTests(TestCase):
             "especialidades": [esp.id_especialidad],
             "nombre": "Juan",
             "apellido": "Pérez",
+            "telefono": "1122334455",
             "email": "juan6@test.com",
             "login": "juanperez6",
             "password": "Segura-Exoma-2026!",

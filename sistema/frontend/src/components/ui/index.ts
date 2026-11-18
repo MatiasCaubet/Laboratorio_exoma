@@ -1,6 +1,8 @@
 export { Card } from './Card';
 export { Button } from './Button';
 export { Input } from './Input';
+export { PasswordInput } from './PasswordInput';
+export { SelectChips } from './SelectChips';
 export { Label } from './Label';
 export { Table } from './Table';
 export { Tag } from './Tag';

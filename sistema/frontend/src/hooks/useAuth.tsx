@@ -30,14 +30,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authChecked, setAuthChecked] = useState(false);
 
   const refreshUser = useCallback(async () => {
-    if (authChecked) return;
+    // Permitir refrescar aunque authChecked sea true (para logout/cambio de contraseña)
+    const shouldCheck = !authChecked;
     try {
       const userData = await me();
       setUser(userData);
     } catch {
       setUser(null);
     } finally {
-      setAuthChecked(true);
+      if (shouldCheck) {
+        setAuthChecked(true);
+      }
       setLoading(false);
     }
   }, [authChecked]);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
-import { Card, Button, Input, SectionHeader } from '@/components/ui';
+import { Card, Button, Input, PasswordInput, SectionHeader } from '@/components/ui';
 
 export function Login() {
   const navigate = useNavigate();
@@ -43,21 +43,21 @@ export function Login() {
             required
             disabled={submitting}
           />
-          <Input
+          <PasswordInput
             label="Contraseña"
-            type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
             required
             disabled={submitting}
+            showToggle
           />
           {error && (
             <div className="alert alert-danger" style={{ marginBottom: '16px' }}>
               {error}
             </div>
           )}
-          <Button type="submit" variant="primary" className="btn-primary" style={{ width: '100%' }} isLoading={submitting}>
+          <Button type="submit" variant="primary" className="btn-primary" style={{ width: '100%', marginTop: 'var(--space-lg)' }} isLoading={submitting}>
             Ingresar
           </Button>
         </form>
