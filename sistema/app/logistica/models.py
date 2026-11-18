@@ -44,6 +44,9 @@ class Recorre(models.Model):
         ordering = ['posicion']
 
 
+CAPACIDAD_LOTE = 10      # O35: lote normal de 10 Muestras
+
+
 class SampleSet(Auditable):
     """Estados derivados en dimensiones independientes (ajuste 24): cantidad (se cuenta
     desde `muestras`: incompleto/completo), `sellado` y `localizacion`. Pompe urgente se
@@ -55,6 +58,13 @@ class SampleSet(Auditable):
     pdf_autorizacion_ministerio = models.FileField(upload_to='sample_sets/autorizaciones/', null=True, blank=True)
     fecha_hora_retiro_fedex = models.DateTimeField(null=True, blank=True)
     url_retiro_fedex = models.URLField(max_length=500, null=True, blank=True)  # D-24
+    # Fase 10 (CT): id del retiro que devuelve FedEx (para consultar el estado, D-24) y momento en
+    # que se asoció la Autorización del Ministerio (V13). Con Autorización el lote no admite Muestras.
+    id_retiro_fedex = models.CharField(max_length=100, null=True, blank=True)
+    fecha_autorizacion_ministerio = models.DateTimeField(null=True, blank=True)
+    # CT: momento en que el lote quedó en condiciones de envío (completo o con Pompe urgente evaluado al armar;
+    # zona 10). Desde ahí el lote no admite Muestras y el CSV coincide con su contenido.
+    fecha_listo_envio = models.DateTimeField(null=True, blank=True)
 
     class EstadoCantidad(models.TextChoices):
         INCOMPLETO = 'Sample set incompleto', 'Sample set incompleto'
@@ -63,9 +73,9 @@ class SampleSet(Auditable):
     @property
     def estado_cantidad(self):
         cantidad = self.muestras.count()
-        if cantidad > 10:
+        if cantidad > CAPACIDAD_LOTE:
             raise ValueError("Lote con capacidad inválida.")
-        return self.EstadoCantidad.COMPLETO if cantidad == 10 else self.EstadoCantidad.INCOMPLETO
+        return self.EstadoCantidad.COMPLETO if cantidad == CAPACIDAD_LOTE else self.EstadoCantidad.INCOMPLETO
 
     class Meta:
         db_table = 'sample_set'

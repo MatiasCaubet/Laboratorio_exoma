@@ -231,3 +231,67 @@ export interface EstudioHistorial {
   informe_disponible: boolean;
   fecha_publicacion: string | null;
 }
+
+// ---------------------------------------------------------------- Fase 10: logística
+// Espejo de sistema/app/logistica/schemas.py.
+
+export interface ParadaOrden {
+  posicion: number;
+  id_centro: number;
+  centro: string;
+  muestras_para_retirar: number[];
+  recogidas: number;
+}
+
+export interface OrdenDelDia {
+  id_orden: number;
+  fecha: string;
+  paradas: ParadaOrden[];
+  en_transporte: number;
+}
+
+export interface MuestraTransporte {
+  id_muestra: number;
+  estado_logistico: string;
+  fecha_recogida: string | null;
+  fecha_llegada_central: string | null;
+}
+
+export interface LoteResumen {
+  id_sample_set: number;
+  cantidad: number;
+  estado_cantidad: string;
+}
+
+export interface Llegada {
+  recibidas: MuestraTransporte[];
+  lotes: LoteResumen[];
+}
+
+export interface MuestraRecibida {
+  id_muestra: number;
+  estudio: string;
+  paciente: string;
+  centro: string;
+  transportista: string | null;
+  fecha_llegada_central: string | null;
+  volumen_ml: string | null;
+  insuficiente: boolean | null;
+  pompe_urgente: boolean;
+  id_sample_set: number | null;
+}
+
+export interface SampleSetLote {
+  id_sample_set: number;
+  cantidad: number;
+  estado_cantidad: string;
+  pompe_urgente: boolean;
+  origen: { transportista: string; cantidad: number }[];
+  fecha_autorizacion_ministerio: string | null;
+  tiene_csv: boolean;
+  sellado: boolean;
+  fecha_hora_retiro_fedex: string | null;
+  url_retiro_fedex: string | null;
+  localizacion: string;
+  fecha_creacion: string;
+}

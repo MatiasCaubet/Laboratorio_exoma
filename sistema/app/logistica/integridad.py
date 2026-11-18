@@ -2,7 +2,7 @@
 from django.db import transaction
 from config.errores import ErrorDeDominio
 from extracciones.models import Muestra
-from .models import SampleSet, CambioEstadoSampleSet
+from .models import CAPACIDAD_LOTE, SampleSet, CambioEstadoSampleSet
 
 
 @transaction.atomic
@@ -17,8 +17,13 @@ def _asignar_muestra_a_lote(*, id_muestra, id_lote):
         raise ErrorDeDominio("La muestra debe haber llegado al laboratorio.")
     if muestra.id_transportista_id is None:
         raise ErrorDeDominio("Debe conservarse el transportista de origen.")
-    if lote.sellado or lote.muestras.count() >= 10:
+    if lote.sellado or lote.muestras.count() >= CAPACIDAD_LOTE:
         raise ErrorDeDominio("Lote sellado o sin capacidad.")
+    if lote.fecha_listo_envio is not None or lote.fecha_autorizacion_ministerio is not None:
+        raise ErrorDeDominio("El lote ya está en condiciones de envío: no admite Muestras.")
+    if muestra.es_insuficiente:
+        # P-37 (CT provisorio): la Muestra insuficiente no entra en un lote; queda para el remuestreo (E18).
+        raise ErrorDeDominio("Muestra insuficiente: no se asigna a un lote.")
     muestra.id_sample_set = lote
     muestra.save(update_fields=['id_sample_set', 'fecha_actualizacion'])
     _registrar_estado_lote(lote)

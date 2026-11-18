@@ -1,111 +1,103 @@
-import { Card, SectionHeader, Tag, StatePill, Button, Table } from '@/components/ui';
+import { useEffect, useState } from 'react';
+import { Alert, Card, SectionHeader, StatePill, Table, Tag } from '@/components/ui';
+import { codigoLote, codigoMuestra, formatearFechaHora, logisticaService } from '@/services/logistica';
+import type { MuestraRecibida, SampleSetLote } from '@/types';
 
-const mockMuestras = [
-  { id: 'MUE-0021', estudio: 'EST-0002', centro: 'Centro A', volumen: 3.0, estado: 'Recibida', transportista: 'Transp. 1', fecha: '10/03/2024' },
-  { id: 'MUE-0022', estudio: 'EST-0013', centro: 'Centro B', volumen: 2.4, estado: 'Recibida', transportista: 'Transp. 2', fecha: '11/03/2024' },
-  { id: 'MUE-0023', estudio: 'EST-0008', centro: 'Centro C', volumen: 2.5, estado: 'Recibida', transportista: 'Transp. 1', fecha: '12/03/2024', pompe: true },
-];
-
-const mockSampleSets = [
-  { id: 'SS-0031', estado: 'Completo', muestras: 10, sellado: true, fecha: '15/03/2024' },
-  { id: 'SS-0032', estado: 'Incompleto', muestras: 7, sellado: false, fecha: '—' },
-];
+function volumen(m: MuestraRecibida) {
+  if (m.volumen_ml === null) return <span style={{ color: '#4A5563' }}>Sin dato <Tag variant="pend">P-02</Tag></span>;
+  return m.insuficiente ? <StatePill variant="urgent">{m.volumen_ml} ml · Muestra insuficiente</StatePill> : `${m.volumen_ml} ml`;
+}
 
 export function Muestras() {
+  const [muestras, setMuestras] = useState<MuestraRecibida[]>([]);
+  const [lotes, setLotes] = useState<SampleSetLote[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([logisticaService.muestrasRecibidas(), logisticaService.sampleSets()])
+      .then(([m, l]) => {
+        setMuestras(m.items);
+        setLotes(l.items);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar las muestras.'))
+      .finally(() => setCargando(false));
+  }, []);
+
+  const urgentes = muestras.filter((m) => m.pompe_urgente).length;
+
   return (
     <div>
       <div className="page-header">
         <h1 className="page-title">Muestras y sample sets</h1>
-        <p className="page-subtitle">Muestras recibidas y sample sets generados automáticamente al registrar la llegada. D-18</p>
+        <p className="page-subtitle">
+          Muestras recibidas en el laboratorio central y lotes generados automáticamente al registrarse la llegada.
+        </p>
       </div>
 
-      <Card>
-        <SectionHeader
-          title="Muestras recibidas en laboratorio central"
-          tag={<Tag variant="bd">1 · BD: muestras estado Recibida</Tag>}
-        />
-        <Table
-          columns={[
-            { key: 'id', header: 'Muestra' },
-            { key: 'estudio', header: 'Estudio' },
-            { key: 'centro', header: 'Centro' },
-            {
-              key: 'volumen',
-              header: 'Volumen (ml)',
-              render: (item) => (
-                <>
-                  {item.volumen}
-                  {item.pompe && <Tag variant="urgent" style={{ marginLeft: '8px', fontSize: '10px' }}>Pompe urgente</Tag>}
-                </>
-              ),
-            },
-            {
-              key: 'estado',
-              header: 'Estado',
-              render: (item) => <StatePill variant={item.estado === 'Recibida' ? 'success' : 'default'}>{item.estado}</StatePill>,
-            },
-            { key: 'transportista', header: 'Transportista' },
-            { key: 'fecha', header: 'Fecha llegada' },
-          ]}
-          data={mockMuestras}
-          keyExtractor={(item) => item.id}
-        />
-        <p style={{ fontSize: '13px', color: '#4A5563', marginTop: '8px' }}>
-          <Tag variant="bd">2 · BD: muestra → Recibida en laboratorio central</Tag>
-          <Tag variant="out">3 · SALIDA: armado automático de sample sets</Tag>
-          <Tag variant="pend">P-16</Tag> Origen/formato aviso bot.
-          <Tag variant="pend">P-17</Tag> Quién comunica muestra inutilizable.
-        </p>
+      {error && <Alert variant="danger" role="alert">{error}</Alert>}
+      {urgentes > 0 && (
+        <Alert variant="warn">Hay {urgentes} muestra(s) Pompe urgente: su lote se envía tal como esté.</Alert>
+      )}
+
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ padding: '16px 20px' }}><SectionHeader title="Muestras recibidas en laboratorio central" /></div>
+        {cargando ? <p style={{ padding: '0 20px 20px' }} aria-live="polite">Cargando…</p> : (
+          <Table<MuestraRecibida>
+            columns={[
+              { key: 'muestra', header: 'Muestra', render: (m) => codigoMuestra(m.id_muestra) },
+              { key: 'estudio', header: 'Estudio', render: (m) => m.estudio },
+              { key: 'paciente', header: 'Paciente', render: (m) => m.paciente },
+              { key: 'centro', header: 'Centro', render: (m) => m.centro },
+              { key: 'transportista', header: 'Transportista', render: (m) => m.transportista ?? '—' },
+              { key: 'llegada', header: 'Llegada', render: (m) => formatearFechaHora(m.fecha_llegada_central) },
+              { key: 'volumen', header: 'Volumen', render: volumen },
+              {
+                key: 'lote', header: 'Lote', render: (m) => (
+                  <span>
+                    {m.id_sample_set ? codigoLote(m.id_sample_set) : 'Sin lote'}
+                    {m.pompe_urgente && <> <StatePill variant="urgent">Pompe urgente</StatePill></>}
+                  </span>
+                ),
+              },
+            ]}
+            data={muestras}
+            keyExtractor={(m) => String(m.id_muestra)}
+            emptyMessage="No hay muestras recibidas."
+          />
+        )}
       </Card>
 
-      <Card>
-        <SectionHeader title="Sample sets generados automáticamente" tag={<Tag variant="bd">4 · BD: sample sets</Tag>} />
-        <Table
-          columns={[
-            { key: 'id', header: 'Sample set' },
-            {
-              key: 'estado',
-              header: 'Estado cantidad',
-              render: (item) =>
-                item.estado === 'Completo' ? (
-                  <StatePill variant="success">Completo (10)</StatePill>
-                ) : (
-                  <StatePill variant="default">Incompleto ({item.muestras})</StatePill>
-                ),
-            },
-            { key: 'muestras', header: 'Muestras' },
-            {
-              key: 'sellado',
-              header: 'Sellado',
-              render: (item) =>
-                item.sellado ? (
-                  <StatePill variant="success">Sellado</StatePill>
-                ) : (
-                  <StatePill variant="muted">No sellado</StatePill>
-                ),
-            },
-            { key: 'fecha', header: 'Fecha sellado' },
-            {
-              key: 'actions',
-              header: 'Acciones',
-              render: (item) =>
-                item.sellado ? (
-                  <Tag variant="bd">Sellado - no editable</Tag>
-                ) : (
-                  <Button size="sm" variant="secondary">Ver detalle</Button>
-                ),
-            },
-          ]}
-          data={mockSampleSets}
-          keyExtractor={(item) => item.id}
-        />
-        <p style={{ fontSize: '13px', color: '#4A5563', marginTop: '8px' }}>
-          Armado/completado automático al registrar llegada, mezclando transportistas, conservando origen.
-          <Tag variant="pend">P-24</Tag> Orden/elección entre incompletos.
-          <Tag variant="pend">P-18</Tag> Actor/sellado lote.
-          Pompe urgente (menor 4 meses) sale tal como esté.
-        </p>
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ padding: '16px 20px' }}><SectionHeader title="Sample sets generados" /></div>
+        {!cargando && (
+          <Table<SampleSetLote>
+            columns={[
+              { key: 'lote', header: 'Sample set', render: (l) => codigoLote(l.id_sample_set) },
+              { key: 'cantidad', header: 'Cantidad', render: (l) => `${l.cantidad} de 10` },
+              { key: 'estado', header: 'Estado', render: (l) => <StatePill>{l.estado_cantidad}</StatePill> },
+              {
+                key: 'origen', header: 'Origen', render: (l) =>
+                  l.origen.map((o) => `${o.transportista} (${o.cantidad})`).join(', ') || '—',
+              },
+              {
+                key: 'envio', header: 'Envío', render: (l) => l.localizacion || (l.sellado ? 'Sample set sellado'
+                  : l.fecha_autorizacion_ministerio ? 'Autorizado por el Ministerio' : 'Esperando completar'),
+              },
+              { key: 'pompe', header: 'Pompe', render: (l) => (l.pompe_urgente ? <StatePill variant="urgent">Pompe urgente</StatePill> : '—') },
+            ]}
+            data={lotes}
+            keyExtractor={(l) => String(l.id_sample_set)}
+            emptyMessage="Todavía no hay lotes."
+          />
+        )}
       </Card>
+
+      <div style={{ marginTop: '12px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <Tag variant="pend">P-24</Tag> Orden de llenado entre lotes incompletos: criterio provisorio, el más antiguo primero.
+        <Tag variant="pend">P-37</Tag> La muestra insuficiente no entra en un lote (remuestreo).
+        <Tag variant="pend">P-17</Tag> Muestra inutilizable: pendiente.
+      </div>
     </div>
   );
 }
