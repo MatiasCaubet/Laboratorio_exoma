@@ -80,7 +80,8 @@ class Usuario(AbstractBaseUser, Auditable):
 
     @property
     def email(self) -> str:
-        return self.id_persona.correo if self.id_persona else ''
+        # Persona.correo admite nulo; UsuarioOut.email es str (contrato del frontend).
+        return (self.id_persona.correo or '') if self.id_persona else ''
 
     @property
     def nombre_completo(self) -> str:

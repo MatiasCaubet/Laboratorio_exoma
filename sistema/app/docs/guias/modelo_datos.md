@@ -139,3 +139,7 @@ Pedido explícito del usuario de completar fase02. Criterios técnicos derivados
 - No se amplía el catálogo de estados ni se inventan señales de la Facility. Las primitivas de recogida/llegada son internas; la integración con armado automático sigue fase10.
 
 Estas ampliaciones completan los cinco entregables estructurales t-3-2, sin declarar terminados los módulos de negocio. Los pendientes de hallazgos/reanálisis/catálogo versionado subsisten y no se sustituyen por entidades inventadas.
+
+## Nota fase 03 (2026-11-17)
+
+`Sintoma` usa `sctid` como clave primaria y `SeCaracteriza` la referencia con `to_field='sctid'`. Eso supone que el catálogo de síntomas del Gerente médico usa SCTID de SNOMED, identidad que P-33 deja abierta (DECISIONES v1.6). Si P-33 se resuelve de otra forma, esta clave cambia.
