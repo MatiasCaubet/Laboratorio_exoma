@@ -25,6 +25,7 @@ def _obtener(queryset, **filtros):
 _TRANSICIONES = {
     EstadoEstudio.CREADO: {EstadoEstudio.POR_PAGAR, EstadoEstudio.PENDIENTE_AUTORIZACION},
     EstadoEstudio.TURNO_SACADO: {EstadoEstudio.LISTO_PARA_RETIRAR},
+    EstadoEstudio.LISTO_PARA_RETIRAR: {EstadoEstudio.EN_VIAJE},     # D-24: retiro informado por FedEx
     EstadoEstudio.PROCESANDO: {EstadoEstudio.DATOS_RECIBIDOS},
     EstadoEstudio.DATOS_RECIBIDOS: {EstadoEstudio.EN_ANALISIS},
     EstadoEstudio.EN_ANALISIS: {EstadoEstudio.INFORMADO},

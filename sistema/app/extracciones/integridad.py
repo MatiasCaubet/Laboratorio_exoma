@@ -23,11 +23,13 @@ def _persistir_turno(*, id_estudio, id_centro, fecha_hora, es_feriado):
 
 @transaction.atomic
 def _transicionar_muestra(*, id_muestra, estado_esperado, destino, id_transportista=None):
-    """O33: solo recogida/llegada conocidas. P-03 y D-24 requieren sus servicios."""
+    """O33: recogida, llegada y retiro de FedEx (D-24, fase 10). E13→E14 sigue P-03."""
+    from django.utils import timezone
     muestra = Muestra.objects.select_for_update().get(pk=id_muestra)
     permitidas = {
         Muestra.EstadoLogistico.LISTO_PARA_RETIRAR: Muestra.EstadoLogistico.EN_TRANSPORTE,
         Muestra.EstadoLogistico.EN_TRANSPORTE: Muestra.EstadoLogistico.RECIBIDA,
+        Muestra.EstadoLogistico.RECIBIDA: Muestra.EstadoLogistico.EN_VIAJE_FACILITY,
     }
     if muestra.estado_logistico != estado_esperado or permitidas.get(estado_esperado) != destino:
         raise TransicionInvalida("Transición de muestra no respaldada.")
@@ -40,6 +42,13 @@ def _transicionar_muestra(*, id_muestra, estado_esperado, destino, id_transporti
     if muestra.id_transportista_id is None:
         raise ErrorDeDominio("Origen de transporte requerido.")
     muestra.estado_logistico = destino
-    muestra.save(update_fields=['estado_logistico', 'id_transportista', 'fecha_actualizacion'])
+    campos = ['estado_logistico', 'id_transportista', 'fecha_actualizacion']
+    if destino == Muestra.EstadoLogistico.EN_TRANSPORTE:
+        muestra.fecha_recogida = timezone.now()
+        campos.append('fecha_recogida')
+    elif destino == Muestra.EstadoLogistico.RECIBIDA:
+        muestra.fecha_llegada_central = timezone.now()
+        campos.append('fecha_llegada_central')
+    muestra.save(update_fields=campos)
     CambioEstadoMuestra.objects.create(muestra=muestra, estado=destino)
     return muestra

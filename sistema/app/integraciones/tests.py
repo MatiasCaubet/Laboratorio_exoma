@@ -431,6 +431,15 @@ class FedexTests(SimpleTestCase):
                         return_value=timezone.now() + timedelta(hours=2)):
             self.assertEqual(cliente.consultar_estado(retiro.id).estado, "RETIRADO")
 
+    def test_stub_sin_estado_y_id_invalido(self):
+        # CT fase 10: el id codifica la fecha; una instancia nueva (otro proceso) consulta igual.
+        retiro = obtener_cliente("fedex").programar_retiro(
+            lugar="La Plata", fecha_programada=timezone.now() + timedelta(hours=1))
+        self.assertEqual(obtener_cliente("fedex").consultar_estado(retiro.id).estado, "PROGRAMADO")
+        for invalido in ("inexistente", "SIM-abc-1", ""):
+            with self.subTest(id=invalido), self.assertRaises(IntegracionRechazada):
+                obtener_cliente("fedex").consultar_estado(invalido)
+
 
 class SimuladoresTests(SimpleTestCase):
     def test_ministerio_devuelve_pdf_sin_rechazos_zona17(self):

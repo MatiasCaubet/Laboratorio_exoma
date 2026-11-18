@@ -1,5 +1,7 @@
 # DECISIONES.md — Registro de decisiones y cuestiones abiertas
 
+**Versión 1.8 · 2026-11-17.** Registra la decisión del usuario sobre el sellado del Sample set (D-27, resuelve P-18 en cuanto al actor) y un pendiente surgido al planificar la fase 10 de logística: P-37 (si la Muestra insuficiente viaja en un lote). P-24 y P-26 siguen abiertos; la fase 10 usa un criterio técnico provisorio y un comando de simulación. Se conserva [v1.7](historial/DECISIONES_v1.7_2026-11-17.md).
+
 **Versión 1.7 · 2026-11-17.** Registra la decisión del usuario sobre el acceso al Informe individual (D-26) y dos pendientes surgidos al planificar la fase 11 de resultados: P-35 (Apigen no informa la clasificación de la variante en su contrato) y P-36 (orden entre los avisos y el paso a Informado: V18 frente a ESC-26/27). Se conserva [v1.6](historial/DECISIONES_v1.6_2026-11-17.md).
 
 **Versión 1.6 · 2026-11-17.** Agrega dos pendientes detectados al implementar la fase 03 de integraciones (consulta a `analista-requerimientos` del 2026-11-17): P-33 (identidad común entre el catálogo de Síntomas del Gerente médico y los SCTID de SNOMED/CDSS) y P-34 (formato del Familiograma: SVG del módulo frente a PDF del LEL). No agrega decisiones. Se conserva [v1.5 del 07/11/2026](historial/DECISIONES_v1.5_2026-11-07.md).
@@ -74,6 +76,14 @@ Instrucción del usuario (Matías Caubet) del 2026-11-17, al planificar la fase 
 |---|---|---|---|
 | D-26 | **Acceso al Informe individual.** Descargan el PDF del Informe el Paciente dueño del estudio, el Médico tratante que dio de alta el estudio y el Bioinformático que lo tomó. | Instrucción del usuario, 2026-11-17. O39 I5/I10 y ESC-28 nombran solo al Paciente; E17 y V18 dicen que el informe queda «disponible para el Médico tratante» sin un impacto de descarga; ninguna fuente nombra al Bioinformático. | No resuelve el alcance amplio de «Estudios de mis pacientes» (D-15): el acceso del médico se limita a los estudios que solicitó. El Tutor sigue en P-29. |
 
+## Decisiones sobre logística (2026-11-17)
+
+Instrucción del usuario (Matías Caubet) del 2026-11-17, al planificar la fase 10 de logística. Es decisión del proyecto (AGENTS §3.1), no del PO.
+
+| ID | Decisión vigente | Procedencia / evidencia | Efecto |
+|---|---|---|---|
+| D-27 | **Sellado del Sample set.** El Administrativo del laboratorio central registra en el sistema el sellado (cierre físico) del Sample set, después de que el lote tiene la Autorización del Ministerio. Un lote sellado no admite Muestras ni se reabre (R-04). | Instrucción del usuario, 2026-11-17. P-18 dejaba abiertos el actor del cierre físico y la señal que registra el sellado; ESC-21 exige un lote autorizado y sellado para programar el retiro de FedEx. | Resuelve el actor de P-18 para el core. No define el procedimiento físico del cierre. P-24 (orden y lotes incompletos) y P-26 (quién arma la Orden del día) siguen abiertos: la fase 10 usa un criterio técnico provisorio (llenar primero el lote incompleto más antiguo) y un comando de simulación, sin resolverlos. |
+
 ## Reglas respaldadas pero con riesgos de interpretación
 | ID | Aspecto | Fuente | Cuidado al modelar |
 |---|---|---|---|
@@ -104,7 +114,7 @@ Instrucción del usuario (Matías Caubet) del 2026-11-17, al planificar la fase 
 | P-15 | Eventos temporales, métricas y granularidad | LEL v3.1 p. 52; tablero fuera del alcance implementado |
 | P-16 | Origen/formato del aviso automático de extracción; identificación y duplicados | LEL v3.1 pp. 12/53; análisis anterior zona gris 9 |
 | P-17 | Quién comunica Muestra inutilizable y en qué punto, sin procesos internos de Facility | LEL v3.1 pp. 40/53 |
-| P-18 | Actor del cierre físico y señal que registra sellado del lote | LEL v3.1 p. 53 |
+| P-18 | Actor del cierre físico y señal que registra sellado del lote | LEL v3.1 p. 53; el actor lo fija D-27 (2026-11-17) |
 | P-19 | API de Patologías: tratamiento de la respuesta, cero/múltiples coincidencias, respuesta «no compatible con patologías lisosomales» cuando V01 se cumple, y confirmación/descarte médico | PO-20261021 §1; no atribuir a SNOMED. Reformulado por D-23 (2026-11-07): la identidad es el CDSS (módulo 4 de la cátedra); su endpoint concreto llega con la clave del grupo |
 | P-20 | Nueva consulta del Familiograma inmediata al guardar o al visualizar | PO-20261021 §2 |
 | P-21 | Retiro de Patología en el nuevo flujo y tratamiento de Genes que dejan de ser obligatorios | PO-20261021 §3; sin eliminación automática supuesta |
@@ -123,6 +133,7 @@ Instrucción del usuario (Matías Caubet) del 2026-11-17, al planificar la fase 
 | P-34 | Formato del Familiograma: el Módulo de familiograma devuelve una imagen SVG y el LEL (O22, S14 I2) nombra un PDF. Si se conserva el SVG, se convierte o se ajusta el LEL | Módulo 1 de la cátedra; GenLab §9.4; análisis de la fase 03 del 2026-11-17 |
 | P-35 | Clasificación de la variante: S06 I11 y V17 paso 5 dicen que la API bioinformática la informa y el Bioinformático registra esa clasificación, pero el contrato de Apigen no garantiza el campo (puede venir nulo). Qué hacer cuando la API no informa clasificación | S06 I11, V17, O08, P-08; GenLab §8.7; `docs/guias/integraciones.md` §5; planificación fase 11, 2026-11-17 |
 | P-36 | Orden entre los avisos al Médico tratante y al Paciente y el paso a Informado: V18 avisa antes de registrar Informado (pasos 3–5) y ESC-26/27 avisan después (ep. 11–13). Criterio técnico provisorio: pasar a Informado y avisar después de confirmar la transacción | V18; ESC-26, ESC-27; O41 I4/I5; planificación fase 11, 2026-11-17 |
+| P-37 | Si la Muestra insuficiente (menos de 2 ml, E18) viaja en un Sample set o queda fuera hasta el remuestreo. Criterio técnico provisorio de la fase 10: no entra en un lote | E18, R-03, ESC-43; `docs/guias/modelo_datos.md` ajuste 25; planificación fase 10, 2026-11-17 |
 
 Los restantes interrogantes de las treinta zonas grises originales se conservan con estado actualizado en [Análisis v1.1 §5](Documentaci%C3%B3n%20de%20requerimientos/Productos%20de%20especificaci%C3%B3n%20de%20requerimientos/Analisis_Requerimientos_Laboratorio_Exoma_v1.1.md#5-cuestiones-abiertas-y-antecedentes); no se consideran cerrados por no tener un ID P propio.
 

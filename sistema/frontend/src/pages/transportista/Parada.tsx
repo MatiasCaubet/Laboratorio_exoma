@@ -1,71 +1,90 @@
-import { Link } from 'react-router-dom';
-import { Tag, Button } from '@/components/ui';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Alert, Button, Card, Tag } from '@/components/ui';
+import { codigoMuestra, logisticaService } from '@/services/logistica';
+import type { ParadaOrden } from '@/types';
 
 export function Parada() {
+  const { paradaId } = useParams();
+  const idCentro = Number(paradaId);
+  const navigate = useNavigate();
+  const [parada, setParada] = useState<ParadaOrden | null>(null);
+  const [seleccion, setSeleccion] = useState<number[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [registrando, setRegistrando] = useState(false);
+
+  useEffect(() => {
+    logisticaService.ordenDelDia()
+      .then((orden) => {
+        const encontrada = orden.paradas.find((p) => p.id_centro === idCentro) ?? null;
+        setParada(encontrada);
+        setSeleccion(encontrada?.muestras_para_retirar ?? []);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar la parada.'))
+      .finally(() => setCargando(false));
+  }, [idCentro]);
+
+  const alternar = (id: number) =>
+    setSeleccion((actual) => (actual.includes(id) ? actual.filter((x) => x !== id) : [...actual, id]));
+
+  const registrar = async () => {
+    setRegistrando(true);
+    setError(null);
+    try {
+      await logisticaService.registrarRecogida(idCentro, seleccion);
+      navigate('/transportista/recorrido');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo registrar la recogida.');
+    } finally {
+      setRegistrando(false);
+    }
+  };
+
+  if (cargando) return <p aria-live="polite">Cargando…</p>;
+  if (!parada) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {error && <Alert variant="danger" role="alert">{error}</Alert>}
+        <p>Esta parada no está en tu Orden del día de hoy.</p>
+        <Link to="/transportista/recorrido">Volver al recorrido</Link>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <header style={{ padding: '16px', background: '#12313A', color: '#FFFFFF', display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <Link
-          to="/transportista/recorrido"
-          aria-label="Volver al recorrido"
-          style={{ width: '44px', height: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#FFFFFF' }}
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M15 18l-6-6 6-6" />
-          </svg>
-        </Link>
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <span style={{ fontWeight: 600, fontSize: '15px' }}>Parada 3 · [Centro C]</span>
-          <span style={{ fontSize: '12px', color: '#C9DEDC' }}>[Dirección] · [Localidad]</span>
-        </div>
-        <Tag variant="pend">MAQUETA</Tag>
-      </header>
+      <Link to="/transportista/recorrido" style={{ fontSize: '13px' }}>← Volver al recorrido</Link>
+      <h1 style={{ margin: 0, fontSize: '20px' }}>Parada {parada.posicion} · {parada.centro}</h1>
 
-      <div style={{ display: 'flex', justifyContent: 'spaceBetween', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-        <span style={{ fontSize: '12px', fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: '#4A5563' }}>Muestras a recoger</span>
-        <Tag variant="bd">1 · BD: muestras del centro</Tag>
-      </div>
+      {error && <Alert variant="danger" role="alert">{error}</Alert>}
 
-      <label className="smp" style={{ display: 'flex', gap: '10px', alignItems: 'center', padding: '10px 12px', background: '#fff', border: '1px solid var(--color-border)', borderRadius: '8px', fontSize: '13px', minHeight: '44px' }}>
-        <input type="checkbox" defaultChecked />
-        <span style={{ flex: 1 }}>[MUE-0021] · [EST-0002]</span>
-        <span style={{ fontFamily: 'monospace', fontSize: '12px' }}>[3,0] ml</span>
-      </label>
+      <Card>
+        <h2 className="sec" style={{ marginBottom: '8px' }}>Muestras listas para retirar</h2>
+        {parada.muestras_para_retirar.length === 0 ? (
+          <p style={{ color: '#4A5563' }}>No hay muestras para retirar en este centro.</p>
+        ) : (
+          <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <legend style={{ fontSize: '13px', color: '#4A5563' }}>Marcá las muestras que recogés</legend>
+            {parada.muestras_para_retirar.map((id) => (
+              <label key={id} style={{ display: 'flex', gap: '10px', alignItems: 'center', fontSize: '15px', minHeight: '44px' }}>
+                <input type="checkbox" checked={seleccion.includes(id)} onChange={() => alternar(id)} />
+                {codigoMuestra(id)}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <Button variant="primary" type="button" isLoading={registrando} disabled={seleccion.length === 0}
+          onClick={() => void registrar()} style={{ marginTop: '12px', width: '100%' }}>
+          Registrar recogida ({seleccion.length})
+        </Button>
+        <p style={{ fontSize: '12px', color: '#4A5563', marginTop: '8px' }}>
+          Las muestras no marcadas siguen listas para retirar.
+        </p>
+      </Card>
 
-      <label className="smp" style={{ display: 'flex', gap: '10px', alignItems: 'center', padding: '10px 12px', background: '#fff', border: '1px solid var(--color-border)', borderRadius: '8px', fontSize: '13px', minHeight: '44px' }}>
-        <input type="checkbox" defaultChecked />
-        <span style={{ flex: 1 }}>[MUE-0022] · [EST-0013]</span>
-        <span style={{ fontFamily: 'monospace', fontSize: '12px' }}>[2,4] ml</span>
-      </label>
-
-      <label className="smp" style={{ display: 'flex', gap: '10px', alignItems: 'center', padding: '10px 12px', background: '#FCEEE2', border: '1px solid #E3A877', borderRadius: '8px', fontSize: '13px', minHeight: '44px' }}>
-        <input type="checkbox" defaultChecked />
-        <span style={{ flex: 1 }}>[MUE-0023] · [EST-0008] · Pompe urgente</span>
-        <span style={{ fontFamily: 'monospace', fontSize: '12px' }}>[2,5] ml</span>
-      </label>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
-        <Button variant="primary" type="button" style={{ width: '100%' }}>Marcar recogida (3 muestras)</Button>
-        <Tag variant="bd" style={{ alignSelf: 'flex-start' }}>2 · BD: muestra → En transporte al laboratorio central</Tag>
-      </div>
-
-      <div style={{ height: '1px', background: 'var(--color-divider)', margin: '4px 0' }} />
-
-      <div style={{ fontSize: '12px', fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: '#4A5563' }}>Al llegar al laboratorio central</div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        <Button variant="secondary" type="button" style={{ width: '100%' }}>Marcar llegada al laboratorio central</Button>
-        <Tag variant="bd" style={{ alignSelf: 'flex-start' }}>3 · BD: muestra → Recibida en laboratorio central</Tag>
-        <Tag variant="out" style={{ alignSelf: 'flex-start' }}>4 · SALIDA: armado automático de sample sets</Tag>
-      </div>
-
-      <div style={{ padding: '12px', borderRadius: '8px', background: '#FFFFFF', border: '1px solid var(--color-border)', fontSize: '12px', lineHeight: 1.5, color: '#2B3440', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <span style={{ fontWeight: 600, fontSize: '11px', letterSpacing: '.06em', textTransform: 'uppercase', color: '#4A5563' }}>Flujo de datos</span>
-        <span><Tag variant="bd">1</Tag> Lectura de las muestras Listo para retirar en este centro.</span>
-        <span><Tag variant="bd">2</Tag> Escritura con fecha y hora de la recogida.</span>
-        <span><Tag variant="bd">3</Tag> Escritura de la llegada al laboratorio central.</span>
-        <span><Tag variant="out">4</Tag> El registro de llegada dispara el armado o completado automático de sample sets, que pueden mezclar transportistas y conservan el origen de cada muestra.</span>
-        <span><Tag variant="pend">Deseable</Tag> Seguimiento en mapa y QR alternativo al código.</span>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontSize: '12px', color: '#4A5563', alignItems: 'center' }}>
+        <Tag variant="pend">P-02</Tag> Volumen de la muestra: lo registra un actor pendiente de definir.
       </div>
     </div>
   );

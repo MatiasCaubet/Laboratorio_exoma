@@ -1,75 +1,105 @@
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Tag, StatePill } from '@/components/ui';
+import { Alert, Button, StatePill, Tag } from '@/components/ui';
+import { logisticaService } from '@/services/logistica';
+import type { Llegada, OrdenDelDia } from '@/types';
 
-const mockParadas = [
-  { orden: 1, centro: 'Centro de extracción A', muestras: 3, estado: 'Recogida', hora: '09:15' },
-  { orden: 2, centro: 'Centro de extracción B', muestras: 2, estado: 'Recogida', hora: '10:30' },
-  { orden: 3, centro: 'Centro de extracción C', muestras: 4, estado: 'Siguiente', hora: '—', pompe: true },
-  { orden: 4, centro: 'Centro de extracción D', muestras: 1, estado: 'Pendiente', hora: '—' },
-  { orden: 5, centro: 'Laboratorio central · La Plata', muestras: 'Entrega de todas las muestras', estado: 'Final', hora: '—' },
-];
+function estadoParada(muestras: number, recogidas: number) {
+  if (muestras === 0 && recogidas > 0) return 'Recogida';
+  if (muestras > 0) return 'Pendiente';
+  return 'Sin muestras';
+}
 
 export function Recorrido() {
+  const [orden, setOrden] = useState<OrdenDelDia | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [registrando, setRegistrando] = useState(false);
+  const [llegada, setLlegada] = useState<Llegada | null>(null);
+
+  const cargar = useCallback(() =>
+    logisticaService.ordenDelDia()
+      .then(setOrden)
+      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar la Orden del día.'))
+      .finally(() => setCargando(false)), []);
+
+  useEffect(() => {
+    void cargar();
+  }, [cargar]);
+
+  const registrarLlegada = async () => {
+    setRegistrando(true);
+    setError(null);
+    try {
+      setLlegada(await logisticaService.registrarLlegada());
+      await cargar();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo registrar la llegada.');
+    } finally {
+      setRegistrando(false);
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <header style={{ padding: '16px', background: '#12313A', color: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontWeight: 600, fontSize: '15px' }}>Recorrido de hoy</span>
-          <Tag variant="pend">MAQUETA</Tag>
-        </div>
-        <span style={{ fontSize: '12px', color: '#C9DEDC' }}>Transportista · [Provincia] · [dd/mm/aaaa]</span>
+      <header style={{ padding: '16px', background: '#12313A', color: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: '4px', borderRadius: '8px' }}>
+        <span style={{ fontWeight: 600, fontSize: '15px' }}>Orden del día</span>
+        <span style={{ fontSize: '12px', color: '#C9DEDC' }}>
+          {orden ? new Date(`${orden.fecha}T00:00:00`).toLocaleDateString('es-AR') : 'Hoy'} · orden fijo de paradas
+        </span>
       </header>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
-        <Tag variant="bd">1 · BD: orden fija del día</Tag>
-        <Tag variant="api">2 · API bot: muestras listas</Tag>
-      </div>
+      {error && <Alert variant="danger" role="alert">{error}</Alert>}
+      {llegada && (
+        <Alert variant="info" role="status">
+          Llegada registrada: {llegada.recibidas.length} muestras recibidas en el laboratorio central.
+          Los Sample sets se arman automáticamente.
+        </Alert>
+      )}
 
-      <div style={{ position: 'relative', height: '150px', borderRadius: '8px', background: '#E9EFEC', border: '1px solid var(--color-border)', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', left: '10%', top: '70%', width: '30%', height: '4px', background: '#0F5F63', transform: 'rotate(-30deg)', transformOrigin: 'left' }} />
-        <div style={{ position: 'absolute', left: '36%', top: '52%', width: '34%', height: '4px', background: '#0F5F63', transform: 'rotate(20deg)', transformOrigin: 'left' }} />
-        <div style={{ position: 'absolute', left: '66%', top: '64%', width: '22%', height: '4px', background: '#9AA6A3', transform: 'rotate(-50deg)', transformOrigin: 'left' }} />
-        <span style={{ position: 'absolute', left: '8px', bottom: '8px', fontSize: '11px', background: '#FFFFFF', padding: '3px 6px', borderRadius: '4px' }}>[Mapa del recorrido]</span>
-        <Tag variant="api" style={{ position: 'absolute', right: '8px', top: '8px' }}>3 · API rutas <span style={{ color: '#6B4F00' }}>P-11</span></Tag>
-      </div>
+      {cargando ? (
+        <p aria-live="polite">Cargando…</p>
+      ) : !orden ? (
+        <p style={{ color: '#4A5563' }}>No tenés una Orden del día para hoy.</p>
+      ) : (
+        <>
+          {orden.paradas.map((parada) => {
+            const estado = estadoParada(parada.muestras_para_retirar.length, parada.recogidas);
+            return (
+              <Link key={parada.id_centro} to={`/transportista/recorrido/${parada.id_centro}`} className="stop"
+                style={{ border: estado === 'Pendiente' ? '2px solid #0F5F63' : '1px solid var(--color-border)' }}>
+                <span className={`num ${estado === 'Recogida' ? 'done' : estado === 'Pendiente' ? 'current' : ''}`}>
+                  {estado === 'Recogida' ? '✓' : parada.posicion}
+                </span>
+                <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  <span style={{ fontWeight: 600, fontSize: '14px' }}>{parada.centro}</span>
+                  <span style={{ fontSize: '12px', color: '#4A5563' }}>
+                    {parada.muestras_para_retirar.length} listas para retirar · {parada.recogidas} recogidas hoy
+                  </span>
+                </span>
+                <StatePill variant={estado === 'Recogida' ? 'success' : estado === 'Pendiente' ? 'default' : 'muted'}>
+                  {estado}
+                </StatePill>
+              </Link>
+            );
+          })}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#4A5563' }}>
-        <span>5 paradas · 2 completadas</span>
-        <span>Destino final: Laboratorio central</span>
-      </div>
-
-      {mockParadas.map((parada) => (
-        <Link
-          key={parada.orden}
-          to={`/transportista/recorrido/${parada.orden}`}
-          className="stop"
-          style={{
-            border: parada.estado === 'Siguiente' ? '2px solid #0F5F63' : '1px solid var(--color-border)',
-          }}
-        >
-          <span
-            className={`num ${parada.estado === 'Recogida' ? 'done' : parada.estado === 'Final' ? 'final' : parada.estado === 'Siguiente' ? 'current' : ''}`}
-          >
-            {parada.estado === 'Recogida' ? '✓' : parada.estado === 'Final' ? '5' : parada.orden}
-          </span>
-          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <span style={{ fontWeight: 600, fontSize: '14px' }}>{parada.centro}</span>
+          <div className="stop" style={{ border: '1px solid var(--color-border)', flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
+            <span style={{ fontWeight: 600, fontSize: '14px' }}>Laboratorio central · La Plata</span>
             <span style={{ fontSize: '12px', color: '#4A5563' }}>
-              {parada.muestras} {parada.estado === 'Recogida' ? `· recogidas [${parada.hora}]` : '· muestras listas para retirar'}
-              {parada.pompe && <Tag variant="urgent" style={{ marginLeft: '8px', fontSize: '10px' }}>Pompe urgente</Tag>}
+              {orden.en_transporte} muestras en transporte. Se entregan todas juntas.
             </span>
-          </span>
-          <StatePill variant={parada.estado === 'Siguiente' ? 'default' : parada.estado === 'Recogida' ? 'success' : 'muted'} style={{ whiteSpace: 'nowrap' }}>
-            {parada.estado}
-          </StatePill>
-        </Link>
-      ))}
+            <Button variant="primary" type="button" isLoading={registrando} disabled={orden.en_transporte === 0}
+              onClick={() => void registrarLlegada()}>
+              Registrar llegada al laboratorio central
+            </Button>
+          </div>
+        </>
+      )}
 
-      <div style={{ padding: '12px', borderRadius: '8px', background: '#FFFFFF', border: '1px solid var(--color-border)', fontSize: '12px', lineHeight: 1.5, color: '#2B3440', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <span style={{ fontWeight: 600, fontSize: '11px', letterSpacing: '.06em', textTransform: 'uppercase', color: '#4A5563' }}>Flujo de datos</span>
-        <span><Tag variant="bd">1</Tag> Lectura del orden fijo diario asignado al transportista y a su provincia.</span>
-        <span><Tag variant="api">2</Tag> Muestras marcadas Listo para retirar a partir del aviso del centro por el bot.</span>
-        <span><Tag variant="api">3</Tag> Ruta más corta: deseable, sujeta a confirmación (P-11).</span>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontSize: '12px', color: '#4A5563', alignItems: 'center' }}>
+        <Tag variant="pend">P-26</Tag> Quién arma la Orden del día: pendiente.
+        <Tag variant="pend">P-11</Tag> Optimización del recorrido y mapa: deseable.
       </div>
     </div>
   );
