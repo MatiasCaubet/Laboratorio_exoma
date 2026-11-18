@@ -3,7 +3,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useState, useEffect } from 'react';
 
 export function Perfil() {
-  const { obtenerPerfil, actualizarPerfil, refreshUser } = useAuth();
+  const { obtenerPerfil, actualizarPerfil, cambiarContrasena } = useAuth();
   const [perfil, setPerfil] = useState<{
     dni: string;
     nombre: string;
@@ -87,13 +87,12 @@ export function Perfil() {
 
     setPwdLoading(true);
     try {
-      await (await import('@/services/auth')).cambiarContrasena({ password_actual: currentPassword, password_nueva: newPassword });
+      await cambiarContrasena(currentPassword, newPassword);
       setPwdSuccess('Contraseña cambiada correctamente');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      // Refrescar usuario para actualizar flag debe_cambiar_contrasena
-      await refreshUser();
+      // refreshUser ya se llama dentro de cambiarContrasena en useAuth
     } catch (err) {
       setPwdError(err instanceof Error ? err.message : 'Error al cambiar contraseña');
     } finally {

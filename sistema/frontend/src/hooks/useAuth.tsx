@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { login, logout, me, getCsrfToken, registroMedico, obtenerPerfil, actualizarPerfil, Usuario, PerfilPaciente } from '@/services/auth';
+import { login, logout, me, getCsrfToken, registroMedico, obtenerPerfil, actualizarPerfil, cambiarContrasena, Usuario, PerfilPaciente } from '@/services/auth';
 
 interface AuthContextType {
   user: Usuario | null;
@@ -17,6 +17,7 @@ interface AuthContextType {
   }) => Promise<void>;
   obtenerPerfil: () => Promise<PerfilPaciente>;
   actualizarPerfil: (data: { telefono?: string | null; email?: string | null }) => Promise<PerfilPaciente>;
+  cambiarContrasena: (passwordActual: string, passwordNueva: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -79,6 +80,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return perfil;
   };
 
+  const handleCambiarContrasena = async (passwordActual: string, passwordNueva: string) => {
+    await cambiarContrasena({ password_actual: passwordActual, password_nueva: passwordNueva });
+    // Refrescar user para que debe_cambiar_contrasena pase a false
+    await refreshUser();
+  };
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -92,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login: handleLogin, registerMedico: handleRegisterMedico, obtenerPerfil: handleObtenerPerfil, actualizarPerfil: handleActualizarPerfil, logout: handleLogout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login: handleLogin, registerMedico: handleRegisterMedico, obtenerPerfil: handleObtenerPerfil, actualizarPerfil: handleActualizarPerfil, cambiarContrasena: handleCambiarContrasena, logout: handleLogout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

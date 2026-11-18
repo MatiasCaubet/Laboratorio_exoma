@@ -1,10 +1,9 @@
 import { Card, SectionHeader, Input, Button, Tag } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
-import { cambiarContrasena } from '@/services/auth';
 import { useState } from 'react';
 
 export function Perfil() {
-  const { user } = useAuth();
+  const { user, cambiarContrasena } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -29,7 +28,7 @@ export function Perfil() {
 
     setLoading(true);
     try {
-      await cambiarContrasena({ password_actual: currentPassword, password_nueva: newPassword });
+      await cambiarContrasena(currentPassword, newPassword);
       setSuccess('Contraseña cambiada correctamente');
       setCurrentPassword('');
       setNewPassword('');

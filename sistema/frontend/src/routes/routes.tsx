@@ -3,6 +3,7 @@ import { Shell } from '@/layout';
 import { RequireAuth, PublicOnly } from './guards';
 import { Login } from '@/pages/Login';
 import { RegistroMedico } from '@/pages/RegistroMedico';
+import { CambiarContrasena } from '@/pages/CambiarContrasena';
 
 // Médico pages
 import { AltaPaciente } from '@/pages/medico/AltaPaciente';
@@ -49,6 +50,7 @@ export const router = createBrowserRouter([
         path: '/',
         element: <RequireAuth />,
         children: [
+          { path: 'cambiar-contrasena', element: <CambiarContrasena /> },
           // Médico
           {
             path: 'medico',
