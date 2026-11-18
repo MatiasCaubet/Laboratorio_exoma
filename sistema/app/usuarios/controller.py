@@ -1,3 +1,4 @@
+from typing import List
 from django.contrib.auth import login as auth_login, logout as auth_logout, update_session_auth_hash
 from django.core.exceptions import ValidationError
 from django.middleware.csrf import get_token
@@ -8,6 +9,33 @@ from ninja.security import django_auth
 from . import schemas, services
 
 router = Router(tags=["usuarios"], auth=django_auth)
+
+
+@router.get("/especialidades", auth=None, response=List[schemas.EspecialidadOut])
+def listar_especialidades(request):
+    """Catálogo público de especialidades médicas."""
+    return services.listar_especialidades()
+
+
+@router.post("/registro/medico", auth=None, response={201: schemas.UsuarioOut, 400: dict, 409: dict, 422: dict})
+def registrar_medico(request, payload: schemas.RegistroMedicoIn):
+    """Autoregistro público de Médico tratante (ESC-01)."""
+    if check_csrf(request) is not None:
+        raise HttpError(403, "CSRF inválido o ausente")
+    try:
+        usuario = services.registrar_medico(payload)
+    except ValidationError as exc:
+        # Validaciones de negocio (especialidades inválidas, datos requeridos)
+        return 422, {"detail": exc.messages}
+    except Exception as exc:
+        # Duplicados de login/email (IntegrityError capturado en service)
+        msg = str(exc)
+        if 'login' in msg.lower() or 'usuario' in msg.lower():
+            return 409, {"detail": "El login ya está en uso"}
+        if 'email' in msg.lower() or 'correo' in msg.lower():
+            return 409, {"detail": "El email ya está registrado"}
+        return 400, {"detail": msg}
+    return 201, usuario
 
 
 @router.post("/login", auth=None, response={200: schemas.UsuarioOut, 401: dict})

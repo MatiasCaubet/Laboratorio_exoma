@@ -6,11 +6,12 @@ from django.test import TestCase, Client
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.contrib.auth.models import AnonymousUser
+from django.core.exceptions import ValidationError
 from config.factories import usuario
 from config.errores import PermisoDenegado
-from .services import requiere_rol
+from .services import requiere_rol, registrar_medico, listar_especialidades
 from .roles import MEDICO_TRATANTE
-from .models import Rol, Especialidad
+from .models import Rol, Especialidad, Usuario, Persona, Declara
 from estudios.models import Patologia
 from extracciones.models import Provincia
 
@@ -89,6 +90,256 @@ class UsuariosTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertIn('detail', response.json())
         self.assertEqual(self.client.get('/api/usuarios/me').status_code, 200)
+
+    # --- Feature 1: Autoregistro Médico (ESC-01) ---
+
+    def test_especialidades_list_publico(self):
+        """GET /api/usuarios/especialidades público devuelve lista ordenada."""
+        # Crear especialidades de prueba
+        Especialidad.objects.create(nombre="Genética clínica")
+        Especialidad.objects.create(nombre="Pediatría")
+        Especialidad.objects.create(nombre="Neurología")
+
+        response = self.client.get('/api/usuarios/especialidades')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(len(data), 3)
+        # Verificar orden alfabético
+        self.assertEqual(data[0]['nombre'], 'Genética clínica')
+        self.assertEqual(data[1]['nombre'], 'Neurología')
+        self.assertEqual(data[2]['nombre'], 'Pediatría')
+        # Verificar estructura
+        for esp in data:
+            self.assertIn('id_especialidad', esp)
+            self.assertIn('nombre', esp)
+
+    def test_esc01_registro_medico_exitoso(self):
+        """POST /api/usuarios/registro/medico crea médico con especialidades y debe_cambiar_contrasena=False."""
+        # Obtener CSRF token
+        self.client.get('/api/usuarios/csrf-token')
+        csrf = self.client.cookies['csrftoken'].value
+
+        # Obtener IDs de especialidades existentes
+        esp1 = Especialidad.objects.create(nombre="Genética clínica")
+        esp2 = Especialidad.objects.create(nombre="Pediatría")
+
+        payload = {
+            "matricula": "MAT99999",
+            "especialidades": [esp1.id_especialidad, esp2.id_especialidad],
+            "nombre": "Juan",
+            "apellido": "Pérez",
+            "telefono": "1122334455",
+            "email": "juan.perez@test.com",
+            "login": "juanperez",
+            "password": "Segura-Exoma-2026!",
+        }
+
+        response = self.client.post(
+            '/api/usuarios/registro/medico',
+            json.dumps(payload),
+            content_type='application/json',
+            HTTP_X_CSRFTOKEN=csrf
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        data = response.json()
+        self.assertEqual(data['login'], 'juanperez')
+        self.assertEqual(data['rol'], 'medico')
+        self.assertEqual(data['rol_nombre'], 'Médico tratante')
+        self.assertFalse(data['debe_cambiar_contrasena'])
+        self.assertEqual(data['email'], 'juan.perez@test.com')
+        self.assertEqual(data['nombre_completo'], 'Juan Pérez')
+
+        # Verificar en BD
+        usuario = Usuario.objects.get(login='juanperez')
+        self.assertEqual(usuario.matricula, 'MAT99999')
+        self.assertFalse(usuario.debe_cambiar_contrasena)
+        self.assertEqual(usuario.id_rol.nombre, 'Médico tratante')
+        self.assertEqual(usuario.id_persona.nombre, 'Juan')
+        self.assertEqual(usuario.id_persona.apellido, 'Pérez')
+        self.assertEqual(usuario.id_persona.correo, 'juan.perez@test.com')
+        self.assertEqual(usuario.id_persona.telefono, '1122334455')
+
+        # Verificar especialidades asociadas
+        declara = Declara.objects.filter(id_usuario=usuario).values_list('id_especialidad', flat=True)
+        self.assertEqual(set(declara), {esp1.id_especialidad, esp2.id_especialidad})
+
+    def test_esc01_registro_medico_login_duplicado(self):
+        """POST /api/usuarios/registro/medico falla 422 si login ya existe."""
+        # Crear usuario existente con login 'medico_test'
+        rol_medico = Rol.objects.get(nombre="Médico tratante")
+        persona_existente = Persona.objects.create(
+            dni="11111111", nombre="Existente", apellido="Médico", correo="existente@test.com"
+        )
+        Usuario.objects.create_user(
+            login="medico_test", password="pass1234",
+            id_rol=rol_medico, id_persona=persona_existente, matricula="MAT00000"
+        )
+
+        self.client.get('/api/usuarios/csrf-token')
+        csrf = self.client.cookies['csrftoken'].value
+
+        esp = Especialidad.objects.create(nombre="Genética clínica")
+
+        payload = {
+            "matricula": "MAT11111",
+            "especialidades": [esp.id_especialidad],
+            "nombre": "Juan",
+            "apellido": "Pérez",
+            "email": "juan1@test.com",
+            "login": "medico_test",  # Login ya existe
+            "password": "Segura-Exoma-2026!",
+        }
+
+        response = self.client.post(
+            '/api/usuarios/registro/medico',
+            json.dumps(payload),
+            content_type='application/json',
+            HTTP_X_CSRFTOKEN=csrf
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('detail', response.json())
+        detail = response.json()['detail']
+        if isinstance(detail, list):
+            detail = ' '.join(detail)
+        self.assertIn('login', detail.lower())
+
+    def test_esc01_registro_medico_email_duplicado(self):
+        """POST /api/usuarios/registro/medico falla 422 si email ya existe."""
+        # Crear persona existente con email 'medico_test@test.com'
+        rol_medico = Rol.objects.get(nombre="Médico tratante")
+        persona_existente = Persona.objects.create(
+            dni="22222222", nombre="Existente", apellido="Médico", correo="medico_test@test.com"
+        )
+        Usuario.objects.create_user(
+            login="otro_login", password="pass1234",
+            id_rol=rol_medico, id_persona=persona_existente, matricula="MAT00001"
+        )
+
+        self.client.get('/api/usuarios/csrf-token')
+        csrf = self.client.cookies['csrftoken'].value
+
+        esp = Especialidad.objects.create(nombre="Genética clínica")
+
+        payload = {
+            "matricula": "MAT22222",
+            "especialidades": [esp.id_especialidad],
+            "nombre": "Juan",
+            "apellido": "Pérez",
+            "email": "medico_test@test.com",  # Email ya existe
+            "login": "nuevomedico",
+            "password": "Segura-Exoma-2026!",
+        }
+
+        response = self.client.post(
+            '/api/usuarios/registro/medico',
+            json.dumps(payload),
+            content_type='application/json',
+            HTTP_X_CSRFTOKEN=csrf
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('detail', response.json())
+        detail = response.json()['detail']
+        if isinstance(detail, list):
+            detail = ' '.join(detail)
+        self.assertIn('email', detail.lower())
+
+    def test_esc01_registro_medico_especialidad_inexistente(self):
+        """POST /api/usuarios/registro/medico falla 422 si especialidad no existe."""
+        self.client.get('/api/usuarios/csrf-token')
+        csrf = self.client.cookies['csrftoken'].value
+
+        payload = {
+            "matricula": "MAT33333",
+            "especialidades": [99999],  # ID inexistente
+            "nombre": "Juan",
+            "apellido": "Pérez",
+            "email": "juan3@test.com",
+            "login": "juanperez3",
+            "password": "Segura-Exoma-2026!",
+        }
+
+        response = self.client.post(
+            '/api/usuarios/registro/medico',
+            json.dumps(payload),
+            content_type='application/json',
+            HTTP_X_CSRFTOKEN=csrf
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('detail', response.json())
+        detail = response.json()['detail']
+        if isinstance(detail, list):
+            detail = ' '.join(detail)
+        self.assertIn('especialidad', detail.lower())
+
+    def test_esc01_registro_medico_sin_especialidades(self):
+        """POST /api/usuarios/registro/medico falla 422 si no envía especialidades."""
+        self.client.get('/api/usuarios/csrf-token')
+        csrf = self.client.cookies['csrftoken'].value
+
+        payload = {
+            "matricula": "MAT44444",
+            "especialidades": [],
+            "nombre": "Juan",
+            "apellido": "Pérez",
+            "email": "juan4@test.com",
+            "login": "juanperez4",
+            "password": "Segura-Exoma-2026!",
+        }
+
+        response = self.client.post(
+            '/api/usuarios/registro/medico',
+            json.dumps(payload),
+            content_type='application/json',
+            HTTP_X_CSRFTOKEN=csrf
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('detail', response.json())
+        detail = response.json()['detail']
+        if isinstance(detail, list):
+            detail = ' '.join(detail)
+        self.assertIn('especialidad', detail.lower())
+
+    def test_esc01_registro_medico_validacion_422_campos_requeridos(self):
+        """POST /api/usuarios/registro/medico falla 422 con campos requeridos faltantes."""
+        self.client.get('/api/usuarios/csrf-token')
+        csrf = self.client.cookies['csrftoken'].value
+
+        payload = {
+            "matricula": "MAT55555",
+            # Falta especialidades, nombre, apellido, email, login, password
+        }
+
+        response = self.client.post(
+            '/api/usuarios/registro/medico',
+            json.dumps(payload),
+            content_type='application/json',
+            HTTP_X_CSRFTOKEN=csrf
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('detail', response.json())
+
+    def test_esc01_registro_medico_csrf_requerido(self):
+        """POST /api/usuarios/registro/medico requiere CSRF (403 sin token)."""
+        esp = Especialidad.objects.create(nombre="Genética clínica")
+
+        payload = {
+            "matricula": "MAT66666",
+            "especialidades": [esp.id_especialidad],
+            "nombre": "Juan",
+            "apellido": "Pérez",
+            "email": "juan6@test.com",
+            "login": "juanperez6",
+            "password": "Segura-Exoma-2026!",
+        }
+
+        # Sin obtener CSRF token
+        response = self.client.post(
+            '/api/usuarios/registro/medico',
+            json.dumps(payload),
+            content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('CSRF', response.json()['detail'])
 
 
 class SemillasTests(TestCase):

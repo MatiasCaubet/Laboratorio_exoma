@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { Card, Button, Input, SectionHeader } from '@/components/ui';
 
@@ -64,6 +64,9 @@ export function Login() {
         <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--color-divider)', textAlign: 'center', fontSize: '13px', color: '#666' }}>
           <p>¿Olvidó su contraseña?</p>
           <p>Contacte al administrador del sistema.</p>
+          <p style={{ marginTop: '12px' }}>
+            ¿No tienes cuenta? <Link to="/registro/medico" style={{ color: '#0F5F63', textDecoration: 'underline' }}>Regístrate como Médico</Link>
+          </p>
         </div>
       </Card>
     </div>

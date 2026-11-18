@@ -1,5 +1,5 @@
 from ninja import Schema
-from typing import Optional
+from typing import Optional, List
 
 
 class RolOut(Schema):
@@ -25,3 +25,19 @@ class LoginIn(Schema):
 class CambiarContrasenaIn(Schema):
     password_actual: str
     password_nueva: str
+
+
+class EspecialidadOut(Schema):
+    id_especialidad: int
+    nombre: str
+
+
+class RegistroMedicoIn(Schema):
+    matricula: str
+    especialidades: List[int]  # IDs de especialidades
+    nombre: str
+    apellido: str
+    telefono: Optional[str] = None
+    email: str
+    login: str
+    password: str

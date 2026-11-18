@@ -1,10 +1,20 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { login, logout, me, getCsrfToken, Usuario } from '@/services/auth';
+import { login, logout, me, getCsrfToken, registroMedico, Usuario } from '@/services/auth';
 
 interface AuthContextType {
   user: Usuario | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
+  registerMedico: (data: {
+    matricula: string;
+    especialidades: number[];
+    nombre: string;
+    apellido: string;
+    telefono?: string;
+    email: string;
+    login: string;
+    password: string;
+  }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -42,6 +52,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(userData);
   };
 
+  const handleRegisterMedico = async (data: {
+    matricula: string;
+    especialidades: number[];
+    nombre: string;
+    apellido: string;
+    telefono?: string;
+    email: string;
+    login: string;
+    password: string;
+  }) => {
+    const userData = await registroMedico(data);
+    setUser(userData);
+  };
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -55,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login: handleLogin, logout: handleLogout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login: handleLogin, registerMedico: handleRegisterMedico, logout: handleLogout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );
