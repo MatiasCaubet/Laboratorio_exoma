@@ -37,32 +37,9 @@ class ClienteMinisterio(Protocol):
 
 
 def _pdf_minimo(lineas: list[str]) -> bytes:
-    """PDF 1.4 válido de una página con texto plano (sin dependencias externas)."""
-    def esc(texto: str) -> str:
-        # Una línea por string PDF; caracteres fuera de WinAnsi se reemplazan por «?» (no lanza 500).
-        texto = texto.replace("\r", " ").replace("\n", " ").encode("latin-1", errors="replace").decode("latin-1")
-        return texto.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-
-    contenido = "BT /F1 12 Tf 50 780 Td 16 TL " + " ".join(f"({esc(l)}) '" for l in lineas) + " ET"
-    objetos = [
-        "<< /Type /Catalog /Pages 2 0 R >>",
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
-        "/Resources << /Font << /F1 5 0 R >> >> >>",
-        f"<< /Length {len(contenido.encode('latin-1'))} >>\nstream\n{contenido}\nendstream",
-        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-    ]
-    salida = b"%PDF-1.4\n"
-    posiciones = []
-    for numero, objeto in enumerate(objetos, start=1):
-        posiciones.append(len(salida))
-        salida += f"{numero} 0 obj\n{objeto}\nendobj\n".encode("latin-1")
-    inicio_xref = len(salida)
-    salida += f"xref\n0 {len(objetos) + 1}\n0000000000 65535 f \n".encode("latin-1")
-    salida += "".join(f"{p:010d} 00000 n \n" for p in posiciones).encode("latin-1")
-    salida += (f"trailer\n<< /Size {len(objetos) + 1} /Root 1 0 R >>\nstartxref\n{inicio_xref}\n%%EOF\n"
-               ).encode("latin-1")
-    return salida
+    """Compatibilidad: el generador vive en config/pdf.py desde la fase 11."""
+    from config.pdf import generar_pdf
+    return generar_pdf(lineas)
 
 
 class SimuladorMinisterio:

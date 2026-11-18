@@ -1,6 +1,6 @@
 from django.db import models
 from config.models import Auditable, RegistroInmutable
-from .estados import EstadoEstudio, TipoSintoma
+from .estados import EstadoEstudio, ResultadoEstudio, TipoSintoma
 from usuarios.models import Usuario
 from pacientes.models import Paciente, Familiar
 
@@ -37,6 +37,8 @@ class Variante(models.Model):
 
     class Meta:
         db_table = 'variante'
+        # Fase 11 (CT): `nombre` guarda el identificador completo GEN:c.… de Apigen; get_or_create seguro.
+        constraints = [models.UniqueConstraint(fields=['nombre', 'id_gen'], name='variante_unica_por_gen')]
 
 
 class Estudio(Auditable):
@@ -44,7 +46,7 @@ class Estudio(Auditable):
     estado = models.CharField(max_length=100, choices=EstadoEstudio.choices)
     solicita_hallazgos_secundarios = models.BooleanField(default=False)
     modalidad_economica = models.CharField(max_length=100)
-    resultado = models.CharField(max_length=100, null=True, blank=True)
+    resultado = models.CharField(max_length=100, null=True, blank=True, choices=ResultadoEstudio.choices)
     archivo_datos_crudos = models.FileField(upload_to='estudios/datos_crudos/', null=True, blank=True)
     fecha_recepcion_datos_crudos = models.DateTimeField(null=True, blank=True)
     id_usuario = models.ForeignKey(Usuario, db_column='id_usuario', on_delete=models.PROTECT, related_name='estudios_solicitados')

@@ -14,6 +14,12 @@ class EstadoEstudio(models.TextChoices):
     INFORMADO = "Informado", "Informado"
 
 
+class ResultadoEstudio(models.TextChoices):
+    """O38 (Firme) y Modelo conceptual v1.1, entidad 10: positivo o negativo, aun sin variantes."""
+    POSITIVO = "Positivo", "Positivo"
+    NEGATIVO = "Negativo", "Negativo"
+
+
 class TipoSintoma(models.TextChoices):
     CARDINAL = "Cardinal", "Cardinal"
     SECUNDARIO = "Secundario", "Secundario"

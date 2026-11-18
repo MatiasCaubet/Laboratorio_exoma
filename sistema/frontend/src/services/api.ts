@@ -10,6 +10,26 @@ function getCsrfToken(): string | null {
   return null;
 }
 
+/** Error de la API con el código HTTP y el `detail` de Ninja (skill react-feature-ui §3). */
+export class ApiError extends Error {
+  status: number;
+  detail: string;
+
+  constructor(status: number, detail: string) {
+    super(detail);
+    this.name = 'ApiError';
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+function detalleDeError(cuerpo: unknown, status: number): string {
+  const detail = (cuerpo as { detail?: unknown } | null)?.detail;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) return 'Datos inválidos.';
+  return `Error ${status}`;
+}
+
 interface RequestOptions extends RequestInit {
   /** Si true, no redirige a /login en 401 (útil para chequeo inicial de auth) */
   skipAuthRedirect?: boolean;
@@ -46,12 +66,12 @@ async function request<T>(
   }
 
   if (response.status === 403) {
-    throw new Error('Sin permiso');
+    throw new ApiError(403, 'Sin permiso');
   }
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: 'Error desconocido' }));
-    throw new Error(error.detail || `Error ${response.status}`);
+    const cuerpo = await response.json().catch(() => null);
+    throw new ApiError(response.status, detalleDeError(cuerpo, response.status));
   }
 
   if (response.status === 204) {
@@ -61,7 +81,31 @@ async function request<T>(
   return response.json();
 }
 
+/** Descarga un archivo binario (PDF, ACTG) del backend con la sesión y lo guarda en el equipo. */
+async function descargar(endpoint: string, nombreArchivo: string): Promise<void> {
+  const response = await fetch(`${API_BASE}${endpoint}`, { credentials: 'include' });
+  if (response.status === 401) {
+    window.location.href = '/login';
+    throw new ApiError(401, 'No autorizado');
+  }
+  if (!response.ok) {
+    const cuerpo = await response.json().catch(() => null);
+    throw new ApiError(response.status, detalleDeError(cuerpo, response.status));
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement('a');
+  enlace.href = url;
+  enlace.download = nombreArchivo;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  URL.revokeObjectURL(url);
+}
+
 export const api = {
+  descargar,
+
   get: <T>(endpoint: string, options?: RequestOptions) =>
     request<T>(endpoint, { method: 'GET', ...options }),
 

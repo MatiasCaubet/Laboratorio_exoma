@@ -1,97 +1,73 @@
-import { Card, SectionHeader, Table, Tag, StatePill, Button, Label } from '@/components/ui';
-
-const mockHistorial = [
-  { id: 'EST-0001', patologias: 'Fabry', estado: 'Informado', fechaInforme: '15/03/2024', medico: 'Dr. Pérez' },
-  { id: 'EST-0002', patologias: 'Pompe', estado: 'En análisis', fechaInforme: '—', medico: 'Dr. Pérez' },
-];
+import { useEffect, useState } from 'react';
+import { Alert, Button, Card, SectionHeader, StatePill, Table, Tag } from '@/components/ui';
+import { codigoEstudio, formatearFecha, resultadosService } from '@/services/resultados';
+import type { EstudioHistorial } from '@/types';
 
 export function Historial() {
+  const [estudios, setEstudios] = useState<EstudioHistorial[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [descargando, setDescargando] = useState<number | null>(null);
+
+  useEffect(() => {
+    resultadosService.historial()
+      .then(setEstudios)
+      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar el historial.'))
+      .finally(() => setCargando(false));
+  }, []);
+
+  const descargar = async (id: number) => {
+    setDescargando(id);
+    setError(null);
+    try {
+      await resultadosService.descargarInforme(id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo descargar el informe.');
+    } finally {
+      setDescargando(null);
+    }
+  };
+
   return (
     <div>
       <div className="page-header">
         <h1 className="page-title">Historial e informe</h1>
-        <p className="page-subtitle">Estudios del paciente [Apellido, Nombre] · DNI [DNI].</p>
+        <p className="page-subtitle">Tus estudios de exoma clínico y el informe individual cuando está disponible.</p>
       </div>
 
-      <Card>
-        <SectionHeader title="Mis estudios" tag={<Tag variant="bd">1 · BD: estudios del paciente</Tag>} />
-        <Table
-          columns={[
-            { key: 'id', header: 'Estudio' },
-            { key: 'patologias', header: 'Patologías' },
-            {
-              key: 'estado',
-              header: 'Estado',
-              render: (item) => (
-                <StatePill variant={item.estado === 'Informado' ? 'success' : 'default'}>
-                  {item.estado}
-                </StatePill>
-              ),
-            },
-            { key: 'fechaInforme', header: 'Fecha informe' },
-            { key: 'medico', header: 'Médico tratante' },
-            {
-              key: 'actions',
-              header: 'Acciones',
-              render: (item) =>
-                item.estado === 'Informado' ? (
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <Button size="sm" variant="primary">Ver informe</Button>
-                    <Button size="sm" variant="secondary">Descargar PDF</Button>
-                  </div>
-                ) : (
-                  <Tag variant="bd">En proceso</Tag>
-                ),
-            },
-          ]}
-          data={mockHistorial}
-          keyExtractor={(item) => item.id}
-          emptyMessage="No hay estudios registrados"
-        />
+      {error && <Alert variant="danger" role="alert">{error}</Alert>}
+
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ padding: '16px 20px' }}><SectionHeader title="Historial de estudios" /></div>
+        {cargando ? (
+          <p style={{ padding: '0 20px 20px' }} aria-live="polite">Cargando…</p>
+        ) : (
+          <Table<EstudioHistorial>
+            columns={[
+              { key: 'estudio', header: 'Estudio', render: (e) => codigoEstudio(e.id_estudio) },
+              { key: 'patologias', header: 'Patologías', render: (e) => e.patologias.join(', ') },
+              { key: 'medico', header: 'Médico tratante', render: (e) => e.medico_tratante ?? '—' },
+              { key: 'estado', header: 'Estado', render: (e) => <StatePill>{e.estado}</StatePill> },
+              { key: 'fecha', header: 'Informe', render: (e) => formatearFecha(e.fecha_publicacion) },
+              {
+                key: 'accion', header: 'Acción', render: (e) => e.informe_disponible ? (
+                  <Button size="sm" variant="primary" type="button" isLoading={descargando === e.id_estudio}
+                    onClick={() => void descargar(e.id_estudio)}>
+                    Descargar informe PDF
+                  </Button>
+                ) : <span style={{ color: '#4A5563' }}>En proceso</span>,
+              },
+            ]}
+            data={estudios}
+            keyExtractor={(e) => String(e.id_estudio)}
+            emptyMessage="Todavía no tenés estudios registrados."
+          />
+        )}
       </Card>
 
-      <Card>
-        <SectionHeader title="Detalle del informe [EST-0001]" tag={<Tag variant="bd">2 · BD: informe, variantes, historial</Tag>} />
-        <div className="grid-2" style={{ marginBottom: '16px', fontSize: '14px' }}>
-          <div><Label>Resultado</Label> [Resultado del informe]</div>
-          <div><Label>Médico tratante</Label> Dr/a. [Nombre Apellido]</div>
-          <div><Label>Aviso enviado</Label> Médico y paciente · [dd/mm/aaaa hh:mm]</div>
-        </div>
-        <div style={{ overflowX: 'auto', border: '1px solid var(--color-divider)', borderRadius: '6px', marginBottom: '16px' }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Gen</th>
-                <th>Variante</th>
-                <th>Clasificación</th>
-                <th>En informe</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>[GEN 1]</td>
-                <td style={{ fontFamily: 'monospace' }}>{'[c.XXXX>X]'}</td>
-                <td>[Clasificación]</td>
-                <td>Sí</td>
-              </tr>
-              <tr>
-                <td>[GEN 2]</td>
-                <td style={{ fontFamily: 'monospace' }}>{'[c.XXXX>X]'}</td>
-                <td>[Clasificación]</td>
-                <td>No</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          <Button variant="primary" type="button">Descargar informe (PDF)</Button>
-          <Tag variant="out">3 · SALIDA: PDF</Tag>
-        </div>
-        <p style={{ fontSize: '13px', color: '#4A5563', marginTop: '12px' }}>
-          <Tag variant="pend">P-05</Tag> Reanálisis: reutiliza datos crudos sin nueva extracción.
-          <Tag variant="pend">A definir</Tag> Corrección de un informe ya emitido.
-        </p>
-      </Card>
+      <div style={{ marginTop: '12px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <Tag variant="pend">P-29</Tag> Acceso del Tutor al informe del paciente menor: pendiente.
+      </div>
     </div>
   );
 }

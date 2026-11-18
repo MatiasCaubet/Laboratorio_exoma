@@ -7,15 +7,17 @@ from estudios.models import Estudio
 from estudios.estados import EstadoEstudio
 
 
-def usuario(nombre, rol=MEDICO_TRATANTE):
+def usuario(nombre, rol=MEDICO_TRATANTE, correo=None):
     return Usuario.objects.create_user(login=nombre, password='Segura-Exoma-2026!',
         id_rol=Rol.objects.get_or_create(nombre=rol)[0],
-        id_persona=Persona.objects.create(nombre=nombre, apellido='Prueba'))
+        id_persona=Persona.objects.create(nombre=nombre, apellido='Prueba', correo=correo))
 
 
-def estudio(estado=EstadoEstudio.CREADO):
-    medico = usuario('medico')
-    paciente = Paciente.objects.create(id_usuario=usuario('paciente', PACIENTE),
-        fecha_nacimiento=date(2000,1,1), resumen_historia_clinica='', tipo_sospecha='Clínica')
+def estudio(estado=EstadoEstudio.CREADO, *, medico=None, paciente_usuario=None,
+            nacimiento=date(2000, 1, 1)):
+    """Sin argumentos conserva el comportamiento original (logins 'medico' y 'paciente')."""
+    medico = medico or usuario('medico')
+    paciente = Paciente.objects.create(id_usuario=paciente_usuario or usuario('paciente', PACIENTE),
+        fecha_nacimiento=nacimiento, resumen_historia_clinica='', tipo_sospecha='Clínica')
     return Estudio.objects.create(id_usuario=medico, id_paciente=paciente,
         estado=estado, modalidad_economica='Particular')
