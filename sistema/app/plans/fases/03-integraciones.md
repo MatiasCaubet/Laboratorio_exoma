@@ -77,3 +77,6 @@ Proxy de síntomas: solo **Médico tratante** (S13 I1, ESC-03 ep. 3). El Gerente
 - [x] Documentación e índice global actualizados con evidencia.
 - [x] WBS compartido sincronizado (t-3-11) el 2026-11-17, sin cambiar responsables ni plazos.
 - [ ] Para el equipo: ratificar el CT de FedEx (estado consultado por base + id en lugar de la URL guardada, D-24) y resolver P-33/P-34.
+
+## Conexión a las APIs reales (2026-11-19)
+Por instrucción del usuario del 2026-11-19, este fix de la capa de integración se incorpora a la **etapa 04**. Detalle: `plans/features/integraciones/plan-fix-capa-integracion-apis-reales.md`.
