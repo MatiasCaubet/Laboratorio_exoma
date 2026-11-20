@@ -1,6 +1,6 @@
 # Guía — Integraciones con sistemas externos
 
-**Versión 1.1 · 2026-11-17.** Agrega §5 con el estado implementado en la fase 03 (variables, errores, operaciones expuestas y divergencias), sin cambiar el patrón de §1. **Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md` (D-09, D-23 a D-25). Fuente de los contratos: `Documentación de requerimientos/Fuentes/TTPS 2026 - Módulos adicionales.pdf` (cátedra) y, para SNOMED, `sistema/app/docs/integraciones/snomed/INSTRUCTIVO_GRUPOS.md`.
+**Versión 1.2 · 2026-11-19.** Agrega §6: integraciones conectadas a las APIs reales con las credenciales del Grupo 4 (instrucción del usuario del 2026-11-19) y pruebas de humo. **Versión 1.1 · 2026-11-17.** Agrega §5 con el estado implementado en la fase 03 (variables, errores, operaciones expuestas y divergencias), sin cambiar el patrón de §1. **Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md` (D-09, D-23 a D-25). Fuente de los contratos: `Documentación de requerimientos/Fuentes/TTPS 2026 - Módulos adicionales.pdf` (cátedra) y, para SNOMED, `sistema/app/docs/integraciones/snomed/INSTRUCTIVO_GRUPOS.md`.
 
 ## 1. Patrón (Criterio técnico derivado)
 
@@ -26,6 +26,8 @@ Reglas:
 Cuando un grupo entregue su clave y su URL: se completa `cliente_http.py` con el contrato real, se cambia `MODO=http` y se registra el cambio en esta guía.
 
 ## 2. Módulos de la cátedra
+
+La columna «Modo» indica el modo **por defecto del código**. El modo configurado en el `.env` local está en §6.
 
 | # | Módulo | `<api>` | LEL / ESC | Operaciones | Modo | Diferencias con el nivel 0 |
 |---|---|---|---|---|---|---|
@@ -90,8 +92,30 @@ Plan: `plans/fases/03-integraciones.md`. Código: `integraciones/`.
 6. SNOMED y CDSS no tienen equivalencia de catálogos demostrada (GenLab P04), y el catálogo de síntomas del Gerente médico no tiene identidad común con los SCTID. Registrado como P-33.
 7. Vouchers no tiene contrato publicado: solo stub. Su rango 0 < % ≤ 100 es CT; los límites siguen en P-07.
 8. La clasificación de variante (S12 I3/I6) no figura como servicio de Apigen: a confirmar con el grupo del módulo.
-9. El grupo de integración y sus credenciales no están definidos (GenLab P18): no se deduce `grupo3` ni `G10`.
+9. El grupo de integración lo fijó el usuario el 2026-11-19: **Grupo 4** (GenLab P18 queda resuelto por instrucción del usuario, no deducido). No se usan `grupo3` ni el token del `G10`.
 10. El stub de Apigen usa GLA, GBA1 e IDUA para Fabry, Gaucher y MPS I: son genes de referencia conocidos, no surgen de GenLab (que solo documenta GAA y SMPD1). Están marcados como simulados; el catálogo válido sale de Apigen.
 
-**Verificación remota.** Ningún adaptador fue probado contra el servicio real en esta fase: los tests usan `httpx.MockTransport` y el smoke de SNOMED queda pendiente hasta cargar la clave en el `.env` local.
+**Verificación remota.** En la fase 03 ningún adaptador se probó contra el servicio real: los tests usan `httpx.MockTransport`. Las pruebas de humo contra los servicios reales se hicieron el 2026-11-19 (§6).
 
+## 6. APIs reales con credenciales del Grupo 4 (2026-11-19)
+
+Fix de la capa de integración incorporado a la etapa 04 (WBS t-3-1-8). Plan: `plans/features/integraciones/plan-fix-capa-integracion-apis-reales.md`.
+
+Instrucción del usuario del 2026-11-19: dejar de depender de los stubs y usar las credenciales del **Grupo 4** (GenLab §17). Las claves se copiaron al `.env` local con un script que no las muestra (`app/AGENTS.md` v1.4); no figuran en archivos versionados. `config/test_settings.py` fuerza `stub` en todas las integraciones, así la suite no llama a la red aunque el `.env` tenga `http`.
+
+| `<api>` | Modo en el `.env` local | Prueba de humo (solo lectura) |
+|---|---|---|
+| snomed | http | `buscar_sintomas` OK |
+| cdss | http, `INTEGRACION_CDSS_TIMEOUT=60` | `obtener_configuracion` y `sugerir_patologias` OK; la primera llamada tras inactividad dio 503 por el arranque en frío de Render |
+| apigen | http (`INTEGRACION_APIGEN_GRUPO_ID` vacío: solo patologías base) | genes por patología, búsqueda de genes, hallazgos secundarios y variantes OK |
+| familiograma | http | `obtener_parentescos` OK; `generar_familiograma` no probado |
+| obras_sociales | http | `listar_obras_sociales` OK |
+| fedex | http | `GET /retiros` con Basic Auth 200 (sin retiros propios); `programar_retiro` no probado porque crea un retiro real |
+| chatbot | stub | El token de GenLab §17.4 es del G10 y no se reutiliza (pendiente: pedir el del Grupo 4 al equipo proveedor) |
+| avisos | stub | Credencial pendiente (GenLab §17.8) |
+| recorridos | stub | Autenticación no documentada (GenLab §17.9) |
+| vouchers | stub | Sin contrato publicado (§5, divergencia 7) |
+
+Los simuladores internos (§3) no cambian.
+
+**Operaciones con efecto real.** Con el `.env` en `http`, el backend de demo opera sobre servicios de terceros: programar el retiro de un lote crea un retiro real en FedEx para el Grupo 4, y generar un familiograma consume el servicio real. No usarlas para pruebas sin acordarlo con el equipo.

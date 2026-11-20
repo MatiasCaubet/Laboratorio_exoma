@@ -3,7 +3,7 @@ Plan — Implementación del Sistema core (backend Django+Ninja + frontend React
 
 Context
 
-El backend sistema/app/ tiene Django+Ninja, routers por módulo, autenticación por sesión y modelos conciliados en evolución. La fase 01 cuenta con cierre técnico revisado y la fase 02 está completa como modelo estructural; los módulos funcionales conservan sus pendientes. Frontend y clientes reales de APIs externas siguen pendientes. El usuario pide implementar el Sistema core (rama t-3 del WBS) con estas condiciones:
+El backend sistema/app/ tiene Django+Ninja, routers por módulo, autenticación por sesión y modelos conciliados en evolución. La fase 01 cuenta con cierre técnico revisado y la fase 02 está completa como modelo estructural; los módulos funcionales conservan sus pendientes. El frontend (fase 04) está aprobado y, desde el 2026-11-19, la capa de integración usa las APIs reales con las credenciales del Grupo 4 donde hay credencial (fix incorporado a la etapa 04); Chatbot, Email, Recorridos y Vouchers siguen simulados. El usuario pide implementar el Sistema core (rama t-3 del WBS) con estas condiciones:
 - Seguir la disposición, presentación y navegación del prototipo (Documentación de requerimientos/Prototipo/*.dc.html).
 - Consumir las 10 APIs de TTPS 2026 – Módulos adicionales.pdf. La SNOMED (grupo 4) ya es real; las demás quedan con stubs hasta tener las claves.
 - Seguir el modelo de datos v1.3 (las imágenes conceptual/lógico/físico en app/). Ante inconsistencias prevalece el nivel 0.
@@ -61,7 +61,7 @@ Las funciones que dependen de un stub muestran claramente que el dato es simulad
 | 01 | Base técnica: apps, NinjaAPI, settings, auth sesión+CSRF, httpx | aprobado | plans/fases/01-base-tecnica.md |  |  |
 | 02 | Modelo de dominio: Auditable, Rol, models por tabla v1.3, estados TextChoices, restricciones | aprobado | plans/fases/02-modelo-dominio.md |  |  |
 | 03 | Integraciones: protocolo stub/HTTP, fábrica, SNOMED real, simuladores | aprobado | plans/fases/03-integraciones.md |  |  |
-| 04 | Frontend React+Vite, tokens, shell prototipo, menús por rol | aprobado | plans/fases/04-frontend.md | 22 pantallas (Login, 4 Médico, 4 Paciente, 4 Admin, 3 Transportista, 3 Bioinformático, 2 Gerente, 2 detalle) | Login, menús por rol, logout, rol/rol_nombre, guards, proxy /api |
+| 04 | Frontend React+Vite, tokens, shell prototipo, menús por rol; fix de la capa de integración (APIs reales, Grupo 4, 2026-11-19: `plans/features/integraciones/plan-fix-capa-integracion-apis-reales.md`) | aprobado | plans/fases/04-frontend.md | 22 pantallas (Login, 4 Médico, 4 Paciente, 4 Admin, 3 Transportista, 3 Bioinformático, 2 Gerente, 2 detalle) | Login, menús por rol, logout, rol/rol_nombre, guards, proxy /api |
 | 05 | usuarios t-3-3 | aprobado | plans/fases/05-usuarios.md | login, Paciente_Perfil, autorregistro Médico/Admin/Gerente | ESC-01/02/05/07; P-09 |
 | 06 | pacientes t-3-4 | pendiente | plans/fases/06-pacientes.md | Medico_AltaPaciente (SNOMED + CDSS + familiograma) | ESC-03/04/35–38/51/52/65/66 |
 | 07 | estudios t-3-5 | pendiente | plans/fases/07-estudios.md | Medico_AltaEstudio, Medico_MisEstudios, Gerente_Catalogo | ESC-06/08/09/29/53–56/67/68/73 |
