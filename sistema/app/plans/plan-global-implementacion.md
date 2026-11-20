@@ -81,6 +81,8 @@ Notas fases en curso
 
 **Actualización WBS Fase 05 (2026-11-18):** fase marcada s: "hecho" con h: "2026-11-18" al quedar APROBADO por revisor-calidad. 3 features: Autoregistro Médico (ESC-01) con `GET /especialidades`, `POST /registro/medico` y `RegistroMedico.tsx`; Perfil Paciente con `GET/PATCH /perfil` (solo tel/email) y `Perfil.tsx` actualizado; Primer acceso ESC-05 con redirección obligatoria en guards (`debe_cambiar_contrasena`), `CambiarContrasena.tsx`, refresh `me()` tras cambio. Tests backend 30/30, frontend build/lint/typecheck OK. Bloqueos P-09 respetados (sin /registro/admin/gerente/transportista/bio).
 
+**Actualización WBS Fase 05 - UX/UI (2026-11-19):** mejoras de usabilidad aplicadas sobre la Fase 05 aprobada: (1) Botón hamburguesa visible en escritorio y móvil (`Header.tsx` + `Shell.tsx`), colapsa/despliega `Sidebar` en desktop y móvil; (2) `Header` visible en rutas públicas `/login` y `/registro/medico` con "Sin sesión", sin hamburguesa ni logout; (3) Separación formulario-botón unificada a 16px usando `var(--space-lg)` en 6 botones de submit; (4) `PasswordInput` con asterisco único automático cuando `required`; (4) `Login (usuario)` ancho completo en `RegistroMedico.tsx`; (5) `CambiarContrasena.tsx` sin botón "Cerrar sesión" duplicado; (6) `telefono` obligatorio en `RegistroMedicoIn` (ESC-01) y validación cliente. Tests 30/30, build/lint/typecheck OK.
+
 Seguimiento del WBS (ArtifactData, colección nodes, con if_version)
 
 - Al aprobar el plan:

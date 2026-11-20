@@ -95,6 +95,7 @@
 - **Perfil Paciente editable:** `Paciente_Perfil.dc.html` muestra datos contacto (tel, email) editables con botón "Guardar cambios" → requiere `PATCH /api/usuarios/perfil` (solo tel, email). Datos personales (DNI, nombre, apellido, fecha_nac) son solo lectura (cargados por médico en alta). Tutor: no hay requisito documentado para edición en `/perfil`; no implementar hasta definición.
 - **Fase 4 verificación manual pendiente:** Antes de iniciar implementación Fase 5, validar manualmente con backend real (Fases 1-2): login 3 roles, header muestra rol_nombre, menús correctos, Transportista móvil, guards bloquean, logout funcional.
 - **Organización de features:** Todas las features del módulo Usuarios se crean y mantienen dentro de `sistema/app/plans/features/usuarios/` (subcarpeta dedicada por módulo).
+- **Actualización UX/UI (2026-11-19):** mejoras post-aprobación: (1) Botón hamburguesa visible en escritorio y móvil, colapsa/despliega Sidebar; (2) Header en rutas públicas con "Sin sesión"; (3) Separación formulario-botón 16px (`var(--space-lg)`); (4) PasswordInput asterisco único; (5) Login(usuario) ancho completo; (6) CambiarContrasena sin logout duplicado; (7) Teléfono obligatorio en ESC-01.
 
 ---
 
