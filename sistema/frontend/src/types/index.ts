@@ -113,15 +113,47 @@ export interface Informe {
 }
 
 export interface Presupuesto {
-  estudio_id: string;
-  base_usd: number;
-  genes_adicionales: number;
-  hallazgos_secundarios_usd: number | null;
+  id_presupuesto: number;
+  importe: number;
+  estudio_base_usd: number;
+  genes_adicionales_usd: number;
+  cantidad_genes_adicionales: number;
+  hallazgos_secundarios_registrados: boolean;
   total_usd: number;
-  cupon_aplicado?: {
-    id: string;
-    porcentaje: number;
-  };
+  id_estudio: number;
+  fecha_creacion: string;
+  fecha_actualizacion: string;
+}
+
+export interface EmitirPresupuestoPayload {
+  id_estudio: number;
+  cantidad_genes_adicionales: number;
+  hallazgos_secundarios: boolean;
+}
+
+export interface ObraSocialCatalogo {
+  id: string;
+  rnos_codigo: string | null;
+  nombre: string;
+  sigla: string | null;
+  porcentaje_cobertura_informado: number | null;
+  simulado: boolean;
+}
+
+export interface ObraSocialPage {
+  items: ObraSocialCatalogo[];
+  count: number;
+  page: number;
+  page_size: number;
+}
+
+export interface Autorizacion {
+  id_autorizacion: number;
+  resultado: 'Autorizada' | 'Rechazada';
+  id_estudio: number;
+  id_obra_social: number | null;
+  fecha_creacion: string;
+  fecha_actualizacion: string;
 }
 
 export interface Pago {
