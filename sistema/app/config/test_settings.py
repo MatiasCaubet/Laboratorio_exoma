@@ -1,5 +1,13 @@
 """Pruebas aisladas: jamás usar DATABASE_URL para construir la base de tests."""
+import os
+
 from .settings import *  # noqa: F403
+
+# Pruebas aisladas de la red (CT, 2026-11-19): el .env local puede tener integraciones en modo http con
+# credenciales reales. Se fuerza stub; los tests del cliente HTTP lo cambian con mock.patch.dict y MockTransport.
+for _api in ("SNOMED", "CDSS", "APIGEN", "FAMILIOGRAMA", "VOUCHERS", "OBRAS_SOCIALES", "AVISOS", "CHATBOT",
+             "RECORRIDOS", "FEDEX"):
+    os.environ[f"INTEGRACION_{_api}_MODO"] = "stub"
 
 DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
 ALLOWED_HOSTS = ['testserver', 'localhost', '127.0.0.1']

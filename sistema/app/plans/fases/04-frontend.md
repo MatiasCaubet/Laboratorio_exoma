@@ -1,4 +1,4 @@
-# Plan — Fase 4: Frontend (WBS t-3-1-5, t-3-1-7)
+# Plan — Fase 4: Frontend (WBS t-3-1-5, t-3-1-7, t-3-1-8)
 
 **Objetivo:** inicializar el proyecto React + Vite (+ TypeScript si se confirma) en `sistema/frontend/`, implementar el shell global con tokens de diseño, menús por rol (fuente: prototipo .dc.html), layout móvil responsive de la Transportista y pantalla de login, consumiendo la API del backend bajo `/api/` mediante proxy de Vite. La fase entrega la infraestructura de la SPA y **22 pantallas base navegables**: 19 páginas de menú (20 ítems de menú, pero «Mis estudios en análisis» del Bioinformático es tab dentro de Bandeja, no página aparte) + Login + 2 detalle (Transportista Parada, Bioinformático Variantes), sin lógica de negocio, listas para que las features posteriores conecten endpoints reales.
 
@@ -145,6 +145,9 @@
     - Transportista: Historial, Perfil → vistas en bottom nav de `TransportistaLayout` (mismo archivo `Recorrido`)
     - Bioinformático: **Mis estudios en análisis** → sección/tab dentro de `Bio_Bandeja` (no tiene .dc.html propio); Informados **SÍ tiene .dc.html propio** (`Bio_Informados.dc.html`)
   - **Total pantallas base Fase 4:** 20 menú + Login + 2 detalle (`Transportista_Parada`, `Bio_Variantes`) = **22 pantallas navegables (rutas/vistas)**. El total cuenta **rutas/vistas**, no archivos del prototipo, porque Bio y Transportista agrupan varias vistas por archivo (ej. `Bio_Bandeja` cubre 2 vistas de menú + 1 sección interna; `Bio_Informados` es 1 vista; `Transportista_Ruta` cubre 3 vistas en bottom nav). **Justificación «Mis estudios en análisis»:** en `Bio_Bandeja.dc.html` es una sección dentro de la misma página (no archivo separado), con su propia tabla y acción «Registrar variantes»; se implementa como tab/sección dentro del componente `Bandeja.tsx`, sin ruta propia.
+
+## Fix de la capa de integración (2026-11-19)
+Por instrucción del usuario del 2026-11-19 se incorpora a esta etapa el **fix de la capa de integración**: conexión de SNOMED, CDSS, Apigen, Familiograma, Obras sociales y FedEx a las APIs reales con las credenciales del Grupo 4, tests aislados de la red y regla del `.env` (WBS t-3-1-8). No cambia el frontend ni las reglas de dominio. Detalle, verificación y pendientes: `plans/features/integraciones/plan-fix-capa-integracion-apis-reales.md`. Revisión: revisor-backend y revisor-calidad APROBADO.
 
 ## Cierre de seguimiento
 - [x] Documentación e índice global actualizados con evidencia (`sistema/app/docs/README.md`, `sistema/app/plans/plan-global-implementacion.md`)
