@@ -1,5 +1,5 @@
 """Consultas reutilizables del módulo logística (fase 10). Sin mutaciones."""
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Prefetch, Q
 
 from extracciones.models import Muestra
 
@@ -45,17 +45,53 @@ def lotes_abiertos():
             .order_by("fecha_creacion", "id_sample_set"))
 
 
+_PATOLOGIAS_DEL_ESTUDIO = "id_turno__id_estudio__investiga_set__id_patologia"     # es_pompe_urgente (E19)
+
+
 def muestras_recibidas():
+    """Paginable: el prefetch de patologías se ejecuta solo sobre la página (Pompe urgente sin N+1)."""
     return (Muestra.objects.select_related(*_MUESTRA_RELACIONES)
+            .prefetch_related(_PATOLOGIAS_DEL_ESTUDIO)
             .filter(estado_logistico=Muestra.EstadoLogistico.RECIBIDA)
             .order_by("-fecha_llegada_central", "-id_muestra"))
 
 
-def sample_sets():
+# CT (fase 10): etapas del envío para filtrar en el servidor; reflejan las dimensiones independientes del lote
+# (ajuste 24) en el orden de V13–V14 y no agregan estados de dominio. «autorizados» agrupa todas las etapas
+# posteriores a la Autorización del Ministerio (vista de envíos del Administrativo).
+_EN_VIAJE = Muestra.EstadoLogistico.EN_VIAJE_FACILITY
+_CON_AUTORIZACION = Q(fecha_autorizacion_ministerio__isnull=False)
+FILTROS_ETAPA = {
+    "pendiente_autorizacion": Q(fecha_autorizacion_ministerio__isnull=True),
+    "autorizados": _CON_AUTORIZACION,
+    "autorizado": _CON_AUTORIZACION & Q(sellado=False),
+    "sellado": Q(sellado=True, id_retiro_fedex__isnull=True),
+    "retiro_programado": Q(id_retiro_fedex__isnull=False) & ~Q(localizacion=_EN_VIAJE),
+    "en_viaje": Q(localizacion=_EN_VIAJE),
+}
+
+
+def _sample_sets_con_muestras():
     return (SampleSet.objects.annotate(cantidad=Count("muestras"))
             .prefetch_related(Prefetch("muestras", queryset=Muestra.objects.select_related(*_MUESTRA_RELACIONES)
-                                       .prefetch_related("id_turno__id_estudio__investiga_set__id_patologia")))
-            .order_by("-fecha_creacion", "-id_sample_set"))
+                                       .prefetch_related(_PATOLOGIAS_DEL_ESTUDIO))))
+
+
+def sample_sets(etapa: str | None = None):
+    """Orden estable (más nuevo primero, desempate por id). El prefetch se ejecuta solo sobre la página."""
+    consulta = _sample_sets_con_muestras()
+    if etapa is not None:
+        consulta = consulta.filter(FILTROS_ETAPA[etapa])
+    return consulta.order_by("-fecha_creacion", "-id_sample_set")
+
+
+def sample_set(id_lote):
+    return _sample_sets_con_muestras().filter(pk=id_lote).first()
+
+
+def resumen_sample_sets() -> dict[str, int]:
+    """Cantidad de lotes por etapa en una sola consulta (los contadores no dependen de la página)."""
+    return SampleSet.objects.aggregate(**{etapa: Count("pk", filter=filtro) for etapa, filtro in FILTROS_ETAPA.items()})
 
 
 def lotes_pendientes_de_autorizacion():

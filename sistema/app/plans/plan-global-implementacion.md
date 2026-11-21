@@ -39,6 +39,7 @@ Módulos externos (PDF) frente al nivel 0:
 - FedEx (API 10): el core envía día, hora y lugar, y FedEx devuelve una URL de estado. ESC-21 dice que el Administrativo entrega a FedEx la URL del Sample set. Se adopta el contrato de la API y la diferencia se señala para revisar ESC-21.
 - Recorridos (API 9): es deseable (P-11). La Orden del día sigue siendo fija para el Transportista.
 - Sin API entre las 10: Ministerio, Facility de secuenciación y Bot de mensajería. Se implementan como simuladores internos (WBS t-3-11-7/9/10).
+- Chatbot (S20, ESC-34, Análisis §2.9, zona 29): es Firme y no tiene fase asignada. Se consulta al usuario en 12 §3.6 (2026-11-21).
 
 Modelo físico v1.3 frente al nivel 0:
 - obra_social.porcentaje_cobertura y pago.porcentaje_cobertura chocan con P-06.
@@ -73,7 +74,8 @@ Las funciones que dependen de un stub muestran claramente que el dato es simulad
 
 Notas fases en curso
 - 02 Modelo de dominio: completo y aprobado; incluye O26, historia por entidad, E18/E19 y concurrencia de turnos. Evidencia en features/completar-modelo-dominio.md; los P-xx permanecen en sus fases funcionales.
-- 10 Logistica: models definidos y primitiva de integridad de lotes; servicios funcionales pendientes.
+- 10 Logística: código aprobado el 2026-11-21 (`revisor-backend` iteración 3 y `revisor-calidad` iteración 3). Falta el recorrido manual en un día hábil y la sincronización del WBS t-3-8 para pasar a aprobado. Antes de aplicar las migraciones `logistica/0003` y `0004` en el Postgres compartido hay que avisar al equipo.
+- 06, 07, 08 y 12: planes redactados y aprobados por `revisor-calidad` el 2026-11-21. Quedan bloqueados por las decisiones del usuario de §3 de cada plan.
 
 **Actualización WBS Fase 01 (2026-11-14):** fase marcada s: "hecho" con h: "2026-11-14" al quedar APROBADO por revisor-calidad (iteración 2). t-3-1-5: «React + Vite» anotado (2026-11-07). t-3-11: hojas reescritas para 10 APIs del PDF con clientes Avisos/Chatbot/Recorridos + Ministerio/Facility/Bot como simuladores internos. Divergencias documentadas con prevalencia nivel 0.
 

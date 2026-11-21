@@ -1,0 +1,175 @@
+# Plan — Fase 07 estudios (WBS t-3-5)
+
+**Objetivo:** alta del Estudio por el Médico tratante, con backend y las pantallas Medico_AltaEstudio, Medico_MisEstudios y Gerente_Catalogo. Incluye:
+- Patologías y Genes obligatorios y adicionales (D-12, CT-02);
+- Hallazgos secundarios (D-13);
+- «Estudios de mis pacientes» (D-15);
+- el catálogo de Patologías del Gerente médico.
+
+Criterios de terminado:
+- servicios y endpoints de §1 con sus tests en verde;
+- pantallas conectadas, con build y lint OK;
+- recorrido manual comparado con el prototipo;
+- `revisor-backend` y `revisor-calidad` en APROBADO.
+
+**Análisis:** consulta a `analista-requerimientos` del 2026-11-21. Abarca:
+- LEL v3.2: O01, O05, O11, O20, O23, O24, O40, S08, V02, V20 y E01–E03;
+- Escenarios v1.1: ESC-06, 08, 09, 29, 53–56, 67, 68 y 73;
+- DECISIONES v1.9: D-01, D-10, D-12, D-13, D-15, D-23 y D-26; P-04, P-05, P-14, P-19, P-21, P-22 y P-33;
+- ACLARACIONES §§3, 4 y 6, y Análisis v1.1 §2.3.
+
+No se puede certificar el formato, porque faltan `download.pdf` y EBNF.
+
+**Skills aplicadas:** `.claude/skills/django-ninja-api/` (backend), `react-feature-ui` y `ninja-react-contract` (frontend).
+
+**Estado:** pendiente. El plan está redactado y fue aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Queda **bloqueado por las decisiones de §3**.
+
+## Contexto
+Hoy `estudios` tiene:
+- los modelos `Estudio`, `Patologia`, `Gen`, `Sintoma`, `Incluye`, `CambioDeEstado`, `Reanalisis` y sus relaciones;
+- `estados.py` y `reglas.py`.
+
+Tiene también estos servicios:
+- `_transicionar_estudio`;
+- `tomar_estudio` (fase 11);
+- `configurar_sintomas_patologia`;
+- `_sincronizar_genes_obligatorios` y `_quitar_gen_adicional`;
+- `registrar_variante`;
+- `buscar_sintomas`.
+
+No hay servicio de alta del Estudio ni endpoints del Gerente. El historial del Paciente (ESC-29, Paciente_Historial) ya lo implementó la fase 11 y no se duplica.
+
+## 1. Alcance
+| Operación | Actor | Regla | Referencias |
+|---|---|---|---|
+| Alta del Estudio | Médico tratante, y nadie más | Selecciona al Paciente (V02 p.1, ESC-06 ep. 1). Qué Pacientes puede seleccionar depende de §3.5 y, hasta decidirlo, no se fija. El Estudio queda en **Creado** (E01) con `CambioDeEstado`. Un Paciente puede tener varios | V02, O01 I1/I16, R-01, ESC-06/53–55 |
+| Patologías del Estudio | El sistema | Ver detalle abajo | D-10, D-23, D-01, O01 I13, O11 |
+| Genes obligatorios | El sistema, con Bioinformática API (módulo 5 «Apigen») | Ver detalle abajo | D-12, O05 I8/I16, V02 p.3–7 |
+| Integridad en el backend | El sistema | Rechaza el guardado sin los Genes obligatorios, también si la solicitud llega directo a la API | CT-02, ESC-68, CA-03 |
+| Genes adicionales | Médico tratante | Opcionales. Su origen no está documentado (§3) | O01 I11, ESC-53/55 |
+| Hallazgos secundarios | Médico tratante activa o desactiva; El sistema incorpora el conjunto | Ver detalle abajo | D-13, O23, ESC-54/55/67, CA-04 |
+| Estudios de mis pacientes | Médico tratante | Cambia la etiqueta, no los permisos. Muestra los estados con las etiquetas de N-01. La descarga del Informe queda limitada al Médico solicitante (D-26). El alcance exacto está en §3 | D-15, ESC-73, O40 I3, N-01 |
+| Catálogo de Patologías | Gerente médico | Define o modifica el Síntoma cardinal (uno solo, ajuste 19) y los secundarios. Ya existe el servicio `configurar_sintomas_patologia`; falta el endpoint | S08 I1–I4, O11, ESC-08/09/56 |
+| Retiro de una Patología | — | No se implementa sin decisión (P-21, §3). No se borran Genes automáticamente | P-21 |
+| Reanálisis | — | Es Firme como funcionalidad (V20), pero quién lo inicia, cómo se eligen los Genes, el costo y el estado están pendientes (P-05, P-14). **No se expone endpoint** | V20 |
+
+**Patologías del Estudio**
+- Se incorporan a partir de la Patología sospechada que devuelve el CDSS, sin selección manual.
+- Solo las cinco de D-01.
+- De dónde salen: P-19 (§3).
+
+**Genes obligatorios**
+- Se incluyen todos los Genes de cada Patología incluida y no se pueden desmarcar.
+- Un Gen compartido sigue obligatorio mientras otra Patología lo requiera.
+
+**Hallazgos secundarios**
+- Solicitud global del conjunto completo, sin elegir genes uno por uno.
+- Solicitarlos no equivale a hallazgos encontrados.
+- Al desactivarla se conservan los Genes requeridos por las Patologías.
+- El catálogo es P-22 y el costo es P-04: no se calcula precio en el alta.
+
+Las transiciones de Creado a Por pagar o a Pendiente de autorización son de la fase 08 (Presupuesto y modalidad).
+
+Responsables de cada dato:
+- el catálogo de Patologías y sus Síntomas es del Gerente médico (S08);
+- la Patología sospechada viene del CDSS (D-23);
+- la relación entre Genes y Patologías viene de Bioinformática API, el módulo 5 «Apigen» (O05);
+- la terminología viene de SNOMED (D-09).
+
+## 2. Estados
+- La fase solo crea el Estudio en **Creado** (E01) y registra el `CambioDeEstado`.
+- El resto de los estados solo se muestra, con las etiquetas de N-01. Eso incluye los cuatro de la Facility de secuenciación, que no se simplifican.
+
+## 3. Decisiones que necesito del usuario (bloquean la implementación)
+Las opciones las propuso `analista-requerimientos`. Ninguna está decidida.
+1. **P-19, origen de las Patologías:**
+   - (a) reutilizar el Diagnóstico presuntivo del alta del Paciente (fase 06);
+   - (b) volver a consultar al CDSS.
+
+   Cero o varias coincidencias se tratan igual que en la fase 06.
+2. **P-21, retiro de una Patología:**
+   - (a) no permitirlo en esta fase;
+   - (b) permitirlo conservando los Genes como adicionales;
+   - (c) permitirlo quitando los Genes que dejan de ser obligatorios.
+3. **P-22 y P-04, Hallazgos secundarios:**
+   - (a) tomar el conjunto de Apigen sin precio;
+   - (b) esperar al PO.
+4. **P-33:** si el catálogo del Gerente usa los SCTID de SNOMED. El modelo hoy lo supone.
+5. **Sin ID** (se registran como P-xx nuevos en `DECISIONES.md` al decidirse):
+   - **Origen del catálogo de Genes adicionales:**
+     - (a) la búsqueda de Apigen;
+     - (b) un catálogo local.
+   - **Alcance de «Estudios de mis pacientes»** (D-26 dice que no lo resuelve). Abarca también qué Pacientes puede seleccionar el Médico al dar de alta un Estudio y a cuáles puede asignar un Cupón (fase 08):
+     - (a) los Estudios que solicitó el Médico; cualquier Paciente existente es seleccionable;
+     - (b) los Estudios de los Pacientes que él dio de alta; solo esos son seleccionables.
+   - **Si el Gerente médico puede crear Patologías fuera de las cinco de D-01** (ESC-08 lo permite) **y si puede quitar Síntomas** (la maqueta lo ofrece y ningún escenario lo respalda).
+
+     D-01 sigue vigente («no inventar otras enfermedades»): habilitar Patologías nuevas requiere modificar D-01, no solo interpretar ESC-08.
+6. **`Estudio.modalidad_economica` obligatorio:** la modalidad se elige después del Presupuesto (O24 I4).
+   - (a) permitir que quede nula con una migración (CT);
+   - (b) fijar un valor provisorio. Si se elige, hay que garantizar que no se lo interprete como una elección del Paciente (O24 I4–I6).
+
+   La fase 08 depende de esta decisión.
+
+## 4. Divergencias registradas (prevalece el nivel 0)
+1. `Estudio.modalidad_economica` es obligatorio en el modelo, en contra de O24 I4 (§3.6).
+2. `Incluye` no marca qué Genes vienen de los Hallazgos secundarios, así que ESC-67 no puede retirarlos con seguridad. Hace falta un campo nuevo (CT, con migración).
+3. `Reanalisis` no tiene campos ni reglas (P-05, P-14). No se le agregan campos por inferencia.
+4. Gerente_Catalogo muestra las cinco Patologías fijas y ofrece «Quitar» Síntoma. ESC-08 sí da de alta una Patología.
+5. Medico_AltaEstudio manda el Estudio a la bandeja del Administrativo. El catálogo de esa bandeja es P-23 (fase 12).
+6. Medico_MisEstudios descarga el Informe. D-26 lo limita al Médico solicitante.
+
+## 5. Excepciones (escenarios independientes, D-04)
+- ESC-68: rechazo sin Genes obligatorios. Es la alternativa de ESC-06 y 53–55.
+- ESC-67: exclusión de los Hallazgos secundarios. Es la alternativa de ESC-54 y 55.
+
+La falla de Apigen o del CDSS es CT (503/502). Las respuestas con cero o varias coincidencias quedan en P-19.
+
+## Checklist de pasos
+- [x] Consulta a `analista-requerimientos` (2026-11-21).
+- [x] Plan redactado.
+- [ ] Decisiones del usuario sobre §3.
+- [x] Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21).
+- [ ] Migración, si se decide: `modalidad_economica` nula y la marca de origen en `Incluye`.
+- [ ] Servicios:
+  - `crear_estudio`, con `requiere_rol(MEDICO_TRATANTE)`, Genes obligatorios mediante `_sincronizar_genes_obligatorios`, adicionales, Hallazgos secundarios y `CambioDeEstado`;
+  - listado «Estudios de mis pacientes» en `queries.py`;
+  - endpoints del catálogo del Gerente.
+- [ ] Endpoints con schemas explícitos y checklist por endpoint.
+- [ ] Pantallas Medico_AltaEstudio, Medico_MisEstudios y Gerente_Catalogo conectadas.
+- [ ] Tests:
+  - caso feliz;
+  - 403 por rol;
+  - 404 por un Estudio ajeno (y por un Paciente no seleccionable, según §3.5);
+  - 422;
+  - ESC-68 directo contra la API (CT-02);
+  - ESC-67;
+  - Gen compartido;
+  - Apigen y CDSS en stub;
+  - 503.
+- [ ] `revisor-backend` y luego `revisor-calidad` en APROBADO.
+
+## Archivos que toca
+- sistema/app/estudios/: services.py, controller.py, schemas.py, queries.py, reglas.py, tests.py y migrations/ (si se decide)
+- sistema/app/integraciones/apigen/ y sistema/app/integraciones/cdss/
+- sistema/frontend/src/pages/medico/AltaEstudio.tsx, medico/MisEstudios.tsx y gerente/Catalogo.tsx; services/ y types/
+- sistema/DECISIONES.md (solo para registrar los P-xx nuevos de §3.5)
+
+## Cómo se verifica
+- Tests: `poetry run python manage.py test --settings=config.test_settings`, más `makemigrations --check --dry-run`.
+- Frontend: `npm run typecheck`, `npm run lint` y `npm run build`.
+- Checklist: `.claude/skills/django-ninja-api/recursos/checklist_endpoint.md`, completo por endpoint.
+- Revisión: `revisor-backend`, con iteraciones hasta APROBADO, y después `revisor-calidad`.
+- Criterios: sistema/app/docs/guias/revision.md.
+
+## Notas
+- La fase 06 (Paciente con su Diagnóstico presuntivo) y la fase 07 se condicionan mutuamente:
+  - V01 necesita el catálogo de esta fase;
+  - el alta del Estudio necesita al Paciente.
+
+  Ver la fase 06, §3.8.
+- Ninguna migración se aplica a la base PostgreSQL compartida sin avisar al equipo.
+
+## Cierre de seguimiento
+- [ ] Documentación e índice global actualizados con evidencia.
+- [ ] WBS compartido sincronizado (t-3-5), sin cambiar responsables ni plazos.

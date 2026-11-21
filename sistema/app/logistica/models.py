@@ -61,6 +61,8 @@ class SampleSet(Auditable):
     # Fase 10 (CT): id del retiro que devuelve FedEx (para consultar el estado, D-24) y momento en
     # que se asoció la Autorización del Ministerio (V13). Con Autorización el lote no admite Muestras.
     id_retiro_fedex = models.CharField(max_length=100, null=True, blank=True)
+    # CT (fase 10, skill §11): el retiro lo devolvió el stub de FedEx (URL ficticia); se expone al frontend.
+    retiro_fedex_simulado = models.BooleanField(default=False)
     fecha_autorizacion_ministerio = models.DateTimeField(null=True, blank=True)
     # CT: momento en que el lote quedó en condiciones de envío (completo o con Pompe urgente evaluado al armar;
     # zona 10). Desde ahí el lote no admite Muestras y el CSV coincide con su contenido.

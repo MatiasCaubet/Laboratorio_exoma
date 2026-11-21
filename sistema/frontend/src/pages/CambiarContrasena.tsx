@@ -1,6 +1,7 @@
 import { Card, SectionHeader, PasswordInput, Button } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useState } from 'react';
+import { validarContrasenaCliente, AYUDA_CONTRASENA } from '@/services/password';
 
 export function CambiarContrasena() {
   const { user, cambiarContrasena } = useAuth();
@@ -23,8 +24,9 @@ export function CambiarContrasena() {
       return;
     }
 
-    if (newPassword.length < 8) {
-      setError('La contraseña debe tener al menos 8 caracteres');
+    const errorContrasena = validarContrasenaCliente(newPassword);
+    if (errorContrasena) {
+      setError(errorContrasena);
       return;
     }
 
@@ -97,7 +99,7 @@ export function CambiarContrasena() {
             required
             disabled={loading}
             autoComplete="new-password"
-            helperText="Mínimo 8 caracteres"
+            helperText={AYUDA_CONTRASENA}
             showToggle
           />
           <PasswordInput

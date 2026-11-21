@@ -17,24 +17,21 @@ def listar_especialidades(request):
     return services.listar_especialidades()
 
 
-@router.post("/registro/medico", auth=None, response={201: schemas.UsuarioOut, 400: dict, 409: dict, 422: dict})
+@router.post("/registro/medico", auth=None, response={201: schemas.UsuarioOut, 422: dict})
 def registrar_medico(request, payload: schemas.RegistroMedicoIn):
-    """Autoregistro público de Médico tratante (ESC-01)."""
+    """Autoregistro público de Médico tratante (ESC-01).
+
+    Al registrarse queda con sesión iniciada (criterio técnico derivado: ESC-01 no
+    exige aprobación previa y acepta la matrícula declarada).
+    """
     if check_csrf(request) is not None:
         raise HttpError(403, "CSRF inválido o ausente")
     try:
         usuario = services.registrar_medico(payload)
     except ValidationError as exc:
-        # Validaciones de negocio (especialidades inválidas, datos requeridos)
-        return 422, {"detail": exc.messages}
-    except Exception as exc:
-        # Duplicados de login/email (IntegrityError capturado en service)
-        msg = str(exc)
-        if 'login' in msg.lower() or 'usuario' in msg.lower():
-            return 409, {"detail": "El login ya está en uso"}
-        if 'email' in msg.lower() or 'correo' in msg.lower():
-            return 409, {"detail": "El email ya está registrado"}
-        return 400, {"detail": msg}
+        # Datos inválidos, contraseña débil, especialidades inexistentes o duplicados
+        return 422, {"detail": " ".join(exc.messages)}
+    auth_login(request, usuario)
     return 201, usuario
 
 
@@ -65,7 +62,7 @@ def cambiar_contrasena(request, payload: schemas.CambiarContrasenaIn):
     try:
         user = services.cambiar_contrasena(request.auth, payload.password_actual, payload.password_nueva)
     except ValidationError as exc:
-        return 422, {"detail": exc.messages}
+        return 422, {"detail": " ".join(exc.messages)}
     update_session_auth_hash(request, user)
     return 200, {}
 
@@ -76,7 +73,7 @@ def csrf_token(request):
     return {"detail": "csrf cookie set"}
 
 
-@router.get("/perfil", response={200: schemas.PerfilPacienteOut, 403: dict})
+@router.get("/perfil", response={200: schemas.PerfilPacienteOut, 403: dict, 422: dict})
 def obtener_perfil(request):
     """Obtiene el perfil del paciente autenticado (solo rol paciente)."""
     try:
@@ -84,7 +81,7 @@ def obtener_perfil(request):
     except services.PermisoDenegado as exc:
         return 403, {"detail": str(exc)}
     except ValidationError as exc:
-        return 422, {"detail": exc.messages}
+        return 422, {"detail": " ".join(exc.messages)}
     return 200, perfil
 
 
@@ -102,5 +99,5 @@ def actualizar_perfil(request, payload: schemas.PerfilPacienteIn):
     except services.PermisoDenegado as exc:
         return 403, {"detail": str(exc)}
     except ValidationError as exc:
-        return 422, {"detail": exc.messages}
+        return 422, {"detail": " ".join(exc.messages)}
     return 200, perfil

@@ -12,3 +12,4 @@ export { StatePill } from './StatePill';
 export { Chip } from './Chip';
 export { SectionHeader } from './SectionHeader';
 export { Alert } from './Alert';
+export { Paginador } from './Paginador';

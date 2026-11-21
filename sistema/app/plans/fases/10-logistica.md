@@ -19,7 +19,7 @@ Criterios de terminado:
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` para el backend; `react-feature-ui` y `ninja-react-contract` para el frontend.
 
-**Estado:** implementado y sin revisar. El plan está aprobado (usuario y `revisor-calidad`, iteración 2, 2026-11-17). Se mergeó a `development` el 2026-11-18 para que lo continúe otro integrante. Ver «Pendiente para continuar».
+**Estado:** código aprobado (`revisor-backend` iteración 3 y `revisor-calidad` iteración 3, 2026-11-21). La fase sigue **en curso** hasta hacer y registrar el recorrido manual en un día hábil (la Orden del día y la recogida exigen un día de lunes a viernes) y sincronizar el WBS t-3-8. El plan está aprobado (usuario y `revisor-calidad`, iteración 2, 2026-11-17). Se mergeó a `development` el 2026-11-18 para que lo continúe otro integrante. Ver «Pendiente para continuar».
 
 ## Pendiente para continuar (2026-11-18)
 Estado del código: backend, frontend, migración `logistica/0003` y tests (130 OK, 3 omitidos que requieren PostgreSQL). Lint y build del frontend OK.
@@ -32,16 +32,16 @@ Estado del código: backend, frontend, migración `logistica/0003` y tests (130 
      4. Correr `consultar_retiros_fedex` una vez alcanzada la fecha del retiro.
      5. Verificar que lote, Muestras y Estudios queden en «En viaje a la Facility de secuenciación».
    - Comparar cada pantalla con `Transportista_Ruta`, `Transportista_Parada`, `Admin_Muestras` y `Admin_Envios`.
-2. **Revisión técnica con `revisor-backend`**, hasta APROBADO. Pasarle la salida real de `poetry run python manage.py test --settings=config.test_settings`, `makemigrations --check --dry-run`, `npm run lint` y `npm run build`.
-3. **Compuerta final con `revisor-calidad`**, con el último informe de `revisor-backend`.
-4. **Cierre:**
+2. **[Hecho 2026-11-21] Revisión técnica con `revisor-backend`**: iteración 1 NO APROBADO (7 hallazgos) e iteración 2 APROBADO. Pasarle la salida real de `poetry run python manage.py test --settings=config.test_settings`, `makemigrations --check --dry-run`, `npm run lint` y `npm run build`.
+3. **Compuerta final con `revisor-calidad`**, con el último informe de `revisor-backend`. En curso: la iteración 1 dio NO APROBADO porque un lote listo sin Autorización se mostraba como «Esperando completar». Se corrigió con `listo_envio`, `fecha_listo_envio`, el motivo de Pompe persistido y el test `test_v13_lote_listo_sin_autorizacion_y_motivo_pompe_persistido`.
+4. **Cierre** (2026-11-21: ya están hechos `modelo_datos.md` «Nota fase 10», los CT de `app/AGENTS.md` y la nota en el plan de Luciano Varalli; faltan el recorrido manual, el plan global y el WBS):
    - Marcar la checklist y el estado de este plan.
    - Pasar la fila 10 de `plans/plan-global-implementacion.md` a aprobado.
    - Documentar en `docs/guias/modelo_datos.md` los campos nuevos de `SampleSet` y las transiciones de D-24.
    - Agregar a `app/AGENTS.md` los CT de esta fase (lote más antiguo primero, comandos de simulación, stub de FedEx sin estado).
    - Agregar en `plans/features/plan-logistica-luciano-varalli.md` una nota que remita a este plan.
    - Sincronizar el WBS t-3-8-1 a t-3-8-5 sin cambiar responsables ni plazos.
-5. **Antes de aplicar `logistica/0003` en el Postgres compartido**, avisar al equipo. Solo agrega campos nulos.
+5. **Antes de aplicar `logistica/0003` y `logistica/0004` en el Postgres compartido**, avisar al equipo. La 0003 solo agrega campos nulos; la 0004 agrega el booleano NOT NULL `retiro_fedex_simulado` con default `False`.
 
 ## Contexto
 La fase figuraba «en curso», pero solo estaban hechos los modelos y la primitiva de integridad de lotes (`logistica/integridad.py`, trabajo de Luciano Varalli, plan `plans/features/plan-logistica-luciano-varalli.md`). Los 7 servicios lanzaban `NotImplementedError`. Los 4 endpoints no controlaban el rol y usaban fechas como `str`. Había 8 tests en skip. Las pantallas eran maquetas.
@@ -121,6 +121,8 @@ La fase figuraba «en curso», pero solo estaban hechos los modelos y la primiti
 - `fecha_autorizacion_ministerio`
 - `fecha_listo_envio`
 
+La migración `logistica/0004` (corrección post-review, iteración 1) agrega `retiro_fedex_simulado` (booleano, default `False`): conserva la marca `simulado` del retiro que devuelve el stub de FedEx y la expone en `SampleSetOut` (skill §11, CT).
+
 **Transiciones**
 - `extracciones/integridad.py::_transicionar_muestra`:
   - agrega RECIBIDA→EN_VIAJE_FACILITY (D-24);
@@ -134,12 +136,18 @@ La fase figuraba «en curso», pero solo estaban hechos los modelos y la primiti
 - lotes en condiciones de envío o autorizados;
 - Muestras insuficientes (P-37).
 
+Distingue los rechazos con dos subclases de `ErrorDeDominio`: `MuestraYaAsignada` (CT-04) y `LoteSinCapacidad` (sellado, lleno o congelado; CT-05). El armado prueba el lote siguiente solo ante `LoteSinCapacidad`, saltea la Muestra ante `MuestraYaAsignada` y abre un lote nuevo con `_abrir_lote_para`, que relee la Muestra bajo bloqueo y no crea un Sample set vacío si ya tiene lote.
+
 ### Servicios, consultas y comandos
 - **`logistica/services.py`** (reescrito; reciben `actor` y usan `requiere_rol`):
   - Transportista: `orden_del_dia`, `registrar_recogida`, `registrar_llegada`.
   - Internos, sin endpoint: `_armar_sample_sets`, `_marcar_si_listo`, `solicitar_autorizacion_ministerio`, `actualizar_retiro_fedex`.
-  - Administrativo: `muestras_recibidas`, `sample_sets`, `registrar_sellado`, `programar_retiro`, `obtener_csv`, `obtener_autorizacion_pdf`.
-- **`logistica/queries.py`** (reescrito; incluye `lote_de_estudio`).
+  - Administrativo: `muestras_recibidas`, `sample_sets(etapa)`, `resumen_sample_sets`, `registrar_sellado`, `programar_retiro`, `obtener_csv`, `obtener_autorizacion_pdf`. Los listados devuelven QuerySets ordenados; `registrar_sellado` y `programar_retiro` devuelven el lote releído con `queries.sample_set(id)`.
+  - Errores inesperados del Ministerio en el `on_commit` de la llegada se registran con `logger.exception` y no se propagan; el lote queda para `reintentar_autorizaciones_ministerio`.
+  - `programar_retiro` rechaza una URL de estado de FedEx que no sea `https` con `IntegracionRechazada` (502), antes de guardar.
+- **`logistica/queries.py`** (reescrito; incluye `lote_de_estudio`, `sample_set`, `resumen_sample_sets` y `FILTROS_ETAPA`). Las Muestras de los listados precargan `id_turno__id_estudio__investiga_set__id_patologia`.
+- **`logistica/reglas.py`** (CT): reglas puras sobre objetos precargados, sin consultas propias. Franja de retiro (`en_franja_de_retiro`, única definición que usan el schema y el servicio), Pompe urgente por Muestra y por lote, y origen del lote. Los schemas las aplican en `resolve_*`, así los derivados se calculan solo sobre la página.
+- **CT (etapas del filtro):** `pendiente_autorizacion` (sin Autorización), `autorizados` (con Autorización, todas las etapas siguientes), `autorizado` (con Autorización y sin sellar), `sellado` (sin retiro), `retiro_programado` (con retiro, no en viaje), `en_viaje`. Reflejan las dimensiones independientes del lote (ajuste 24) y no agregan estados de dominio.
 - **Comandos** (`logistica/management/commands/`):
   - `cargar_orden_del_dia`: simulación de P-26.
     - Valida que la fecha caiga de lunes a viernes.
@@ -157,7 +165,8 @@ Reemplazan a los 4 anteriores, que no tenían clientes.
 | POST `/recogidas` `{id_centro, muestras}` | Transportista | 201 |
 | POST `/llegadas` | Transportista | 201 |
 | GET `/muestras-recibidas` | Administrativo | 200, paginado |
-| GET `/sample-sets` | Administrativo | 200, paginado |
+| GET `/sample-sets?etapa=` | Administrativo | 200, paginado; `etapa` opcional (422 si no es válida) |
+| GET `/sample-sets/resumen` | Administrativo | 200, cantidades por etapa |
 | GET `/sample-sets/{id}/csv` | Administrativo | 200 `text/csv` |
 | GET `/sample-sets/{id}/autorizacion.pdf` | Administrativo | 200 `application/pdf` |
 | POST `/sample-sets/{id}/sellado` | Administrativo | 200 |
@@ -190,11 +199,12 @@ Criterios comunes a todos los endpoints:
 | POST `/recogidas` | Transportista; Centro de su Orden de hoy | `atomic` + `select_for_update` en `_transicionar_muestra` | 401, 403, 404, 400, 409, 422 | `test_esc19_*`, `test_recogida_parcial_ct`, `test_muestra_de_otro_centro_400`, matriz | V10, E07→E08 |
 | POST `/llegadas` | Transportista; sus Muestras | `atomic`; armado bajo bloqueo del lote; autorización `on_commit` | 401, 403, 409 | `test_esc20_*`, `test_esc44_*`, `test_esc45_*`, `test_esc71_*`, `test_esc72_*`, `test_p24_*`, `test_p37_*`, matriz | V11–V13, D-18, D-08 |
 | GET `/muestras-recibidas` | Administrativo | Lectura | 401, 403 | flujo HTTP, matriz | V12 paso 5 |
-| GET `/sample-sets` | Administrativo | Lectura | 401, 403 | flujo HTTP, matriz | O35 I22 |
+| GET `/sample-sets` | Administrativo | Lectura; filtro por etapa en el servidor, orden estable | 401, 403, 422 | flujo HTTP, matriz, `test_filtro_por_etapa_*`, `test_listado_marca_pompe_*` | O35 I22 |
+| GET `/sample-sets/resumen` | Administrativo | Lectura; una consulta agregada | 401, 403 | `test_filtro_por_etapa_*` | O35 I22 (CT) |
 | GET `/sample-sets/{id}/csv` | Administrativo | Lectura | 401, 403, 404 | flujo HTTP, matriz | V13, O45 |
 | GET `/sample-sets/{id}/autorizacion.pdf` | Administrativo | Lectura | 401, 403, 404 | flujo HTTP, matriz | V13 |
 | POST `/sample-sets/{id}/sellado` | Administrativo | `select_for_update`; requiere Autorización | 401, 403, 404, 409 | `test_d27_*`, flujo HTTP, matriz | D-27, R-04 |
-| POST `/sample-sets/{id}/retiro` | Administrativo | `select_for_update`; requiere sellado; un único retiro | 401, 403, 404, 409, 422 | `test_esc21_*`, flujo HTTP, matriz 422 | ESC-21, V14, D-24 |
+| POST `/sample-sets/{id}/retiro` | Administrativo | `select_for_update`; requiere sellado; un único retiro; URL de estado solo `https` | 401, 403, 404, 409, 422, 502 | `test_esc21_*`, `test_d24_*`, flujo HTTP, matriz 422 | ESC-21, V14, D-24 |
 
 ## 3. Frontend (`sistema/frontend/src`)
 - **Servicios y tipos:** `services/logistica.ts`, más los tipos en `types/index.ts`.
@@ -286,8 +296,13 @@ Criterios comunes a todos los endpoints:
 
 **Revisión:** `revisor-backend` hasta APROBADO y después `revisor-calidad`. Criterio: `sistema/app/docs/guias/revision.md`.
 
+### CT del motivo Pompe urgente de un lote (2026-11-21)
+`reglas.lote_pompe_urgente` deduce que un lote salió por Pompe urgente cuando tiene `fecha_listo_envio` y menos de 10 Muestras. La deducción vale mientras ninguna Muestra salga de un lote listo. Si se implementa algo que quite Muestras de un lote (por ejemplo la Muestra inutilizable, P-17), hay que persistir el motivo de salida en lugar de deducirlo.
+
 ### Despliegue de la migración
 `logistica/0003` solo agrega campos nulos, así que no necesita una consulta previa. No se aplica contra el Postgres compartido sin avisar al equipo.
+
+`logistica/0004` (revisión técnica del 2026-11-21) agrega `SampleSet.retiro_fedex_simulado`, un booleano NOT NULL con default `False`. En PostgreSQL las filas existentes toman el default. Tampoco se aplica contra el Postgres compartido sin avisar al equipo.
 
 ## Notas
 - **Pendientes visibles:**

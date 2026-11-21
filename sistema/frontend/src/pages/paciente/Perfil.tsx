@@ -1,6 +1,7 @@
 import { Card, SectionHeader, Input, PasswordInput, Button, Tag } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useState, useEffect } from 'react';
+import { validarContrasenaCliente, AYUDA_CONTRASENA } from '@/services/password';
 
 export function Perfil() {
   const { obtenerPerfil, actualizarPerfil, cambiarContrasena } = useAuth();
@@ -30,7 +31,8 @@ export function Perfil() {
   const [pwdSuccess, setPwdSuccess] = useState('');
   const [pwdLoading, setPwdLoading] = useState(false);
 
-  // Load profile on mount
+  // Carga el perfil una sola vez al montar: obtenerPerfil es estable (useCallback en useAuth),
+  // así que refreshUser() no vuelve a pisar lo que el paciente está escribiendo.
   useEffect(() => {
     const cargarPerfil = async () => {
       try {
@@ -52,12 +54,22 @@ export function Perfil() {
     e.preventDefault();
     setError('');
     setSuccess('');
-    setSaving(true);
 
+    // El email es el canal de credenciales y avisos: si el Paciente lo tenía, no puede vaciarlo.
+    // Si nunca tuvo email («pacientes sin correo», caso abierto, Análisis §5 zona 24) puede
+    // guardar solo el teléfono: el email no se envía y queda sin cambios.
+    const emailIngresado = email.trim();
+    if (!emailIngresado && perfil?.email) {
+      setError('El email es obligatorio');
+      return;
+    }
+
+    setSaving(true);
     try {
+      // "" en teléfono lo vacía; un campo omitido queda sin cambios.
       const data = await actualizarPerfil({
-        telefono: telefono.trim() || null,
-        email: email.trim() || null,
+        telefono: telefono.trim(),
+        ...(emailIngresado ? { email: emailIngresado } : {}),
       });
       setPerfil(data);
       setTelefono(data.telefono || '');
@@ -80,8 +92,9 @@ export function Perfil() {
       return;
     }
 
-    if (newPassword.length < 8) {
-      setPwdError('La contraseña debe tener al menos 8 caracteres');
+    const errorContrasena = validarContrasenaCliente(newPassword);
+    if (errorContrasena) {
+      setPwdError(errorContrasena);
       return;
     }
 
@@ -142,6 +155,7 @@ export function Perfil() {
           <div className="grid-2">
             <Input
               label="Teléfono"
+              maxLength={30}
               type="tel"
               value={telefono}
               onChange={(e) => setTelefono(e.target.value)}
@@ -150,10 +164,12 @@ export function Perfil() {
             />
             <Input
               label="Email"
+              maxLength={254}
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
+              required={Boolean(perfil?.email)}
               disabled={saving}
             />
           </div>
@@ -182,7 +198,7 @@ export function Perfil() {
             onChange={(e) => setNewPassword(e.target.value)}
             required
             disabled={pwdLoading}
-            helperText="Mínimo 8 caracteres"
+            helperText={AYUDA_CONTRASENA}
             showToggle
           />
           <PasswordInput
