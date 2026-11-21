@@ -1,21 +1,29 @@
 """Módulo de cupones (módulo 3, «Vouchers»; LEL S15, O29; D-19).
 
-Solo stub: GenLab no publica contrato (conciliacion_genlab.md). La creación conjunta de una cantidad
-con un porcentaje se hace con N llamadas a `crear_cupon` (CT). La asignación Gerente médico → Médico →
-Paciente y la disponibilidad son del core (D-19, CT-06/07); asignar no es aplicar al Pago.
-Vigencias, límites e importe fijo: P-07 (el stub no inventa vencimientos).
+Contrato real Grupo 4: Edge Function `cupones-api` en Supabase.
+Header `X-API-Key`, sin `p_grupo_id` ni `Authorization: Bearer`.
+Endpoints: GET /cupones, POST /generar_cupones_gerencia, POST /asignar_cupon_a_medico,
+POST /asignar_cupon_a_paciente, POST /canjear_cupon.
+Estados: disponible -> medico -> paciente -> usado. Vencimiento 30 días.
+409 si paciente ya tuvo cupón en el grupo.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Protocol
+from datetime import datetime
+from typing import Protocol, Optional, List
 
 
 @dataclass(frozen=True)
 class CuponExterno:
     codigo: str
     porcentaje: Decimal
+    estado: str = 'disponible'
+    fecha_vencimiento: Optional[datetime] = None
+    gerente_id: Optional[str] = None
+    medico_id: Optional[str] = None
+    paciente_id: Optional[str] = None
     simulado: bool = False
 
 
@@ -23,13 +31,32 @@ class CuponExterno:
 class ValidacionCupon:
     codigo: str
     valido: bool
-    motivo: str | None = None
+    motivo: Optional[str] = None
+    estado_nuevo: Optional[str] = None
+    porcentaje: Optional[Decimal] = None
+    fecha_vencimiento: Optional[datetime] = None
     simulado: bool = False
 
 
+@dataclass(frozen=True)
+class Page:
+    items: List[object]
+    count: int
+    page: int
+    page_size: int
+
+
 class ClienteVouchers(Protocol):
-    def crear_cupon(self, porcentaje: Decimal) -> CuponExterno: ...
+    def generar_lote(self, gerente_id: str, cantidad: int, porcentaje: Decimal) -> List[CuponExterno]: ...
 
-    def validar_cupon(self, codigo: str) -> ValidacionCupon: ...
+    def asignar_a_medico(self, gerente_id: str, medico_id: str, codigo: str) -> ValidacionCupon: ...
 
-    def marcar_utilizado(self, codigo: str) -> ValidacionCupon: ...
+    def asignar_a_paciente(self, medico_id: str, paciente_id: str, codigo: str) -> ValidacionCupon: ...
+
+    def validar_para_canje(self, paciente_id: str, codigo: str) -> ValidacionCupon: ...
+
+    def canjear(self, paciente_id: str, codigo: str) -> ValidacionCupon: ...
+
+    def listar_por_medico(self, medico_id: str, pagina: int = 1, por_pagina: int = 20) -> Page: ...
+
+    def listar_por_gerente(self, gerente_id: str, pagina: int = 1, por_pagina: int = 20) -> Page: ...

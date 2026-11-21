@@ -1,28 +1,172 @@
-"""Sin contrato publicado del Módulo de cupones (conciliacion_genlab.md): el modo http informa
-«no configurada» en lugar de fabricar endpoints (GenLab §0.1)."""
+"""Cliente HTTP del Módulo de cupones (Grupo 4).
+Contrato: Edge Function `cupones-api` en Supabase.
+Header: X-API-Key, sin p_grupo_id ni Authorization: Bearer.
+"""
 from __future__ import annotations
 
 from decimal import Decimal
+from datetime import datetime
+from typing import List, Optional
 
-from config.errores import IntegracionNoDisponible
 from integraciones.base import ClienteHttpBase
+from config.errores import IntegracionNoDisponible, IntegracionRechazada
 
-from .protocolo import CuponExterno, ValidacionCupon
+from .protocolo import CuponExterno, ValidacionCupon, Page
+
+
+def _parse_datetime(valor: Optional[str]) -> Optional[datetime]:
+    if not valor:
+        return None
+    try:
+        return datetime.fromisoformat(valor.replace('Z', '+00:00'))
+    except Exception:
+        return None
+
+
+def _to_decimal(valor) -> Optional[Decimal]:
+    if valor is None:
+        return None
+    try:
+        return Decimal(str(valor))
+    except Exception:
+        return None
 
 
 class ClienteHttpVouchers(ClienteHttpBase):
-    servicio = "Vouchers"
+    servicio = "Vouchers (Grupo 4)"
 
-    def _sin_contrato(self):
-        raise IntegracionNoDisponible(
-            "La integración Vouchers no tiene contrato disponible; usar modo stub.", servicio=self.servicio,
+    def encabezados(self) -> dict[str, str]:
+        return {
+            "X-API-Key": self.configuracion.clave,
+            "Content-Type": "application/json",
+        }
+
+    def generar_lote(self, gerente_id: str, cantidad: int, porcentaje: Decimal) -> List[CuponExterno]:
+        self.configuracion.requerir("url", "clave")
+        body = {
+            "p_gerente_id": gerente_id,
+            "p_cantidad": cantidad,
+            "p_porcentaje_descuento": str(porcentaje),
+        }
+        respuesta = self.solicitar("POST", f"{self.configuracion.url}/generar_cupones_gerencia", lectura=False,
+                                   json=body, estados_validos=(200,))
+        data = self.json(respuesta)
+        if not isinstance(data, list):
+            raise IntegracionNoDisponible("Respuesta inválida al generar lote de cupones")
+        cupones = []
+        for item in data:
+            if isinstance(item, dict) and item.get("codigo_cupon") and item.get("porcentaje") is not None:
+                cupones.append(CuponExterno(
+                    codigo=str(item["codigo_cupon"]),
+                    porcentaje=_to_decimal(item["porcentaje"]),
+                    estado="disponible",
+                    gerente_id=gerente_id,
+                    simulado=False,
+                ))
+        return cupones
+
+    def asignar_a_medico(self, gerente_id: str, medico_id: str, codigo: str) -> ValidacionCupon:
+        self.configuracion.requerir("url", "clave")
+        body = {
+            "p_gerente_id": gerente_id,
+            "p_medico_id": medico_id,
+            "p_codigo": codigo,
+        }
+        respuesta = self.solicitar("POST", f"{self.configuracion.url}/asignar_cupon_a_medico", lectura=False,
+                                   json=body, estados_validos=(200,))
+        # Respuesta esperada: true
+        data = self.json(respuesta)
+        if data is True:
+            return ValidacionCupon(codigo=codigo, valido=True, estado_nuevo="medico", simulado=False)
+        raise IntegracionRechazada("Error al asignar cupón a médico")
+
+    def asignar_a_paciente(self, medico_id: str, paciente_id: str, codigo: str) -> ValidacionCupon:
+        self.configuracion.requerir("url", "clave")
+        body = {
+            "p_medico_id": medico_id,
+            "p_paciente_id": paciente_id,
+            "p_codigo": codigo,
+        }
+        respuesta = self.solicitar("POST", f"{self.configuracion.url}/asignar_cupon_a_paciente", lectura=False,
+                                   json=body, estados_validos=(200, 409))
+        if respuesta.status_code == 409:
+            data = self.json(respuesta)
+            return ValidacionCupon(
+                codigo=codigo, valido=False,
+                motivo=data.get("message", "Paciente ya tiene cupón en el grupo"),
+                simulado=False,
+            )
+        return ValidacionCupon(codigo=codigo, valido=True, estado_nuevo="paciente", simulado=False)
+
+    def validar_para_canje(self, paciente_id: str, codigo: str) -> ValidacionCupon:
+        self.configuracion.requerir("url", "clave")
+        # GET /cupones con filtro por código
+        params = {"codigo": codigo, "paciente_id": paciente_id, "limit": 1}
+        respuesta = self.solicitar("GET", f"{self.configuracion.url}/cupones", lectura=True,
+                                   params=params, estados_validos=(200,))
+        data = self.json(respuesta)
+        items = data.get("items", []) if isinstance(data, dict) else []
+        if not items:
+            return ValidacionCupon(codigo=codigo, valido=False, motivo="Cupón no encontrado", simulado=False)
+        item = items[0]
+        # Validar estado, vigencia, pertenencia
+        estado = item.get("estado", "desconocido")
+        if estado != "paciente":
+            return ValidacionCupon(codigo=codigo, valido=False, motivo=f"Estado inválido para canje: {estado}", simulado=False)
+        fecha_venc = _parse_datetime(item.get("fecha_vencimiento"))
+        if fecha_venc and fecha_venc < datetime.now():
+            return ValidacionCupon(codigo=codigo, valido=False, motivo="Cupón vencido", simulado=False)
+        return ValidacionCupon(
+            codigo=codigo, valido=True, estado_nuevo=estado,
+            porcentaje=_to_decimal(item.get("porcentaje")),
+            fecha_vencimiento=fecha_venc,
+            simulado=False,
         )
 
-    def crear_cupon(self, porcentaje: Decimal) -> CuponExterno:
-        self._sin_contrato()
+    def canjear(self, paciente_id: str, codigo: str) -> ValidacionCupon:
+        self.configuracion.requerir("url", "clave")
+        body = {
+            "p_paciente_id": paciente_id,
+            "p_codigo": codigo,
+        }
+        respuesta = self.solicitar("POST", f"{self.configuracion.url}/canjear_cupon", lectura=False,
+                                   json=body, estados_validos=(200, 409))
+        if respuesta.status_code == 409:
+            data = self.json(respuesta)
+            return ValidacionCupon(
+                codigo=codigo, valido=False,
+                motivo=data.get("message", "Cupón ya usado"),
+                simulado=False,
+            )
+        return ValidacionCupon(codigo=codigo, valido=True, estado_nuevo="usado", simulado=False)
 
-    def validar_cupon(self, codigo: str) -> ValidacionCupon:
-        self._sin_contrato()
+    def _listar(self, endpoint: str, id_valor: str, pagina: int, por_pagina: int) -> Page:
+        self.configuracion.requerir("url", "clave")
+        params = {endpoint: id_valor, "pagina": pagina, "por_pagina": por_pagina}
+        respuesta = self.solicitar("GET", f"{self.configuracion.url}/cupones", lectura=True,
+                                   params=params, estados_validos=(200,))
+        data = self.json(respuesta)
+        items = []
+        for item in data.get("items", []):
+            items.append(CuponExterno(
+                codigo=str(item.get("codigo", "")),
+                porcentaje=_to_decimal(item.get("porcentaje")),
+                estado=item.get("estado", "desconocido"),
+                fecha_vencimiento=_parse_datetime(item.get("fecha_vencimiento")),
+                gerente_id=item.get("gerente_id"),
+                medico_id=item.get("medico_id"),
+                paciente_id=item.get("paciente_id"),
+                simulado=False,
+            ))
+        return Page(
+            items=items,
+            count=data.get("total", len(items)),
+            page=data.get("pagina", pagina),
+            page_size=data.get("por_pagina", por_pagina),
+        )
 
-    def marcar_utilizado(self, codigo: str) -> ValidacionCupon:
-        self._sin_contrato()
+    def listar_por_medico(self, medico_id: str, pagina: int = 1, por_pagina: int = 20) -> Page:
+        return self._listar("medico_id", medico_id, pagina, por_pagina)
+
+    def listar_por_gerente(self, gerente_id: str, pagina: int = 1, por_pagina: int = 20) -> Page:
+        return self._listar("gerente_id", gerente_id, pagina, por_pagina)

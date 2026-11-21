@@ -1,5 +1,12 @@
 from django.db import models
+from django.utils import timezone
+from datetime import timedelta
 from config.models import Auditable, RegistroInmutable
+
+
+def default_vencimiento_cupon():
+    """Callable para default de fecha_vencimiento: 30 días desde ahora."""
+    return timezone.now() + timedelta(days=30)
 
 
 class ObraSocial(models.Model):
@@ -34,6 +41,16 @@ class Cupon(Auditable):
     # El PDF no define su formato.
     codigo = models.CharField(max_length=50, unique=True)
     porcentaje_descuento = models.DecimalField(max_digits=5, decimal_places=2)
+    # Vencimiento a 30 días (P-07, contrato Grupo 4).
+    fecha_vencimiento = models.DateTimeField(default=default_vencimiento_cupon)
+    # Estado del cupón según contrato Grupo 4: disponible -> medico -> paciente -> usado
+    ESTADO_CHOICES = [
+        ('disponible', 'Disponible'),
+        ('medico', 'Médico'),
+        ('paciente', 'Paciente'),
+        ('usado', 'Usado'),
+    ]
+    estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='disponible')
     # 'crea': el Gerente que lo crea.
     id_usuario = models.ForeignKey(
         'usuarios.Usuario', db_column='id_usuario', on_delete=models.PROTECT,

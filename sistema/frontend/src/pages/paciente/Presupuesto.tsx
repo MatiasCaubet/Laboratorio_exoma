@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Card, SectionHeader, Tag, Button, Input, Alert, Label } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
-import { useAuth } from '@/hooks/useAuth';
 import type { Presupuesto, ObraSocialCatalogo, Autorizacion } from '@/types';
 
 interface EstudioInfo {
@@ -11,23 +10,21 @@ interface EstudioInfo {
 }
 
 export function Presupuesto() {
-  const { user } = useAuth();
   const {
     obtenerPresupuesto,
     listarObrasSociales,
     listarAutorizaciones,
     loading,
     error,
-    clearError,
   } = useGestionEconomica();
 
   const [estudio] = useState<EstudioInfo>({ id_estudio: 1, paciente_nombre: 'Paciente', medico_nombre: 'Dr. Ejemplo' });
   const [presupuesto, setPresupuesto] = useState<Presupuesto | null>(null);
   const [obrasSociales, setObrasSociales] = useState<ObraSocialCatalogo[]>([]);
   const [autorizacion, setAutorizacion] = useState<Autorizacion | null>(null);
-  const [cuponAsignado, setCuponAsignado] = useState<{ codigo: string; porcentaje: number; fecha_vencimiento: string } | null>(null);
+  const [cuponAsignado] = useState<{ codigo: string; porcentaje: number; fecha_vencimiento: string } | null>(null);
   const [aplicarCupon, setAplicarCupon] = useState(false);
-  const [pagosPrevios, setPagosPrevios] = useState<number>(0);
+  const [pagosPrevios] = useState<number>(0);
 
   const cargarDatos = useCallback(async () => {
     const estudioId = 1;

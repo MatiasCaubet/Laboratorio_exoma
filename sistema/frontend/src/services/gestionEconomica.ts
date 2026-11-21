@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { Presupuesto, EmitirPresupuestoPayload, ObraSocialCatalogo, ObraSocialPage, Autorizacion } from '@/types';
+import type { Presupuesto, EmitirPresupuestoPayload, ObraSocialPage, Autorizacion } from '@/types';
 
 export async function emitirPresupuesto(payload: EmitirPresupuestoPayload): Promise<Presupuesto> {
   return api.post<Presupuesto>('/presupuestos/emitir', payload);

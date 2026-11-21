@@ -34,20 +34,20 @@
 - [x] Frontend: `Admin_Presupuestos.tsx` → conectar tabla pendientes + formulario emisión + tabla autorizaciones (botones Autorizada/Rechazada) a endpoints reales.
 - [x] Frontend: `Paciente_Presupuesto.tsx` → conectar consulta presupuesto + catálogo OS + mostrar estado autorización (sin botón "Solicitar cobertura" — D-25) + reclamo informativo (D-20, P-25); **sección cupón como placeholder tipado hasta Features 2–3**.
 
-### Feature 2 — Integración y Flujo de Cupones ✅ **PLANIFICADA**
+### Feature 2 — Integración y Flujo de Cupones ✅ **COMPLETADA**
 *Ver `plans/features/gestion_economica/02-integracion-cupones.md` para detalle completo.*
-- [ ] Migración: agregar `fecha_vencimiento = models.DateTimeField(default=default_vencimiento_cupon)` (**callable nombrada** `default_vencimiento_cupon() -> timezone.now() + timedelta(days=30)`, nunca expresión evaluada al importar) y `estado` (`CharField`, choices=`disponible`/`medico`/`paciente`/`usado`, default=`disponible`) a `Cupon`.
-- [ ] Backend (integración): reescribir `sistema/app/integraciones/vouchers/cliente_http.py` al contrato real Grupo 4 (`CUPONES-API.md`): `GET /cupones`, `POST /generar_cupones_gerencia`, `POST /asignar_cupon_a_medico`, `POST /asignar_cupon_a_paciente`, `POST /canjear_cupon` con header `X-API-Key`.
-- [ ] Backend (integración): actualizar `protocolo.py` para exponer operaciones de dominio del core (crear lote, asignar a médico, asignar a paciente, validar para canje, canjear) que mapeen a endpoints reales.
-- [ ] Backend (integración): actualizar `stub.py` para simular estados `disponible`→`medico`→`paciente`→`usado`, vencimiento 30 días, `409` si paciente ya tuvo cupón en grupo, thread-safe.
-- [ ] Backend: schemas `CuponLoteIn`, `CuponLoteOut`, `CuponAsignarMedicoIn` (**sin `codigo`**, viene en path), `CuponAsignarPacienteIn` (**sin `codigo`**, viene en path), `CuponValidarOut`, `CuponCanjearIn`, `CuponOut`.
-- [ ] Backend: services `crear_cupones_gerencia()`, `asignar_cupon_a_medico(codigo, payload)`, `asignar_cupon_a_paciente(codigo, payload)`, `validar_cupon_para_canje()`, `canjear_cupon()`, `listar_cupones_medico()`, `listar_cupones_gerente()` — todos con `@transaction.atomic` + `select_for_update()` para CT-06/07.
-- [ ] Backend: controller `POST /api/cupones/gerencia` (GERENTE), `POST /api/cupones/{codigo}/asignar-medico` (GERENTE, body solo `gerente_id`+`medico_id`), `POST /api/cupones/{codigo}/asignar-paciente` (MEDICO, body solo `medico_id`+`paciente_id`), `POST /api/cupones/{codigo}/validar` (PACIENTE/MEDICO), `POST /api/cupones/{codigo}/canjear` (PACIENTE — internamente llamado al pagar), `GET /api/cupones/medico` (MEDICO), `GET /api/cupones/gerente` (GERENTE).
-- [ ] Backend: tests en `integraciones/tests.py` (MockTransport para HTTP real: lote, asignar médico, asignar paciente, canjear, 409, 404, 401) y `gestion_economica/tests.py` (servicios con integración mockeada, concurrencia `select_for_update`).
-- [ ] Frontend: `types/index.ts` espejo schemas cupones.
-- [ ] Frontend: `services/gestionEconomica.ts` → funciones cupones.
-- [ ] Frontend: `Gerente_Cupones.tsx` → conectar crear lote + tabla cupones (estados reales, vigencia, acción Reasignar = cambiar médico).
-- [ ] Frontend: `Medico_Cupones.tsx` → conectar tabla cupones asignados + formulario asignar a paciente (reduce disponibilidad real).
+- [x] Migración: agregar `fecha_vencimiento = models.DateTimeField(default=default_vencimiento_cupon)` (**callable nombrada** `default_vencimiento_cupon() -> timezone.now() + timedelta(days=30)`, nunca expresión evaluada al importar) y `estado` (`CharField`, choices=`disponible`/`medico`/`paciente`/`usado`, default=`disponible`) a `Cupon`.
+- [x] Backend (integración): reescribir `sistema/app/integraciones/vouchers/cliente_http.py` al contrato real Grupo 4 (`CUPONES-API.md`): `GET /cupones`, `POST /generar_cupones_gerencia`, `POST /asignar_cupon_a_medico`, `POST /asignar_cupon_a_paciente`, `POST /canjear_cupon` con header `X-API-Key`.
+- [x] Backend (integración): actualizar `protocolo.py` para exponer operaciones de dominio del core (crear lote, asignar a médico, asignar a paciente, validar para canje, canjear) que mapeen a endpoints reales.
+- [x] Backend (integración): actualizar `stub.py` para simular estados `disponible`→`medico`→`paciente`→`usado`, vencimiento 30 días, `409` si paciente ya tuvo cupón en grupo, thread-safe.
+- [x] Backend: schemas `CuponLoteIn`, `CuponLoteOut`, `CuponAsignarMedicoIn` (**sin `codigo`**, viene en path), `CuponAsignarPacienteIn` (**sin `codigo`**, viene en path), `CuponValidarOut`, `CuponCanjearIn`, `CuponOut`.
+- [x] Backend: services `crear_cupones_gerencia()`, `asignar_cupon_a_medico(codigo, payload)`, `asignar_cupon_a_paciente(codigo, payload)`, `validar_cupon_para_canje()`, `canjear_cupon()`, `listar_cupones_medico()`, `listar_cupones_gerente()` — todos con `@transaction.atomic` + `select_for_update()` para CT-06/07.
+- [x] Backend: controller `POST /api/cupones/gerencia` (GERENTE), `POST /api/cupones/{codigo}/asignar-medico` (GERENTE, body solo `gerente_id`+`medico_id`), `POST /api/cupones/{codigo}/asignar-paciente` (MEDICO, body solo `medico_id`+`paciente_id`), `POST /api/cupones/{codigo}/validar` (PACIENTE/MEDICO), `POST /api/cupones/{codigo}/canjear` (PACIENTE — internamente llamado al pagar), `GET /api/cupones/medico` (MEDICO), `GET /api/cupones/gerente` (GERENTE).
+- [x] Backend: tests en `integraciones/tests.py` (MockTransport para HTTP real: lote, asignar médico, asignar paciente, canjear, 409, 404, 401) y `gestion_economica/tests.py` (servicios con integración mockeada, concurrencia `select_for_update`).
+- [x] Frontend: `types/index.ts` espejo schemas cupones.
+- [x] Frontend: `services/gestionEconomica.ts` → funciones cupones.
+- [x] Frontend: `Gerente_Cupones.tsx` → conectar crear lote + tabla cupones (estados reales, vigencia, acción Reasignar = cambiar médico).
+- [x] Frontend: `Medico_Cupones.tsx` → conectar tabla cupones asignados + formulario asignar a paciente (reduce disponibilidad real).
 
 ### Feature 3 — Pago Particular Simulado, Instancias y Canje ✅ **PLANIFICADA**
 *Ver `plans/features/gestion_economica/03-pago-simulado-registro-financiero.md` para detalle completo.*

@@ -1,14 +1,14 @@
-"""Servicios de gestión económica: presupuestos, obras sociales, autorizaciones."""
+"""Servicios de gestión económica: presupuestos, obras sociales, autorizaciones, cupones."""
 from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
 from config.errores import ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado
 from usuarios.services import requiere_rol
-from usuarios.roles import ADMINISTRATIVO, PACIENTE
+from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.models import Estudio
 from estudios.estados import EstadoEstudio
-from .models import Presupuesto, Autorizacion, ObraSocial, RegistroFinanciero
+from .models import Presupuesto, Autorizacion, ObraSocial, RegistroFinanciero, Cupon
 from .integridad import _registrar_cobertura
 
 
@@ -162,3 +162,203 @@ def listar_autorizaciones(actor, id_estudio: int = None):
         queryset = queryset.filter(id_estudio=id_estudio)
 
     return list(queryset)
+
+
+# ==================== CUPONES ====================
+
+@transaction.atomic
+def crear_cupones_gerencia(actor, payload) -> list:
+    """Crea un lote de cupones por el Gerente. Solo GERENTE_MEDICO."""
+    requiere_rol(actor, GERENTE_MEDICO)
+
+    # Validar que el gerente_id coincida con el actor (CT: gerente_id = ID interno)
+    if str(actor.id_usuario) != payload.gerente_id:
+        raise PermisoDenegado("El gerente solo puede crear cupones para sí mismo.")
+
+    from integraciones import obtener_cliente
+    cliente = obtener_cliente("vouchers")
+    cupones_externos = cliente.generar_lote(payload.gerente_id, payload.cantidad, payload.porcentaje_descuento)
+
+    # Persistir localmente
+    cupones_creados = []
+    for ce in cupones_externos:
+        cupon = Cupon.objects.create(
+            codigo=ce.codigo,
+            porcentaje_descuento=ce.porcentaje,
+            id_usuario=actor,
+            estado="disponible",
+            fecha_vencimiento=ce.fecha_vencimiento,
+        )
+        cupones_creados.append(cupon)
+
+    return cupones_creados
+
+
+@transaction.atomic
+def asignar_cupon_a_medico(actor, codigo: str, payload) -> dict:
+    """Asigna un cupón a un médico. Solo GERENTE_MEDICO."""
+    requiere_rol(actor, GERENTE_MEDICO)
+
+    if str(actor.id_usuario) != payload.gerente_id:
+        raise PermisoDenegado("El gerente solo puede asignar sus propios cupones.")
+
+    try:
+        cupon = Cupon.objects.select_for_update().get(codigo=codigo)
+    except Cupon.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Cupón no encontrado.") from exc
+
+    # Validar estado y pertenencia
+    if cupon.estado != "disponible":
+        raise ErrorDeDominio(f"El cupón no está disponible (estado: {cupon.estado}).")
+    if cupon.id_usuario_id != int(payload.gerente_id):
+        raise PermisoDenegado("El cupón no pertenece a este gerente.")
+
+    from integraciones import obtener_cliente
+    cliente = obtener_cliente("vouchers")
+    resultado = cliente.asignar_a_medico(payload.gerente_id, payload.medico_id, codigo)
+
+    if not resultado.valido:
+        raise ErrorDeDominio(resultado.motivo or "Error al asignar cupón a médico.")
+
+    # Actualizar local
+    cupon.estado = "medico"
+    cupon.id_medico_id = int(payload.medico_id)
+    cupon.save(update_fields=["estado", "id_medico", "fecha_actualizacion"])
+
+    return {"valido": True, "estado_nuevo": "medico"}
+
+
+@transaction.atomic
+def asignar_cupon_a_paciente(actor, codigo: str, payload) -> dict:
+    """Asigna un cupón a un paciente. Solo MEDICO_TRATANTE."""
+    requiere_rol(actor, MEDICO_TRATANTE)
+
+    if str(actor.id_usuario) != payload.medico_id:
+        raise PermisoDenegado("El médico solo puede asignar sus propios cupones.")
+
+    try:
+        cupon = Cupon.objects.select_for_update().get(codigo=codigo)
+    except Cupon.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Cupón no encontrado.") from exc
+
+    # Validar estado y pertenencia
+    if cupon.estado != "medico":
+        raise ErrorDeDominio(f"El cupón no está asignado a médico (estado: {cupon.estado}).")
+    if cupon.id_medico_id != int(payload.medico_id):
+        raise PermisoDenegado("El cupón no está asignado a este médico.")
+
+    from integraciones import obtener_cliente
+    cliente = obtener_cliente("vouchers")
+    resultado = cliente.asignar_a_paciente(payload.medico_id, payload.paciente_id, codigo)
+
+    if not resultado.valido:
+        raise ErrorDeDominio(resultado.motivo or "Error al asignar cupón a paciente.")
+
+    # Actualizar local
+    cupon.estado = "paciente"
+    cupon.id_paciente_id = int(payload.paciente_id)
+    cupon.save(update_fields=["estado", "id_paciente", "fecha_actualizacion"])
+
+    return {"valido": True, "estado_nuevo": "paciente"}
+
+
+def validar_cupon_para_canje(actor, codigo: str, paciente_id: int = None) -> dict:
+    """Valida un cupón para canje (verifica vigencia, estado, pertenencia)."""
+    requiere_rol(actor, PACIENTE, MEDICO_TRATANTE)
+
+    try:
+        cupon = Cupon.objects.get(codigo=codigo)
+    except Cupon.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Cupón no encontrado.") from exc
+
+    # Determinar paciente_id
+    if paciente_id is None:
+        if actor.rol == 'paciente':
+            from pacientes.models import Paciente
+            try:
+                paciente = Paciente.objects.get(id_usuario=actor)
+                paciente_id = paciente.id_paciente
+            except Paciente.DoesNotExist as exc:
+                raise PermisoDenegado("Usuario sin perfil de paciente.") from exc
+        else:
+            raise ErrorDeDominio("Debe proporcionar paciente_id.")
+
+    # Validar pertenencia
+    if cupon.id_paciente_id != paciente_id:
+        raise PermisoDenegado("El cupón no pertenece a este paciente.")
+
+    # Validar estado
+    if cupon.estado != "paciente":
+        raise ErrorDeDominio(f"El cupón no está en estado válido para canje (estado: {cupon.estado}).")
+
+    # Validar vigencia
+    from django.utils import timezone
+    if cupon.fecha_vencimiento < timezone.now():
+        raise ErrorDeDominio("El cupón ha vencido.")
+
+    return {
+        "valido": True,
+        "porcentaje": cupon.porcentaje_descuento,
+        "fecha_vencimiento": cupon.fecha_vencimiento,
+    }
+
+
+@transaction.atomic
+def canjear_cupon(actor, paciente_id: int, codigo: str) -> dict:
+    """Canjea un cupón (marca como usado). Solo PACIENTE."""
+    requiere_rol(actor, PACIENTE)
+
+    # Validar que el actor es el paciente dueño
+    from pacientes.models import Paciente
+    try:
+        paciente = Paciente.objects.get(id_usuario=actor)
+        if paciente.id_paciente != paciente_id:
+            raise PermisoDenegado("Solo puede canjear sus propios cupones.")
+    except Paciente.DoesNotExist as exc:
+        raise PermisoDenegado("Usuario sin perfil de paciente.") from exc
+
+    try:
+        cupon = Cupon.objects.select_for_update().get(codigo=codigo)
+    except Cupon.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Cupón no encontrado.") from exc
+
+    # Validaciones
+    if cupon.estado != "paciente":
+        raise ErrorDeDominio(f"El cupón no está en estado válido para canje (estado: {cupon.estado}).")
+    if cupon.id_paciente_id != paciente_id:
+        raise PermisoDenegado("El cupón no pertenece a este paciente.")
+
+    from django.utils import timezone
+    if cupon.fecha_vencimiento < timezone.now():
+        raise ErrorDeDominio("El cupón ha vencido.")
+
+    from integraciones import obtener_cliente
+    cliente = obtener_cliente("vouchers")
+    resultado = cliente.canjear(paciente_id, codigo)
+
+    if not resultado.valido:
+        raise ErrorDeDominio(resultado.motivo or "Error al canjear cupón.")
+
+    # Actualizar local
+    cupon.estado = "usado"
+    cupon.save(update_fields=["estado", "fecha_actualizacion"])
+
+    return {"valido": True, "estado_nuevo": "usado"}
+
+
+def listar_cupones_medico(actor, pagina: int = 1, por_pagina: int = 20):
+    """Lista cupones asignados al médico. Solo MEDICO_TRATANTE."""
+    requiere_rol(actor, MEDICO_TRATANTE)
+
+    from integraciones import obtener_cliente
+    cliente = obtener_cliente("vouchers")
+    return cliente.listar_por_medico(str(actor.id_usuario), pagina, por_pagina)
+
+
+def listar_cupones_gerente(actor, pagina: int = 1, por_pagina: int = 20):
+    """Lista cupones creados por el gerente. Solo GERENTE_MEDICO."""
+    requiere_rol(actor, GERENTE_MEDICO)
+
+    from integraciones import obtener_cliente
+    cliente = obtener_cliente("vouchers")
+    return cliente.listar_por_gerente(str(actor.id_usuario), pagina, por_pagina)

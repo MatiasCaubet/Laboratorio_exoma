@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, FormEvent } from 'react';
 import { Card, SectionHeader, Tag, Button, Input, Table, Alert } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
-import type { Estudio } from '@/types';
 
 interface EstudioPendiente {
   id: string;
@@ -25,13 +24,11 @@ interface AutorizacionRow {
 export function Presupuestos() {
   const {
     emitirPresupuesto,
-    obtenerPresupuesto,
     listarObrasSociales,
     registrarAutorizacion,
     listarAutorizaciones,
     loading,
     error,
-    clearError,
   } = useGestionEconomica();
 
   const [estudiosPendientes, setEstudiosPendientes] = useState<EstudioPendiente[]>([]);
@@ -41,7 +38,6 @@ export function Presupuestos() {
   const [selectedEstudio, setSelectedEstudio] = useState<EstudioPendiente | null>(null);
   const [emitirForm, setEmitirForm] = useState({ genes_adicionales: 0, hallazgos_secundarios: false });
   const [autorizacionForm, setAutorizacionForm] = useState({ estudio_id: '', obra_social_id: '', numero_afiliado: '', resultado: 'Autorizada' as 'Autorizada' | 'Rechazada' });
-  const [showAutorizacionModal, setShowAutorizacionModal] = useState(false);
 
   const cargarDatos = useCallback(async () => {
     try {
@@ -100,11 +96,6 @@ export function Presupuestos() {
     }
   };
 
-  const handleRegistrarAutorizacionClick = (estudioId: number) => {
-    setAutorizacionForm({ estudio_id: estudioId.toString(), obra_social_id: '', numero_afiliado: '', resultado: 'Autorizada' });
-    setShowAutorizacionModal(true);
-  };
-
   const handleAutorizacionSubmit = async () => {
     const result = await registrarAutorizacion({
       id_estudio: parseInt(autorizacionForm.estudio_id),
@@ -112,13 +103,9 @@ export function Presupuestos() {
       resultado: autorizacionForm.resultado,
     });
     if (result) {
-      setShowAutorizacionModal(false);
+      // setShowAutorizacionModal(false);
       cargarDatos();
     }
-  };
-
-  const calcularTotal = () => {
-    return 500 + emitirForm.genes_adicionales * 30;
   };
 
   if (error) {

@@ -9,6 +9,74 @@ from config.errores import ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado
 router = Router(tags=["gestion_economica"], auth=django_auth)
 
 
+# ==================== CUPONES ====================
+
+@router.post("/cupones/gerencia", response=schemas.CuponLoteOut)
+def crear_cupones_gerencia(request: HttpRequest, payload: schemas.CuponLoteIn):
+    """Crea un lote de cupones. Solo GERENTE_MEDICO."""
+    try:
+        return services.crear_cupones_gerencia(request.user, payload)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@router.post("/cupones/{codigo}/asignar-medico", response=schemas.CuponValidarOut)
+def asignar_cupon_a_medico(request: HttpRequest, codigo: str, payload: schemas.CuponAsignarMedicoIn):
+    """Asigna un cupón a un médico. Solo GERENTE_MEDICO."""
+    try:
+        return services.asignar_cupon_a_medico(request.user, codigo, payload)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@router.post("/cupones/{codigo}/asignar-paciente", response=schemas.CuponValidarOut)
+def asignar_cupon_a_paciente(request: HttpRequest, codigo: str, payload: schemas.CuponAsignarPacienteIn):
+    """Asigna un cupón a un paciente. Solo MEDICO_TRATANTE."""
+    try:
+        return services.asignar_cupon_a_paciente(request.user, codigo, payload)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@router.post("/cupones/{codigo}/validar", response=schemas.CuponValidarOut)
+def validar_cupon(request: HttpRequest, codigo: str, payload: schemas.CuponCanjearIn):
+    """Valida un cupón para canje. PACIENTE o MEDICO_TRATANTE."""
+    try:
+        # El servicio validar_cupon_para_canje no usa CuponCanjearIn, adaptamos
+        from django.http import QueryDict
+        paciente_id = int(payload.paciente_id) if payload.paciente_id else None
+        return services.validar_cupon_para_canje(request.user, codigo, paciente_id)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@router.post("/cupones/{codigo}/canjear", response=schemas.CuponValidarOut)
+def canjear_cupon(request: HttpRequest, codigo: str, payload: schemas.CuponCanjearIn):
+    """Canjea un cupón (marca como usado). Solo PACIENTE."""
+    try:
+        return services.canjear_cupon(request.user, int(payload.paciente_id), codigo)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@router.get("/cupones/medico", response=schemas.CuponPageOut)
+def listar_cupones_medico(request: HttpRequest, pagina: int = 1, por_pagina: int = 20):
+    """Lista cupones asignados al médico. Solo MEDICO_TRATANTE."""
+    try:
+        return services.listar_cupones_medico(request.user, pagina, por_pagina)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@router.get("/cupones/gerente", response=schemas.CuponPageOut)
+def listar_cupones_gerente(request: HttpRequest, pagina: int = 1, por_pagina: int = 20):
+    """Lista cupones creados por el gerente. Solo GERENTE_MEDICO."""
+    try:
+        return services.listar_cupones_gerente(request.user, pagina, por_pagina)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
 @router.post("/presupuestos/emitir", response=schemas.PresupuestoOut)
 def emitir_presupuesto(request: HttpRequest, payload: schemas.EmitirPresupuestoIn):
     """Emite un presupuesto para un estudio. Solo ADMINISTRATIVO."""

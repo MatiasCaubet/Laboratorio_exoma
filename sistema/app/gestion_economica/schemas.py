@@ -68,3 +68,65 @@ class RegistroFinancieroOut(Schema):
     pago_id: Optional[int] = None
     autorizacion_id: Optional[int] = None
     obra_social_id: Optional[int] = None
+
+
+class CuponLoteIn(Schema):
+    gerente_id: str
+    cantidad: int
+    porcentaje_descuento: Decimal
+
+
+class CuponResumen(Schema):
+    codigo: str
+    porcentaje: Decimal
+    estado: str
+    fecha_vencimiento: datetime
+    gerente_id: str
+
+
+class CuponLoteOut(Schema):
+    cupones: List[CuponResumen]
+
+
+class CuponAsignarMedicoIn(Schema):
+    gerente_id: str
+    medico_id: str
+
+
+class CuponAsignarPacienteIn(Schema):
+    medico_id: str
+    paciente_id: str
+
+
+class CuponValidarOut(Schema):
+    codigo: str
+    valido: bool
+    motivo: Optional[str] = None
+    estado_nuevo: Optional[str] = None
+    porcentaje: Optional[Decimal] = None
+    fecha_vencimiento: Optional[datetime] = None
+
+
+class CuponCanjearIn(Schema):
+    paciente_id: str
+    codigo: str
+
+
+class CuponOut(Schema):
+    id_cupon: int
+    codigo: str
+    porcentaje_descuento: Decimal
+    estado: str
+    fecha_vencimiento: datetime
+    id_usuario: int
+    id_medico: Optional[int] = None
+    id_paciente: Optional[int] = None
+    fecha_creacion: datetime
+    fecha_actualizacion: datetime
+
+
+class CuponPageOut(Schema):
+    items: List[CuponOut]
+    count: int
+    page: int
+    page_size: int

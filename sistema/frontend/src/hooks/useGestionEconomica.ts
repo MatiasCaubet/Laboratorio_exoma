@@ -1,6 +1,5 @@
 import { useState, useCallback } from 'react';
-import { useAuth } from './useAuth';
-import type { Presupuesto, EmitirPresupuestoPayload, ObraSocialCatalogo, ObraSocialPage, Autorizacion } from '@/types';
+import type { Presupuesto, EmitirPresupuestoPayload, ObraSocialPage, Autorizacion } from '@/types';
 import {
   emitirPresupuesto,
   obtenerPresupuesto,
@@ -26,7 +25,7 @@ interface UseGestionEconomicaReturn {
 }
 
 export function useGestionEconomica(): UseGestionEconomicaReturn {
-  const { user } = useAuth();
+  // const { user } = useAuth(); // reserved for future use
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
