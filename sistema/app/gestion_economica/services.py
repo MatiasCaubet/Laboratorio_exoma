@@ -1,6 +1,6 @@
 """Servicios de gestión económica: presupuestos, obras sociales, autorizaciones, cupones."""
 from decimal import Decimal
-from django.db import transaction
+from django.db import transaction, models
 from django.utils import timezone
 
 from config.errores import ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado
@@ -8,7 +8,7 @@ from usuarios.services import requiere_rol
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.models import Estudio
 from estudios.estados import EstadoEstudio
-from .models import Presupuesto, Autorizacion, ObraSocial, RegistroFinanciero, Cupon
+from .models import Presupuesto, Autorizacion, ObraSocial, RegistroFinanciero, Cupon, Pago
 from .integridad import _registrar_cobertura
 
 
@@ -334,7 +334,7 @@ def canjear_cupon(actor, paciente_id: int, codigo: str) -> dict:
 
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
-    resultado = cliente.canjear(paciente_id, codigo)
+    resultado = cliente.canjear(str(paciente_id), codigo)
 
     if not resultado.valido:
         raise ErrorDeDominio(resultado.motivo or "Error al canjear cupón.")
@@ -362,3 +362,230 @@ def listar_cupones_gerente(actor, pagina: int = 1, por_pagina: int = 20):
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
     return cliente.listar_por_gerente(str(actor.id_usuario), pagina, por_pagina)
+
+
+# ==================== PAGOS ====================
+
+@transaction.atomic
+def registrar_pago_particular(actor, payload) -> dict:
+    """
+    Registra un pago particular simulado (V04, ESC-12).
+    Si se proporciona cupon_codigo, valida y canjea el cupón en la misma transacción (ESC-59, ESC-60).
+    Invoca _registrar_pago() para generar RegistroFinanciero inmutable (O26).
+    """
+    requiere_rol(actor, PACIENTE)
+
+    try:
+        estudio = Estudio.objects.select_for_update().get(pk=payload.id_estudio)
+    except Estudio.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Estudio no encontrado.") from exc
+
+    # Validar pertenencia: el estudio debe ser del paciente (actor)
+    from pacientes.models import Paciente
+    try:
+        paciente = Paciente.objects.get(id_usuario=actor)
+    except Paciente.DoesNotExist as exc:
+        raise PermisoDenegado("Usuario sin perfil de paciente.") from exc
+
+    if estudio.id_paciente_id != paciente.id_paciente:
+        raise PermisoDenegado("El estudio no pertenece a este paciente.")
+
+    # Validar estado: Por pagar (o Creado si primera vez)
+    from estudios.estados import EstadoEstudio
+    if estudio.estado not in [EstadoEstudio.POR_PAGAR, EstadoEstudio.CREADO]:
+        raise ErrorDeDominio("El estudio no está en un estado que permita pagar.")
+
+    # Obtener presupuesto
+    try:
+        presupuesto = Presupuesto.objects.get(id_estudio=estudio)
+    except Presupuesto.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Presupuesto no emitido para este estudio.") from exc
+
+    importe_bruto = presupuesto.importe
+    origen = payload.origen or "particular_simulado"
+    porcentaje_descuento_aplicado = None
+    importe_neto = importe_bruto
+    cupon = None
+
+    if payload.cupon_codigo:
+        # Validar y canjear cupón en la misma transacción
+        from integraciones import obtener_cliente
+        cliente_vouchers = obtener_cliente("vouchers")
+
+        try:
+            cupon = Cupon.objects.select_for_update().get(codigo=payload.cupon_codigo)
+        except Cupon.DoesNotExist as exc:
+            raise RecursoNoEncontrado("Cupón no encontrado.") from exc
+
+        # Validar pertenencia al paciente
+        if cupon.id_paciente_id != paciente.id_paciente:
+            raise PermisoDenegado("El cupón no pertenece a este paciente.")
+
+        # Validar estado
+        if cupon.estado != "paciente":
+            raise ErrorDeDominio(f"El cupón no está en estado válido para canje (estado: {cupon.estado}).")
+
+        # Validar vigencia
+        from django.utils import timezone
+        if cupon.fecha_vencimiento < timezone.now():
+            raise ErrorDeDominio("El cupón ha vencido.")
+
+        # Canjear en integración (paciente_id como string para el stub)
+        cliente_vouchers = obtener_cliente("vouchers")
+        resultado = cliente_vouchers.canjear(str(paciente.id_paciente), payload.cupon_codigo)
+        if not resultado.valido:
+            raise ErrorDeDominio(resultado.motivo or "Error al canjear cupón.")
+
+        # Actualizar cupón local
+        cupon.estado = "usado"
+        cupon.save(update_fields=["estado", "fecha_actualizacion"])
+
+        # Calcular descuento
+        porcentaje_descuento_aplicado = cupon.porcentaje_descuento
+        importe_neto = importe_bruto * (Decimal("1") - porcentaje_descuento_aplicado / Decimal("100"))
+
+    # Crear Pago
+    pago = Pago.objects.create(
+        id_estudio=estudio,
+        importe=importe_bruto,
+        origen=origen,
+        id_cupon=cupon,
+    )
+
+    # Invocar primitiva de integridad para RegistroFinanciero (O26)
+    from .integridad import _registrar_pago
+    _registrar_pago(pago.id_pago)
+
+    # Cambiar estado del estudio a Turno sacado (habilita reserva - Fase 9)
+    # Nota: La transición real la maneja el servicio de extracciones
+    # Aquí solo preparamos el terreno
+
+    # Retornar datos para response
+    return {
+        "id_pago": pago.id_pago,
+        "importe": pago.importe,
+        "origen": pago.origen,
+        "id_estudio": pago.id_estudio_id,
+        "id_cupon": pago.id_cupon_id,
+        "fecha_creacion": pago.fecha_creacion,
+        "fecha_actualizacion": pago.fecha_actualizacion,
+        "importe_neto": importe_neto,
+        "porcentaje_descuento_aplicado": porcentaje_descuento_aplicado,
+    }
+
+
+def aplicar_cupon_a_pago(actor, pago_id: int, cupon_codigo: str) -> dict:
+    """
+    Endpoint auxiliar: aplica un cupón a un pago ya creado sin cupón.
+    Solo PACIENTE. Valida CT-07 (un pago admite un solo cupón, OneToOne).
+    """
+    requiere_rol(actor, PACIENTE)
+
+    try:
+        pago = Pago.objects.select_for_update().get(pk=pago_id)
+    except Pago.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Pago no encontrado.") from exc
+
+    try:
+        estudio = Estudio.objects.get(pk=pago.id_estudio_id)
+    except Estudio.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Estudio no encontrado.") from exc
+
+    # Validar pertenencia: el estudio debe ser del paciente (actor)
+    from pacientes.models import Paciente
+    try:
+        paciente = Paciente.objects.get(id_usuario=actor)
+    except Paciente.DoesNotExist as exc:
+        raise PermisoDenegado("Usuario sin perfil de paciente.") from exc
+
+    if estudio.id_paciente_id != paciente.id_paciente:
+        raise PermisoDenegado("El pago no pertenece a este paciente.")
+
+    # CT-07: un pago admite un solo cupón (OneToOne)
+    if pago.id_cupon_id is not None:
+        raise ErrorDeDominio("El pago ya tiene un cupón aplicado.")
+
+    # Validar y canjear cupón
+    try:
+        cupon = Cupon.objects.select_for_update().get(codigo=cupon_codigo)
+    except Cupon.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Cupón no encontrado.") from exc
+
+    # Validar pertenencia al paciente
+    if cupon.id_paciente_id != paciente.id_paciente:
+        raise PermisoDenegado("El cupón no pertenece a este paciente.")
+
+    # Validar estado
+    if cupon.estado != "paciente":
+        raise ErrorDeDominio(f"El cupón no está en estado válido para canje (estado: {cupon.estado}).")
+
+    # Validar vigencia
+    from django.utils import timezone
+    if cupon.fecha_vencimiento < timezone.now():
+        raise ErrorDeDominio("El cupón ha vencido.")
+
+    # Canjear en integración
+    from integraciones import obtener_cliente
+    cliente_vouchers = obtener_cliente("vouchers")
+    # Usar el paciente_id del estudio, no el id_estudio (convertir a string para el stub)
+    resultado = cliente_vouchers.canjear(str(estudio.id_paciente_id), cupon_codigo)
+    if not resultado.valido:
+        raise ErrorDeDominio(resultado.motivo or "Error al canjear cupón.")
+
+    # Actualizar cupón local
+    cupon.estado = "usado"
+    cupon.save(update_fields=["estado", "fecha_actualizacion"])
+
+    # Actualizar pago
+    pago.id_cupon = cupon
+    pago.save(update_fields=["id_cupon", "fecha_actualizacion"])
+
+    # _registrar_pago es idempotente, ya se invocó al crear el pago
+
+    return {
+        "id_pago": pago.id_pago,
+        "importe": pago.importe,
+        "origen": pago.origen,
+        "id_estudio": pago.id_estudio_id,
+        "id_cupon": pago.id_cupon_id,
+        "fecha_creacion": pago.fecha_creacion,
+        "fecha_actualizacion": pago.fecha_actualizacion,
+        "importe_neto": pago.importe * (Decimal("1") - cupon.porcentaje_descuento / Decimal("100")),
+        "porcentaje_descuento_aplicado": cupon.porcentaje_descuento,
+    }
+
+
+def obtener_pagos_estudio(actor, id_estudio: int):
+    """Lista todos los pagos de un estudio. PACIENTE (dueño) o ADMINISTRATIVO."""
+    from usuarios.roles import ADMINISTRATIVO
+    requiere_rol(actor, PACIENTE, ADMINISTRATIVO)
+
+    try:
+        estudio = Estudio.objects.get(pk=id_estudio)
+    except Estudio.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Estudio no encontrado.") from exc
+
+    # Verificar pertenencia para PACIENTE
+    if actor.rol == 'paciente':
+        from pacientes.models import Paciente
+        try:
+            paciente = Paciente.objects.get(id_usuario=actor)
+            if estudio.id_paciente_id != paciente.id_paciente:
+                raise PermisoDenegado("No tiene acceso a este estudio.")
+        except Paciente.DoesNotExist as exc:
+            raise PermisoDenegado("Usuario sin perfil de paciente asociado.") from exc
+
+    pagos = Pago.objects.filter(id_estudio=id_estudio).order_by('-fecha_creacion')
+    return list(pagos)
+
+
+def obtener_registro_financiero(actor, id_estudio: int):
+    """Obtiene el registro financiero de un estudio. Solo ADMINISTRATIVO."""
+    from usuarios.roles import ADMINISTRATIVO
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    from .models import RegistroFinanciero
+    rf = RegistroFinanciero.objects.filter(
+        models.Q(pago__id_estudio=id_estudio) | models.Q(autorizacion__id_estudio=id_estudio)
+    ).first()
+    return rf

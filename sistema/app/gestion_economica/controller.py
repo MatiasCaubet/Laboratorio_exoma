@@ -125,3 +125,46 @@ def listar_autorizaciones(request: HttpRequest, id_estudio: Optional[int] = None
         return services.listar_autorizaciones(request.user, id_estudio)
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
+
+
+# ==================== PAGOS ====================
+
+@router.post("/pagos", response=schemas.PagoOut)
+def registrar_pago_particular(request: HttpRequest, payload: schemas.PagoIn):
+    """Registra un pago particular simulado (V04, ESC-12).
+    Si viene cupon_codigo, valida y canjea en la misma transacción (ESC-59, ESC-60).
+    """
+    try:
+        return services.registrar_pago_particular(request.user, payload)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@router.post("/pagos/{pago_id}/aplicar-cupon", response=schemas.PagoOut)
+def aplicar_cupon_a_pago(request: HttpRequest, pago_id: int, payload: schemas.PagoIn):
+    """Aplica un cupón a un pago existente (auxiliar si el pago se creó sin cupón).
+    Solo PACIENTE. CT-07: un pago admite un solo cupón (OneToOne).
+    """
+    try:
+        # El payload solo trae cupon_codigo
+        return services.aplicar_cupon_a_pago(request.user, pago_id, payload.cupon_codigo)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@router.get("/pagos/estudio/{estudio_id}", response=List[schemas.PagoOut])
+def obtener_pagos_estudio(request: HttpRequest, estudio_id: int):
+    """Lista todos los pagos de un estudio. PACIENTE (dueño) o ADMINISTRATIVO."""
+    try:
+        return services.obtener_pagos_estudio(request.user, estudio_id)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@router.get("/registros-financieros/{estudio_id}", response=schemas.RegistroFinancieroOut)
+def obtener_registro_financiero(request: HttpRequest, estudio_id: int):
+    """Obtiene el registro financiero de un estudio. Solo ADMINISTRATIVO."""
+    try:
+        return services.obtener_registro_financiero(request.user, estudio_id)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e

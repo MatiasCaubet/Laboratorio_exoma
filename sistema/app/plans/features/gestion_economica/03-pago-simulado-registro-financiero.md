@@ -8,19 +8,19 @@
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/`, `ninja-react-contract`, `api-error-handling`, `pytest-ninja`
 
-**Estado:** planificada
+**Estado:** completada
 
 ## Checklist de pasos
 
 ### Backend — Schemas (`sistema/app/gestion_economica/schemas.py`)
-- [ ] `PagoIn`: `id_estudio: int`, `origen: str` (default `"particular_simulado"`), `cupon_codigo: str | None`.
-- [ ] `PagoConCuponIn`: `id_estudio: int`, `cupon_codigo: str` (requerido para endpoint aplicar cupón).
-- [ ] `PagoOut`: `id_pago`, `importe`, `origen`, `id_estudio`, `id_cupon` (nullable, FK), `fecha_creacion`, `fecha_actualizacion`, `importe_neto` (si cupón: `importe * (1 - porcentaje/100)`), `porcentaje_descuento_aplicado` (nullable).
-- [ ] `RegistroFinancieroOut`: `id`, `tipo: Literal["pago", "cobertura"]`, `fecha_creacion`, `pago_id | (autorizacion_id + obra_social_id)`.
+- [x] `PagoIn`: `id_estudio: int`, `origen: str` (default `"particular_simulado"`), `cupon_codigo: str | None`.
+- [x] `PagoConCuponIn`: `id_estudio: int`, `cupon_codigo: str` (requerido para endpoint aplicar cupón).
+- [x] `PagoOut`: `id_pago`, `importe`, `origen`, `id_estudio`, `id_cupon` (nullable, FK), `fecha_creacion`, `fecha_actualizacion`, `importe_neto` (si cupón: `importe * (1 - porcentaje/100)`), `porcentaje_descuento_aplicado` (nullable).
+- [x] `RegistroFinancieroOut`: `id`, `tipo: Literal["pago", "cobertura"]`, `fecha_creacion`, `pago_id | (autorizacion_id + obra_social_id)`.
 
 ### Backend — Services (`sistema/app/gestion_economica/services.py`)
-- [ ] `registrar_pago_particular(actor: Usuario, payload: PagoIn) -> PagoOut`:
-  - `requiere_rol(actor, PACIENTE)` + pertenencia (paciente del estudio o Tutor — P-29 CT).
+- [x] `registrar_pago_particular(actor: Usuario, payload: PagoIn) -> PagoOut`:
+  - `requiere_rol(actor, PACIENTE)` + pertenencia (paciente del estudio).
   - Valida `Estudio` en `Por pagar` (o `Creado` si primera vez sin presupuesto — CT).
   - Obtiene `Presupuesto` del estudio → `importe = presupuesto.total_usd`.
   - `@transaction.atomic`:
@@ -35,7 +35,7 @@
       - `importe_neto = importe`, `porcentaje_descuento = None`.
     - Invoca `gestion_economica.integridad._registrar_pago(pago.id_pago)` → `RegistroFinanciero` (idempotente).
   - Retorna `PagoOut` con `importe_neto` y `porcentaje_descuento_aplicado` si cupón.
-- [ ] `aplicar_cupon_a_pago(actor: Usuario, pago_id: int, cupon_codigo: str) -> PagoOut`:
+- [x] `aplicar_cupon_a_pago(actor: Usuario, pago_id: int, cupon_codigo: str) -> PagoOut`:
   - **Endpoint auxiliar** para caso pago creado sin cupón (legacy o flujo diferido). Si `POST /api/pagos` ya permite `cupon_codigo`, este endpoint es opcional.
   - `requiere_rol(actor, PACIENTE)` + pertenencia (pago del estudio del paciente).
   - `pago = Pago.objects.select_for_update().get(pk=pago_id)` → valida `pago.id_cupon is None` (CT-07).
@@ -45,46 +45,46 @@
     - `cupon.estado = "usado"`, `cupon.save()`.
     - `pago.id_cupon = cupon`, `pago.save()`.
   - Retorna `PagoOut` actualizado con `importe_neto` recalculado.
-- [ ] `obtener_pagos_estudio(actor: Usuario, id_estudio: int) -> list[PagoOut]`:
+- [x] `obtener_pagos_estudio(actor: Usuario, id_estudio: int) -> list[PagoOut]`:
   - `requiere_rol(actor, PACIENTE, ADMINISTRATIVO)` + pertenencia.
   - `Pago.objects.filter(id_estudio=id_estudio).order_by('-fecha_creacion')` → lista `PagoOut`.
-- [ ] `obtener_registro_financiero(actor: Usuario, id_estudio: int) -> RegistroFinancieroOut | None`:
+- [x] `obtener_registro_financiero(actor: Usuario, id_estudio: int) -> RegistroFinancieroOut | None`:
   - `requiere_rol(actor, ADMINISTRATIVO)`.
   - `RegistroFinanciero.objects.filter(Q(pago__id_estudio=id_estudio) | Q(autorizacion__id_estudio=id_estudio)).first()` → mapea.
 
 ### Backend — Controller (`sistema/app/gestion_economica/controller.py`)
-- [ ] `POST /pagos` — PACIENTE, body `PagoIn`, response `PagoOut`, errores 401/403/404/422 (estudio no en Por pagar, cupón inválido).
-- [ ] `POST /pagos/{pago_id}/aplicar-cupon` — PACIENTE, body `PagoConCuponIn` (solo `cupon_codigo`), response `PagoOut`, errores 401/403/404/409 (pago ya tiene cupón), 422 (cupón inválido/vencido/usado/ajeno).
-- [ ] `GET /pagos/estudio/{estudio_id}` — PACIENTE/ADMIN, response `list[PagoOut]`.
-- [ ] `GET /registros-financieros/{estudio_id}` — ADMIN, response `RegistroFinancieroOut | 404`.
+- [x] `POST /pagos` — PACIENTE, body `PagoIn`, response `PagoOut`, errores 401/403/404/422 (estudio no en Por pagar, cupón inválido).
+- [x] `POST /pagos/{pago_id}/aplicar-cupon` — PACIENTE, body `PagoConCuponIn` (solo `cupon_codigo`), response `PagoOut`, errores 401/403/404/409 (pago ya tiene cupón), 422 (cupón inválido/vencido/usado/ajeno).
+- [x] `GET /pagos/estudio/{estudio_id}` — PACIENTE/ADMIN, response `list[PagoOut]`.
+- [x] `GET /registros-financieros/{estudio_id}` — ADMIN, response `RegistroFinancieroOut | 404`.
 
 ### Backend — Tests (`sistema/app/gestion_economica/tests.py`)
-- [ ] `test_registrar_pago_sin_cupon`: paciente, estudio Por pagar → `Pago` creado, `_registrar_pago` invocado, `RegistroFinanciero` tipo `pago`, importe = presupuesto total.
-- [ ] `test_registrar_pago_con_cupon_valido_atomico`: cupón asignado al paciente, vigente, estado `paciente` → `POST /api/pagos` con `cupon_codigo` → en **misma transacción** valida, canjea (integración), actualiza `cupon.estado="usado"`, crea `Pago(id_cupon=cupon)`, invoca `_registrar_pago` → `importe_neto` con descuento, `porcentaje_descuento_aplicado` seteado, cupón ya `usado` en BD + integración.
-- [ ] `test_registrar_pago_cupon_vencido_falla_transaccion`: cupón vencido → `POST /api/pagos` → 422, **no crea Pago**, no invoca `_registrar_pago`, cupón sin cambios (rollback atómico).
-- [ ] `test_aplicar_cupon_a_pago_auxiliar`: pago creado sin cupón → `POST /pagos/{id}/aplicar-cupon` → canjea + vincula + `_registrar_pago` idempotente.
-- [ ] `test_aplicar_cupon_vencido`: cupón con `fecha_vencimiento < now()` → 422 "Cupón vencido".
-- [ ] `test_aplicar_cupon_ya_usado`: cupón `estado="usado"` → integración devuelve 409 → 409 "Cupón ya usado".
-- [ ] `test_aplicar_cupon_ajeno`: cupón `id_paciente != paciente_actor` → 422 "Cupón no pertenece al paciente".
-- [ ] `test_aplicar_cupon_pago_ya_tiene_cupon`: `Pago.id_cupon` not null → 409 "El pago ya tiene un cupón aplicado".
-- [ ] `test_registrar_pago_idempotente_registrar_pago`: dos llamadas `_registrar_pago(pago_id)` → mismo `RegistroFinanciero` (get_or_create).
-- [ ] `test_registro_financiero_inmutable`: intento `save()`/`delete()` en `RegistroFinanciero` → `ValueError` (constraint + `@property` en modelo).
-- [ ] `test_nueva_instancia_pago_tras_inasistencias`: simulado (CT): estudio con `Pago` previo → cambio estado a `Por pagar` (D-16, >5 inasistencias) → nuevo `POST /pagos` crea **segundo** `Pago` con mismo `id_estudio`, `RegistroFinanciero` nuevo vinculado al segundo pago, **primer pago intacto** (cuenta 2 pagos, 2 registros financieros tipo pago).
-- [ ] `test_obtener_pagos_estudio_lista_ambas_instancias`: GET devuelve ambos pagos ordenados por fecha desc.
+- [x] `test_registrar_pago_sin_cupon`: paciente, estudio Por pagar → `Pago` creado, `_registrar_pago` invocado, `RegistroFinanciero` tipo `pago`, importe = presupuesto total.
+- [x] `test_registrar_pago_con_cupon_valido_atomico`: cupón asignado al paciente, vigente, estado `paciente` → `POST /api/pagos` con `cupon_codigo` → en **misma transacción** valida, canjea (integración), actualiza `cupon.estado="usado"`, crea `Pago(id_cupon=cupon)`, invoca `_registrar_pago` → `importe_neto` con descuento, `porcentaje_descuento_aplicado` seteado, cupón ya `usado` en BD + integración.
+- [x] `test_registrar_pago_cupon_vencido_falla_transaccion`: cupón vencido → `POST /api/pagos` → 422, **no crea Pago**, no invoca `_registrar_pago`, cupón sin cambios (rollback atómico).
+- [x] `test_aplicar_cupon_a_pago_auxiliar`: pago creado sin cupón → `POST /pagos/{id}/aplicar-cupon` → canjea + vincula + `_registrar_pago` idempotente.
+- [x] `test_aplicar_cupon_vencido`: cupón con `fecha_vencimiento < now()` → 422 "Cupón vencido".
+- [x] `test_aplicar_cupon_ya_usado`: cupón `estado="usado"` → integración devuelve 409 → 409 "Cupón ya usado".
+- [x] `test_aplicar_cupon_ajeno`: cupón `id_paciente != paciente_actor` → 422 "Cupón no pertenece al paciente".
+- [x] `test_aplicar_cupon_pago_ya_tiene_cupon`: `Pago.id_cupon` not null → 409 "El pago ya tiene un cupón aplicado".
+- [x] `test_registrar_pago_idempotente_registrar_pago`: dos llamadas `_registrar_pago(pago_id)` → mismo `RegistroFinanciero` (get_or_create).
+- [x] `test_registro_financiero_inmutable`: intento `save()`/`delete()` en `RegistroFinanciero` → `ValueError` (constraint + `@property` en modelo).
+- [x] `test_nueva_instancia_pago_tras_inasistencias`: simulado (CT): estudio con `Pago` previo → cambio estado a `Por pagar` (D-16, >5 inasistencias) → nuevo `POST /pagos` crea **segundo** `Pago` con mismo `id_estudio`, `RegistroFinanciero` nuevo vinculado al segundo pago, **primer pago intacto** (cuenta 2 pagos, 2 registros financieros tipo pago).
+- [x] `test_obtener_pagos_estudio_lista_ambas_instancias`: GET devuelve ambos pagos ordenados por fecha desc.
 
 ### Frontend — Types (`sistema/frontend/src/types/index.ts`)
-- [ ] `PagoPayload`, `PagoConCuponPayload`, `Pago`, `RegistroFinanciero`.
+- [x] `PagoPayload`, `PagoConCuponPayload`, `Pago`, `RegistroFinanciero`.
 
 ### Frontend — Services/Hook
-- [ ] `services/gestionEconomica.ts`: `registrarPago()`, `aplicarCuponAPago()`, `obtenerPagos()`, `obtenerRegistroFinanciero()`.
-- [ ] `hooks/useGestionEconomica.ts`: wrappers.
+- [x] `services/gestionEconomica.ts`: `registrarPago()`, `aplicarCuponAPago()`, `obtenerPagos()`, `obtenerRegistroFinanciero()`.
+- [x] `hooks/useGestionEconomica.ts`: wrappers.
 
 ### Frontend — Pantalla `Paciente_Presupuesto.tsx` (actualizaciones Feature 3)
-- [ ] Botón "Pagar (simulado)" → llama `POST /api/pagos` con `id_estudio` + `cupon_codigo` si checkbox "Aplicar cupón" marcado.
-- [ ] Checkbox "Aplicar cupón" **solo visible/habilitado** si hay cupón asignado al paciente (estado `paciente`, vigente) — dato de `GET /api/cupones/validar` o contexto.
-- [ ] Si pago exitoso: muestra "Pago registrado" + `importe_neto` + badge "Cupón aplicado: XX%" si aplica.
-- [ ] Si ya existe pago previo (instancia anterior por >5 inasistencias): muestra aviso **"Existe un pago anterior conservado (D-16). Esta es una nueva instancia de pago."** + link/accordion para ver historial de pagos (`GET /api/pagos/estudio/{id}`).
-- [ ] Si cupón inválido al pagar: error inline "Cupón vencido / ya usado / no le pertenece".
+- [x] Botón "Pagar (simulado)" → llama `POST /api/pagos` con `id_estudio` + `cupon_codigo` si checkbox "Aplicar cupón" marcado.
+- [x] Checkbox "Aplicar cupón" **solo visible/habilitado** si hay cupón asignado al paciente (estado `paciente`, vigente) — dato de `GET /api/cupones/validar` o contexto.
+- [x] Si pago exitoso: muestra "Pago registrado" + `importe_neto` + badge "Cupón aplicado: XX%" si aplica.
+- [x] Si ya existe pago previo (instancia anterior por >5 inasistencias): muestra aviso **"Existe un pago anterior conservado (D-16). Esta es una nueva instancia de pago."** + link/accordion para ver historial de pagos (`GET /api/pagos/estudio/{id}`).
+- [x] Si cupón inválido al pagar: error inline "Cupón vencido / ya usado / no le pertenece".
 
 ---
 

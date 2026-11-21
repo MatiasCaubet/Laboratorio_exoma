@@ -130,3 +130,30 @@ class CuponPageOut(Schema):
     count: int
     page: int
     page_size: int
+
+
+class PagoIn(Schema):
+    id_estudio: int
+    origen: str = "particular_simulado"
+    cupon_codigo: Optional[str] = None
+
+
+class PagoOut(Schema):
+    id_pago: int
+    importe: Decimal
+    origen: str
+    id_estudio: int
+    id_cupon: Optional[int] = None
+    fecha_creacion: datetime
+    fecha_actualizacion: datetime
+    importe_neto: Optional[Decimal] = None
+    porcentaje_descuento_aplicado: Optional[Decimal] = None
+
+
+class RegistroFinancieroOut(Schema):
+    id: int
+    tipo: str
+    fecha_creacion: datetime
+    pago_id: Optional[int] = None
+    autorizacion_id: Optional[int] = None
+    obra_social_id: Optional[int] = None

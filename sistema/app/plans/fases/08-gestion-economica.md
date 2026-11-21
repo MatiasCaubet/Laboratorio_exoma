@@ -49,15 +49,15 @@
 - [x] Frontend: `Gerente_Cupones.tsx` → conectar crear lote + tabla cupones (estados reales, vigencia, acción Reasignar = cambiar médico).
 - [x] Frontend: `Medico_Cupones.tsx` → conectar tabla cupones asignados + formulario asignar a paciente (reduce disponibilidad real).
 
-### Feature 3 — Pago Particular Simulado, Instancias y Canje ✅ **PLANIFICADA**
+### Feature 3 — Pago Particular Simulado, Instancias y Canje ✅ **COMPLETADA**
 *Ver `plans/features/gestion_economica/03-pago-simulado-registro-financiero.md` para detalle completo.*
-- [ ] Backend: schemas `PagoIn`, `PagoOut`, `PagoConCuponIn`, `RegistroFinancieroOut`.
-- [ ] Backend: services `registrar_pago_particular()` (**atómico**: si `cupon_codigo` en payload, valida + canjea integración + actualiza `cupon.estado="usado"` + crea `Pago(id_cupon=cupon)` + `_registrar_pago()` en misma `@transaction.atomic`), `aplicar_cupon_a_pago()` (endpoint auxiliar para pago sin cupón previo), `obtener_pagos_estudio()`, `obtener_registro_financiero()`.
-- [ ] Backend: controller `POST /api/pagos` (PACIENTE, body incluye `cupon_codigo` opcional), `POST /api/pagos/{pago_id}/aplicar-cupon` (PACIENTE, auxiliar), `GET /api/pagos/estudio/{estudio_id}` (PACIENTE, ADMIN), `GET /api/registros-financieros/{estudio_id}` (ADMIN).
-- [ ] Backend: tests `gestion_economica/tests.py` (pago sin cupón, **pago con cupón atómico en una request**, cupón vencido → 422 sin crear Pago, cupón ya usado → 409, cupón ajeno → 403, `_registrar_pago` idempotente, `RegistroFinanciero` inmutable, nueva instancia tras >5 inasistencias conserva pago anterior).
-- [ ] Frontend: `types/index.ts` espejo schemas pagos.
-- [ ] Frontend: `services/gestionEconomica.ts` → `registrarPago()`, `aplicarCuponAPago()`, `obtenerPagos()`, `obtenerRegistroFinanciero()`.
-- [ ] Frontend: `Paciente_Presupuesto.tsx` → botón "Pagar (simulado)" llama `POST /api/pagos` con `cupon_codigo` si checkbox marcado; **un solo request atómico**; mostrar aviso si existe pago previo conservado (D-16).
+- [x] Backend: schemas `PagoIn`, `PagoOut`, `PagoConCuponIn`, `RegistroFinancieroOut`.
+- [x] Backend: services `registrar_pago_particular()` (**atómico**: si `cupon_codigo` en payload, valida + canjea integración + actualiza `cupon.estado="usado"` + crea `Pago(id_cupon=cupon)` + `_registrar_pago()` en misma `@transaction.atomic`), `aplicar_cupon_a_pago()` (endpoint auxiliar para pago sin cupón previo), `obtener_pagos_estudio()`, `obtener_registro_financiero()`.
+- [x] Backend: controller `POST /api/pagos` (PACIENTE, body incluye `cupon_codigo` opcional), `POST /api/pagos/{pago_id}/aplicar-cupon` (PACIENTE, auxiliar), `GET /api/pagos/estudio/{estudio_id}` (PACIENTE, ADMIN), `GET /api/registros-financieros/{estudio_id}` (ADMIN).
+- [x] Backend: tests `gestion_economica/tests.py` (pago sin cupón, **pago con cupón atómico en una request**, cupón vencido → 422 sin crear Pago, cupón ya usado → 409, cupón ajeno → 403, `_registrar_pago` idempotente, `RegistroFinanciero` inmutable, nueva instancia tras >5 inasistencias conserva pago anterior).
+- [x] Frontend: `types/index.ts` espejo schemas pagos.
+- [x] Frontend: `services/gestionEconomica.ts` → `registrarPago()`, `aplicarCuponAPago()`, `obtenerPagos()`, `obtenerRegistroFinanciero()`.
+- [x] Frontend: `Paciente_Presupuesto.tsx` → botón "Pagar (simulado)" llama `POST /api/pagos` con `cupon_codigo` si checkbox marcado; **un solo request atómico**; mostrar aviso si existe pago previo conservado (D-16).
 
 ### Feature 4 — Conexión Frontend de las 4 Pantallas ✅ **PLANIFICADA**
 *Ver `plans/features/gestion_economica/04-frontend-gestion-economica.md` para detalle completo.*

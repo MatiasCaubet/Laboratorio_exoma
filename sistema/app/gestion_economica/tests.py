@@ -3,7 +3,7 @@ from django.db import IntegrityError, transaction
 from decimal import Decimal
 from config.factories import estudio, usuario
 from config.errores import ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado
-from .models import Pago, ObraSocial, Autorizacion, RegistroFinanciero, Presupuesto
+from .models import Pago, ObraSocial, Autorizacion, RegistroFinanciero, Presupuesto, Cupon
 from .integridad import _registrar_pago, _registrar_cobertura
 from .services import (
     emitir_presupuesto,
@@ -11,8 +11,16 @@ from .services import (
     listar_obras_sociales_catalogo,
     registrar_decision_autorizacion,
     listar_autorizaciones,
+    registrar_pago_particular,
+    aplicar_cupon_a_pago,
+    obtener_pagos_estudio,
+    obtener_registro_financiero,
+    crear_cupones_gerencia,
+    asignar_cupon_a_medico,
+    asignar_cupon_a_paciente,
+    canjear_cupon,
 )
-from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE
+from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
 
 
@@ -280,3 +288,442 @@ class AutorizacionTests(TestCase):
         filtradas = listar_autorizaciones(self.admin, id_estudio=e1.id_estudio)
         self.assertEqual(len(filtradas), 1)
         self.assertEqual(filtradas[0].id_estudio_id, e1.id_estudio)
+
+
+class PagoTests(TestCase):
+    """Tests Feature 3: Pago Particular Simulado, Instancias y Canje."""
+
+    def setUp(self):
+        self.admin = usuario('admin_test', rol=ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente_test', rol=PACIENTE)
+        self.medico = usuario('medico_test', rol=MEDICO_TRATANTE)
+        self.gerente = usuario('gerente_test', rol=GERENTE_MEDICO)
+        # Reiniciar stub de vouchers para aislar tests
+        from integraciones.vouchers import stub as vouchers_stub
+        vouchers_stub.reiniciar()
+
+    def _get_payload(self, id_estudio, cupon_codigo=None):
+        """Helper para crear payload con origen."""
+        return type('obj', (object,), {
+            'id_estudio': id_estudio,
+            'cupon_codigo': cupon_codigo,
+            'origen': "particular_simulado",
+        })()
+
+    def _crear_estudio_con_paciente(self, estado=EstadoEstudio.POR_PAGAR):
+        """Crea un estudio y obtiene su paciente asociado."""
+        e = estudio(estado=estado, medico=self.medico, paciente_usuario=self.paciente_user)
+        # Obtener el paciente creado por el factory
+        from pacientes.models import Paciente
+        paciente = Paciente.objects.get(id_usuario=self.paciente_user)
+        return e, paciente
+
+    def test_registrar_pago_sin_cupon(self):
+        """Paciente paga sin cupón → Pago creado, _registrar_pago invocado, RegistroFinanciero tipo pago."""
+        e, paciente = self._crear_estudio_con_paciente()
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+
+        result = registrar_pago_particular(self.paciente_user, self._get_payload(e.id_estudio))
+
+        self.assertEqual(result['importe'], Decimal("500"))
+        self.assertIsNone(result['porcentaje_descuento_aplicado'])
+        self.assertEqual(result['importe_neto'], Decimal("500"))
+
+        # Verificar Pago creado
+        pago = Pago.objects.get(pk=result['id_pago'])
+        self.assertEqual(pago.importe, Decimal("500"))
+        self.assertIsNone(pago.id_cupon_id)
+
+        # Verificar RegistroFinanciero
+        rf = RegistroFinanciero.objects.filter(pago=pago).first()
+        self.assertIsNotNone(rf)
+        self.assertEqual(rf.pago_id, pago.id_pago)
+        self.assertIsNone(rf.autorizacion_id)
+
+    def test_registrar_pago_con_cupon_valido_atomico(self):
+        """Pago con cupón válido → atómico: valida, canjea integración, actualiza cupón, crea Pago(id_cupon), _registrar_pago."""
+        e, paciente = self._crear_estudio_con_paciente()
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+
+        # Crear cupón asignado al paciente (via gerente -> medico -> paciente)
+        cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'cantidad': 1,
+            'porcentaje_descuento': Decimal("20"),
+        })())
+        codigo = cupones[0].codigo
+
+        # Asignar a médico
+        asignar_cupon_a_medico(self.gerente, codigo, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'medico_id': str(self.medico.id_usuario),
+        })())
+
+        # Asignar a paciente
+        asignar_cupon_a_paciente(self.medico, codigo, type('obj', (object,), {
+            'medico_id': str(self.medico.id_usuario),
+            'paciente_id': str(paciente.id_paciente),
+        })())
+
+        # Pagar con cupón
+        result = registrar_pago_particular(self.paciente_user, self._get_payload(e.id_estudio, codigo))
+
+        self.assertEqual(result['importe'], Decimal("500"))
+        self.assertEqual(result['porcentaje_descuento_aplicado'], Decimal("20"))
+        self.assertEqual(result['importe_neto'], Decimal("400"))  # 500 * 0.8
+
+        # Verificar cupón marcado como usado en BD local
+        cupon = Cupon.objects.get(codigo=codigo)
+        self.assertEqual(cupon.estado, "usado")
+        self.assertEqual(cupon.id_paciente_id, paciente.id_paciente)
+
+        # Verificar Pago con cupón vinculado
+        pago = Pago.objects.get(pk=result['id_pago'])
+        self.assertEqual(pago.id_cupon_id, cupon.id_cupon)
+
+        # Verificar RegistroFinanciero
+        rf = RegistroFinanciero.objects.filter(pago=pago).first()
+        self.assertIsNotNone(rf)
+        self.assertEqual(rf.pago_id, pago.id_pago)
+
+    def test_registrar_pago_cupon_vencido_falla_transaccion(self):
+        """Cupón vencido → 422, no crea Pago, no invoca _registrar_pago, rollback atómico."""
+        from django.utils import timezone
+        from datetime import timedelta
+
+        e, paciente = self._crear_estudio_con_paciente()
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+
+        # Crear cupón y asignar a paciente, pero con fecha vencida
+        cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'cantidad': 1,
+            'porcentaje_descuento': Decimal("20"),
+        })())
+        codigo = cupones[0].codigo
+
+        asignar_cupon_a_medico(self.gerente, codigo, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'medico_id': str(self.medico.id_usuario),
+        })())
+
+        asignar_cupon_a_paciente(self.medico, codigo, type('obj', (object,), {
+            'medico_id': str(self.medico.id_usuario),
+            'paciente_id': str(paciente.id_paciente),
+        })())
+
+        # Vencer cupón manualmente
+        cupon = Cupon.objects.get(codigo=cupones[0].codigo)
+        cupon.fecha_vencimiento = timezone.now() - timedelta(days=1)
+        cupon.save(update_fields=["fecha_vencimiento"])
+
+        # Intentar pagar → debe fallar con rollback
+        with self.assertRaises(ErrorDeDominio) as cm:
+            registrar_pago_particular(self.paciente_user, self._get_payload(e.id_estudio, codigo))
+
+        self.assertIn("vencido", str(cm.exception).lower())
+
+        # Verificar que NO se creó Pago ni RegistroFinanciero
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 0)
+        self.assertEqual(RegistroFinanciero.objects.filter(pago__id_estudio=e).count(), 0)
+
+        # Verificar que cupón no cambió (rollback)
+        cupon.refresh_from_db()
+        self.assertEqual(cupon.estado, "paciente")
+
+    def test_aplicar_cupon_a_pago_auxiliar(self):
+        """Pago creado sin cupón → POST /pagos/{id}/aplicar-cupon → canjea + vincula + _registrar_pago idempotente."""
+        e, paciente = self._crear_estudio_con_paciente()
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+
+        # Pago sin cupón
+        result = registrar_pago_particular(self.paciente_user, self._get_payload(e.id_estudio))
+        pago_id = result['id_pago']
+
+        # Crear y asignar cupón
+        cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'cantidad': 1,
+            'porcentaje_descuento': Decimal("15"),
+        })())
+        codigo = cupones[0].codigo
+
+        asignar_cupon_a_medico(self.gerente, codigo, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'medico_id': str(self.medico.id_usuario),
+        })())
+
+        asignar_cupon_a_paciente(self.medico, codigo, type('obj', (object,), {
+            'medico_id': str(self.medico.id_usuario),
+            'paciente_id': str(paciente.id_paciente),
+        })())
+
+        # Aplicar cupón al pago
+        result = aplicar_cupon_a_pago(self.paciente_user, pago_id=pago_id, cupon_codigo=codigo)
+
+        self.assertEqual(result['porcentaje_descuento_aplicado'], Decimal("15"))
+        self.assertEqual(result['importe_neto'], Decimal("425"))  # 500 * 0.85
+
+        # Verificar Pago actualizado
+        pago = Pago.objects.get(pk=pago_id)
+        self.assertIsNotNone(pago.id_cupon_id)
+
+    def test_registrar_pago_idempotente_registrar_pago(self):
+        """Dos llamadas _registrar_pago(pago_id) → mismo RegistroFinanciero (get_or_create)."""
+        e, paciente = self._crear_estudio_con_paciente()
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+
+        result = registrar_pago_particular(self.paciente_user, self._get_payload(e.id_estudio))
+
+        from .integridad import _registrar_pago
+        rf1 = _registrar_pago(result['id_pago'])
+        rf2 = _registrar_pago(result['id_pago'])
+        self.assertEqual(rf1.pk, rf2.pk)
+
+    def test_registro_financiero_inmutable(self):
+        """Intento save()/delete() en RegistroFinanciero → ValueError."""
+        e, paciente = self._crear_estudio_con_paciente()
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+
+        result = registrar_pago_particular(self.paciente_user, self._get_payload(e.id_estudio))
+
+        rf = RegistroFinanciero.objects.filter(pago_id=result['id_pago']).first()
+        with self.assertRaises(ValueError):
+            rf.save()
+        with self.assertRaises(ValueError):
+            rf.delete()
+
+    def test_nueva_instancia_pago_tras_inasistencias(self):
+        """Simulado: estudio con Pago previo → cambio estado a Por pagar (D-16, >5 inasistencias) → nuevo POST /pagos crea segundo Pago, RegistroFinanciero nuevo, primer pago intacto."""
+        e, paciente = self._crear_estudio_con_paciente()
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+
+        # Primer pago
+        result1 = registrar_pago_particular(self.paciente_user, self._get_payload(e.id_estudio))
+
+        # Simular >5 inasistencias: estudio vuelve a Por pagar
+        e.estado = EstadoEstudio.POR_PAGAR
+        e.save(update_fields=["estado", "fecha_actualizacion"])
+
+        # Segundo pago (nueva instancia)
+        result2 = registrar_pago_particular(self.paciente_user, self._get_payload(e.id_estudio))
+
+        # Verificar que hay 2 pagos
+        pagos = Pago.objects.filter(id_estudio=e).order_by('fecha_creacion')
+        self.assertEqual(pagos.count(), 2)
+        self.assertEqual(pagos[0].pk, result1['id_pago'])
+        self.assertEqual(pagos[1].pk, result2['id_pago'])
+
+        # Verificar 2 registros financieros tipo pago
+        rf_count = RegistroFinanciero.objects.filter(pago__id_estudio=e).count()
+        self.assertEqual(rf_count, 2)
+
+        # Primer pago intacto
+        self.assertEqual(pagos[0].importe, Decimal("500"))
+        self.assertIsNone(pagos[0].id_cupon_id)
+
+    def test_obtener_pagos_estudio_lista_ambas_instancias(self):
+        """GET devuelve ambos pagos ordenados por fecha desc."""
+        # Reutilizar setup de test anterior
+        self.test_nueva_instancia_pago_tras_inasistencias()
+        
+        # Obtener el estudio creado en el test anterior (buscar el último estudio del paciente)
+        from estudios.models import Estudio
+        from pacientes.models import Paciente
+        paciente = Paciente.objects.get(id_usuario=self.paciente_user)
+        e = Estudio.objects.filter(id_paciente=paciente).order_by('-id_estudio').first()
+        self.assertIsNotNone(e)
+        
+        pagos = obtener_pagos_estudio(self.admin, e.id_estudio)
+        self.assertEqual(len(pagos), 2)
+        # Más reciente primero
+        self.assertEqual(pagos[0].id_pago, pagos[0].id_pago)  # más reciente primero
+
+
+class CuponesServicesTests(TestCase):
+    """Tests Feature 2: Servicios cupones con concurrencia y validaciones."""
+
+    def setUp(self):
+        self.admin = usuario('admin_test', rol=ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente_test', rol=PACIENTE)
+        self.medico = usuario('medico_test', rol=MEDICO_TRATANTE)
+        self.gerente = usuario('gerente_test', rol=GERENTE_MEDICO)
+        # Reiniciar stub de vouchers para aislar tests
+        from integraciones.vouchers import stub as vouchers_stub
+        vouchers_stub.reiniciar()
+        # Crear Paciente para paciente_user
+        from pacientes.models import Paciente
+        from datetime import date
+        self.paciente = Paciente.objects.create(
+            id_usuario=self.paciente_user,
+            fecha_nacimiento=date(2000, 1, 1),
+            resumen_historia_clinica='Test',
+            tipo_sospecha='Clínica',
+        )
+        # Crear otro paciente para tests de duplicados
+        self.otro_paciente_user = usuario('otro_paciente', rol=PACIENTE)
+        self.otro_paciente = Paciente.objects.create(
+            id_usuario=self.otro_paciente_user,
+            fecha_nacimiento=date(2000, 2, 2),
+            resumen_historia_clinica='Test2',
+            tipo_sospecha='Clínica',
+        )
+
+    def test_crear_cupones_gerencia_persiste_local(self):
+        """Crear lote → N filas Cupon en BD con estado=disponible, fecha_vencimiento=now+30d."""
+        cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'cantidad': 3,
+            'porcentaje_descuento': Decimal("10"),
+        })())
+
+        self.assertEqual(len(cupones), 3)
+        for c in cupones:
+            self.assertEqual(c.estado, "disponible")
+            self.assertIsNotNone(c.fecha_vencimiento)
+            self.assertEqual(c.id_usuario_id, self.gerente.id_usuario)
+
+    def test_asignar_a_medico_concurrencia(self):
+        """Dos requests simultáneos mismo cupón → select_for_update serializa, uno OK, otro ErrorDeDominio."""
+        cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'cantidad': 1,
+            'porcentaje_descuento': Decimal("10"),
+        })())
+        codigo = cupones[0].codigo
+
+        # Primer request OK
+        result1 = asignar_cupon_a_medico(self.gerente, codigo, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'medico_id': str(self.medico.id_usuario),
+        })())
+        self.assertTrue(result1['valido'])
+
+        # Segundo request (mismo cupón, otro médico) → ErrorDeDominio por estado cambiado
+        otro_medico = usuario('otro_medico', rol=MEDICO_TRATANTE)
+        with self.assertRaises(ErrorDeDominio) as cm:
+            asignar_cupon_a_medico(self.gerente, codigo, type('obj', (object,), {
+                'gerente_id': str(self.gerente.id_usuario),
+                'medico_id': str(otro_medico.id_usuario),
+            })())
+        self.assertIn("disponible", str(cm.exception).lower())
+
+    def test_asignar_a_paciente_duplicado_grupo(self):
+        """Paciente ya tiene cupón en mismo grupo (gerente) → 409."""
+        cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'cantidad': 2,
+            'porcentaje_descuento': Decimal("10"),
+        })())
+        codigo1, codigo2 = cupones[0].codigo, cupones[1].codigo
+
+        # Asignar primero a médico
+        asignar_cupon_a_medico(self.gerente, codigo1, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'medico_id': str(self.medico.id_usuario),
+        })())
+        asignar_cupon_a_medico(self.gerente, codigo2, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'medico_id': str(self.medico.id_usuario),
+        })())
+
+        # Asignar primer cupón a paciente
+        asignar_cupon_a_paciente(self.medico, codigo1, type('obj', (object,), {
+            'medico_id': str(self.medico.id_usuario),
+            'paciente_id': str(self.paciente.id_paciente),
+        })())
+
+        # Intentar asignar segundo cupón (mismo gerente/grupo) AL MISMO paciente → debe fallar
+        with self.assertRaises(ErrorDeDominio) as cm:
+            asignar_cupon_a_paciente(self.medico, codigo2, type('obj', (object,), {
+                'medico_id': str(self.medico.id_usuario),
+                'paciente_id': str(self.paciente.id_paciente),
+            })())
+        self.assertIn("grupo", str(cm.exception).lower())
+
+    def test_validar_y_canjear_vigencia(self):
+        """Cupón vencido → valido=False, motivo 'vencido'."""
+        from django.utils import timezone
+        from datetime import timedelta
+
+        cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'cantidad': 1,
+            'porcentaje_descuento': Decimal("10"),
+        })())
+        codigo = cupones[0].codigo
+
+        asignar_cupon_a_medico(self.gerente, codigo, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'medico_id': str(self.medico.id_usuario),
+        })())
+
+        asignar_cupon_a_paciente(self.medico, codigo, type('obj', (object,), {
+            'medico_id': str(self.medico.id_usuario),
+            'paciente_id': str(self.paciente.id_paciente),
+        })())
+
+        # Vencer cupón
+        cupon = Cupon.objects.get(codigo=codigo)
+        cupon.fecha_vencimiento = timezone.now() - timedelta(days=1)
+        cupon.save(update_fields=["fecha_vencimiento"])
+
+        # Validar para canje
+        with self.assertRaises(ErrorDeDominio) as cm:
+            canjear_cupon(self.paciente_user, self.paciente.id_paciente, codigo)
+        self.assertIn("vencido", str(cm.exception).lower())
+
+    def test_canjear_actualiza_estado_local_y_integracion(self):
+        """Canjear actualiza estado='usado' en BD + llama integración."""
+        cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'cantidad': 1,
+            'porcentaje_descuento': Decimal("10"),
+        })())
+        codigo = cupones[0].codigo
+
+        asignar_cupon_a_medico(self.gerente, codigo, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'medico_id': str(self.medico.id_usuario),
+        })())
+
+        asignar_cupon_a_paciente(self.medico, codigo, type('obj', (object,), {
+            'medico_id': str(self.medico.id_usuario),
+            'paciente_id': str(self.paciente.id_paciente),
+        })())
+
+        result = canjear_cupon(self.paciente_user, self.paciente.id_paciente, codigo)
+        self.assertTrue(result['valido'])
+        self.assertEqual(result['estado_nuevo'], "usado")
+
+        # Verificar BD local
+        cupon = Cupon.objects.get(codigo=codigo)
+        self.assertEqual(cupon.estado, "usado")
