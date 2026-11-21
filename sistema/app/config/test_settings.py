@@ -9,6 +9,9 @@ for _api in ("SNOMED", "CDSS", "APIGEN", "FAMILIOGRAMA", "VOUCHERS", "OBRAS_SOCI
              "RECORRIDOS", "FEDEX"):
     os.environ[f"INTEGRACION_{_api}_MODO"] = "stub"
 
+os.environ["MERCADOPAGO_SANDBOX"] = "true"
+os.environ["ARCA_MODO"] = "stub"
+
 DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
 ALLOWED_HOSTS = ['testserver', 'localhost', '127.0.0.1']
 SECRET_KEY = 'solo-pruebas-locales-no-produccion'

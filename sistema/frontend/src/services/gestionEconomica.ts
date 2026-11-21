@@ -12,6 +12,7 @@ import type {
   CuponCanjearPayload,
   CuponPage,
   CuponAsignadoOut,
+  MPPreferenciaOut,
 } from '@/types';
 
 export async function emitirPresupuesto(payload: EmitirPresupuestoPayload): Promise<Presupuesto> {
@@ -101,4 +102,8 @@ export async function obtenerPagos(estudioId: number): Promise<Array<{ id_pago: 
 
 export async function obtenerRegistroFinanciero(estudioId: number): Promise<{ id: number; tipo: string; fecha_creacion: string; pago_id: number | null; autorizacion_id: number | null; obra_social_id: number | null } | null> {
   return api.get(`/registros-financieros/${estudioId}`);
+}
+
+export async function crearPreferenciaMP(payload: { id_estudio: number; cupon_codigo?: string; cuotas?: number }) {
+  return api.post<MPPreferenciaOut>('/pagos/mercadopago/preferencia', payload);
 }

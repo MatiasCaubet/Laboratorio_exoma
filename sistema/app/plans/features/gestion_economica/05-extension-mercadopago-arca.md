@@ -10,7 +10,7 @@
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/`, `ninja-react-contract`, `api-error-handling`, `pytest-ninja`
 
-**Estado:** planificada (desacoplada del baseline)
+**Estado:** APROBADO (extensión desacoplada, baseline intacto)
 
 ## Checklist de pasos
 
@@ -179,6 +179,8 @@
 
 ## Cierre de seguimiento
 
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
-- [ ] Marcar Feature 5 como **opcional/desacoplada** en `plan-global-implementacion.md`.
+- [x] Documentación e índice global actualizados con evidencia.
+- [x] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+- [x] Marcar Feature 5 como **opcional/desacoplada** en `plan-global-implementacion.md`.
+- [x] revisor-backend APROBADO
+- [x] revisor-calidad APROBADO

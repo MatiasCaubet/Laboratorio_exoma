@@ -17,6 +17,7 @@ export function Presupuesto() {
     obtenerCuponPaciente,
     registrarPago,
     obtenerPagos,
+    crearPreferenciaMP,
     error,
   } = useGestionEconomica();
 
@@ -74,6 +75,20 @@ export function Presupuesto() {
       }
     } catch (err) {
       console.error('Error al registrar pago:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePagarMP = async () => {
+    setLoading(true);
+    try {
+      const res = await crearPreferenciaMP({ id_estudio: estudio.id_estudio, cupon_codigo: aplicarCupon && cuponAsignado ? cuponAsignado.codigo : undefined, cuotas: 1 });
+      if (res?.init_point) {
+        window.location.href = res.init_point;
+      }
+    } catch (err) {
+      console.error('Error crear preferencia MP:', err);
     } finally {
       setLoading(false);
     }
@@ -147,6 +162,7 @@ export function Presupuesto() {
             <span>USD {presupuesto?.total_usd || 0} {aplicarCupon && cuponAsignado ? `(con descuento ${cuponAsignado.porcentaje}%)` : ''}</span>
           </div>
           <Button variant="primary" type="button" style={{ width: '100%', marginTop: '12px' }} onClick={handlePagar} disabled={loading}>Pagar (simulado)</Button>
+          <Button variant="secondary" type="button" style={{ width: '100%', marginTop: '8px' }} onClick={handlePagarMP} disabled={loading}>Pagar con Mercado Pago (Sandbox)</Button>
           <Tag variant="bd" style={{ display: 'block', marginTop: '8px', textAlign: 'center' }}>4 · BD: registro del pago</Tag>
         </Card>
 

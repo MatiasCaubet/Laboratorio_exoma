@@ -11,6 +11,7 @@ import type {
   CuponAsignadoOut,
   Pago,
   RegistroFinanciero,
+  MPPreferenciaOut,
 } from '@/types';
 import {
   emitirPresupuesto,
@@ -30,6 +31,7 @@ import {
   aplicarCuponAPago,
   obtenerPagos,
   obtenerRegistroFinanciero,
+  crearPreferenciaMP,
 } from '@/services/gestionEconomica';
 import { ApiError } from '@/services/api';
 
@@ -51,6 +53,7 @@ interface UseGestionEconomicaReturn {
   aplicarCuponAPago: (pagoId: number, cupon_codigo: string) => Promise<Pago | null>;
   obtenerPagos: (estudioId: number) => Promise<Pago[] | null>;
   obtenerRegistroFinanciero: (estudioId: number) => Promise<RegistroFinanciero | null>;
+  crearPreferenciaMP: (payload: { id_estudio: number, cupon_codigo?: string, cuotas?: number }) => Promise<MPPreferenciaOut | null>;
   loading: boolean;
   error: string | null;
   clearError: () => void;
@@ -167,6 +170,11 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
     [handleRequest]
   );
 
+  const crearPreferenciaMPFn = useCallback(
+    (payload: { id_estudio: number, cupon_codigo?: string, cuotas?: number }) => handleRequest(() => crearPreferenciaMP(payload)),
+    [handleRequest]
+  );
+
   return {
     emitirPresupuesto: emitirPresupuestoFn,
     obtenerPresupuesto: obtenerPresupuestoFn,
@@ -185,6 +193,7 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
     aplicarCuponAPago: aplicarCuponAPagoFn,
     obtenerPagos: obtenerPagosFn,
     obtenerRegistroFinanciero: obtenerRegistroFinancieroFn,
+    crearPreferenciaMP: crearPreferenciaMPFn,
     loading,
     error,
     clearError,

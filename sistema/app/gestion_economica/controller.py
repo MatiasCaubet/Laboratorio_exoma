@@ -176,3 +176,24 @@ def obtener_registro_financiero(request: HttpRequest, estudio_id: int):
         return services.obtener_registro_financiero(request.user, estudio_id)
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
+
+
+@router.post("/pagos/mercadopago/preferencia", response=schemas.MPPreferenciaOut)
+def crear_preferencia_mp(request: HttpRequest, payload: schemas.MPPreferenciaIn):
+    from .services_mercadopago import crear_preferencia_mp as svc
+    try:
+        return svc(request.user, payload)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@router.post("/pagos/mercadopago/webhook")
+def webhook_mp(request: HttpRequest):
+    # público, sin auth
+    from .services_mercadopago import procesar_webhook_mp
+    data = request.data
+    try:
+        procesar_webhook_mp(data)
+    except Exception:
+        pass
+    return {"received": True}

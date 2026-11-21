@@ -162,3 +162,42 @@ class PagoOut(Schema):
     fecha_actualizacion: datetime
     importe_neto: Optional[Decimal] = None
     porcentaje_descuento_aplicado: Optional[Decimal] = None
+
+
+class MPPreferenciaIn(Schema):
+    id_estudio: int
+    cupon_codigo: Optional[str] = None
+    cuotas: int = 1
+
+
+class MPPreferenciaOut(Schema):
+    preference_id: str
+    init_point: str
+    sandbox_init_point: str
+
+
+class MPWebhookIn(Schema):
+    action: str
+    api_version: str
+    data: dict
+    date_created: str
+    id: int
+    live_mode: bool
+    type: str
+    user_id: int
+
+
+class PagoMPOut(Schema):
+    id_pago: int
+    importe: Decimal
+    origen: str
+    id_estudio: int
+    id_cupon: Optional[int] = None
+    fecha_creacion: datetime
+    fecha_actualizacion: datetime
+    importe_neto: Optional[Decimal] = None
+    porcentaje_descuento_aplicado: Optional[Decimal] = None
+    cuotas: int
+    mp_preference_id: str
+    mp_payment_id: Optional[str] = None
+

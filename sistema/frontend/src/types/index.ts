@@ -350,6 +350,18 @@ export interface Pago {
   porcentaje_descuento_aplicado: number | null;
 }
 
+export interface MPPreferenciaIn {
+  id_estudio: number;
+  cupon_codigo?: string;
+  cuotas?: number;
+}
+
+export interface MPPreferenciaOut {
+  preference_id: string;
+  init_point: string;
+  sandbox_init_point: string;
+}
+
 export interface RegistroFinanciero {
   id: number;
   tipo: string;
