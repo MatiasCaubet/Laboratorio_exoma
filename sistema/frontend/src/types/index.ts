@@ -183,6 +183,15 @@ export interface Cupón {
   fecha_vencimiento: string;
 }
 
+export interface CuponAsignadoOut {
+  codigo: string;
+  porcentaje: number;
+  estado: string;
+  fecha_vencimiento: string;
+  id_medico: number | null;
+  fecha_asignacion: string;
+}
+
 export interface OrdenDelDiaItem {
   id: number;
   orden: number;

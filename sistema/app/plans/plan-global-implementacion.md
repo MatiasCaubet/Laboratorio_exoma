@@ -83,6 +83,13 @@ Notas fases en curso
 
 **Actualización WBS Fase 05 - UX/UI (2026-11-19):** mejoras de usabilidad aplicadas sobre la Fase 05 aprobada: (1) Botón hamburguesa visible en escritorio y móvil (`Header.tsx` + `Shell.tsx`), colapsa/despliega `Sidebar` en desktop y móvil; (2) `Header` visible en rutas públicas `/login` y `/registro/medico` con "Sin sesión", sin hamburguesa ni logout; (3) Separación formulario-botón unificada a 16px usando `var(--space-lg)` en 6 botones de submit; (4) `PasswordInput` con asterisco único automático cuando `required`; (4) `Login (usuario)` ancho completo en `RegistroMedico.tsx`; (5) `CambiarContrasena.tsx` sin botón "Cerrar sesión" duplicado; (6) `telefono` obligatorio en `RegistroMedicoIn` (ESC-01) y validación cliente. Tests 30/30, build/lint/typecheck OK.
 
+**Actualización WBS Fase 08 - Features 1-4 (2026-11-20):** Features 1-4 de la Fase 08 completadas:
+- Feature 1: Presupuestos y Obras Sociales — emisión de presupuesto por Admin, catálogo OS (solo lectura, D-25), decisión Autorizada/Rechazada por Admin + `_registrar_cobertura`, reclamo informativo Paciente (D-20, P-25).
+- Feature 2: Integración y Flujo de Cupones — cliente HTTP real Grupo 4 (`CUPONES-API.md`), estados `disponible→medico→paciente→usado`, vencimiento 30d, `select_for_update` (CT-06/07), migración `Cupon.fecha_vencimiento` + `estado`.
+- Feature 3: Pago Particular Simulado, Instancias y Canje — pago atómico con cupón en `POST /api/pagos`, endpoint auxiliar `/aplicar-cupon`, `_registrar_pago` idempotente (O26), nueva instancia >5 inasistencias (D-16) conserva pago anterior.
+- Feature 4: Conexión Frontend de las 4 Pantallas — `Admin_Presupuestos`, `Paciente_Presupuesto`, `Gerente_Cupones`, `Medico_Cupones` conectados a endpoints reales, nuevo endpoint `GET /cupones/paciente`, cumplimiento D-19/D-25/D-20/D-16.
+Tests backend 94/94 (10 skipped), frontend build/lint/typecheck OK.
+
 **Actualización WBS Fase 08 - Features 1-3 (2026-11-20):** Features 1-3 de la Fase 08 completadas:
 - Feature 1: Presupuestos y Obras Sociales — emisión de presupuesto por Admin, catálogo OS (solo lectura, D-25), decisión Autorizada/Rechazada por Admin + `_registrar_cobertura`, reclamo informativo Paciente (D-20, P-25).
 - Feature 2: Integración y Flujo de Cupones — cliente HTTP real Grupo 4 (`CUPONES-API.md`), estados `disponible→medico→paciente→usado`, vencimiento 30d, `select_for_update` (CT-06/07), migración `Cupon.fecha_vencimiento` + `estado`.

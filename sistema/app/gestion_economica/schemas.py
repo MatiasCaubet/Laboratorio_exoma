@@ -70,6 +70,16 @@ class RegistroFinancieroOut(Schema):
     obra_social_id: Optional[int] = None
 
 
+class CuponAsignadoOut(Schema):
+    """Cupón asignado al paciente (estado 'paciente' y vigente)."""
+    codigo: str
+    porcentaje: Decimal
+    estado: str
+    fecha_vencimiento: datetime
+    id_medico: Optional[int] = None
+    fecha_asignacion: datetime
+
+
 class CuponLoteIn(Schema):
     gerente_id: str
     cantidad: int

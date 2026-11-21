@@ -59,14 +59,14 @@
 - [x] Frontend: `services/gestionEconomica.ts` → `registrarPago()`, `aplicarCuponAPago()`, `obtenerPagos()`, `obtenerRegistroFinanciero()`.
 - [x] Frontend: `Paciente_Presupuesto.tsx` → botón "Pagar (simulado)" llama `POST /api/pagos` con `cupon_codigo` si checkbox marcado; **un solo request atómico**; mostrar aviso si existe pago previo conservado (D-16).
 
-### Feature 4 — Conexión Frontend de las 4 Pantallas ✅ **PLANIFICADA**
+### Feature 4 — Conexión Frontend de las 4 Pantallas ✅ **COMPLETADA**
 *Ver `plans/features/gestion_economica/04-frontend-gestion-economica.md` para detalle completo.*
-- [ ] `Admin_Presupuestos.tsx`: tabla pendientes (GET /presupuestos/estudios-creados o reusar endpoint estudios), formulario emisión (POST /presupuestos/emitir), tabla autorizaciones con botones Autorizada/Rechazada (POST /autorizaciones), catálogo OS en select (GET /obras-sociales).
-- [ ] `Paciente_Presupuesto.tsx`: GET /presupuestos/{estudio_id} carga presupuesto; GET /obras-sociales para catálogo (solo lectura); mostrar decisión registrada (Autorizada/Rechazada) desde GET /autorizaciones/{estudio_id}; **quitar botón "Solicitar cobertura"** (D-25); reclamo informativo D-20/P-25 sin carga de archivos; pago con/sin cupón conectado a endpoints reales.
-- [ ] `Gerente_Cupones.tsx`: POST /cupones/gerencia (crear lote), GET /cupones/gerente (tabla con estado, vigencia, médico, paciente), POST /cupones/{codigo}/asignar-medico (Reasignar).
-- [ ] `Medico_Cupones.tsx`: GET /cupones/medico (tabla cupones asignados al médico), POST /cupones/{codigo}/asignar-paciente (formulario asignar).
-- [ ] Verificación: `npm run build && npm run lint && npm run typecheck` OK.
-- [ ] Verificación: `poetry run python manage.py test gestion_economica --settings=config.test_settings` OK.
+- [x] `Admin_Presupuestos.tsx`: tabla pendientes (GET /presupuestos/estudios-creados o reusar endpoint estudios), formulario emisión (POST /presupuestos/emitir), tabla autorizaciones con botones Autorizada/Rechazada (POST /autorizaciones), catálogo OS en select (GET /obras-sociales).
+- [x] `Paciente_Presupuesto.tsx`: GET /presupuestos/{estudio_id} carga presupuesto; GET /obras-sociales para catálogo (solo lectura); mostrar decisión registrada (Autorizada/Rechazada) desde GET /autorizaciones/{estudio_id}; **quitar botón "Solicitar cobertura"** (D-25); reclamo informativo D-20/P-25 sin carga de archivos; pago con/sin cupón conectado a endpoints reales; nuevo endpoint `GET /cupones/paciente` para cupón asignado.
+- [x] `Gerente_Cupones.tsx`: POST /cupones/gerencia (crear lote), GET /cupones/gerente (tabla con estado, vigencia, médico, paciente), POST /cupones/{codigo}/asignar-medico (Reasignar).
+- [x] `Medico_Cupones.tsx`: GET /cupones/medico (tabla cupones asignados al médico), POST /cupones/{codigo}/asignar-paciente (formulario asignar).
+- [x] Verificación: `npm run build && npm run lint && npm run typecheck` OK.
+- [x] Verificación: `poetry run python manage.py test gestion_economica --settings=config.test_settings` OK.
 
 ### Feature 5 — Extensión Mercado Pago / ARCA (desacoplada) ✅ **PLANIFICADA**
 *Ver `plans/features/gestion_economica/05-extension-mercadopago-arca.md` para detalle completo.*

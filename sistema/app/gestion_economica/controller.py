@@ -77,6 +77,15 @@ def listar_cupones_gerente(request: HttpRequest, pagina: int = 1, por_pagina: in
         raise e
 
 
+@router.get("/cupones/paciente", response=Optional[schemas.CuponAsignadoOut])
+def obtener_cupon_paciente(request: HttpRequest):
+    """Obtiene el cupón asignado al paciente (estado 'paciente' y vigente). Solo PACIENTE."""
+    try:
+        return services.obtener_cupon_asignado_paciente(request.user)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
 @router.post("/presupuestos/emitir", response=schemas.PresupuestoOut)
 def emitir_presupuesto(request: HttpRequest, payload: schemas.EmitirPresupuestoIn):
     """Emite un presupuesto para un estudio. Solo ADMINISTRATIVO."""

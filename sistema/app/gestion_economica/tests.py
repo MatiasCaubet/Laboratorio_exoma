@@ -19,6 +19,7 @@ from .services import (
     asignar_cupon_a_medico,
     asignar_cupon_a_paciente,
     canjear_cupon,
+    obtener_cupon_asignado_paciente,
 )
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
@@ -727,3 +728,44 @@ class CuponesServicesTests(TestCase):
         # Verificar BD local
         cupon = Cupon.objects.get(codigo=codigo)
         self.assertEqual(cupon.estado, "usado")
+
+    def test_obtener_cupon_asignado_paciente(self):
+        """GET /cupones/paciente → retorna cupón asignado vigente en estado 'paciente'."""
+        # Crear y asignar cupón al paciente
+        cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'cantidad': 1,
+            'porcentaje_descuento': Decimal("15"),
+        })())
+        codigo = cupones[0].codigo
+
+        asignar_cupon_a_medico(self.gerente, codigo, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'medico_id': str(self.medico.id_usuario),
+        })())
+
+        asignar_cupon_a_paciente(self.medico, codigo, type('obj', (object,), {
+            'medico_id': str(self.medico.id_usuario),
+            'paciente_id': str(self.paciente.id_paciente),
+        })())
+
+        # Obtener cupón asignado
+        result = obtener_cupon_asignado_paciente(self.paciente_user)
+        self.assertIsNotNone(result)
+        self.assertEqual(result['codigo'], codigo)
+        self.assertEqual(result['porcentaje'], Decimal("15"))
+        self.assertEqual(result['estado'], "paciente")
+        self.assertIsNotNone(result['fecha_vencimiento'])
+        self.assertEqual(result['id_medico'], self.medico.id_usuario)
+
+    def test_obtener_cupon_asignado_paciente_sin_cupon(self):
+        """GET /cupones/paciente → retorna None si no hay cupón asignado vigente."""
+        # No crear cupón
+        result = obtener_cupon_asignado_paciente(self.paciente_user)
+        self.assertIsNone(result)
+
+    def test_obtener_cupon_asignado_paciente_solo_paciente(self):
+        """Solo PACIENTE puede acceder a GET /cupones/paciente."""
+        medico = usuario('medico_test2', rol=MEDICO_TRATANTE)
+        with self.assertRaises(PermisoDenegado):
+            obtener_cupon_asignado_paciente(medico)

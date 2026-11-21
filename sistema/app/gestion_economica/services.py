@@ -364,6 +364,43 @@ def listar_cupones_gerente(actor, pagina: int = 1, por_pagina: int = 20):
     return cliente.listar_por_gerente(str(actor.id_usuario), pagina, por_pagina)
 
 
+def obtener_cupon_asignado_paciente(actor) -> dict:
+    """
+    Obtiene el cupón asignado al paciente (estado 'paciente' y vigente).
+    Solo PACIENTE. Retorna None si no hay cupón asignado vigente.
+    """
+    requiere_rol(actor, PACIENTE)
+
+    from pacientes.models import Paciente
+    try:
+        paciente = Paciente.objects.get(id_usuario=actor)
+    except Paciente.DoesNotExist as exc:
+        raise PermisoDenegado("Usuario sin perfil de paciente.") from exc
+
+    # Buscar cupón asignado al paciente en estado 'paciente' y vigente
+    from django.utils import timezone
+    cupon = Cupon.objects.filter(
+        id_paciente=paciente,
+        estado="paciente",
+        fecha_vencimiento__gt=timezone.now()
+    ).first()
+
+    if not cupon:
+        return None
+
+    # Obtener médico asignado si existe
+    id_medico = cupon.id_medico_id if cupon.id_medico_id else None
+
+    return {
+        "codigo": cupon.codigo,
+        "porcentaje": cupon.porcentaje_descuento,
+        "estado": cupon.estado,
+        "fecha_vencimiento": cupon.fecha_vencimiento,
+        "id_medico": id_medico,
+        "fecha_asignacion": cupon.fecha_actualizacion,  # Usamos actualizacion como aproximación
+    }
+
+
 # ==================== PAGOS ====================
 
 @transaction.atomic

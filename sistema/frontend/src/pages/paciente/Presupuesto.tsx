@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Card, SectionHeader, Tag, Button, Input, Alert, Label } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
-import type { Presupuesto, ObraSocialCatalogo, Autorizacion } from '@/types';
+import type { Presupuesto, ObraSocialCatalogo, Autorizacion, CuponAsignadoOut } from '@/types';
 
 interface EstudioInfo {
   id_estudio: number;
@@ -14,6 +14,7 @@ export function Presupuesto() {
     obtenerPresupuesto,
     listarObrasSociales,
     listarAutorizaciones,
+    obtenerCuponPaciente,
     loading,
     error,
   } = useGestionEconomica();
@@ -22,17 +23,18 @@ export function Presupuesto() {
   const [presupuesto, setPresupuesto] = useState<Presupuesto | null>(null);
   const [obrasSociales, setObrasSociales] = useState<ObraSocialCatalogo[]>([]);
   const [autorizacion, setAutorizacion] = useState<Autorizacion | null>(null);
-  const [cuponAsignado] = useState<{ codigo: string; porcentaje: number; fecha_vencimiento: string } | null>(null);
+  const [cuponAsignado, setCuponAsignado] = useState<CuponAsignadoOut | null>(null);
   const [aplicarCupon, setAplicarCupon] = useState(false);
   const [pagosPrevios] = useState<number>(0);
 
   const cargarDatos = useCallback(async () => {
     const estudioId = 1;
     try {
-      const [pres, os, auths] = await Promise.all([
+      const [pres, os, auths, cupon] = await Promise.all([
         obtenerPresupuesto(estudioId),
         listarObrasSociales(),
         listarAutorizaciones(estudioId),
+        obtenerCuponPaciente(),
       ]);
       if (pres) setPresupuesto(pres);
       if (os) setObrasSociales(os.items);
@@ -40,10 +42,11 @@ export function Presupuesto() {
         const ultima = auths[0];
         setAutorizacion(ultima);
       }
+      if (cupon) setCuponAsignado(cupon);
     } catch (err) {
       console.error('Error cargando datos:', err);
     }
-  }, [obtenerPresupuesto, listarObrasSociales, listarAutorizaciones]);
+  }, [obtenerPresupuesto, listarObrasSociales, listarAutorizaciones, obtenerCuponPaciente]);
 
   /* eslint-disable */
   useEffect(() => {

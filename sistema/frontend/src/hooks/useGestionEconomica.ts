@@ -1,11 +1,12 @@
 import { useState, useCallback } from 'react';
-import type { Presupuesto, EmitirPresupuestoPayload, ObraSocialPage, Autorizacion } from '@/types';
+import type { Presupuesto, EmitirPresupuestoPayload, ObraSocialPage, Autorizacion, CuponAsignadoOut } from '@/types';
 import {
   emitirPresupuesto,
   obtenerPresupuesto,
   listarObrasSociales,
   registrarAutorizacion,
   listarAutorizaciones,
+  obtenerCuponPaciente,
 } from '@/services/gestionEconomica';
 import { ApiError } from '@/services/api';
 
@@ -18,6 +19,8 @@ interface UseGestionEconomicaReturn {
   // Autorizaciones
   registrarAutorizacion: (payload: { id_estudio: number; id_obra_social: number; resultado: 'Autorizada' | 'Rechazada' }) => Promise<Autorizacion | null>;
   listarAutorizaciones: (estudioId?: number) => Promise<Autorizacion[] | null>;
+  // Cupones
+  obtenerCuponPaciente: () => Promise<CuponAsignadoOut | null>;
   // Estado
   loading: boolean;
   error: string | null;
@@ -81,12 +84,18 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
     [handleRequest]
   );
 
+  const obtenerCuponPacienteWrapper = useCallback(
+    () => handleRequest(() => obtenerCuponPaciente()),
+    [handleRequest]
+  );
+
   return {
     emitirPresupuesto: emitirPresupuestoWrapper,
     obtenerPresupuesto: obtenerPresupuestoWrapper,
     listarObrasSociales: listarObrasSocialesWrapper,
     registrarAutorizacion: registrarAutorizacionWrapper,
     listarAutorizaciones: listarAutorizacionesWrapper,
+    obtenerCuponPaciente: obtenerCuponPacienteWrapper,
     loading,
     error,
     clearError,
