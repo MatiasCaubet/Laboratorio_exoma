@@ -4,7 +4,7 @@
 
 **Análisis:** La documentación de nivel 0 (LEL v3.2, Escenarios v1.1, ACLARACIONES PO-20261021, DECISIONES.md, CONTEXTO_DOMINIO v1.6) y el prototipo en `sistema/Documentación de requerimientos/Prototipo/` definen los requisitos. Fases 1–5 implementadas y testeadas: autenticación sesión+CSRF, roles, modelos conciliados v1.3 (incluye `gestion_economica` con `ObraSocial`, `Presupuesto`, `Cupon`, `Pago`, `Autorizacion`, `RegistroFinanciero`), primitivas de integridad `_registrar_pago()` y `_registrar_cobertura()` en `integridad.py`. Fase 3 (integraciones) aprobada: fábrica `integraciones.obtener_cliente()`, stub/HTTP, SNOMED real, `ObrasSociales` solo catálogo, `Vouchers` solo stub (sin contrato publicado — GenLab §0.1). Fase 4 (frontend) aprobada: 22 pantallas base, tokens CSS, TypeScript, guards, proxy `/api`. Fase 6–7 pendientes (pacientes, estudios). Fase 9 aprobada (extracciones), Fase 10 en curso (logística), Fase 11 aprobada (resultados). Reglas de actualización 2026-11-15: contratos técnicos subordinados al dominio; Vouchers no incluido en conciliación; no copiar credenciales ni activar flujos incompatibles.
 
-**Estado:** planificado
+**Estado:** aprobado
 
 ---
 
@@ -139,5 +139,5 @@
 
 ## Cierre de seguimiento
 
-- [ ] Documentación e índice global actualizados con evidencia (`sistema/app/docs/README.md`, `sistema/app/plans/plan-global-implementacion.md`)
+- [x] Documentación e índice global actualizados con evidencia (`sistema/app/docs/README.md`, `sistema/app/plans/plan-global-implementacion.md`)
 - [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos

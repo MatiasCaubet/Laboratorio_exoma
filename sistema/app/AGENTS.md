@@ -84,6 +84,14 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - Protección contra intentos repetidos de **login** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.
   - Protección contra intentos repetidos de **cambiar-contraseña** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.
 
+- **Manejo de errores HTTP (CT-O1):** `ErrorDeDominio` en `config/errores.py` usa `status_code = 400` para reglas de negocio (regla de dominio violada: cupón vencido, paciente duplicado en grupo, etc.). Django Ninja devuelve `422 Unprocessable Entity` automáticamente para errores de validación de entrada/Pydantic (schemas con tipos inválidos, campos requeridos faltantes). Esta distinción es intencional y consistente en todo el backend: 
+  - `400 Bad Request` → regla de dominio violada (`ErrorDeDominio`, mensaje semántico legible).
+  - `422 Unprocessable Entity` → entrada estructuralmente inválida (Ninja/Pydantic, `DatosInvalidos`).
+  - `403 Forbidden` → permiso denegado (`PermisoDenegado`).
+  - `404 Not Found` → recurso no encontrado (`RecursoNoEncontrado`).
+  - `503 Service Unavailable` / `502 Bad Gateway` → integración externa no disponible/rechazada.
+  La decisión se tomó para mantener mensajes semánticos en 400 y dejar 422 para validación estructural automática. No usar 422 para reglas de dominio.
+
 ## Sincronización de agentes
 Si se modifica un subagente, se actualizan ambas copias en el mismo cambio, con el mismo cuerpo (solo el encabezado YAML difiere según la herramienta):
 - `.claude/agents/` en raíz del repositorio

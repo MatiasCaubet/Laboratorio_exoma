@@ -150,12 +150,11 @@ def registrar_pago_particular(request: HttpRequest, payload: schemas.PagoIn):
 
 
 @router.post("/pagos/{pago_id}/aplicar-cupon", response=schemas.PagoOut)
-def aplicar_cupon_a_pago(request: HttpRequest, pago_id: int, payload: schemas.PagoIn):
+def aplicar_cupon_a_pago(request: HttpRequest, pago_id: int, payload: schemas.PagoConCuponIn):
     """Aplica un cupón a un pago existente (auxiliar si el pago se creó sin cupón).
     Solo PACIENTE. CT-07: un pago admite un solo cupón (OneToOne).
     """
     try:
-        # El payload solo trae cupon_codigo
         return services.aplicar_cupon_a_pago(request.user, pago_id, payload.cupon_codigo)
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e

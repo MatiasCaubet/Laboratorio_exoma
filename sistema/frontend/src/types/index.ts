@@ -1,7 +1,8 @@
-// Shared types for frontend
+// Shared types for frontend - Espejo exacto camelCase de schemas backend (ninja-react-contract)
 
 export interface Usuario {
   id: number;
+  id_usuario: number;
   username: string;
   email: string;
   nombre_completo: string;
@@ -50,7 +51,7 @@ export type Rol =
   | 'gerente';
 
 export interface Estudio {
-  id: string;
+  id: number;
   paciente_nombre: string;
   paciente_dni: string;
   medico_nombre: string;
@@ -93,9 +94,24 @@ export interface SampleSet {
   retiro_programado?: boolean;
 }
 
+export interface SampleSetLote {
+  id_sample_set: number;
+  localizacion: string | null;
+  url_retiro_fedex: string | null;
+  sellado: boolean;
+  fecha_autorizacion_ministerio: string | null;
+  cantidad: number;
+  tiene_csv: boolean;
+  fecha_hora_retiro_fedex: string | null;
+  origen: Array<{ transportista: string; cantidad: number }>;
+  estado_cantidad: string;
+  pompe_urgente: boolean;
+  sample_sets: SampleSet[];
+}
+
 export interface Variante {
   id: number;
-  estudio_id: string;
+  estudio_id: number;
   gen: string;
   variante_hgvs: string;
   clasificacion: string;
@@ -104,13 +120,51 @@ export interface Variante {
 
 export interface Informe {
   id: number;
-  estudio_id: string;
+  estudio_id: number;
   resultado: string;
   variantes: Variante[];
   fecha_emision: string;
   medico_nombre: string;
   aviso_enviado: boolean;
 }
+
+export interface AvisoMuestra {
+  id_muestra: number;
+  recibido: string;
+  centro: string;
+  provincia: string;
+  estudio: number;
+  volumen_ml: number | null;
+  insuficiente: boolean;
+  estado_logistico: string;
+  remuestreo: boolean;
+}
+
+export interface MuestraRecibida {
+  id_muestra: number;
+  estudio: number;
+  paciente: string;
+  centro: string;
+  transportista: string | null;
+  fecha_llegada_central: string;
+  volumen_ml: number | null;
+  insuficiente: boolean;
+  pompe_urgente: boolean;
+  id_sample_set: number | null;
+}
+
+export interface MuestraTransporte {
+  id_muestra: string;
+  estudio_id: number;
+  centro: string;
+  volumen_ml: number;
+  estado: string;
+  fecha_recogida: string;
+}
+
+// ============================================================
+// Feature 1: Presupuestos y Obras Sociales
+// ============================================================
 
 export interface Presupuesto {
   id_presupuesto: number;
@@ -156,31 +210,78 @@ export interface Autorizacion {
   fecha_actualizacion: string;
 }
 
-export interface Pago {
-  id: number;
-  estudio_id: string;
-  importe_usd: number;
-  fecha: string;
-  cupon_id?: string;
+export interface AutorizacionIn {
+  id_estudio: number;
+  id_obra_social: number;
+  resultado: 'Autorizada' | 'Rechazada';
 }
 
-export interface Autorizacion {
+export interface RegistroFinancieroOut {
   id: number;
-  estudio_id: string;
-  obra_social: string;
-  numero_afiliado: string;
-  decision: 'autorizada' | 'rechazada';
-  fecha: string;
-  registrado_por: string;
+  tipo: string;
+  fecha_creacion: string;
+  pago_id: number | null;
+  autorizacion_id: number | null;
+  obra_social_id: number | null;
 }
 
-export interface Cupón {
-  id: string;
+// ============================================================
+// Feature 2: Cupones
+// ============================================================
+
+export interface CuponLotePayload {
+  gerente_id: string;
+  cantidad: number;
+  porcentaje_descuento: number;
+}
+
+export interface CuponLoteResponse {
+  cupones: CuponResumen[];
+}
+
+export interface CuponResumen {
+  codigo: string;
   porcentaje: number;
-  medico_id: number | null;
-  paciente_id: number | null;
-  usado: boolean;
+  estado: string;
   fecha_vencimiento: string;
+  gerente_id: string;
+}
+
+export interface CuponAsignarMedicoIn {
+  gerente_id: string;
+  medico_id: string;
+}
+
+export interface CuponAsignarPacienteIn {
+  medico_id: string;
+  paciente_id: string;
+}
+
+export interface CuponValidarOut {
+  codigo: string;
+  valido: boolean;
+  motivo: string | null;
+  estado_nuevo: string | null;
+  porcentaje: number | null;
+  fecha_vencimiento: string | null;
+}
+
+export interface CuponCanjearIn {
+  paciente_id: string;
+  codigo: string;
+}
+
+export interface Cupon {
+  id_cupon: number;
+  codigo: string;
+  porcentaje_descuento: number;
+  estado: string;
+  fecha_vencimiento: string;
+  id_usuario: number;
+  id_medico: number | null;
+  id_paciente: number | null;
+  fecha_creacion: string;
+  fecha_actualizacion: string;
 }
 
 export interface CuponAsignadoOut {
@@ -192,97 +293,133 @@ export interface CuponAsignadoOut {
   fecha_asignacion: string;
 }
 
-export interface OrdenDelDiaItem {
+export interface CuponPage {
+  items: Cupon[];
+  count: number;
+  page: number;
+  page_size: number;
+}
+
+export interface CuponAsignarMedicoPayload {
+  gerente_id: string;
+  medico_id: string;
+}
+
+export interface CuponAsignarPacientePayload {
+  medico_id: string;
+  paciente_id: string;
+}
+
+export interface CuponValidarResponse {
+  codigo: string;
+  valido: boolean;
+  motivo: string | null;
+  estado_nuevo: string | null;
+  porcentaje: number | null;
+  fecha_vencimiento: string | null;
+}
+
+export interface CuponCanjearPayload {
+  paciente_id: string;
+  codigo: string;
+}
+
+// ============================================================
+// Feature 3: Pagos
+// ============================================================
+
+export interface PagoIn {
+  id_estudio: number;
+  origen?: string;
+  cupon_codigo?: string;
+}
+
+export interface PagoConCuponIn {
+  cupon_codigo: string;
+}
+
+export interface Pago {
+  id_pago: number;
+  importe: number;
+  origen: string;
+  id_estudio: number;
+  id_cupon: number | null;
+  fecha_creacion: string;
+  fecha_actualizacion: string;
+  importe_neto: number | null;
+  porcentaje_descuento_aplicado: number | null;
+}
+
+export interface RegistroFinanciero {
   id: number;
-  orden: number;
+  tipo: string;
+  fecha_creacion: string;
+  pago_id: number | null;
+  autorizacion_id: number | null;
+  obra_social_id: number | null;
+}
+
+// ============================================================
+// Feature 4-11: Logística / Extracciones / Bioinformática / Resultados
+// ============================================================
+
+export interface CentroExtraccion {
+  id_centro: number;
+  ubicacion: string;
+  provincia: string;
+  activo: boolean;
+}
+
+export interface EstudioTurno {
+  id_estudio: number;
+  patologias: string[];
+  estado: string;
+  inasistencias: number;
+  remuestreo: boolean;
+  turno_activo: {
+    id_turno: number;
+    fecha_hora: string;
+    centro: string;
+  } | null;
+  habilitado: boolean;
+  motivo: string;
+}
+
+export interface TurnoExtraccion {
+  id_turno: number;
+  estudio_id: number;
   centro_id: number;
-  centro_nombre: string;
-  centro_direccion: string;
-  centro_localidad: string;
-  muestras_pendientes: number;
-  estado: 'pendiente' | 'recogida' | 'entregada';
-  fecha_recogida?: string;
-  fecha_entrega?: string;
-}
-
-export interface ParadaDetalle {
-  parada_id: number;
-  centro_nombre: string;
-  centro_direccion: string;
-  centro_localidad: string;
-  muestras: MuestraParada[];
-}
-
-export interface MuestraParada {
-  id: string;
-  estudio_id: string;
-  volumen_ml: number;
-  es_pompe_urgente: boolean;
+  hora_inicio: string;
+  hora_fin: string;
   estado: string;
 }
-// ---------------------------------------------------------------- Fase 11: resultados
-// Espejo de sistema/app/resultados/schemas.py (snake_case del backend).
 
-export interface Pagina<T> {
-  items: T[];
-  count: number;
+export interface ParadaOrden {
+  id_centro: number;
+  posicion: number;
+  centro: string;
+  muestras_para_retirar: number[];
+  recogidas: number;
+}
+
+export interface OrdenDelDia {
+  fecha: string;
+  paradas: ParadaOrden[];
+  en_transporte: number;
+}
+
+export interface Llegada {
+  recibidas: number[];
 }
 
 export interface EstudioBandeja {
   id_estudio: number;
-  estado: string;
   patologias: string[];
   cantidad_genes: number;
   solicita_hallazgos_secundarios: boolean;
-  fecha_recepcion_datos_crudos: string | null;
+  fecha_recepcion_datos_crudos: string;
   pompe_urgente: boolean;
-}
-
-export interface GenIncluido {
-  nombre: string;
-  obligatorio: boolean;
-}
-
-export interface VarianteRegistrada {
-  id_variante: number;
-  gen: string;
-  identificador: string;
-  clasificacion: string;
-}
-
-export interface DetalleEstudioBio {
-  id_estudio: number;
   estado: string;
-  paciente: string;
-  medico_tratante: string | null;
-  patologias: string[];
-  solicita_hallazgos_secundarios: boolean;
-  fecha_recepcion_datos_crudos: string | null;
-  tiene_datos_crudos: boolean;
-  genes: GenIncluido[];
-  variantes: VarianteRegistrada[];
-}
-
-export interface VarianteDisponible {
-  identificador: string;
-  hgvs_c: string | null;
-  proteina: string | null;
-  clasificacion: string | null;
-}
-
-export interface VariantesDisponibles {
-  gen: string;
-  variantes: VarianteDisponible[];
-  total: number | null;
-  limite: number;
-  desplazamiento: number;
-  simulado: boolean;
-}
-
-export interface InformeEmitido {
-  id_informe: number;
-  id_estudio: number;
-  fecha_publicacion: string;
 }
 
 export interface EstudioInformado {
@@ -290,120 +427,83 @@ export interface EstudioInformado {
   patologias: string[];
   cantidad_genes: number;
   cantidad_variantes: number;
+  fecha_publicacion: string;
   resultado: string | null;
-  fecha_publicacion: string | null;
 }
 
 export interface EstudioHistorial {
   id_estudio: number;
-  estado: string;
   patologias: string[];
   medico_tratante: string | null;
-  fecha_creacion: string;
-  informe_disponible: boolean;
   fecha_publicacion: string | null;
-}
-
-// ---------------------------------------------------------------- Fase 10: logística
-// Espejo de sistema/app/logistica/schemas.py.
-
-export interface ParadaOrden {
-  posicion: number;
-  id_centro: number;
-  centro: string;
-  muestras_para_retirar: number[];
-  recogidas: number;
-}
-
-export interface OrdenDelDia {
-  id_orden: number;
-  fecha: string;
-  paradas: ParadaOrden[];
-  en_transporte: number;
-}
-
-export interface MuestraTransporte {
-  id_muestra: number;
-  estado_logistico: string;
-  fecha_recogida: string | null;
-  fecha_llegada_central: string | null;
-}
-
-export interface LoteResumen {
-  id_sample_set: number;
-  cantidad: number;
-  estado_cantidad: string;
-}
-
-export interface Llegada {
-  recibidas: MuestraTransporte[];
-  lotes: LoteResumen[];
-}
-
-export interface MuestraRecibida {
-  id_muestra: number;
-  estudio: string;
-  paciente: string;
-  centro: string;
-  transportista: string | null;
-  fecha_llegada_central: string | null;
-  volumen_ml: string | null;
-  insuficiente: boolean | null;
-  pompe_urgente: boolean;
-  id_sample_set: number | null;
-}
-
-export interface SampleSetLote {
-  id_sample_set: number;
-  cantidad: number;
-  estado_cantidad: string;
-  pompe_urgente: boolean;
-  origen: { transportista: string; cantidad: number }[];
-  fecha_autorizacion_ministerio: string | null;
-  tiene_csv: boolean;
-  sellado: boolean;
-  fecha_hora_retiro_fedex: string | null;
-  url_retiro_fedex: string | null;
-  localizacion: string;
-  fecha_creacion: string;
-}
-
-// ---------------------------------------------------------------- Fase 09: extracciones
-// Espejo de sistema/app/extracciones/schemas.py.
-
-export interface CentroExtraccion {
-  id_centro: number;
-  ubicacion: string;
-  provincia: string;
-}
-
-export interface TurnoExtraccion {
-  id_turno: number;
-  id_estudio: number;
-  fecha_hora: string;
-  centro: string;
-  cancelado: boolean;
-}
-
-export interface EstudioTurno {
-  id_estudio: number;
+  informe_disponible: boolean;
   estado: string;
-  patologias: string[];
-  habilitado: boolean;
-  motivo: string;
-  inasistencias: number;
-  remuestreo: boolean;
-  turno_activo: TurnoExtraccion | null;
 }
 
-export interface AvisoMuestra {
-  id_muestra: number;
-  recibido: string;
-  estudio: string;
-  centro: string;
-  provincia: string;
-  volumen_ml: string | null;
-  insuficiente: boolean | null;
-  estado_logistico: string;
-  remuestreo: boolean;
+export interface InformeEmitido {
+  id_informe: number;
+  estudio_id: number;
+  resultado: string;
+  variantes: Variante[];
+  fecha_emision: string;
+  medico_nombre: string;
+  aviso_enviado: boolean;
+}
+
+export interface DetalleEstudioBio {
+  id_estudio: number;
+  paciente: string;
+  medico_tratante: string | null;
+  patologias: string[];
+  genes: Array<{ nombre: string }>;
+  solicita_hallazgos_secundarios: boolean;
+  fecha_recepcion_datos_crudos: string | null;
+  tiene_datos_crudos: boolean;
+  estado: string;
+  variantes: VarianteRegistrada[];
+}
+
+export interface VarianteDisponible {
+  identificador: string;
+  proteina: string | null;
+  clasificacion: string | null;
+}
+
+export interface VarianteRegistrada {
+  id_variante: number;
+  gen: string;
+  identificador: string;
+  clasificacion: string;
+  en_informe: boolean;
+}
+
+export interface VariantesDisponibles {
+  variantes: VarianteDisponible[];
+  total: number;
+  desplazamiento: number;
+  simulado: boolean;
+}
+
+// ============================================================
+// Tipos genéricos y utilitarios
+// ============================================================
+
+export interface Page<T> {
+  items: T[];
+  count: number;
+  page: number;
+  page_size: number;
+}
+
+// Alias para compatibilidad con servicios existentes
+export type Pagina<T> = Page<T>;
+
+export interface PagoPayload {
+  id_estudio: number;
+  origen?: string;
+  cupon_codigo?: string;
+}
+
+export interface PagoConCuponPayload {
+  cupon_codigo: string;
 }

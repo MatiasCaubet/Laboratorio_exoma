@@ -148,6 +148,10 @@ class PagoIn(Schema):
     cupon_codigo: Optional[str] = None
 
 
+class PagoConCuponIn(Schema):
+    cupon_codigo: str
+
+
 class PagoOut(Schema):
     id_pago: int
     importe: Decimal
@@ -158,12 +162,3 @@ class PagoOut(Schema):
     fecha_actualizacion: datetime
     importe_neto: Optional[Decimal] = None
     porcentaje_descuento_aplicado: Optional[Decimal] = None
-
-
-class RegistroFinancieroOut(Schema):
-    id: int
-    tipo: str
-    fecha_creacion: datetime
-    pago_id: Optional[int] = None
-    autorizacion_id: Optional[int] = None
-    obra_social_id: Optional[int] = None

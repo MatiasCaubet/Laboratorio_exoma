@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Card, SectionHeader, Tag, Button, Input, Alert, Label } from '@/components/ui';
+import { Card, SectionHeader, Tag, Button, Input, Alert, Label, Table } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
-import type { Presupuesto, ObraSocialCatalogo, Autorizacion, CuponAsignadoOut } from '@/types';
+import type { Presupuesto, ObraSocialCatalogo, Autorizacion, CuponAsignadoOut, Pago } from '@/types';
 
 interface EstudioInfo {
   id_estudio: number;
@@ -15,7 +15,8 @@ export function Presupuesto() {
     listarObrasSociales,
     listarAutorizaciones,
     obtenerCuponPaciente,
-    loading,
+    registrarPago,
+    obtenerPagos,
     error,
   } = useGestionEconomica();
 
@@ -26,15 +27,18 @@ export function Presupuesto() {
   const [cuponAsignado, setCuponAsignado] = useState<CuponAsignadoOut | null>(null);
   const [aplicarCupon, setAplicarCupon] = useState(false);
   const [pagosPrevios] = useState<number>(0);
+  const [pagos, setPagos] = useState<Pago[]>([]);
+  const [loading, setLoading] = useState(false);
 
   const cargarDatos = useCallback(async () => {
     const estudioId = 1;
     try {
-      const [pres, os, auths, cupon] = await Promise.all([
+      const [pres, os, auths, cupon, pagosData] = await Promise.all([
         obtenerPresupuesto(estudioId),
         listarObrasSociales(),
         listarAutorizaciones(estudioId),
         obtenerCuponPaciente(),
+        obtenerPagos(estudioId),
       ]);
       if (pres) setPresupuesto(pres);
       if (os) setObrasSociales(os.items);
@@ -43,19 +47,36 @@ export function Presupuesto() {
         setAutorizacion(ultima);
       }
       if (cupon) setCuponAsignado(cupon);
+      if (pagosData) setPagos(pagosData);
     } catch (err) {
       console.error('Error cargando datos:', err);
     }
-  }, [obtenerPresupuesto, listarObrasSociales, listarAutorizaciones, obtenerCuponPaciente]);
+  }, [obtenerPresupuesto, listarObrasSociales, listarAutorizaciones, obtenerCuponPaciente, obtenerPagos]);
 
-  /* eslint-disable */
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     cargarDatos();
   }, [cargarDatos]);
-/* eslint-enable */
 
   const handlePagar = async () => {
-    alert('Pago simulado - Feature 3');
+    setLoading(true);
+    try {
+      const payload = {
+        id_estudio: estudio?.id_estudio,
+        cupon_codigo: aplicarCupon && cuponAsignado ? cuponAsignado.codigo : undefined,
+        origen: 'particular_simulado',
+      };
+      const result = await registrarPago(payload);
+      if (result) {
+        // Recargar datos para mostrar el nuevo pago
+        await cargarDatos();
+        alert(`Pago registrado exitosamente. Importe neto: USD ${result.importe_neto}`);
+      }
+    } catch (err) {
+      console.error('Error al registrar pago:', err);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const tieneAutorizada = autorizacion?.resultado === 'Autorizada';
@@ -172,6 +193,27 @@ export function Presupuesto() {
           )}
         </Card>
       </div>
+
+      {/* Historial de pagos */}
+      {pagos && pagos.length > 0 && (
+        <Card>
+          <SectionHeader title="Historial de pagos" tag={<Tag variant="bd">4 · BD: pagos del estudio</Tag>} />
+          <Table
+            columns={[
+              { key: 'id_pago', header: 'Pago' },
+              { key: 'fecha', header: 'Fecha', render: (item: Pago) => new Date(item.fecha_creacion).toLocaleDateString('es-AR') },
+              { key: 'importe', header: 'Importe', render: (item: Pago) => `USD ${item.importe}` },
+              { key: 'origen', header: 'Origen' },
+              { key: 'importe_neto', header: 'Neto', render: (item: Pago) => item.importe_neto ? `USD ${item.importe_neto}` : '—' },
+              { key: 'porcentaje_descuento_aplicado', header: 'Descuento', render: (item: Pago) => item.porcentaje_descuento_aplicado ? `${item.porcentaje_descuento_aplicado}%` : '—' },
+              { key: 'id_cupon', header: 'Cupón', render: (item: Pago) => item.id_cupon ? `Cupón ${item.id_cupon}` : '—' },
+            ]}
+            data={pagos}
+            keyExtractor={(item) => String(item.id_pago)}
+            emptyMessage="No hay pagos registrados"
+          />
+        </Card>
+      )}
 
       <Card>
         <SectionHeader title="Reclamo ante rechazo de obra social" tag={<Tag variant="pend">P-25</Tag>} />

@@ -1,34 +1,62 @@
 import { useState, useCallback } from 'react';
-import type { Presupuesto, EmitirPresupuestoPayload, ObraSocialPage, Autorizacion, CuponAsignadoOut } from '@/types';
+import type {
+  Presupuesto,
+  EmitirPresupuestoPayload,
+  ObraSocialPage,
+  Autorizacion,
+  CuponLoteResponse,
+  CuponValidarResponse,
+  CuponCanjearPayload,
+  CuponPage,
+  CuponAsignadoOut,
+  Pago,
+  RegistroFinanciero,
+} from '@/types';
 import {
   emitirPresupuesto,
   obtenerPresupuesto,
   listarObrasSociales,
   registrarAutorizacion,
   listarAutorizaciones,
+  crearCuponesGerencia,
+  asignarCuponAMedico,
+  asignarCuponAPaciente,
+  validarCupon,
+  canjearCupon,
+  listarCuponesGerente,
+  listarCuponesMedico,
   obtenerCuponPaciente,
+  registrarPago,
+  aplicarCuponAPago,
+  obtenerPagos,
+  obtenerRegistroFinanciero,
 } from '@/services/gestionEconomica';
 import { ApiError } from '@/services/api';
 
 interface UseGestionEconomicaReturn {
-  // Presupuestos
   emitirPresupuesto: (payload: EmitirPresupuestoPayload) => Promise<Presupuesto | null>;
   obtenerPresupuesto: (estudioId: number) => Promise<Presupuesto | null>;
-  // Obras Sociales
-  listarObrasSociales: (params?: { buscar?: string; pagina?: number; por_pagina?: number }) => Promise<ObraSocialPage | null>;
-  // Autorizaciones
-  registrarAutorizacion: (payload: { id_estudio: number; id_obra_social: number; resultado: 'Autorizada' | 'Rechazada' }) => Promise<Autorizacion | null>;
+  listarObrasSociales: (params?: { buscar?: string, pagina?: number, por_pagina?: number }) => Promise<ObraSocialPage | null>;
+  registrarAutorizacion: (payload: { id_estudio: number, id_obra_social: number, resultado: 'Autorizada' | 'Rechazada' }) => Promise<Autorizacion | null>;
   listarAutorizaciones: (estudioId?: number) => Promise<Autorizacion[] | null>;
-  // Cupones
+  crearCuponesGerencia: (payload: { gerente_id: string, cantidad: number, porcentaje_descuento: number }) => Promise<CuponLoteResponse | null>;
+  asignarCuponAMedico: (codigo: string, payload: { gerente_id: string, medico_id: string }) => Promise<CuponValidarResponse | null>;
+  asignarCuponAPaciente: (codigo: string, payload: { medico_id: string, paciente_id: string }) => Promise<CuponValidarResponse | null>;
+  validarCupon: (codigo: string, payload: CuponCanjearPayload) => Promise<CuponValidarResponse | null>;
+  canjearCupon: (payload: CuponCanjearPayload) => Promise<CuponValidarResponse | null>;
+  listarCuponesGerente: (pagina?: number, por_pagina?: number) => Promise<CuponPage | null>;
+  listarCuponesMedico: (pagina?: number, por_pagina?: number) => Promise<CuponPage | null>;
   obtenerCuponPaciente: () => Promise<CuponAsignadoOut | null>;
-  // Estado
+  registrarPago: (payload: { id_estudio: number, cupon_codigo?: string, origen?: string }) => Promise<Pago | null>;
+  aplicarCuponAPago: (pagoId: number, cupon_codigo: string) => Promise<Pago | null>;
+  obtenerPagos: (estudioId: number) => Promise<Pago[] | null>;
+  obtenerRegistroFinanciero: (estudioId: number) => Promise<RegistroFinanciero | null>;
   loading: boolean;
   error: string | null;
   clearError: () => void;
 }
 
 export function useGestionEconomica(): UseGestionEconomicaReturn {
-  // const { user } = useAuth(); // reserved for future use
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,48 +82,109 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
     }
   }, []);
 
-  const emitirPresupuestoWrapper = useCallback(
-    (payload: EmitirPresupuestoPayload) =>
-      handleRequest(() => emitirPresupuesto(payload)),
+  const emitirPresupuestoFn = useCallback(
+    (payload: EmitirPresupuestoPayload) => handleRequest(() => emitirPresupuesto(payload)),
     [handleRequest]
   );
 
-  const obtenerPresupuestoWrapper = useCallback(
-    (estudioId: number) =>
-      handleRequest(() => obtenerPresupuesto(estudioId)),
+  const obtenerPresupuestoFn = useCallback(
+    (estudioId: number) => handleRequest(() => obtenerPresupuesto(estudioId)),
     [handleRequest]
   );
 
-  const listarObrasSocialesWrapper = useCallback(
-    (params?: { buscar?: string; pagina?: number; por_pagina?: number }) =>
-      handleRequest(() => listarObrasSociales(params)),
+  const listarObrasSocialesFn = useCallback(
+    (params?: { buscar?: string, pagina?: number, por_pagina?: number }) => handleRequest(() => listarObrasSociales(params)),
     [handleRequest]
   );
 
-  const registrarAutorizacionWrapper = useCallback(
-    (payload: { id_estudio: number; id_obra_social: number; resultado: 'Autorizada' | 'Rechazada' }) =>
-      handleRequest(() => registrarAutorizacion(payload)),
+  const registrarAutorizacionFn = useCallback(
+    (payload: { id_estudio: number, id_obra_social: number, resultado: 'Autorizada' | 'Rechazada' }) => handleRequest(() => registrarAutorizacion(payload)),
     [handleRequest]
   );
 
-  const listarAutorizacionesWrapper = useCallback(
-    (estudioId?: number) =>
-      handleRequest(() => listarAutorizaciones(estudioId)),
+  const listarAutorizacionesFn = useCallback(
+    (estudioId?: number) => handleRequest(() => listarAutorizaciones(estudioId)),
     [handleRequest]
   );
 
-  const obtenerCuponPacienteWrapper = useCallback(
+  const crearCuponesGerenciaFn = useCallback(
+    (payload: { gerente_id: string, cantidad: number, porcentaje_descuento: number }) => handleRequest(() => crearCuponesGerencia(payload)),
+    [handleRequest]
+  );
+
+  const asignarCuponAMedicoFn = useCallback(
+    (codigo: string, payload: { gerente_id: string, medico_id: string }) => handleRequest(() => asignarCuponAMedico(codigo, payload)),
+    [handleRequest]
+  );
+
+  const asignarCuponAPacienteFn = useCallback(
+    (codigo: string, payload: { medico_id: string, paciente_id: string }) => handleRequest(() => asignarCuponAPaciente(codigo, payload)),
+    [handleRequest]
+  );
+
+  const validarCuponFn = useCallback(
+    (codigo: string, payload: CuponCanjearPayload) => handleRequest(() => validarCupon(codigo, payload)),
+    [handleRequest]
+  );
+
+  const canjearCuponFn = useCallback(
+    (payload: CuponCanjearPayload) => handleRequest(() => canjearCupon(payload)),
+    [handleRequest]
+  );
+
+  const listarCuponesGerenteFn = useCallback(
+    (pagina?: number, por_pagina?: number) => handleRequest(() => listarCuponesGerente(pagina, por_pagina)),
+    [handleRequest]
+  );
+
+  const listarCuponesMedicoFn = useCallback(
+    (pagina?: number, por_pagina?: number) => handleRequest(() => listarCuponesMedico(pagina, por_pagina)),
+    [handleRequest]
+  );
+
+  const obtenerCuponPacienteFn = useCallback(
     () => handleRequest(() => obtenerCuponPaciente()),
     [handleRequest]
   );
 
+  const registrarPagoFn = useCallback(
+    (payload: { id_estudio: number, cupon_codigo?: string, origen?: string }) => handleRequest(() => registrarPago(payload)),
+    [handleRequest]
+  );
+
+  const aplicarCuponAPagoFn = useCallback(
+    (pagoId: number, cupon_codigo: string) => handleRequest(() => aplicarCuponAPago(pagoId, cupon_codigo)),
+    [handleRequest]
+  );
+
+  const obtenerPagosFn = useCallback(
+    (estudioId: number) => handleRequest(() => obtenerPagos(estudioId)),
+    [handleRequest]
+  );
+
+  const obtenerRegistroFinancieroFn = useCallback(
+    (estudioId: number) => handleRequest(() => obtenerRegistroFinanciero(estudioId)),
+    [handleRequest]
+  );
+
   return {
-    emitirPresupuesto: emitirPresupuestoWrapper,
-    obtenerPresupuesto: obtenerPresupuestoWrapper,
-    listarObrasSociales: listarObrasSocialesWrapper,
-    registrarAutorizacion: registrarAutorizacionWrapper,
-    listarAutorizaciones: listarAutorizacionesWrapper,
-    obtenerCuponPaciente: obtenerCuponPacienteWrapper,
+    emitirPresupuesto: emitirPresupuestoFn,
+    obtenerPresupuesto: obtenerPresupuestoFn,
+    listarObrasSociales: listarObrasSocialesFn,
+    registrarAutorizacion: registrarAutorizacionFn,
+    listarAutorizaciones: listarAutorizacionesFn,
+    crearCuponesGerencia: crearCuponesGerenciaFn,
+    asignarCuponAMedico: asignarCuponAMedicoFn,
+    asignarCuponAPaciente: asignarCuponAPacienteFn,
+    validarCupon: validarCuponFn,
+    canjearCupon: canjearCuponFn,
+    listarCuponesGerente: listarCuponesGerenteFn,
+    listarCuponesMedico: listarCuponesMedicoFn,
+    obtenerCuponPaciente: obtenerCuponPacienteFn,
+    registrarPago: registrarPagoFn,
+    aplicarCuponAPago: aplicarCuponAPagoFn,
+    obtenerPagos: obtenerPagosFn,
+    obtenerRegistroFinanciero: obtenerRegistroFinancieroFn,
     loading,
     error,
     clearError,

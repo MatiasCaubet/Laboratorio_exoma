@@ -3,6 +3,8 @@ export { Button } from './Button';
 export { Input } from './Input';
 export { PasswordInput } from './PasswordInput';
 export { SelectChips } from './SelectChips';
+export { Select } from './Select';
+export { Modal, ModalOverlay } from './Modal';
 export { Label } from './Label';
 export { Table } from './Table';
 export { Tag } from './Tag';

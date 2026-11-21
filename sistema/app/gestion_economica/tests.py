@@ -553,20 +553,43 @@ class PagoTests(TestCase):
 
     def test_obtener_pagos_estudio_lista_ambas_instancias(self):
         """GET devuelve ambos pagos ordenados por fecha desc."""
-        # Reutilizar setup de test anterior
-        self.test_nueva_instancia_pago_tras_inasistencias()
-        
-        # Obtener el estudio creado en el test anterior (buscar el último estudio del paciente)
-        from estudios.models import Estudio
-        from pacientes.models import Paciente
-        paciente = Paciente.objects.get(id_usuario=self.paciente_user)
-        e = Estudio.objects.filter(id_paciente=paciente).order_by('-id_estudio').first()
-        self.assertIsNotNone(e)
-        
-        pagos = obtener_pagos_estudio(self.admin, e.id_estudio)
-        self.assertEqual(len(pagos), 2)
+        # Crear setup independiente (no reutilizar otro test)
+        e, paciente = self._crear_estudio_con_paciente()
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+
+        # Primer pago
+        result1 = registrar_pago_particular(self.paciente_user, self._get_payload(e.id_estudio))
+
+        # Simular >5 inasistencias: estudio vuelve a Por pagar
+        e.estado = EstadoEstudio.POR_PAGAR
+        e.save(update_fields=["estado", "fecha_actualizacion"])
+
+        # Segundo pago (nueva instancia)
+        result2 = registrar_pago_particular(self.paciente_user, self._get_payload(e.id_estudio))
+
+        # Verificar que hay 2 pagos
+        pagos = Pago.objects.filter(id_estudio=e).order_by('fecha_creacion')
+        self.assertEqual(pagos.count(), 2)
+        self.assertEqual(pagos[0].pk, result1['id_pago'])
+        self.assertEqual(pagos[1].pk, result2['id_pago'])
+
+        # Verificar 2 registros financieros tipo pago
+        rf_count = RegistroFinanciero.objects.filter(pago__id_estudio=e).count()
+        self.assertEqual(rf_count, 2)
+
+        # Primer pago intacto
+        self.assertEqual(pagos[0].importe, Decimal("500"))
+        self.assertIsNone(pagos[0].id_cupon_id)
+
+        # Obtener via servicio
+        pagos_servicio = obtener_pagos_estudio(self.admin, e.id_estudio)
+        self.assertEqual(len(pagos_servicio), 2)
         # Más reciente primero
-        self.assertEqual(pagos[0].id_pago, pagos[0].id_pago)  # más reciente primero
+        self.assertEqual(pagos_servicio[0].id_pago, result2['id_pago'])
 
 
 class CuponesServicesTests(TestCase):
