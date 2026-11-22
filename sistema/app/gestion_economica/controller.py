@@ -191,9 +191,17 @@ def crear_preferencia_mp(request: HttpRequest, payload: schemas.MPPreferenciaIn)
 def webhook_mp(request: HttpRequest):
     # público, sin auth
     from .services_mercadopago import procesar_webhook_mp
-    data = request.data
+    from config.errores import ErrorDeDominio
+    # Pasar body crudo (bytes) para validación HMAC correcta
+    raw_body = request.body
+    signature = request.headers.get('x-signature', '')
     try:
-        procesar_webhook_mp(data)
+        procesar_webhook_mp(raw_body, signature)
+    except ErrorDeDominio:
+        # Firma inválida - retornar 200 para que MP no reintente (según especificación)
+        # Log en producción
+        pass
     except Exception:
+        # Otros errores - log y continuar
         pass
     return {"received": True}

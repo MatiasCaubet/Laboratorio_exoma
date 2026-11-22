@@ -1,7 +1,9 @@
 from ninja import Schema
+from pydantic import Field
 from decimal import Decimal
 from datetime import datetime
 from typing import Optional, List
+import os
 
 
 class Page(Schema):
@@ -167,7 +169,7 @@ class PagoOut(Schema):
 class MPPreferenciaIn(Schema):
     id_estudio: int
     cupon_codigo: Optional[str] = None
-    cuotas: int = 1
+    cuotas: int = Field(default=1, ge=1, le=12)
 
 
 class MPPreferenciaOut(Schema):
