@@ -1,13 +1,14 @@
 """Primitivas internas de integridad; no son endpoints ni flujos completos."""
 from django.db import transaction
 from config.errores import ErrorDeDominio, TransicionInvalida, RecursoNoEncontrado
-from usuarios.roles import BIOINFORMATICO
+from usuarios.roles import BIOINFORMATICO, MEDICO_TRATANTE
 from usuarios.services import requiere_rol
 from .estados import EstadoEstudio, TipoSintoma
 from .models import (
     Estudio, CambioDeEstado, Patologia, SeCaracteriza, SeAsocia,
-    Incluye, Investiga, Variante, SeRegistran,
+    Gen, Incluye, Investiga, Variante, SeRegistran,
 )
+from pacientes.models import Paciente
 
 
 def obtener_estudio(estudio_id: int):
@@ -157,3 +158,70 @@ def buscar_sintomas(*, actor, consulta: str, limite: int, cliente=None):
         from config.errores import DatosInvalidos
         raise DatosInvalidos("La consulta requiere al menos 3 caracteres y un límite entre 1 y 50.")
     return (cliente or obtener_cliente("snomed")).buscar_sintomas(consulta, limite)
+
+
+# ---------------------------------------------------------------- Fase 07: alta de estudio
+@transaction.atomic
+def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
+                     genes_adicionales: list[int] = [],
+                     solicita_hallazgos_secundarios: bool = False) -> Estudio:
+    """V02 / ESC-06: alta de Estudio de exoma clínico por el Médico tratante.
+
+    Reglas:
+    - Solo Médico tratante da de alta (R-01, S02 I2).
+    - genes obligatorios de patologías incluidas se sincronizan (D-12, CT-02).
+    - genes adicionales son opcionales (O05).
+    - hallazgos secundarios son solicitud global (D-13, O23, P-04, P-22).
+    - retiro de patología no elimina genes automáticamente (P-21).
+    - V01 (síntoma cardinal o dos secundarios) se valida en alta del paciente,
+      no aquí: P-01 (sospecha familiar asintomática) sigue abierto.
+    """
+    requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
+
+    paciente = _obtener(Paciente.objects, pk=id_paciente)
+
+    patologias = list(dict.fromkeys(patologias))  # sin duplicados, conserva orden
+    if not patologias:
+        raise ErrorDeDominio("Debe indicar al menos una patología.")
+
+    pat_qs = Patologia.objects.filter(pk__in=patologias)
+    if pat_qs.count() != len(patologias):
+        raise ErrorDeDominio("Una o más patologías no existen.")
+
+    genes_adicionales = list(dict.fromkeys(genes_adicionales))
+    genes_qs = Gen.objects.filter(pk__in=genes_adicionales)
+    if genes_qs.count() != len(genes_adicionales):
+        raise ErrorDeDominio("Uno o más genes adicionales no existen.")
+
+    estudio = Estudio.objects.create(
+        id_usuario=actor,
+        id_paciente=paciente,
+        estado=EstadoEstudio.CREADO,
+        modalidad_economica="Particular",
+        solicita_hallazgos_secundarios=solicita_hallazgos_secundarios,
+    )
+
+    # Asociar patologías incluidas (Investiga)
+    for id_patologia in patologias:
+        Investiga.objects.create(id_estudio=estudio, id_patologia_id=id_patologia)
+
+    # Sincronizar genes obligatorios de las patologías (D-12, CT-02)
+    _sincronizar_genes_obligatorios(estudio.pk)
+
+    # Agregar genes adicionales solo si no son obligatorios ya (CT-02)
+    for id_gen in genes_adicionales:
+        patologias_del_estudio = Investiga.objects.filter(
+            id_estudio=estudio
+        ).values_list("id_patologia_id", flat=True)
+        if SeAsocia.objects.filter(
+            id_patologia_id__in=patologias_del_estudio, id_gen_id=id_gen
+        ).exists():
+            raise ErrorDeDominio(
+                f"El gen {id_gen} es obligatorio para una patología del estudio."
+            )
+        Incluye.objects.get_or_create(
+            id_estudio=estudio, id_gen_id=id_gen,
+            defaults={"agregado_por_medico": True},
+        )
+
+    return estudio

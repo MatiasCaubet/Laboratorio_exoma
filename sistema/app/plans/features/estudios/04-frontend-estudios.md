@@ -1,0 +1,51 @@
+# Plan — Frontend: pantallas del módulo estudios
+
+**Fase:** 07
+
+**Objetivo:** Conectar las pantallas existentes de estudios (`AltaEstudio`, `MisEstudios`) y `Gerente_Catalogo` a los endpoints reales de Django Ninja del plan 03, reemplazando datos mock. Trazados a ESC-06, ESC-29, D-15, P-01, P-05, P-09, P-19, P-21, P-22, P-28, P-29.
+
+**Análisis:** Pantallas existen con mock y sin conexión a endpoint (`AltaEstudio.tsx:1-97`, `MisEstudios.tsx:1-76`, `Catalogo.tsx:1-117`). Rutas ya registradas en `routes.tsx` (líneas 11, 39, 60-61). `gestionEconomica.ts` y `useGestionEconomica.ts` existen como patrón de capa de servicios/hooks.
+
+**Skills aplicadas:** `react-feature-ui`, `ninja-react-contract`, `api-error-handling`, `exoma-ux-ui`.
+
+**Estado:** completado (backend), frontend NO VERIFICADO (sin node_modules para typecheck/build)
+
+## Checklist de pasos
+
+### Frontend — Types (`sistema/frontend/src/types/index.ts`)
+- [ ] `AltaEstudioPayload`, `EstudioOut`, `EstudioListOut`, `PatologiaOut`, `GenOut` — espejo camelCase de schemas backend del plan 01/03.
+
+### Frontend — Services (nuevo `sistema/frontend/src/services/estudios.ts`)
+- [ ] `darAltaEstudio(payload)`, `listarEstudios(params)`, `obtenerEstudio(id)`, `listarPatologias()`, `listarSintomas(q, limite)` (reusar proxy `/api/sintomas/` existente).
+
+### Frontend — Hook (nuevo `sistema/frontend/src/hooks/useEstudios.ts`)
+- [ ] Wrappers con `useAuth` + loading/error/toast, patrón `useGestionEconomica`.
+
+### Frontend — Pantallas
+- [ ] `AltaEstudio.tsx`: reemplazar chips hardcodeados por `listarPatologias()` + `listarSintomas()`; formulario con validación 422; submit `darAltaEstudio`; estados cargando/error/vacío/datos (exoma-ux-ui §3.1).
+- [ ] `MisEstudios.tsx`: reemplazar `mockEstudios` por `listarEstudios()`; filtro por estado; D-15 "Estudios de mis pacientes".
+- [ ] `Catalogo.tsx`: reemplazar `mockPatologias`/`mockSintomas` por endpoints reales; P-01/P-28 marcados como pendientes.
+
+## Archivos que toca
+- `sistema/frontend/src/types/index.ts` (modificar)
+- `sistema/frontend/src/services/estudios.ts` (nuevo)
+- `sistema/frontend/src/hooks/useEstudios.ts` (nuevo)
+- `sistema/frontend/src/pages/medico/AltaEstudio.tsx` (modificar)
+- `sistema/frontend/src/pages/medico/MisEstudios.tsx` (modificar)
+- `sistema/frontend/src/pages/gerente/Catalogo.tsx` (modificar)
+
+## Cómo se verifica
+- `npm run build && npm run lint && npm run typecheck` OK.
+- Verificación manual `npm run dev` + `runserver` (SQLite): Médico da alta estudio y lo ve en MisEstudios; Gerente ve catálogo real.
+- `revisor-backend` (endpoints) → `revisor-calidad`.
+
+## Notas
+- `exoma-ux-ui` sustituye a `ui-styling`/`ui-ux-pro-max` (no usa Tailwind/shadcn).
+- P-01, P-05, P-09, P-22, P-28 quedan como tags pendientes en UI, sin resolver.
+- `ninja-react-contract`: schemas backend = fuente de verdad → `src/types/index.ts` espejo `camelCase`.
+
+## Cierre de seguimiento
+- [ ] Documentación e índice global actualizados con evidencia.
+- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+
+---

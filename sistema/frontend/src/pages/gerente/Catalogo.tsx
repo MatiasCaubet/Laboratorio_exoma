@@ -53,38 +53,49 @@ export function Catalogo() {
 
         <Card style={{ flex: '3 1 420px', minWidth: 0 }}>
           <SectionHeader title="Síntomas asociados a Fabry" tag={<Tag variant="bd">2 · BD: síntomas SNOMED por patología</Tag>} />
-          <Table
-            columns={[
-              { key: 'codigo', header: 'Código SNOMED' },
-              { key: 'nombre', header: 'Síntoma' },
-              {
-                key: 'tipo',
-                header: 'Tipo',
-                render: (item) =>
-                  item.tipo === 'Cardinal' ? (
-                    <StatePill variant="default">{item.tipo}</StatePill>
-                  ) : (
-                    <StatePill variant="muted">{item.tipo}</StatePill>
-                  ),
-              },
-              {
-                key: 'actions',
-                header: 'Acción',
-                render: () => (
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <a href="#" style={{ color: '#0F5F63', fontSize: '13px' }}>Editar</a>
-                    <span style={{ color: '#4A5563' }}>·</span>
-                    <a href="#" style={{ color: '#8F3E07', fontSize: '13px' }}>Quitar</a>
-                  </div>
-                ),
-              },
-            ]}
-            data={mockSintomas}
-            keyExtractor={(item) => item.codigo}
-          />
-          <div className="grid-4" style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px solid var(--color-divider)' }}>
-            <Input label="Código SNOMED" placeholder="[código]" />
-            <Input label="Síntoma" placeholder="[Descripción]" />
+          <div style={{ overflowX: 'auto' }}>
+            <Table>
+              <thead>
+                <tr>
+                  <th>Código SNOMED</th>
+                  <th>Síntoma</th>
+                  <th>Tipo</th>
+                  <th>Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mockSintomas.map((item) => (
+                  <tr key={item.codigo}>
+                    <td style={{ fontFamily: 'IBM Plex Mono', monospace }}>{item.codigo}</td>
+                    <td>{item.nombre}</td>
+                    <td>
+                      {item.tipo === 'Cardinal' ? (
+                        <StatePill variant="default">{item.tipo}</StatePill>
+                      ) : (
+                        <StatePill variant="muted">{item.tipo}</StatePill>
+                      )}
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <a href="#" style={{ color: '#0F5F63', fontSize: '13px' }}>Editar</a>
+                        <span style={{ color: '#4A5563' }}>{' · '}</span>
+                        <a href="#" style={{ color: '#8F3E07', fontSize: '13px' }}>Quitar</a>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', alignItems: 'end', paddingTop: '6px', borderTop: '1px solid var(--color-divider)' }}>
+            <div>
+              <Label>Código SNOMED</Label>
+              <Input label="Código SNOMED" placeholder="[código]" />
+            </div>
+            <div>
+              <Label>Síntoma</Label>
+              <Input label="Síntoma" placeholder="[Descripción]" />
+            </div>
             <div>
               <Label>Tipo</Label>
               <select className="in">
@@ -111,6 +122,7 @@ export function Catalogo() {
         <span><Tag variant="out">5</Tag> El catálogo se usa en el alta de paciente para validar un síntoma cardinal o dos secundarios. No es la fuente de la patología sospechada.</span>
         <span><Tag variant="pend">P-01 · P-09</Tag> Regla para asintomáticos y quién da de alta a los gerentes médicos: pendientes.</span>
         <span><Tag variant="pend">P-28</Tag> Estrategia CDSS pendiente.</span>
+        <span><Tag variant="pend">Endpoint de listado de patologías no implementado en Fase 07 (plan 03 cubre solo /estudios/)</Tag></span>
       </div>
     </div>
   );

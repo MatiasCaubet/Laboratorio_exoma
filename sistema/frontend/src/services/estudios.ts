@@ -1,0 +1,44 @@
+import { api } from './api';
+import type { AltaEstudioPayload, EstudioOut, EstudioListOut } from '@/types';
+
+export async function darAltaEstudio(payload: AltaEstudioPayload): Promise<EstudioOut> {
+  return api.post<EstudioOut>('/estudios/', payload);
+}
+
+export async function listarEstudios(params?: {
+  estado?: string;
+  patologia?: string;
+  pagina?: number;
+  por_pagina?: number;
+}): Promise<{ items: EstudioListOut[]; count: number; page: number; page_size: number }> {
+  const query = new URLSearchParams();
+  if (params?.estado) query.append('estado', params.estado);
+  if (params?.patologia) query.append('patologia', params.patologia);
+  if (params?.pagina) query.append('pagina', params.pagina.toString());
+  if (params?.por_pagina) query.append('por_pagina', params.por_pagina.toString());
+  return api.get<{ items: EstudioListOut[]; count: number; page: number; page_size: number }>(
+    `/estudios/?${query.toString()}`
+  );
+}
+
+export async function obtenerEstudio(idEstudio: number): Promise<EstudioOut> {
+  return api.get<EstudioOut>(`/estudios/${idEstudio}`);
+}
+
+export async function listarSintomas(q: string, limite: number = 10): Promise<{
+  publicacion: string | null;
+  resultados: Array<{
+    sctid: string;
+    termino_preferido: string;
+    estrategia: string;
+    termino_coincidente: string | null;
+    similitud: number | null;
+    origen: string | null;
+  }>;
+  simulado: boolean;
+}> {
+  const query = new URLSearchParams();
+  query.append('q', q);
+  query.append('limite', limite.toString());
+  return api.get(`/sintomas/?${query.toString()}`);
+}

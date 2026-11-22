@@ -1,6 +1,7 @@
 from ninja import Query, Router
+from ninja.pagination import paginate, PageNumberPagination
 from ninja.security import django_auth
-from . import schemas, services
+from . import schemas, services, queries
 
 router = Router(tags=["estudios"], auth=django_auth)
 
@@ -13,3 +14,75 @@ def buscar_sintomas(request, q: str = Query(..., min_length=3, max_length=200),
                     limite: int = Query(10, ge=1, le=50)):
     # ESC-03 ep. 3; S13 I1; D-09
     return services.buscar_sintomas(actor=request.auth, consulta=q, limite=limite)
+
+
+# ---------------------------------------------------------------- Fase 07: endpoints de Estudio
+def _estudio_a_out(estudio) -> schemas.EstudioOut:
+    patologias = [
+        inv.id_patologia.nombre for inv in estudio.investiga_set.all()
+    ]
+    genes_adicionales = [
+        inc.id_gen_id for inc in estudio.incluye_set.filter(agregado_por_medico=True)
+    ]
+    return schemas.EstudioOut(
+        id_estudio=estudio.id_estudio,
+        estado=estudio.estado,
+        solicita_hallazgos_secundarios=estudio.solicita_hallazgos_secundarios,
+        modalidad_economica=estudio.modalidad_economica,
+        fecha_creacion=estudio.fecha_creacion.isoformat(),
+        fecha_actualizacion=estudio.fecha_actualizacion.isoformat(),
+        id_paciente=estudio.id_paciente_id,
+        id_usuario=estudio.id_usuario_id,
+        patologias=patologias,
+        genes_adicionales=genes_adicionales,
+        cantidad_genes=estudio.incluye_set.count(),
+    )
+
+
+def _estudio_list_out(estudio) -> schemas.EstudioListOut:
+    patologias = [
+        inv.id_patologia.nombre for inv in estudio.investiga_set.all()
+    ]
+    return schemas.EstudioListOut(
+        id_estudio=estudio.id_estudio,
+        estado=estudio.estado,
+        fecha_creacion=estudio.fecha_creacion.isoformat(),
+        id_paciente=estudio.id_paciente_id,
+        patologias=patologias,
+        cantidad_genes=estudio.incluye_set.count(),
+        solicita_hallazgos_secundarios=estudio.solicita_hallazgos_secundarios,
+        modalidad_economica=estudio.modalidad_economica,
+    )
+
+
+@router.post("/", response={201: schemas.EstudioOut})
+def dar_alta_estudio(request, payload: schemas.AltaEstudioIn):
+    """V02 / ESC-06: alta de Estudio de exoma clínico por el Médico tratante."""
+    estudio = services.dar_alta_estudio(
+        actor=request.auth,
+        id_paciente=payload.id_paciente,
+        patologias=payload.patologias,
+        genes_adicionales=payload.genes_adicionales,
+        solicita_hallazgos_secundarios=payload.solicita_hallazgos_secundarios,
+    )
+    return 201, _estudio_a_out(estudio)
+
+
+@router.get("/", response=list[schemas.EstudioListOut])
+@paginate(PageNumberPagination, page_size=20)  # CT: tamaño de página
+def listar_estudios(request, estado: str | None = Query(None),
+                    patologia: str | None = Query(None)):
+    """Listado de estudios con filtros opcionales. D-15: Estudios de mis pacientes."""
+    consulta = queries.estudios_visibles_para_medico(actor=request.auth)
+    if estado:
+        consulta = consulta.filter(estado=estado)
+    if patologia:
+        consulta = consulta.filter(investiga__id_patologia__nombre__icontains=patologia)
+    return [_estudio_list_out(e) for e in consulta.distinct()]
+
+
+@router.get("/{id_estudio}", response=schemas.EstudioOut)
+def detalle_estudio(request, id_estudio: int):
+    """Detalle de un estudio. 404 si no existe o es ajeno al médico."""
+    estudio = queries.estudio_visible_o_404(actor=request.auth, id_estudio=id_estudio)
+    return _estudio_a_out(estudio)
