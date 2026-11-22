@@ -1,6 +1,6 @@
 # AGENTS.md — Backend Django sistema/app/
 
-**Versión:** 1.4 · **Fecha:** 2026-11-19 · v1.4 cambia la regla del `.env` local por instrucción del usuario del 2026-11-19: el agente puede escribir en él credenciales de integración con un script que no muestra los valores. [Historial v1.3](../historial/app_AGENTS_v1.3_2026-11-11.md). v1.3 incorpora la skill `.claude/skills/django-ninja-api/` al flujo de trabajo y calidad (pasos 2–4), agrega la sección «Skills del backend» y registra como criterio técnico el framework de API y la autenticación de la fase 01 (instrucción del usuario del 2026-11-11; el usuario eligió mantener Django Ninja en lugar de Django REST Framework). Integra además los cambios de `development` (API SNOMED archivada, planes en fases y features, skills en `.claude/skills/`). [Historial v1.2](../historial/app_AGENTS_v1.2_2026-11-07.md). v1.2 agrega las guías `modelo_datos.md` e `integraciones.md` y la sección «Criterios técnicos derivados» (Fase 0, plan `plans/00-fase0-conciliacion.md`). [Historial v1.1](../historial/app_AGENTS_v1.1_2026-11-07.md). v1.1 declara la subordinación a `sistema/AGENTS.md`, agrega el flujo de lectura, define el flujo de trabajo y calidad del código (instrucción del usuario del 2026-11-07), remite las convenciones a `sistema/Estructura_Repositorio_Exoma.md` sin duplicarlas y corrige la descripción de API SNOMED. [Historial v1.0](../historial/app_AGENTS_v1.0_2026-11-04.md).
+**Versión:** 1.5 · **Fecha:** 2026-11-21 · v1.5 agrega a «Criterios técnicos derivados» los criterios de usuarios de la corrección post-review (sesión al autorregistrarse, validación de contraseña y email, normalización de email, email obligatorio en el perfil del Paciente, login que distingue mayúsculas, `detail` de error como texto, teléfono obligatorio en el registro, mensaje único de duplicado, prevalidación de contraseña única en el cliente) y los criterios técnicos de logística de la fase 10; no cambia reglas de dominio. [Historial v1.4](../historial/app_AGENTS_v1.4_2026-11-19.md). v1.4 cambia la regla del `.env` local por instrucción del usuario del 2026-11-19: el agente puede escribir en él credenciales de integración con un script que no muestra los valores. [Historial v1.3](../historial/app_AGENTS_v1.3_2026-11-11.md). v1.3 incorpora la skill `.claude/skills/django-ninja-api/` al flujo de trabajo y calidad (pasos 2–4), agrega la sección «Skills del backend» y registra como criterio técnico el framework de API y la autenticación de la fase 01 (instrucción del usuario del 2026-11-11; el usuario eligió mantener Django Ninja en lugar de Django REST Framework). Integra además los cambios de `development` (API SNOMED archivada, planes en fases y features, skills en `.claude/skills/`). [Historial v1.2](../historial/app_AGENTS_v1.2_2026-11-07.md). v1.2 agrega las guías `modelo_datos.md` e `integraciones.md` y la sección «Criterios técnicos derivados» (Fase 0, plan `plans/00-fase0-conciliacion.md`). [Historial v1.1](../historial/app_AGENTS_v1.1_2026-11-07.md). v1.1 declara la subordinación a `sistema/AGENTS.md`, agrega el flujo de lectura, define el flujo de trabajo y calidad del código (instrucción del usuario del 2026-11-07), remite las convenciones a `sistema/Estructura_Repositorio_Exoma.md` sin duplicarlas y corrige la descripción de API SNOMED. [Historial v1.0](../historial/app_AGENTS_v1.0_2026-11-04.md).
 
 Fuente única de instrucciones **técnicas** del backend del laboratorio de exoma clínico.
 
@@ -80,6 +80,28 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
 - **Base de datos:** no se ejecuta `migrate` contra la base PostgreSQL compartida sin aviso del equipo.
 - **Framework de API:** Django Ninja (el usuario lo ratificó el 2026-11-11 al descartar Django REST Framework). Las convenciones de uso están en `.claude/skills/django-ninja-api/`.
 - **Autenticación de la API:** sesión de Django + CSRF con `django_auth` de Ninja, y helper `requiere_rol(...)` en `usuarios/services.py`, según `plans/fases/01-base-tecnica.md`. No es requisito del PO. Uso en `.claude/skills/django-ninja-api/SKILL.md` §6.
+- **Usuarios (2026-11-21, corrección post-review):**
+  - El autorregistro del Médico tratante (ESC-01) inicia la sesión al crear la cuenta.
+  - La contraseña se valida con `AUTH_PASSWORD_VALIDATORS` y el formato del email con el validador de Django.
+  - Los emails se guardan en minúsculas, sin espacios al inicio ni al final, y los duplicados se comparan sin distinguir mayúsculas.
+  - El Paciente no puede vaciar su email desde el perfil, porque es el canal de credenciales y Avisos (ESC-03, ESC-05, P-30). Sí puede vaciar el teléfono.
+  - El login se compara distinguiendo mayúsculas (comportamiento por defecto de Django).
+  - Los errores de dominio de `usuarios` devuelven `detail` como texto, para que la SPA muestre el motivo.
+  - En el autorregistro, matrícula, nombre, apellido, teléfono y login no pueden quedar en blanco, tampoco en el backend. ESC-01 registra el teléfono pero no lo califica de obligatorio.
+  - El login o email duplicado devuelve un único mensaje, para no revelar cuál de los dos existe. El rate limiting sigue pendiente.
+  - Todas las pantallas prevalidan la contraseña con `frontend/src/services/password.ts`: 8 caracteres como mínimo y no solo números. El backend aplica la política completa.
+  - Un Paciente sin correo puede guardar solo su teléfono: el email omitido no cambia. No se resuelve el caso abierto «pacientes sin correo» (Análisis §5 zona 24).
+
+  Detalle en `plans/features/usuarios/correccion-postreview-usuarios.md`.
+- **Logística (fase 10, 2026-11-21):**
+  - Varios lotes incompletos: se llena primero el más antiguo. Es criterio provisorio y P-24 sigue abierto.
+  - Comandos de simulación: `cargar_orden_del_dia` (P-26), `consultar_retiros_fedex` (D-24: «retirado» cuando llega la fecha) y `reintentar_autorizaciones_ministerio` (zona 17).
+  - El stub de FedEx no guarda estado, así que funciona entre procesos.
+  - La URL de estado de FedEx se acepta solo con https (502 si no) y la UI solo la enlaza en ese caso.
+  - Las etapas del filtro `GET /api/logistica/sample-sets?etapa=` y el resumen por etapa no son estados de dominio.
+  - El frontend envía el retiro con el desplazamiento horario fijo `-03:00` (Argentina, sin horario de verano).
+
+  Detalle en `plans/fases/10-logistica.md`.
 - **Pendientes técnicos:**
   - Protección contra intentos repetidos de **login** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.
   - Protección contra intentos repetidos de **cambiar-contraseña** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.

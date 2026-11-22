@@ -15,18 +15,18 @@ import csv
 import io
 import logging
 from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from urllib.parse import urlparse
 
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
 from config.errores import (
-    DatosInvalidos, ErrorDeDominio, ErrorDeIntegracion, RecursoNoEncontrado, TransicionInvalida,
+    DatosInvalidos, ErrorDeDominio, ErrorDeIntegracion, IntegracionRechazada, RecursoNoEncontrado,
+    TransicionInvalida,
 )
 from estudios import services as estudios_services
 from estudios.estados import EstadoEstudio
-from estudios.reglas import es_pompe_urgente
 from extracciones.integridad import _transicionar_muestra
 from extracciones.models import Muestra
 from integraciones import obtener_cliente
@@ -35,12 +35,11 @@ from usuarios.roles import ADMINISTRATIVO, TRANSPORTISTA
 from usuarios.services import requiere_rol
 
 from . import queries
-from .integridad import _asignar_muestra_a_lote, _registrar_estado_lote
+from .integridad import LoteSinCapacidad, MuestraYaAsignada, _asignar_muestra_a_lote, _registrar_estado_lote
 from .models import CAPACIDAD_LOTE, SampleSet
+from .reglas import en_franja_de_retiro, lote_pompe_urgente
 
 logger = logging.getLogger("logistica")
-ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
-HORA_MINIMA_RETIRO, HORA_MAXIMA_RETIRO = 9, 18          # V14
 EN_VIAJE = Muestra.EstadoLogistico.EN_VIAJE_FACILITY
 
 
@@ -104,37 +103,47 @@ def registrar_llegada(*, actor):
 def _armar_sample_sets():
     """D-18 / O35 / V12: cada Muestra recibida sin lote completa el lote abierto más antiguo (CT de P-24) o abre
     uno. Muestra insuficiente (< 2 ml) queda fuera (P-37); sin volumen cargado (P-02) se considera apta (CT).
-    Si el lote elegido se llenó en paralelo, se prueba el siguiente (CT-05). Devuelve los lotes afectados."""
+    Si el lote elegido se llenó o congeló en paralelo, se prueba el siguiente (CT-05); si la Muestra ya quedó
+    asignada en paralelo, se saltea (CT-04). Devuelve los lotes afectados."""
     afectados: dict[int, SampleSet] = {}
     for muestra in queries.muestras_sin_lote():
         if muestra.es_insuficiente:
             continue
-        lote = None
+        lote, ya_asignada = None, False
         for candidato in queries.lotes_abiertos():
             try:
                 _asignar_muestra_a_lote(id_muestra=muestra.pk, id_lote=candidato.pk)
-            except ErrorDeDominio:
+            except LoteSinCapacidad:
                 continue
+            except MuestraYaAsignada:
+                ya_asignada = True
+                break
             lote = candidato
             break
-        if lote is None:
-            lote = SampleSet.objects.create()
-            _asignar_muestra_a_lote(id_muestra=muestra.pk, id_lote=lote.pk)
-        afectados[lote.pk] = lote
+        if lote is None and not ya_asignada:
+            lote = _abrir_lote_para(muestra.pk)
+        if lote is not None:
+            afectados[lote.pk] = lote
     # D-08 / ESC-45: la marca de «listo para envío» se evalúa después de asignar todas las Muestras de la
     # llegada, así un lote con Pompe urgente sale con todas las Muestras disponibles.
     return [_marcar_si_listo(pk) for pk in afectados]
 
 
+@transaction.atomic
+def _abrir_lote_para(id_muestra):
+    """Abre un lote nuevo solo si la Muestra, releída bajo bloqueo, sigue sin lote (CT-04). Si no, devuelve None
+    sin crear un Sample set vacío."""
+    muestra = Muestra.objects.select_for_update().get(pk=id_muestra)
+    if muestra.id_sample_set_id is not None:
+        return None
+    lote = SampleSet.objects.create()
+    _asignar_muestra_a_lote(id_muestra=id_muestra, id_lote=lote.pk)
+    return lote
+
+
 def _contiene_pompe_urgente(lote, hoy: date) -> bool:
     """E19 / D-08. CT: la edad se evalúa a la fecha del armado (momento pendiente, zona 10)."""
-    for muestra in queries.muestras_de_lote(lote):
-        try:
-            if es_pompe_urgente(muestra.id_turno.id_estudio, fecha_referencia=hoy):
-                return True
-        except ValueError:
-            logger.warning("Fecha de nacimiento inválida en la Muestra %s.", muestra.pk)
-    return False
+    return lote_pompe_urgente(queries.sample_set(lote.pk), hoy)
 
 
 @transaction.atomic
@@ -151,12 +160,16 @@ def _marcar_si_listo(id_lote):
 
 # ---------------------------------------------------------------- Ministerio (V13, D-17)
 def _solicitar_autorizaciones(ids_lotes):
-    """Después del commit de la llegada. Falla del Ministerio: solo log (zona 17); se reintenta por comando."""
+    """Después del commit de la llegada. Falla del Ministerio: solo log (zona 17); se reintenta por comando
+    (`reintentar_autorizaciones_ministerio`). Un error inesperado tampoco se propaga: la llegada ya está
+    confirmada y el lote queda pendiente de autorización para el reintento."""
     for id_lote in ids_lotes:
         try:
             solicitar_autorizacion_ministerio(id_lote=id_lote)
         except (ErrorDeIntegracion, ErrorDeDominio, TransicionInvalida) as exc:
             logger.warning("No se obtuvo la Autorización del Ministerio para el lote %s: %s", id_lote, exc)
+        except Exception:
+            logger.exception("Error inesperado al solicitar la Autorización del Ministerio para el lote %s.", id_lote)
 
 
 def _csv_del_lote(lote) -> str:
@@ -207,35 +220,29 @@ def _lote(id_lote, *, bloquear=False):
 
 
 def muestras_recibidas(*, actor):
+    """QuerySet ordenado y paginable. Pompe urgente se deriva por objeto en el schema, solo sobre la página
+    (`reglas.muestra_pompe_urgente`, con las patologías precargadas)."""
     requiere_rol(actor, ADMINISTRATIVO)
-    hoy = timezone.localdate()
-    muestras = list(queries.muestras_recibidas())
-    for muestra in muestras:
-        try:
-            muestra.pompe_urgente = es_pompe_urgente(muestra.id_turno.id_estudio, fecha_referencia=hoy)
-        except ValueError:
-            muestra.pompe_urgente = False
-    return muestras
+    return queries.muestras_recibidas()
 
 
-def sample_sets(*, actor):
-    """V12 paso 5 / O35 I22: el Administrativo ve los lotes generados; no los arma (D-18)."""
+def sample_sets(*, actor, etapa: str | None = None):
+    """V12 paso 5 / O35 I22: el Administrativo ve los lotes generados; no los arma (D-18). Filtro por etapa en el
+    servidor (CT). Origen y Pompe urgente se derivan en el schema, solo sobre la página (`reglas`)."""
     requiere_rol(actor, ADMINISTRATIVO)
-    hoy = timezone.localdate()
-    lotes = list(queries.sample_sets())
-    for lote in lotes:
-        origen: dict[str, int] = {}
-        pompe = False
-        for muestra in lote.muestras.all():
-            nombre = muestra.id_transportista.nombre_completo if muestra.id_transportista else "—"
-            origen[nombre] = origen.get(nombre, 0) + 1
-            try:
-                pompe = pompe or es_pompe_urgente(muestra.id_turno.id_estudio, fecha_referencia=hoy)
-            except ValueError:
-                pass
-        lote.origen = [{"transportista": k, "cantidad": v} for k, v in origen.items()]
-        lote.pompe_urgente = pompe
-    return lotes
+    return queries.sample_sets(etapa)
+
+
+def resumen_sample_sets(*, actor) -> dict[str, int]:
+    """CT: cantidades por etapa calculadas en el servidor, independientes de la paginación."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    return queries.resumen_sample_sets()
+
+
+def _lote_para_salida(id_lote):
+    """Un solo lote con sus Muestras precargadas, para devolverlo tras una operación (origen y Pompe urgente
+    se derivan en el schema con las mismas reglas que el listado)."""
+    return queries.sample_set(id_lote)
 
 
 @transaction.atomic
@@ -250,18 +257,23 @@ def registrar_sellado(*, actor, id_lote: int):
     lote.sellado = True
     lote.save(update_fields=["sellado", "fecha_actualizacion"])
     _registrar_estado_lote(lote)
-    return lote
+    return _lote_para_salida(lote.pk)
 
 
 def _validar_franja(fecha_hora: datetime) -> None:
     if fecha_hora.tzinfo is None:
         raise DatosInvalidos("La fecha y hora del retiro debe indicar zona horaria.")
-    local = fecha_hora.astimezone(ZONA)
-    minutos = local.hour * 60 + local.minute
-    if not HORA_MINIMA_RETIRO * 60 <= minutos <= HORA_MAXIMA_RETIRO * 60:
+    if not en_franja_de_retiro(fecha_hora):
         raise DatosInvalidos("El retiro se programa entre las 9 y las 18 (V14).")
     if fecha_hora <= timezone.now():
         raise DatosInvalidos("La fecha del retiro debe ser futura.")
+
+
+def _validar_url_de_estado(url: str) -> None:
+    """D-24: la URL de estado que devuelve FedEx se guarda y se muestra como enlace; solo se acepta https."""
+    partes = urlparse(url or "")
+    if partes.scheme != "https" or not partes.netloc:
+        raise IntegracionRechazada("FedEx devolvió una URL de estado inválida.", servicio="FedEx")
 
 
 @transaction.atomic
@@ -278,11 +290,14 @@ def programar_retiro(*, actor, id_lote: int, fecha_hora: datetime, lugar: str, c
         raise DatosInvalidos("Indicá el lugar del retiro.")
     _validar_franja(fecha_hora)
     retiro = (cliente or obtener_cliente("fedex")).programar_retiro(lugar=lugar, fecha_programada=fecha_hora)
+    _validar_url_de_estado(retiro.url_seguimiento)
     lote.id_retiro_fedex = retiro.id
     lote.url_retiro_fedex = retiro.url_seguimiento
     lote.fecha_hora_retiro_fedex = retiro.fecha_programada
-    lote.save(update_fields=["id_retiro_fedex", "url_retiro_fedex", "fecha_hora_retiro_fedex", "fecha_actualizacion"])
-    return lote
+    lote.retiro_fedex_simulado = retiro.simulado          # skill §11: la marca llega al frontend
+    lote.save(update_fields=["id_retiro_fedex", "url_retiro_fedex", "fecha_hora_retiro_fedex",
+                             "retiro_fedex_simulado", "fecha_actualizacion"])
+    return _lote_para_salida(lote.pk)
 
 
 @transaction.atomic

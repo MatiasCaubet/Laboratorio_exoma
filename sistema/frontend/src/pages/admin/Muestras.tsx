@@ -1,9 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, SectionHeader, StatePill, Table, Tag } from '@/components/ui';
+import { Alert, Button, Card, Paginador, SectionHeader, StatePill, Table, Tag } from '@/components/ui';
 import { extraccionesService } from '@/services/extracciones';
 import { TAMANIO_PAGINA } from '@/services/resultados';
 import { codigoLote, codigoMuestra, formatearFechaHora, logisticaService } from '@/services/logistica';
 import type { AvisoMuestra, MuestraRecibida, SampleSetLote } from '@/types';
+
+function envioDelLote(l: SampleSetLote) {
+  if (l.localizacion) return l.localizacion;
+  if (l.sellado) return 'Sample set sellado';
+  if (l.fecha_autorizacion_ministerio) return 'Autorizado por el Ministerio';
+  if (l.listo_envio) {
+    return (
+      <span>En condiciones de envío · pendiente de Autorización del Ministerio <Tag variant="pend">Zona 17</Tag></span>
+    );
+  }
+  return 'Esperando completar';
+}
 
 function volumen(m: MuestraRecibida) {
   if (m.volumen_ml === null) return <span style={{ color: '#4A5563' }}>Sin dato <Tag variant="pend">P-02</Tag></span>;
@@ -12,7 +24,13 @@ function volumen(m: MuestraRecibida) {
 
 export function Muestras() {
   const [muestras, setMuestras] = useState<MuestraRecibida[]>([]);
+  const [totalMuestras, setTotalMuestras] = useState(0);
+  const [paginaMuestras, setPaginaMuestras] = useState(1);
+  const [cargandoMuestras, setCargandoMuestras] = useState(false);
   const [lotes, setLotes] = useState<SampleSetLote[]>([]);
+  const [totalLotes, setTotalLotes] = useState(0);
+  const [paginaLotes, setPaginaLotes] = useState(1);
+  const [cargandoLotes, setCargandoLotes] = useState(false);
   const [avisos, setAvisos] = useState<AvisoMuestra[]>([]);
   const [totalAvisos, setTotalAvisos] = useState(0);
   const [paginaAvisos, setPaginaAvisos] = useState(1);
@@ -24,7 +42,9 @@ export function Muestras() {
     Promise.all([logisticaService.muestrasRecibidas(), logisticaService.sampleSets(), extraccionesService.avisos()])
       .then(([m, l, a]) => {
         setMuestras(m.items);
+        setTotalMuestras(m.count);
         setLotes(l.items);
+        setTotalLotes(l.count);
         setAvisos(a.items);
         setTotalAvisos(a.count);
       })
@@ -32,7 +52,32 @@ export function Muestras() {
       .finally(() => setCargando(false));
   }, []);
 
+  // Cuenta las Pompe urgente de la página visible de Muestras recibidas.
   const urgentes = muestras.filter((m) => m.pompe_urgente).length;
+
+  const irAPaginaMuestras = (numero: number) => {
+    setCargandoMuestras(true);
+    logisticaService.muestrasRecibidas(numero)
+      .then((m) => {
+        setMuestras(m.items);
+        setTotalMuestras(m.count);
+        setPaginaMuestras(numero);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar las muestras.'))
+      .finally(() => setCargandoMuestras(false));
+  };
+
+  const irAPaginaLotes = (numero: number) => {
+    setCargandoLotes(true);
+    logisticaService.sampleSets(numero)
+      .then((l) => {
+        setLotes(l.items);
+        setTotalLotes(l.count);
+        setPaginaLotes(numero);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar los sample sets.'))
+      .finally(() => setCargandoLotes(false));
+  };
   const paginasAvisos = Math.max(1, Math.ceil(totalAvisos / TAMANIO_PAGINA));
 
   const irAPaginaAvisos = (numero: number) => {
@@ -58,7 +103,10 @@ export function Muestras() {
 
       {error && <Alert variant="danger" role="alert">{error}</Alert>}
       {urgentes > 0 && (
-        <Alert variant="warn">Hay {urgentes} muestra(s) Pompe urgente: su lote se envía tal como esté.</Alert>
+        <Alert variant="warn">
+          Hay {urgentes} muestra(s) Pompe urgente en esta página: el lote que las contiene se envía tal como esté.
+          Una Muestra insuficiente no entra en ningún lote (P-37).
+        </Alert>
       )}
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
@@ -125,6 +173,8 @@ export function Muestras() {
             emptyMessage="No hay muestras recibidas."
           />
         )}
+        <Paginador pagina={paginaMuestras} total={totalMuestras} tamanio={TAMANIO_PAGINA} cargando={cargandoMuestras}
+          unidad="muestras" onCambiar={irAPaginaMuestras} />
       </Card>
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
@@ -140,8 +190,7 @@ export function Muestras() {
                   l.origen.map((o) => `${o.transportista} (${o.cantidad})`).join(', ') || '—',
               },
               {
-                key: 'envio', header: 'Envío', render: (l) => l.localizacion || (l.sellado ? 'Sample set sellado'
-                  : l.fecha_autorizacion_ministerio ? 'Autorizado por el Ministerio' : 'Esperando completar'),
+                key: 'envio', header: 'Envío', render: envioDelLote,
               },
               { key: 'pompe', header: 'Pompe', render: (l) => (l.pompe_urgente ? <StatePill variant="urgent">Pompe urgente</StatePill> : '—') },
             ]}
@@ -150,6 +199,8 @@ export function Muestras() {
             emptyMessage="Todavía no hay lotes."
           />
         )}
+        <Paginador pagina={paginaLotes} total={totalLotes} tamanio={TAMANIO_PAGINA} cargando={cargandoLotes}
+          unidad="sample sets" onCambiar={irAPaginaLotes} />
       </Card>
 
       <div style={{ marginTop: '12px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>

@@ -20,16 +20,18 @@ from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
 from config.errores import (
-    DatosInvalidos, ErrorDeDominio, IntegracionNoDisponible, RecursoNoEncontrado, TransicionInvalida,
+    DatosInvalidos, ErrorDeDominio, IntegracionNoDisponible, IntegracionRechazada, RecursoNoEncontrado,
+    TransicionInvalida,
 )
 from config.factories import estudio as crear_estudio, usuario
 from estudios.estados import EstadoEstudio
 from estudios.models import Investiga, Patologia
 from extracciones.models import CentroDeExtraccion, Muestra, Provincia, Turno
+from integraciones.fedex.protocolo import RetiroProgramado
 from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE, TRANSPORTISTA
 
 from . import queries, services
-from .integridad import _asignar_muestra_a_lote
+from .integridad import LoteSinCapacidad, MuestraYaAsignada, _asignar_muestra_a_lote
 from .models import OrdenDelDia, Recorre, SampleSet
 
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -274,6 +276,38 @@ class EnvioTests(BaseLogistica):
         with self.assertRaises(TransicionInvalida):
             services.programar_retiro(actor=self.admin, id_lote=lote.pk, fecha_hora=self.retiro_valido(), lugar="LP")
 
+    def test_d24_retiro_conserva_marca_de_simulado(self):
+        lote = self.lote_autorizado()
+        services.registrar_sellado(actor=self.admin, id_lote=lote.pk)
+        devuelto = services.programar_retiro(actor=self.admin, id_lote=lote.pk, fecha_hora=self.retiro_valido(),
+                                             lugar="LP")
+        self.assertTrue(devuelto.retiro_fedex_simulado)
+        self.assertEqual(devuelto.cantidad, 10)
+
+    def test_d24_url_de_estado_no_https_es_error_de_integracion(self):
+        lote = self.lote_autorizado()
+        services.registrar_sellado(actor=self.admin, id_lote=lote.pk)
+        for url in ("javascript:alert(1)", "http://fedex.example/retiros/1", ""):
+            with self.subTest(url=url):
+                cliente = mock.Mock()
+                cliente.programar_retiro.return_value = RetiroProgramado(
+                    id="R-1", lugar="LP", fecha_programada=self.retiro_valido(), url_seguimiento=url)
+                with self.assertRaises(IntegracionRechazada):
+                    services.programar_retiro(actor=self.admin, id_lote=lote.pk, fecha_hora=self.retiro_valido(),
+                                              lugar="LP", cliente=cliente)
+                lote.refresh_from_db()
+                self.assertIsNone(lote.id_retiro_fedex)
+                self.assertIsNone(lote.url_retiro_fedex)
+
+    def test_error_inesperado_del_ministerio_no_se_propaga_tras_el_commit(self):
+        with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion",
+                        side_effect=RuntimeError("inesperado")), self.assertLogs("logistica", level="ERROR"):
+            resultado = self.traer(self.t1, self.centro1, [self.muestra() for _ in range(10)])
+        self.assertEqual(len(resultado["recibidas"]), 10)
+        lote = SampleSet.objects.get()
+        self.assertIsNotNone(lote.fecha_listo_envio)
+        self.assertIsNone(lote.fecha_autorizacion_ministerio)
+
     def test_esc22_retirado_pasa_a_en_viaje(self):
         lote = self.lote_autorizado()
         services.registrar_sellado(actor=self.admin, id_lote=lote.pk)
@@ -328,6 +362,58 @@ class ApiLogisticaTests(BaseLogistica):
                    {"fecha_hora": self.retiro_valido().isoformat(), "lugar": "La Plata"}, content_type="application/json")
         self.assertEqual(r.status_code, 201)
         self.assertTrue(r.json()["url_retiro_fedex"])
+        self.assertTrue(r.json()["retiro_fedex_simulado"])
+        self.assertEqual(r.json()["origen"], [{"transportista": "trans-1 Prueba", "cantidad": 10}])
+
+    def test_filtro_por_etapa_y_resumen_no_dependen_de_la_pagina(self):
+        # El lote autorizado es el más antiguo; quedan más de 20 lotes más nuevos sin autorizar.
+        autorizado = SampleSet.objects.create(fecha_listo_envio=timezone.now(),
+                                              fecha_autorizacion_ministerio=timezone.now())
+        for _ in range(25):
+            SampleSet.objects.create()
+        a = self.cliente(self.admin)
+        todos = a.get("/api/logistica/sample-sets").json()
+        self.assertEqual(todos["count"], 26)
+        self.assertNotIn(autorizado.pk, [l["id_sample_set"] for l in todos["items"]])
+        filtrado = a.get("/api/logistica/sample-sets?etapa=autorizados").json()
+        self.assertEqual(filtrado["count"], 1)
+        self.assertEqual(filtrado["items"][0]["id_sample_set"], autorizado.pk)
+        self.assertEqual(a.get("/api/logistica/sample-sets?etapa=autorizado").json()["count"], 1)
+        self.assertEqual(a.get("/api/logistica/sample-sets?etapa=sellado").json()["count"], 0)
+        segunda = a.get("/api/logistica/sample-sets?etapa=pendiente_autorizacion&page=2").json()
+        self.assertEqual((segunda["count"], len(segunda["items"])), (25, 5))
+        resumen = a.get("/api/logistica/sample-sets/resumen").json()
+        self.assertEqual(resumen, {"pendiente_autorizacion": 25, "autorizados": 1, "autorizado": 1, "sellado": 0,
+                                   "retiro_programado": 0, "en_viaje": 0})
+        self.assertEqual(a.get("/api/logistica/sample-sets?etapa=otra").status_code, 422)
+        self.assertEqual(self.pedir(self.t1, "get", "/api/logistica/sample-sets/resumen").status_code, 403)
+        self.assertEqual(self.pedir(None, "get", "/api/logistica/sample-sets/resumen").status_code, 401)
+
+    def test_listado_marca_pompe_urgente_en_la_pagina(self):
+        self.traer(self.t1, self.centro1, [self.muestra(pompe=True), self.muestra()])
+        a = self.cliente(self.admin)
+        muestras = a.get("/api/logistica/muestras-recibidas").json()["items"]
+        self.assertEqual(sorted(m["pompe_urgente"] for m in muestras), [False, True])
+        self.assertTrue(a.get("/api/logistica/sample-sets").json()["items"][0]["pompe_urgente"])
+
+    def test_v13_lote_listo_sin_autorizacion_y_motivo_pompe_persistido(self):
+        """Lote congelado por Pompe urgente con falla del Ministerio (zona 17): se ve en condiciones de envío
+        y conserva el motivo aunque hoy el Paciente ya tenga más de 4 meses."""
+        m = self.muestra(pompe=True)
+        self.traer(self.t1, self.centro1, [m, self.muestra()])
+        lote = SampleSet.objects.get(muestras=m)
+        self.assertIsNotNone(lote.fecha_listo_envio)
+        # Solo preparación del escenario (falla del Ministerio, zona 17): el update de QuerySet no es una
+        # operación de dominio; la API no expone ninguna mutación que quite la Autorización.
+        SampleSet.objects.filter(pk=lote.pk).update(fecha_autorizacion_ministerio=None)
+        paciente = m.id_turno.id_estudio.id_paciente
+        paciente.fecha_nacimiento = date(1990, 1, 1)
+        paciente.save(update_fields=["fecha_nacimiento"])
+        item = self.cliente(self.admin).get("/api/logistica/sample-sets").json()["items"][0]
+        self.assertTrue(item["listo_envio"])
+        self.assertIsNotNone(item["fecha_listo_envio"])
+        self.assertIsNone(item["fecha_autorizacion_ministerio"])
+        self.assertTrue(item["pompe_urgente"])
 
     def test_matriz_401_403_404_409_422(self):
         rutas_t = [("get", "/api/logistica/orden-del-dia", None),
@@ -376,14 +462,30 @@ class IntegridadLotesTests(TransactionTestCase):
     def test_capacidad_exclusividad_y_sellado(self):
         for _ in range(10):
             _asignar_muestra_a_lote(id_muestra=self.muestra().pk, id_lote=self.lote.pk)
-        with self.assertRaises(ErrorDeDominio):
+        with self.assertRaises(LoteSinCapacidad):
             _asignar_muestra_a_lote(id_muestra=self.muestra().pk, id_lote=self.lote.pk)
         otro = SampleSet.objects.create(sellado=True)
-        with self.assertRaises(ErrorDeDominio):
+        with self.assertRaises(LoteSinCapacidad):
             _asignar_muestra_a_lote(id_muestra=self.muestra().pk, id_lote=otro.pk)
-        with self.assertRaises(ErrorDeDominio):
+        with self.assertRaises(MuestraYaAsignada):
             _asignar_muestra_a_lote(id_muestra=self.lote.muestras.first().pk, id_lote=otro.pk)
         self.assertEqual(self.lote.muestras.count(), 10)
+
+    def test_ct04_no_abre_lote_vacio_si_la_muestra_ya_tiene_lote(self):
+        m = self.muestra()
+        _asignar_muestra_a_lote(id_muestra=m.pk, id_lote=self.lote.pk)
+        antes = SampleSet.objects.count()
+        self.assertIsNone(services._abrir_lote_para(m.pk))
+        self.assertEqual(SampleSet.objects.count(), antes)
+
+    def test_armado_saltea_muestra_asignada_en_paralelo(self):
+        m = self.muestra()
+        with mock.patch("logistica.services._asignar_muestra_a_lote",
+                        side_effect=MuestraYaAsignada("ya asignada")):
+            self.assertEqual(services._armar_sample_sets(), [])
+        self.assertEqual(SampleSet.objects.count(), 1)          # solo el lote del setUp; no se abrió uno vacío
+        m.refresh_from_db()
+        self.assertIsNone(m.id_sample_set_id)
 
     def test_lote_listo_para_envio_no_admite_muestras(self):
         listo = SampleSet.objects.create(fecha_listo_envio=timezone.now())

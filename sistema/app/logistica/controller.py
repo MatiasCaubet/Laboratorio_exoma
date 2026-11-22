@@ -41,9 +41,15 @@ def muestras_recibidas(request):
 
 @router.get("/sample-sets", response=list[schemas.SampleSetOut])
 @paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)
-def sample_sets(request):
-    # V12 paso 5, O35 I22
-    return services.sample_sets(actor=request.auth)
+def sample_sets(request, etapa: schemas.EtapaLote | None = Query(None)):
+    # V12 paso 5, O35 I22; filtro por etapa en el servidor (CT)
+    return services.sample_sets(actor=request.auth, etapa=etapa)
+
+
+@router.get("/sample-sets/resumen", response=schemas.ResumenSampleSetsOut)
+def resumen_sample_sets(request):
+    # CT: contadores por etapa independientes de la página
+    return services.resumen_sample_sets(actor=request.auth)
 
 
 @router.get("/sample-sets/{id_lote}/csv")
@@ -64,13 +70,11 @@ def descargar_autorizacion(request, id_lote: int):
 @router.post("/sample-sets/{id_lote}/sellado", response=schemas.SampleSetOut)
 def registrar_sellado(request, id_lote: int):
     # D-27, R-04
-    services.registrar_sellado(actor=request.auth, id_lote=id_lote)
-    return next(l for l in services.sample_sets(actor=request.auth) if l.pk == id_lote)
+    return services.registrar_sellado(actor=request.auth, id_lote=id_lote)
 
 
 @router.post("/sample-sets/{id_lote}/retiro", response={201: schemas.SampleSetOut})
 def programar_retiro(request, id_lote: int, payload: schemas.ProgramarRetiroIn):
     # ESC-21, V14, D-24
-    services.programar_retiro(actor=request.auth, id_lote=id_lote, fecha_hora=payload.fecha_hora,
-                              lugar=payload.lugar)
-    return 201, next(l for l in services.sample_sets(actor=request.auth) if l.pk == id_lote)
+    return 201, services.programar_retiro(actor=request.auth, id_lote=id_lote, fecha_hora=payload.fecha_hora,
+                                          lugar=payload.lugar)

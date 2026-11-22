@@ -1,6 +1,7 @@
 import { Card, SectionHeader, Input, PasswordInput, Button, Tag } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useState } from 'react';
+import { validarContrasenaCliente, AYUDA_CONTRASENA } from '@/services/password';
 
 export function Perfil() {
   const { user, cambiarContrasena } = useAuth();
@@ -21,8 +22,9 @@ export function Perfil() {
       return;
     }
 
-    if (newPassword.length < 8) {
-      setError('La contraseña debe tener al menos 8 caracteres');
+    const errorContrasena = validarContrasenaCliente(newPassword);
+    if (errorContrasena) {
+      setError(errorContrasena);
       return;
     }
 
@@ -77,7 +79,7 @@ export function Perfil() {
             onChange={(e) => setNewPassword(e.target.value)}
             required
             disabled={loading}
-            helperText="Mínimo 8 caracteres"
+            helperText={AYUDA_CONTRASENA}
             showToggle
           />
           <PasswordInput

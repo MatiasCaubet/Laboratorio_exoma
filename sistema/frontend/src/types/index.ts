@@ -107,7 +107,24 @@ export interface SampleSetLote {
   estado_cantidad: string;
   pompe_urgente: boolean;
   sample_sets: SampleSet[];
+  /** true si la URL de estado la devolvió el stub de FedEx (skill §11). */
+  retiro_fedex_simulado: boolean;
+  /** V13 / E19: en condiciones de envío (completo o Pompe urgente); el lote ya no admite Muestras. */
+  listo_envio: boolean;
+  fecha_listo_envio: string | null;
 }
+
+/** Etapas del filtro `GET /logistica/sample-sets?etapa=` (CT, logistica/schemas.py EtapaLote). */
+export type EtapaLote =
+  | 'pendiente_autorizacion'
+  | 'autorizados'
+  | 'autorizado'
+  | 'sellado'
+  | 'retiro_programado'
+  | 'en_viaje';
+
+/** Espejo de logistica/schemas.py ResumenSampleSetsOut. */
+export type ResumenSampleSets = Record<EtapaLote, number>;
 
 export interface Variante {
   id: number;

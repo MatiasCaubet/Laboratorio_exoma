@@ -39,3 +39,11 @@
 
 ## Notas
 Rama de trabajo: feature/logistica. No resolver P-03, P-18, P-23, P-24, P-26, P-27 por suposición. Mantener criterios técnicos derivados CT-04/05. Frontend React+Vite se inicializa en fase frontend, pantallas a implementar según maquetas Prototipo/Transportista_Ruta.dc.html, Transportista_Parada.dc.html, Admin_Muestras.dc.html, Admin_Envios.dc.html.
+
+## Nota 2026-11-21
+La implementación completa del módulo continuó en `plans/fases/10-logistica.md`. Ese plan registra:
+- el análisis del 2026-11-17;
+- las decisiones del usuario (D-27, criterio provisorio de P-24);
+- la revisión técnica de 2026-11-21.
+
+Este plan conserva el trabajo inicial: modelos y primitiva de integridad de lotes. Los responsables del WBS no cambian.

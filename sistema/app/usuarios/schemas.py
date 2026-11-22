@@ -1,4 +1,5 @@
 from ninja import Schema
+from pydantic import Field
 from typing import Optional, List
 
 
@@ -33,13 +34,14 @@ class EspecialidadOut(Schema):
 
 
 class RegistroMedicoIn(Schema):
-    matricula: str
+    # max_length alineado con las columnas de Persona/Usuario: evita DataError (500) en PostgreSQL
+    matricula: str = Field(max_length=50)
     especialidades: List[int]  # IDs de especialidades
-    nombre: str
-    apellido: str
-    telefono: str
-    email: str
-    login: str
+    nombre: str = Field(max_length=150)
+    apellido: str = Field(max_length=150)
+    telefono: str = Field(max_length=30)
+    email: str = Field(max_length=254)
+    login: str = Field(max_length=150)
     password: str
 
 
@@ -56,5 +58,5 @@ class PerfilPacienteOut(Schema):
 
 class PerfilPacienteIn(Schema):
     """Datos editables del perfil del paciente (solo teléfono y email)."""
-    telefono: Optional[str] = None
-    email: Optional[str] = None
+    telefono: Optional[str] = Field(default=None, max_length=30)
+    email: Optional[str] = Field(default=None, max_length=254)

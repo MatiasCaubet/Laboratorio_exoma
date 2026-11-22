@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Alert, Button, Card, Tag } from '@/components/ui';
+import { ApiError } from '@/services/api';
 import { codigoMuestra, logisticaService } from '@/services/logistica';
 import type { ParadaOrden } from '@/types';
 
@@ -21,7 +22,11 @@ export function Parada() {
         setParada(encontrada);
         setSeleccion(encontrada?.muestras_para_retirar ?? []);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar la parada.'))
+      .catch((e) => {
+        // Sin Orden del día hoy (404): no es una falla; se muestra el mensaje informativo de abajo.
+        if (e instanceof ApiError && e.status === 404) return;
+        setError(e instanceof Error ? e.message : 'No se pudo cargar la parada.');
+      })
       .finally(() => setCargando(false));
   }, [idCentro]);
 

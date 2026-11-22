@@ -622,6 +622,144 @@ class UsuariosTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertIn('CSRF', response.json()['detail'])
 
+    # --- Correcciones post-review (2026-11-21) ---
+
+    def _payload_medico(self, **cambios):
+        esp, _ = Especialidad.objects.get_or_create(nombre="Genética clínica")
+        payload = {
+            "matricula": "MAT55555",
+            "especialidades": [esp.id_especialidad],
+            "nombre": "Juan",
+            "apellido": "Pérez",
+            "telefono": "1122334455",
+            "email": "juan.review@test.com",
+            "login": "juanreview",
+            "password": "Segura-Exoma-2026!",
+        }
+        payload.update(cambios)
+        return payload
+
+    def _registrar(self, payload):
+        return self.client.post('/api/usuarios/registro/medico', json.dumps(payload),
+                                content_type='application/json', HTTP_X_CSRFTOKEN=self.token())
+
+    def _detalle(self, response):
+        detail = response.json()['detail']
+        return ' '.join(detail) if isinstance(detail, list) else detail
+
+    def test_esc01_registro_inicia_sesion(self):
+        """Tras registrarse, el Médico queda con sesión: /me responde 200 con su usuario."""
+        response = self._registrar(self._payload_medico())
+        self.assertEqual(response.status_code, 201, response.content)
+        me = self.client.get('/api/usuarios/me')
+        self.assertEqual(me.status_code, 200)
+        self.assertEqual(me.json()['login'], 'juanreview')
+
+    def test_esc01_registro_rechaza_contrasena_debil(self):
+        response = self._registrar(self._payload_medico(password="1"))
+        self.assertEqual(response.status_code, 422)
+        self.assertFalse(Usuario.objects.filter(login='juanreview').exists())
+        self.assertFalse(Persona.objects.filter(correo='juan.review@test.com').exists())
+
+    def test_esc01_registro_detalle_es_texto_con_motivo(self):
+        """El 422 de dominio devuelve `detail` como texto, para que la SPA muestre el motivo."""
+        Persona.objects.create(nombre="Ana", apellido="Previa", correo="juan.review@test.com")
+        response = self._registrar(self._payload_medico())
+        self.assertEqual(response.status_code, 422)
+        detail = response.json()['detail']
+        self.assertIsInstance(detail, str)
+        self.assertIn('email', detail.lower())
+
+    def test_esc01_registro_telefono_demasiado_largo_422(self):
+        response = self._registrar(self._payload_medico(telefono="1" * 31))
+        self.assertEqual(response.status_code, 422)
+        self.assertFalse(Usuario.objects.filter(login='juanreview').exists())
+
+    def test_esc01_registro_telefono_en_blanco_422(self):
+        """Criterio técnico: el teléfono es obligatorio también en el backend (no solo en la UI)."""
+        response = self._registrar(self._payload_medico(telefono="   "))
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('teléfono', self._detalle(response).lower())
+        self.assertFalse(Usuario.objects.filter(login='juanreview').exists())
+
+    def test_esc01_registro_duplicado_no_revela_cual_existe(self):
+        """Login y email duplicados devuelven el mismo mensaje (mitiga enumeración de cuentas)."""
+        Persona.objects.create(nombre="Ana", apellido="Previa", correo="juan.review@test.com")
+        r_email = self._registrar(self._payload_medico())
+        usuario('juanreview')
+        r_login = self._registrar(self._payload_medico(email="otro@test.com"))
+        self.assertEqual(r_email.status_code, 422)
+        self.assertEqual(r_login.status_code, 422)
+        self.assertEqual(self._detalle(r_email), self._detalle(r_login))
+
+    def test_esc01_registro_rechaza_email_invalido(self):
+        response = self._registrar(self._payload_medico(email="x"))
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('email', self._detalle(response).lower())
+        self.assertFalse(Usuario.objects.filter(login='juanreview').exists())
+
+    def test_esc01_registro_email_duplicado_sin_distinguir_mayusculas(self):
+        Persona.objects.create(nombre="Ana", apellido="Previa", correo="ana@mail.com")
+        response = self._registrar(self._payload_medico(email="Ana@Mail.com"))
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('email', self._detalle(response).lower())
+
+    def test_esc01_registro_normaliza_email(self):
+        response = self._registrar(self._payload_medico(email="  Juan.Review@Test.com "))
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(Usuario.objects.get(login='juanreview').id_persona.correo, 'juan.review@test.com')
+
+    def test_esc01_registro_especialidades_repetidas(self):
+        esp, _ = Especialidad.objects.get_or_create(nombre="Genética clínica")
+        response = self._registrar(self._payload_medico(especialidades=[esp.id_especialidad, esp.id_especialidad]))
+        self.assertEqual(response.status_code, 201, response.content)
+        usuario = Usuario.objects.get(login='juanreview')
+        self.assertEqual(Declara.objects.filter(id_usuario=usuario).count(), 1)
+
+    def test_esc01_registro_integrity_error_devuelve_422_y_revierte(self):
+        """Carrera simulada: el login se ocupa entre la validación previa y la creación."""
+        from unittest import mock
+        from django.db import IntegrityError
+        with mock.patch.object(Usuario.objects, 'create_user', side_effect=IntegrityError('duplicate key')):
+            response = self._registrar(self._payload_medico())
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn('transaction', self._detalle(response).lower())
+        self.assertFalse(Persona.objects.filter(correo='juan.review@test.com').exists())
+
+    def test_perfil_get_paciente_sin_registro_paciente_devuelve_422(self):
+        """Usuario con rol Paciente sin fila Paciente: 422 controlado, no 500."""
+        rol_paciente = Rol.objects.get(nombre=PACIENTE)
+        persona = Persona.objects.create(nombre="Sin", apellido="Paciente", correo="sinpac@test.com")
+        Usuario.objects.create_user(login="sinpac", password="paciente1234", id_rol=rol_paciente,
+                                    id_persona=persona, debe_cambiar_contrasena=False)
+        csrf = self.login_paciente('sinpac', 'paciente1234')
+        response = self.client.get('/api/usuarios/perfil', HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(response.status_code, 422)
+
+    def test_perfil_patch_vaciar_telefono(self):
+        self.setUpPerfilPaciente()
+        csrf = self.login_paciente()
+        response = self.client.patch('/api/usuarios/perfil', json.dumps({"telefono": ""}),
+                                     content_type='application/json', HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()['telefono'])
+
+    def test_perfil_patch_vaciar_email_falla_422(self):
+        self.setUpPerfilPaciente()
+        csrf = self.login_paciente()
+        response = self.client.patch('/api/usuarios/perfil', json.dumps({"email": "  "}),
+                                     content_type='application/json', HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(Persona.objects.get(dni="99999999").correo, 'paciente_perfil@test.com')
+
+    def test_perfil_patch_email_duplicado_sin_distinguir_mayusculas(self):
+        self.setUpPerfilPaciente()
+        Persona.objects.create(nombre="Otra", apellido="Persona", correo="otra@mail.com")
+        csrf = self.login_paciente()
+        response = self.client.patch('/api/usuarios/perfil', json.dumps({"email": "OTRA@mail.com"}),
+                                     content_type='application/json', HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(response.status_code, 422)
+
 
 class SemillasTests(TestCase):
     def test_idempotencia_y_catalogos(self):

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, SectionHeader, StatePill, Table, Tag } from '@/components/ui';
-import { codigoLote, formatearFechaHora, logisticaService } from '@/services/logistica';
-import type { SampleSetLote } from '@/types';
+import { Alert, Button, Card, Paginador, SectionHeader, StatePill, Table, Tag } from '@/components/ui';
+import { codigoLote, esUrlSegura, formatearFechaHora, logisticaService } from '@/services/logistica';
+import { TAMANIO_PAGINA } from '@/services/resultados';
+import type { EtapaLote, ResumenSampleSets, SampleSetLote } from '@/types';
 
 const EN_VIAJE = 'En viaje a la Facility de secuenciación';
 
@@ -21,20 +22,29 @@ interface Formulario {
 
 export function Envios() {
   const [lotes, setLotes] = useState<SampleSetLote[]>([]);
+  const [total, setTotal] = useState(0);
+  const [pagina, setPagina] = useState(1);
+  const [resumen, setResumen] = useState<ResumenSampleSets | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<number | null>(null);
   const [formularios, setFormularios] = useState<Record<number, Formulario>>({});
 
-  const cargar = useCallback(() =>
-    logisticaService.sampleSets()
-      .then((p) => setLotes(p.items.filter((l) => l.fecha_autorizacion_ministerio)))
+  // El filtro por etapa y los contadores los resuelve el servidor: no dependen de la página cargada.
+  const cargar = useCallback((numero: number) =>
+    Promise.all([logisticaService.sampleSets(numero, 'autorizados'), logisticaService.resumenSampleSets()])
+      .then(([p, r]) => {
+        setLotes(p.items);
+        setTotal(p.count);
+        setPagina(numero);
+        setResumen(r);
+      })
       .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar los envíos.'))
       .finally(() => setCargando(false)), []);
 
   useEffect(() => {
-    void cargar();
+    void cargar(1);
   }, [cargar]);
 
   const accion = async (id: number, operacion: () => Promise<unknown>, exito: string) => {
@@ -44,7 +54,7 @@ export function Envios() {
     try {
       await operacion();
       setAviso(exito);
-      await cargar();
+      await cargar(pagina);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo completar la operación.');
     } finally {
@@ -63,7 +73,12 @@ export function Envios() {
     void accion(id, () => logisticaService.programarRetiro(id, fechaHora, lugar), `Retiro de ${codigoLote(id)} programado.`);
   };
 
-  const contar = (nombre: string) => lotes.filter((l) => etapa(l) === nombre).length;
+  const CONTADORES: { nombre: string; clave: EtapaLote }[] = [
+    { nombre: 'Autorizado por el Ministerio', clave: 'autorizado' },
+    { nombre: 'Sample set sellado', clave: 'sellado' },
+    { nombre: 'Retiro programado', clave: 'retiro_programado' },
+    { nombre: EN_VIAJE, clave: 'en_viaje' },
+  ];
 
   return (
     <div>
@@ -75,8 +90,8 @@ export function Envios() {
       </div>
 
       <div className="grid-3" style={{ marginBottom: '16px' }}>
-        {['Autorizado por el Ministerio', 'Sample set sellado', 'Retiro programado', EN_VIAJE].map((nombre) => (
-          <Card key={nombre}><span className="sec">{nombre}</span><div style={{ fontSize: '28px', fontWeight: 700 }}>{contar(nombre)}</div></Card>
+        {CONTADORES.map(({ nombre, clave }) => (
+          <Card key={nombre}><span className="sec">{nombre}</span><div style={{ fontSize: '28px', fontWeight: 700 }}>{resumen ? resumen[clave] : '—'}</div></Card>
         ))}
       </div>
 
@@ -131,7 +146,10 @@ export function Envios() {
                   return (
                     <span style={{ fontSize: '13px' }}>
                       Retiro {formatearFechaHora(l.fecha_hora_retiro_fedex)} ·{' '}
-                      <a href={l.url_retiro_fedex} target="_blank" rel="noreferrer">URL de estado (FedEx)</a>
+                      {esUrlSegura(l.url_retiro_fedex)
+                        ? <a href={l.url_retiro_fedex} target="_blank" rel="noreferrer">URL de estado (FedEx)</a>
+                        : 'URL de estado no disponible'}
+                      {l.retiro_fedex_simulado && <> <Tag variant="api">Simulado</Tag></>}
                     </span>
                   );
                 },
@@ -142,6 +160,8 @@ export function Envios() {
             emptyMessage="No hay Sample sets autorizados para envío."
           />
         )}
+        <Paginador pagina={pagina} total={total} tamanio={TAMANIO_PAGINA} cargando={cargando}
+          unidad="sample sets" onCambiar={(n) => { setCargando(true); void cargar(n); }} />
       </Card>
 
       <div style={{ marginTop: '12px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>

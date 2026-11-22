@@ -151,3 +151,24 @@ Estas ampliaciones completan los cinco entregables estructurales t-3-2, sin decl
 ## Nota fase 03 (2026-11-17)
 
 `Sintoma` usa `sctid` como clave primaria y `SeCaracteriza` la referencia con `to_field='sctid'`. Eso supone que el catálogo de síntomas del Gerente médico usa SCTID de SNOMED, identidad que P-33 deja abierta (DECISIONES v1.6). Si P-33 se resuelve de otra forma, esta clave cambia.
+
+## Nota fase 10 (2026-11-21)
+
+**Campos nuevos de `logistica.SampleSet`:**
+
+| Migración | Campo | Uso |
+|---|---|---|
+| `logistica/0003` | `fecha_autorizacion_ministerio` | Autorización del Ministerio recibida |
+| `logistica/0003` | `fecha_listo_envio` | Momento en que el lote quedó en condiciones de envío (completo o Pompe urgente, V13/E19). Desde entonces está congelado y no admite Muestras. La edad para Pompe se evalúa en esa fecha (CT, zona 10) |
+| `logistica/0003` | `id_retiro_fedex` | Identificador del retiro que devuelve FedEx |
+| `logistica/0004` | `retiro_fedex_simulado` | Booleano, default `False`. Conserva la marca `simulado` del stub de FedEx (CT, skill §11) |
+
+**Transiciones de D-24:**
+- Muestra: RECIBIDA → EN_VIAJE_FACILITY (`extracciones/integridad.py::_transicionar_muestra`).
+- Estudio: LISTO_PARA_RETIRAR → EN_VIAJE (`estudios/services.py::_TRANSICIONES`).
+- No se agrega EN_VIAJE → PROCESANDO (P-03).
+
+**Reglas y consultas:**
+- La URL de estado de FedEx se guarda solo si es https.
+- El motivo «Pompe urgente» de un lote ya en condiciones de envío se deriva de `fecha_listo_envio` con menos de 10 Muestras (`logistica/reglas.py`).
+- Las etapas de lectura del lote (`queries.FILTROS_ETAPA`) son CT. Derivan de dimensiones independientes (ajuste 24) y no son estados nuevos.

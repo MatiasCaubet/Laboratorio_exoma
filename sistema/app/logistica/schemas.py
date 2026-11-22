@@ -2,11 +2,16 @@
 Salida por rol: el Transportista no ve ml ni datos de Pacientes (no documentado para ese actor)."""
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
-from zoneinfo import ZoneInfo
-
+from django.utils import timezone
 from ninja import Field, Schema
 from pydantic import field_validator
+
+from .reglas import en_franja_de_retiro, lote_pompe_urgente, muestra_pompe_urgente, origen_del_lote
+
+# CT: etapas del filtro de Sample sets (claves de `queries.FILTROS_ETAPA`).
+EtapaLote = Literal["pendiente_autorizacion", "autorizados", "autorizado", "sellado", "retiro_programado", "en_viaje"]
 
 
 # ---------------------------------------------------------------- Transportista
@@ -89,6 +94,11 @@ class MuestraRecibidaOut(Schema):
     def resolve_id_sample_set(obj):
         return obj.id_sample_set_id
 
+    @staticmethod
+    def resolve_pompe_urgente(obj):
+        # Derivado por objeto, solo sobre la página; patologías precargadas en queries (E19 / D-08).
+        return muestra_pompe_urgente(obj, timezone.localdate())
+
 
 class OrigenOut(Schema):
     transportista: str
@@ -108,8 +118,16 @@ class SampleSetOut(Schema):
     sellado: bool
     fecha_hora_retiro_fedex: datetime | None
     url_retiro_fedex: str | None
+    retiro_fedex_simulado: bool
+    # V13 / E19: el lote quedó en condiciones de envío (completo o Pompe urgente) y está congelado.
+    listo_envio: bool
+    fecha_listo_envio: datetime | None
     localizacion: str
     fecha_creacion: datetime
+
+    @staticmethod
+    def resolve_listo_envio(obj):
+        return obj.fecha_listo_envio is not None
 
     @staticmethod
     def resolve_estado_cantidad(obj):
@@ -118,6 +136,27 @@ class SampleSetOut(Schema):
     @staticmethod
     def resolve_tiene_csv(obj):
         return bool(obj.archivo_csv)
+
+    # Origen (D-18) y Pompe urgente (E19 / D-08) se derivan por lote, solo sobre la página o el lote devuelto,
+    # con las Muestras precargadas por `queries.sample_sets` / `queries.sample_set`.
+    @staticmethod
+    def resolve_origen(obj):
+        return origen_del_lote(obj)
+
+    @staticmethod
+    def resolve_pompe_urgente(obj):
+        return lote_pompe_urgente(obj, timezone.localdate())
+
+
+class ResumenSampleSetsOut(Schema):
+    """CT: cantidad de lotes por etapa (mismas claves que el filtro `etapa`)."""
+
+    pendiente_autorizacion: int
+    autorizados: int
+    autorizado: int
+    sellado: int
+    retiro_programado: int
+    en_viaje: int
 
 
 class ProgramarRetiroIn(Schema):
@@ -131,7 +170,6 @@ class ProgramarRetiroIn(Schema):
     def _franja(cls, valor: datetime) -> datetime:
         if valor.tzinfo is None:
             raise ValueError("La fecha y hora debe indicar zona horaria.")
-        local = valor.astimezone(ZoneInfo("America/Argentina/Buenos_Aires"))
-        if not 9 * 60 <= local.hour * 60 + local.minute <= 18 * 60:
+        if not en_franja_de_retiro(valor):
             raise ValueError("El retiro se programa entre las 9 y las 18.")
         return valor

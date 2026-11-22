@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { obtenerEspecialidades } from '@/services/auth';
 import { Card, Button, Input, PasswordInput, SelectChips, SectionHeader } from '@/components/ui';
+import { validarContrasenaCliente, AYUDA_CONTRASENA } from '@/services/password';
 
 export function RegistroMedico() {
   const navigate = useNavigate();
@@ -79,9 +80,10 @@ export function RegistroMedico() {
       setError('Las contraseñas no coinciden');
       return;
     }
-    // Validación básica de fortaleza (mínimo 8 chars, mayúscula, minúscula, número, especial)
-    if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}/.test(password)) {
-      setError('La contraseña debe tener al menos 8 caracteres, una mayúscula, una minúscula, un número y un carácter especial');
+    // Misma prevalidación que el resto de las pantallas; el backend aplica la política completa.
+    const errorContrasena = validarContrasenaCliente(password);
+    if (errorContrasena) {
+      setError(errorContrasena);
       return;
     }
 
@@ -93,25 +95,15 @@ export function RegistroMedico() {
         especialidades: especialidadesSeleccionadas,
         nombre: nombre.trim(),
         apellido: apellido.trim(),
-        telefono: telefono.trim() || undefined,
+        telefono: telefono.trim(),
         email: email.trim(),
         login: login.trim(),
         password,
       });
       navigate('/medico/estudios', { replace: true });
-    } catch (_err: unknown) {
-      const message = _err instanceof Error ? _err.message : 'Error en el registro';
-      // Extraer detail del error si viene del backend
-      if (message.includes('detail')) {
-        try {
-          const parsed = JSON.parse(message);
-          setError(parsed.detail?.join?.(' ') || parsed.detail || 'Error en el registro');
-        } catch {
-          setError(message);
-        }
-      } else {
-        setError(message);
-      }
+    } catch (err: unknown) {
+      // El backend devuelve el motivo en `detail` (texto); ApiError lo expone en message.
+      setError(err instanceof Error ? err.message : 'Error en el registro');
     } finally {
       setSubmitting(false);
     }
@@ -120,10 +112,11 @@ export function RegistroMedico() {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
       <Card style={{ width: '100%', maxWidth: '600px' }}>
-        <SectionHeader title="Registro de Médico" subtitle="Laboratorio Central · Exoma Clínico" />
+        <SectionHeader title="Registro de Médico tratante" subtitle="Laboratorio Central · Exoma Clínico" />
         <form onSubmit={handleSubmit}>
           <Input
             label="Matrícula *"
+            maxLength={50}
             type="text"
             value={matricula}
             onChange={(e) => setMatricula(e.target.value)}
@@ -150,6 +143,7 @@ export function RegistroMedico() {
           <div className="grid-2">
             <Input
               label="Nombre *"
+              maxLength={150}
               type="text"
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
@@ -159,6 +153,7 @@ export function RegistroMedico() {
             />
             <Input
               label="Apellido *"
+              maxLength={150}
               type="text"
               value={apellido}
               onChange={(e) => setApellido(e.target.value)}
@@ -168,6 +163,7 @@ export function RegistroMedico() {
             />
             <Input
               label="Teléfono *"
+              maxLength={30}
               type="tel"
               value={telefono}
               onChange={(e) => setTelefono(e.target.value)}
@@ -177,6 +173,7 @@ export function RegistroMedico() {
             />
             <Input
               label="Email *"
+              maxLength={254}
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -188,6 +185,7 @@ export function RegistroMedico() {
 
           <Input
             label="Login (usuario) *"
+            maxLength={150}
             type="text"
             value={login}
             onChange={(e) => setLogin(e.target.value)}
@@ -204,7 +202,7 @@ export function RegistroMedico() {
             required
             disabled={submitting}
             showToggle
-            helperText="Mínimo 8 caracteres, mayúscula, minúscula, número y carácter especial"
+            helperText={AYUDA_CONTRASENA}
           />
           <PasswordInput
             label="Confirmar contraseña"
