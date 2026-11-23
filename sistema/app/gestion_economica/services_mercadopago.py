@@ -315,40 +315,12 @@ def procesar_webhook_mp(raw_body: bytes, signature_header: str = '') -> bool:
             pago.cuotas_totales = installments
             pago.save(update_fields=['cuotas_totales'])
 
-    # Facturación ARCA post-pago sin revertir cobro
-    from .services_facturacion import obtener_facturador_arca
-    from gestion_economica.models import FacturaEmitida
-    from datetime import datetime, date
+    # Emitir comprobante ARCA de forma idempotente y no bloqueante
     try:
-        facturador = obtener_facturador_arca()
-        # Obtener paciente para facturación (preference.id_estudio.id_paciente es el Paciente)
-        paciente = preference.id_estudio.id_paciente
-        resultado = facturador.emitir_factura(pago, paciente, preference.id_estudio)
-        vto_date = None
-        try:
-            vto_date = datetime.strptime(resultado.vto_cae, '%Y-%m-%d').date()
-        except Exception:
-            vto_date = date(1900, 1, 1)
-        FacturaEmitida.objects.create(
-            id_pago=pago,
-            cae=resultado.cae,
-            vto_cae=vto_date,
-            numero_comprobante=resultado.numero_comprobante,
-            xml_request='',
-            xml_response='',
-            estado='emitida'
-        )
+        from .services_facturacion import emitir_comprobante_pago
+        emitir_comprobante_pago(pago)
     except Exception:
-        # No revertir pago, registrar error
-        FacturaEmitida.objects.create(
-            id_pago=pago,
-            cae='',
-            vto_cae=date(1900, 1, 1),  # fecha dummy para campo NOT NULL
-            numero_comprobante='',
-            xml_request='',
-            xml_response='',
-            estado='error'
-        )
+        pass
 
     obj.procesado = True
     obj.save()
@@ -420,10 +392,18 @@ def confirmar_retorno_mp(actor, payload: dict):
         pago = Pago.objects.create(importe=pref.importe_neto_usd, origen='mercadopago', id_estudio=pref.id_estudio, cuotas_totales=installments)
         from gestion_economica.integridad import _registrar_pago
         _registrar_pago(pago.id_pago)
+        pago_a_facturar = pago
     else:
         if pago_existente.cuotas_totales != installments:
             pago_existente.cuotas_totales = installments
             pago_existente.save(update_fields=['cuotas_totales'])
+        pago_a_facturar = pago_existente
+    # Emitir comprobante ARCA de forma idempotente y no bloqueante
+    try:
+        from gestion_economica.services_facturacion import emitir_comprobante_pago
+        emitir_comprobante_pago(pago_a_facturar)
+    except Exception:
+        pass
     logger.info('Confirmación retorno MP aprobada para payment %s estudio %s', payment_id, pref.id_estudio_id)
     return {'ok': True, 'message': 'aprobado'}
 

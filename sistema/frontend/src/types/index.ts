@@ -355,6 +355,22 @@ export interface PagoConCuponIn {
   cupon_codigo: string;
 }
 
+export interface ComprobanteARCAOut {
+  estado: string;
+  tipo_comprobante: number;
+  punto_venta: number;
+  numero_comprobante: number | null;
+  cae: string;
+  vencimiento_cae: string | null;
+  importe_usd: number;
+  cotizacion_usd: number;
+  importe_ars: number;
+  emisor_cuit: string;
+  receptor_nombre: string;
+  receptor_doc_tipo: string;
+  receptor_doc_nro: string;
+}
+
 export interface Pago {
   id_pago: number;
   importe: number;
@@ -368,6 +384,7 @@ export interface Pago {
   cuotas_totales?: number;
   cuota_actual?: number;
   monto_por_cuota?: number;
+  comprobante_arca?: ComprobanteARCAOut;
 }
 
 export interface MPPreferenciaIn {

@@ -175,3 +175,29 @@ class FacturaEmitida(Auditable):
         db_table = 'factura_emitida'
 
 
+class ComprobanteARCA(Auditable):
+    id_comprobante = models.AutoField(primary_key=True)
+    pago = models.OneToOneField(Pago, on_delete=models.PROTECT, related_name='comprobante_arca')
+    estudio = models.ForeignKey('estudios.Estudio', on_delete=models.PROTECT)
+    tipo_comprobante = models.PositiveSmallIntegerField(default=11)
+    punto_venta = models.PositiveIntegerField(default=1)
+    numero_comprobante = models.PositiveIntegerField(null=True, blank=True)
+    cae = models.CharField(max_length=14, blank=True, default='')
+    vencimiento_cae = models.DateField(null=True, blank=True)
+    importe_usd = models.DecimalField(max_digits=12, decimal_places=2)
+    cotizacion_usd = models.DecimalField(max_digits=12, decimal_places=6, default=1)
+    importe_ars = models.DecimalField(max_digits=14, decimal_places=2)
+    estado = models.CharField(max_length=25, choices=[
+        ('pendiente', 'pendiente'),
+        ('emitido', 'emitido'),
+        ('rechazado', 'rechazado'),
+        ('pendiente_reintento', 'pendiente_reintento'),
+    ], default='pendiente')
+    respuesta_raw = models.TextField(blank=True, default='')
+    intento_enviado = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'comprobante_arca'
+
+
+

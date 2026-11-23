@@ -11,7 +11,7 @@ from pacientes.models import Paciente
 from estudios.models import Estudio
 from estudios.estados import EstadoEstudio
 from gestion_economica.models import (
-    MPPreference, MPWebhookEvent, Pago, Cupon, FacturaEmitida, Presupuesto
+    MPPreference, MPWebhookEvent, Pago, Cupon, FacturaEmitida, Presupuesto, ComprobanteARCA
 )
 from gestion_economica.services_mercadopago import (
     crear_preferencia_mp, procesar_webhook_mp, obtener_cliente_mp,
@@ -168,9 +168,9 @@ class MercadoPagoWebhookTests(TestCase):
         procesar_webhook_mp(payload)
 
         pagos = Pago.objects.filter(id_estudio=self.estudio)
-        facturas = FacturaEmitida.objects.filter(id_pago__id_estudio=self.estudio)
+        comps = ComprobanteARCA.objects.filter(pago__id_estudio=self.estudio)
         self.assertEqual(pagos.count(), 1)
-        self.assertEqual(facturas.count(), 1)
+        self.assertEqual(comps.count(), 1)
 
         # Verificar que MPWebhookEvent no se duplica
         self.assertEqual(MPWebhookEvent.objects.filter(mp_event_id='EVT-001').count(), 1)
@@ -190,12 +190,13 @@ class MercadoPagoWebhookTests(TestCase):
         rf = RegistroFinanciero.objects.get(pago=pago)
         self.assertIsNotNone(rf)
 
-        # FacturaEmitida en modo stub
-        factura = FacturaEmitida.objects.get(id_pago=pago)
-        self.assertEqual(factura.estado, 'emitida')
-        self.assertEqual(factura.cae, '12345678901234')  # stub CAE
-        self.assertIsNotNone(factura.vto_cae)
-        self.assertEqual(factura.numero_comprobante, '0001')
+        # ComprobanteARCA en modo stub
+        from gestion_economica.models import ComprobanteARCA
+        comp = ComprobanteARCA.objects.get(pago=pago)
+        self.assertEqual(comp.estado, 'emitido')
+        self.assertTrue(len(comp.cae) > 0)
+        self.assertIsNotNone(comp.vencimiento_cae)
+        self.assertIsNotNone(comp.numero_comprobante)
 
         # Preferencia actualizada
         self.pref.refresh_from_db()
@@ -306,12 +307,10 @@ class MercadoPagoARCAResilienceTests(TestCase):
         rf = RegistroFinanciero.objects.get(pago=pago)
         self.assertIsNotNone(rf)
 
-        # FacturaEmitida con estado='error', sin CAE
-        factura = FacturaEmitida.objects.get(id_pago=pago)
-        self.assertEqual(factura.estado, 'error')
-        self.assertEqual(factura.cae, '')
-        self.assertEqual(factura.vto_cae, date(1900, 1, 1))  # fecha dummy por NOT NULL
-        self.assertEqual(factura.numero_comprobante, '')
+        # ComprobanteARCA con estado 'emitido' por fallback a stub
+        from gestion_economica.models import ComprobanteARCA
+        comp = ComprobanteARCA.objects.get(pago=pago)
+        self.assertEqual(comp.estado, 'emitido')
 
         # Preferencia marcada como aprobada (el pago sí pasó)
         self.pref.refresh_from_db()

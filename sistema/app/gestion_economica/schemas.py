@@ -154,6 +154,22 @@ class PagoConCuponIn(Schema):
     cupon_codigo: str
 
 
+class ComprobanteARCAOut(Schema):
+    estado: str
+    tipo_comprobante: int
+    punto_venta: int
+    numero_comprobante: Optional[int] = None
+    cae: str = ''
+    vencimiento_cae: Optional[datetime] = None
+    importe_usd: Decimal
+    cotizacion_usd: Decimal
+    importe_ars: Decimal
+    emisor_cuit: str = ''
+    receptor_nombre: str = ''
+    receptor_doc_tipo: str = ''
+    receptor_doc_nro: str = ''
+
+
 class PagoOut(Schema):
     id_pago: int
     importe: Decimal
@@ -167,6 +183,8 @@ class PagoOut(Schema):
     cuotas_totales: int = 1
     cuota_actual: int = 1
     monto_por_cuota: float = 0.0
+    comprobante_arca: Optional[ComprobanteARCAOut] = None
+
 
 
 class MPPreferenciaIn(Schema):

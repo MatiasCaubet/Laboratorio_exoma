@@ -6,6 +6,10 @@ from typing import Protocol
 from datetime import datetime, date, timezone, timedelta
 from decimal import Decimal
 import httpx
+from django.db import transaction
+from django.conf import settings
+from .models import Pago, ComprobanteARCA
+from pacientes.models import Paciente
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -229,17 +233,26 @@ class HttpFacturacionARCA:
         fch_vto_pago = hoy.strftime('%Y%m%d')
         cbte_fch = hoy.strftime('%Y%m%d')
 
-        # DocTipo: 80 = CUIT, 96 = DNI
+        # DocTipo: 80 = CUIT, 96 = DNI, 99 = Consumidor Final
         # Paciente -> id_usuario (Usuario) -> id_persona (Persona) -> dni
-        doc_tipo = 96  # DNI
+        doc_tipo = 99  # Consumidor Final por defecto
         doc_nro = 0
         if paciente:
-            # Intentar obtener DNI desde Persona
+            # Intentar obtener documento desde Persona
             try:
                 persona = paciente.id_usuario.id_persona
-                if hasattr(persona, 'dni') and persona.dni:
-                    doc_tipo = 96
-                    doc_nro = int(persona.dni.replace('.', '').replace('-', ''))
+                dni_raw = (getattr(persona, 'dni', None) or '').strip()
+                dni_digits = ''.join(c for c in dni_raw if c.isdigit())
+                if dni_digits:
+                    if len(dni_digits) == 11:
+                        doc_tipo = 80  # CUIT
+                        doc_nro = int(dni_digits)
+                    elif len(dni_digits) == 8:
+                        doc_tipo = 96  # DNI
+                        doc_nro = int(dni_digits)
+                    else:
+                        doc_tipo = 99
+                        doc_nro = 0
             except Exception:
                 pass
         if doc_nro == 0:
@@ -349,3 +362,114 @@ def obtener_facturador_arca():
     if modo == 'homologacion':
         return HttpFacturacionARCA()
     return StubFacturacionARCA()
+
+
+def emitir_comprobante_pago(pago: Pago) -> ComprobanteARCA:
+    from django.utils import timezone
+    with transaction.atomic():
+        pago_locked = Pago.objects.select_for_update().get(pk=pago.pk)
+        estudio = pago_locked.id_estudio
+        # Idempotencia
+        existing = ComprobanteARCA.objects.filter(pago=pago_locked).first()
+        if existing and existing.estado == 'emitido':
+            return existing
+
+        # Calcular cotizacion
+        try:
+            tasa = Decimal(getattr(settings, 'MERCADOPAGO_USD_ARS_RATE', 1000))
+        except Exception:
+            tasa = Decimal('1000')
+        if tasa <= 0:
+            tasa = Decimal('1000')
+        importe_ars = (pago_locked.importe * tasa).quantize(Decimal('0.01'))
+
+        paciente = None
+        try:
+            paciente = Paciente.objects.select_related('id_usuario__id_persona').get(id_usuario=estudio.id_paciente.id_usuario)
+        except Exception:
+            pass
+
+        # Fallback a stub si no hay certificados
+        cert_path = os.getenv('ARCA_CERT')
+        key_path = os.getenv('ARCA_KEY')
+        modo = os.getenv('ARCA_MODO', 'stub')
+        use_stub = (modo != 'homologacion') or not cert_path or not key_path or not os.path.exists(cert_path) or not os.path.exists(key_path)
+
+        factura = None
+        error_msg = ''
+        estado = 'pendiente'
+        numero_comprobante = None
+        cae = ''
+        vencimiento_cae = None
+
+        try:
+            facturador = obtener_facturador_arca()
+            # Si usamos stub pero queremos mock correlativo
+            if use_stub:
+                # stub mock con correlativo
+                # generar numero correlativo simple basado en max existente
+                last = ComprobanteARCA.objects.filter(punto_venta=1).order_by('-numero_comprobante').first()
+                next_num = (last.numero_comprobante or 0) + 1 if last and last.numero_comprobante else 1
+                # retornar FacturaResultado mock
+                class MockRes:
+                    cae = f'{10000000000000 + next_num:014d}'
+                    vto_cae = '2030-01-01'
+                    numero_comprobante = str(next_num)
+                factura = MockRes()
+                numero_comprobante = int(factura.numero_comprobante)
+                cae = factura.cae
+                vencimiento_cae = date.fromisoformat(factura.vto_cae)
+                estado = 'emitido'
+            else:
+                factura_res = facturador.emitir_factura(pago_locked, paciente, estudio)
+                numero_comprobante = int(factura_res.numero_comprobante)
+                cae = factura_res.cae
+                vencimiento_cae = None
+                try:
+                    vencimiento_cae = date.fromisoformat(factura_res.vto_cae)
+                except Exception:
+                    vencimiento_cae = None
+                estado = 'emitido'
+        except Exception as e:
+            error_msg = str(e)
+            estado = 'pendiente_reintento'
+
+        if existing:
+            existing.estado = estado
+            existing.importe_usd = pago_locked.importe
+            existing.cotizacion_usd = tasa
+            existing.importe_ars = importe_ars
+            existing.intento_enviado = timezone.now()
+            existing.respuesta_raw = error_msg
+            if estado == 'emitido':
+                existing.numero_comprobante = numero_comprobante
+                existing.cae = cae
+                existing.vencimiento_cae = vencimiento_cae
+            existing.save()
+            return existing
+
+        comprobante, created = ComprobanteARCA.objects.get_or_create(
+            pago=pago_locked,
+            defaults={
+                'estudio': estudio,
+                'tipo_comprobante': 11,
+                'punto_venta': 1,
+                'numero_comprobante': numero_comprobante,
+                'cae': cae,
+                'vencimiento_cae': vencimiento_cae,
+                'importe_usd': pago_locked.importe,
+                'cotizacion_usd': tasa,
+                'importe_ars': importe_ars,
+                'estado': estado,
+                'respuesta_raw': error_msg,
+                'intento_enviado': timezone.now(),
+            }
+        )
+        if not created and estado == 'emitido':
+            comprobante.numero_comprobante = numero_comprobante
+            comprobante.cae = cae
+            comprobante.vencimiento_cae = vencimiento_cae
+            comprobante.estado = estado
+            comprobante.save()
+        return comprobante
+

@@ -180,6 +180,52 @@ def obtener_pagos_paciente(request: HttpRequest, estudio_id: int = None):
         raise e
 
 
+@router.get("/pagos/{id_pago}/comprobante-arca", response=schemas.ComprobanteARCAOut)
+def obtener_comprobante_arca(request: HttpRequest, id_pago: int):
+    """Obtiene el comprobante ARCA de un pago. PACIENTE dueño o ADMINISTRATIVO."""
+    from .models import Pago, ComprobanteARCA
+    from estudios.models import Estudio
+    from pacientes.models import Paciente
+    from usuarios.roles import ADMINISTRATIVO
+    # Verificar permiso básico
+    try:
+        pago = Pago.objects.select_related('id_estudio', 'comprobante_arca').get(id_pago=id_pago)
+    except Pago.DoesNotExist:
+        raise RecursoNoEncontrado("Pago no encontrado.")
+    estudio = pago.id_estudio
+    if request.user.rol.nombre != ADMINISTRATIVO:
+        try:
+            paciente = Paciente.objects.get(id_usuario=request.user)
+            if estudio.id_paciente_id != paciente.id_paciente:
+                raise PermisoDenegado("No tiene acceso a este pago.")
+        except Paciente.DoesNotExist:
+            raise PermisoDenegado("Usuario sin perfil de paciente.")
+    comprobante = pago.comprobante_arca
+    if not comprobante:
+        raise RecursoNoEncontrado("Comprobante ARCA no encontrado.")
+    from .services import _serializar_comprobante_arca
+    return _serializar_comprobante_arca(comprobante, estudio)
+
+
+@router.post("/pagos/{id_pago}/comprobante-arca/reintentar", response={200: dict})
+def reintentar_comprobante_arca(request: HttpRequest, id_pago: int):
+    """Reintenta emisión de comprobante ARCA. Solo ADMINISTRATIVO."""
+    from usuarios.roles import ADMINISTRATIVO
+    if request.user.rol.nombre != ADMINISTRATIVO:
+        raise PermisoDenegado("Solo administrativo.")
+    from .models import Pago
+    try:
+        pago = Pago.objects.select_for_update().get(id_pago=id_pago)
+    except Pago.DoesNotExist:
+        raise RecursoNoEncontrado("Pago no encontrado.")
+    from .services_facturacion import emitir_comprobante_pago
+    try:
+        emitir_comprobante_pago(pago)
+        return {'ok': True, 'message': 'Reintento ejecutado'}
+    except Exception as e:
+        raise ErrorDeDominio(f'Error al reintentar: {e}')
+
+
 @router.get("/registros-financieros/{estudio_id}", response=schemas.RegistroFinancieroOut)
 def obtener_registro_financiero(request: HttpRequest, estudio_id: int):
     """Obtiene el registro financiero de un estudio. Solo ADMINISTRATIVO."""

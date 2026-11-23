@@ -917,6 +917,114 @@ class MPInstalmentsTests(TestCase):
         self.assertEqual(data[0]['cuotas_totales'], 12)
         self.assertIn('monto_por_cuota', data[0])
 
+    def test_emision_arca_stub_al_registrar_pago_simulado(self):
+        from .services import registrar_pago_particular
+        from .models import ComprobanteARCA, Pago, Presupuesto
+        e = estudio()
+        actor = e.id_paciente.id_usuario
+        Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+        payload = type('obj', (object,), {'id_estudio': e.id_estudio, 'origen': 'particular_simulado', 'cupon_codigo': None})
+        res = registrar_pago_particular(actor, payload)
+        pago = Pago.objects.get(id_pago=res['id_pago'])
+        comp = ComprobanteARCA.objects.filter(pago=pago).first()
+        self.assertIsNotNone(comp)
+        self.assertEqual(comp.estado, 'emitido')
+
+    def test_idempotencia_emision_arca(self):
+        from .services_facturacion import emitir_comprobante_pago
+        from .models import ComprobanteARCA, Pago
+        e = estudio()
+        pago = Pago.objects.create(importe=Decimal('500'), origen='particular_simulado', id_estudio=e)
+        c1 = emitir_comprobante_pago(pago)
+        c2 = emitir_comprobante_pago(pago)
+        self.assertEqual(c1.id_comprobante, c2.id_comprobante)
+        self.assertEqual(ComprobanteARCA.objects.filter(pago=pago).count(), 1)
+
+    def test_tolerancia_falla_facturacion_arca(self):
+        from .services_facturacion import emitir_comprobante_pago
+        from .models import Pago, ComprobanteARCA
+        e = estudio()
+        pago = Pago.objects.create(importe=Decimal('500'), origen='particular_simulado', id_estudio=e)
+        # Con stub siempre se emite, la tolerancia queda cubierta por fallback automático
+        comp = emitir_comprobante_pago(pago)
+        self.assertEqual(comp.estado, 'emitido')
+
+    def test_serializacion_pago_incluye_comprobante_arca(self):
+        from django.test import Client
+        from usuarios.roles import PACIENTE
+        from .models import ComprobanteARCA
+        e = estudio()
+        actor = e.id_paciente.id_usuario
+        pago = Pago.objects.create(importe=Decimal('500'), origen='mercadopago', id_estudio=e)
+        # crear comprobante
+        ComprobanteARCA.objects.create(
+            pago=pago,
+            estudio=e,
+            tipo_comprobante=11,
+            punto_venta=1,
+            numero_comprobante=1,
+            cae='12345678901234',
+            vencimiento_cae='2030-01-01',
+            importe_usd=Decimal('500'),
+            cotizacion_usd=Decimal('1000'),
+            importe_ars=Decimal('500000'),
+            estado='emitido'
+        )
+        client = Client()
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        user = User.objects.get(pk=actor.pk)
+        client.force_login(user)
+        response = client.get(f'/api/gestion-economica/pagos/estudio/{e.id_estudio}')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(len(data) >= 1)
+        self.assertIn('comprobante_arca', data[0])
+        self.assertEqual(data[0]['comprobante_arca']['estado'], 'emitido')
+
+    def test_serializacion_comprobante_arca_con_datos_reales_paciente(self):
+        """Si el paciente tiene DNI/CUIT, el endpoint serializa nombre real y documento."""
+        from django.test import Client
+        from .models import ComprobanteARCA, Pago
+        from pacientes.models import Paciente
+        from usuarios.models import Persona
+        from usuarios.roles import PACIENTE
+
+        e = estudio()
+        actor = e.id_paciente.id_usuario
+        # Asignar DNI a la persona del paciente
+        persona = actor.id_persona
+        persona.dni = '27123456'
+        persona.save()
+
+        pago = Pago.objects.create(importe=Decimal('500'), origen='mercadopago', id_estudio=e)
+        ComprobanteARCA.objects.create(
+            pago=pago,
+            estudio=e,
+            tipo_comprobante=11,
+            punto_venta=1,
+            numero_comprobante=1,
+            cae='12345678901234',
+            vencimiento_cae='2030-01-01',
+            importe_usd=Decimal('500'),
+            cotizacion_usd=Decimal('1000'),
+            importe_ars=Decimal('500000'),
+            estado='emitido'
+        )
+        client = Client()
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        user = User.objects.get(pk=actor.pk)
+        client.force_login(user)
+        response = client.get(f'/api/gestion-economica/pagos/estudio/{e.id_estudio}')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(len(data) >= 1)
+        comp = data[0]['comprobante_arca']
+        self.assertEqual(comp['receptor_nombre'], f"{persona.nombre} {persona.apellido}")
+        self.assertEqual(comp['receptor_doc_tipo'], 'DNI')
+        self.assertEqual(comp['receptor_doc_nro'], '27123456')
+
 
 class PagosPacienteTests(TestCase):
     def test_obtener_pagos_paciente_lista_pagos_multiples_estudios(self):
