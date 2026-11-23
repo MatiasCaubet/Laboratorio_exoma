@@ -16,6 +16,8 @@
 - [x] `POST /` → `201 EstudioOut`, body `AltaEstudioIn`, auth `django_auth`, llama `services.dar_alta_estudio(actor=request.auth, ...)`. Trazado R-01/S02 I2.
 - [x] `GET /` → lista `EstudioListOut`, query params opcionales `estado`, `patologia`; paginación `PageNumberPagination page_size=20` (CT, django-ninja-api §10). Filtro por pertenencia según rol (D-15 alcance pendiente).
 - [x] `GET /{id_estudio}` → `200 EstudioOut`, 404 si no existe o es ajeno (no revelar existencia, CT).
+- [x] `POST /patologias/{id_patologia}/sintomas` — Gerente médico configura síntomas (cardinal + secundarios) de una Patología. Usa `services.configurar_sintomas_patologia`. Trazado ESC-08/09, S08.
+- [x] `GET /patologias/{id_patologia}/sintomas` — Gerente médico lee síntomas de una Patología. Usa `services.configurar_sintomas_patologia_leer`. Trazado ESC-08/09, S08.
 
 ### Backend — Tests (`sistema/app/estudios/tests.py`)
 - [x] `test_esc06_dar_alta_estudio_exitoso`: médico tratante, paciente válido, patologías → 201, estudio en Creado, genes obligatorios sincronizados.
@@ -23,6 +25,12 @@
 - [x] `test_esc29_listado_estudios_medico`: listado filtrado por pertenencia.
 - [x] `test_422_entrada_invalida_alta`: payload inválido → 422.
 - [x] `test_404_estudio_no_encontrado_404`: id inexistente → 404.
+- [x] `test_esc68_patologia_sin_cardinal_rechazada`: patología sin síntoma cardinal → ErrorDeDominio (CT-02).
+- [x] `test_gen_compartido_no_se_puede_quitar_ct02`: gen obligatorio para 2 patologías no se puede agregar como adicional.
+- [x] `test_esc08_gerente_configura_sintomas_patologia`: gerente configura síntomas → 200.
+- [x] `test_esc08_gerente_obtiene_sintomas_patologia`: gerente lee síntomas → 200.
+- [x] `test_esc08_rol_no_gerente_no_puede_configurar`: rol no gerente → PermisoDenegado.
+- [x] `test_esc08_patologia_inexistente_recurso_no_encontrado`: patología inexistente → RecursoNoEncontrado.
 
 ## Archivos que toca
 - `sistema/app/estudios/controller.py` (modificar)
@@ -42,7 +50,7 @@
 - No se expone endpoint para actores pendientes (P-02, P-10, P-17, P-18).
 
 ## Cierre de seguimiento
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+- [x] Documentación e índice global actualizados con evidencia (`informe_revisor-backend_iteracion5.md`, `checklist_endpoint_gerente_catalogo.md`).
+- [x] WBS compartido sincronizado (t-3-5), sin cambiar responsables ni plazos.
 
 ---

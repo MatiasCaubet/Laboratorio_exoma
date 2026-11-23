@@ -25,7 +25,7 @@
 ### Frontend — Pantallas
 - [x] `AltaEstudio.tsx`: conectado a `darAltaEstudio` + `listarSintomas`; formulario con validación 422; submit `darAltaEstudio`; estados cargando/error/vacío/datos (exoma-ux-ui §3.1).
 - [x] `MisEstudios.tsx`: conectado a `listarEstudios()` con filtros; reemplaza `mockEstudios`; D-15 "Estudios de mis pacientes".
-- [ ] `Catalogo.tsx`: sigue con mocks (no hay endpoint de patologías en Fase 07); P-01/P-28 marcados como pendientes visibles.
+- [x] `Catalogo.tsx`: conectado a `GET /patologias/` y `GET /patologias/{id}/sintomas`; reemplaza mocks con datos reales del backend.
 
 ## Archivos que toca
 - `sistema/frontend/src/types/index.ts` (modificar)
@@ -46,7 +46,7 @@
 - `ninja-react-contract`: schemas backend = fuente de verdad → `src/types/index.ts` espejo `camelCase`.
 
 ## Cierre de seguimiento
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+- [x] Documentación e índice global actualizados con evidencia (`informe_revisor-backend_iteracion5.md`, `checklist_endpoint_gerente_catalogo.md`).
+- [x] WBS compartido sincronizado (t-3-5), sin cambiar responsables ni plazos.
 
 ---

@@ -40,7 +40,7 @@
 - Pendientes P-xx visibles en docstrings, no resueltos por suposición.
 
 ## Cierre de seguimiento
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+- [x] Documentación e índice global actualizados con evidencia (`informe_revisor-backend_iteracion5.md`, `checklist_endpoint_gerente_catalogo.md`).
+- [x] WBS compartido sincronizado (t-3-5), sin cambiar responsables ni plazos.
 
 ---

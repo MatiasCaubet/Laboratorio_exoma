@@ -1,7 +1,7 @@
 """Primitivas internas de integridad; no son endpoints ni flujos completos."""
 from django.db import transaction
 from config.errores import ErrorDeDominio, TransicionInvalida, RecursoNoEncontrado
-from usuarios.roles import BIOINFORMATICO, MEDICO_TRATANTE
+from usuarios.roles import BIOINFORMATICO, MEDICO_TRATANTE, GERENTE_MEDICO
 from usuarios.services import requiere_rol
 from .estados import EstadoEstudio, TipoSintoma
 from .models import (
@@ -83,11 +83,12 @@ def configurar_sintomas_patologia(*, actor, id_patologia, cardinal, secundarios)
     if Sintoma.objects.filter(pk__in=ids).count() != len(ids):
         raise ErrorDeDominio("Síntomas inexistentes.")
     SeCaracteriza.objects.filter(id_patologia=patologia).delete()
-    SeCaracteriza.objects.bulk_create([
+    creados = SeCaracteriza.objects.bulk_create([
         SeCaracteriza(id_patologia=patologia, id_sintoma_id=valor,
                       tipo=TipoSintoma.CARDINAL if valor == cardinal else TipoSintoma.SECUNDARIO)
         for valor in ids
     ])
+    return SeCaracteriza.objects.filter(id_patologia=patologia).select_related("id_sintoma")
 
 
 def validar_catalogo_clinico(id_patologia):
@@ -170,11 +171,16 @@ def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
     Reglas:
     - Solo Médico tratante da de alta (R-01, S02 I2).
     - genes obligatorios de patologías incluidas se sincronizan (D-12, CT-02).
-    - genes adicionales son opcionales (O05).
+    - genes adicionales son opcionales y vienen de Bioinformática API / Apigen (O05).
     - hallazgos secundarios son solicitud global (D-13, O23, P-04, P-22).
     - retiro de patología no elimina genes automáticamente (P-21).
     - V01 (síntoma cardinal o dos secundarios) se valida en alta del paciente,
       no aquí: P-01 (sospecha familiar asintomática) sigue abierto.
+    - modalidad_economica queda nula hasta que se elija en la fase de Presupuesto
+      (fase 08; decisión §3.8 del plan de fase 07).
+    - Las Patologías se obtienen consultando el CDSS (P-19, decisión (b)):
+      el Médico tratante consulta el CDSS con los síntomas del paciente y el
+      sistema usa las Patologías sugeridas para dar de alta el Estudio.
     """
     requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
 
@@ -197,7 +203,7 @@ def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
         id_usuario=actor,
         id_paciente=paciente,
         estado=EstadoEstudio.CREADO,
-        modalidad_economica="Particular",
+        modalidad_economica=None,  # nula hasta Presupuesto (fase 08; decisión §3.8)
         solicita_hallazgos_secundarios=solicita_hallazgos_secundarios,
     )
 
@@ -321,3 +327,57 @@ def set_hallazgos_secundarios(*, actor, id_estudio: int, solicita: bool) -> Estu
     estudio.save(update_fields=['solicita_hallazgos_secundarios', 'fecha_actualizacion'])
 
     return estudio
+
+
+def configurar_sintomas_patologia_leer(*, actor, id_patologia: int):
+    """Leer síntomas (cardinal + secundarios) de una Patología. Gerente médico. ESC-08/09."""
+    requiere_rol(actor, GERENTE_MEDICO)  # S08
+    patologia = _obtener(Patologia.objects, pk=id_patologia)
+    return (
+        SeCaracteriza.objects.filter(id_patologia=patologia)
+        .select_related("id_sintoma")
+        .order_by("tipo", "id_sintoma__termino_preferido")
+    )
+
+
+def listar_patologias(*, actor) -> list:
+    """Listar todas las Patologías del catálogo. Médico tratante y Gerente médico. ESC-08/09."""
+    requiere_rol(actor, MEDICO_TRATANTE, GERENTE_MEDICO)  # S02, S08
+    return Patologia.objects.all().order_by("nombre")
+
+
+@transaction.atomic
+def obtener_patologias_desde_cdss(*, actor, sctids: list[str]) -> list[dict]:
+    """P-19, decisión (b): consultar el CDSS para obtener Patologías sugeridas.
+
+    El Médico tratante consulta el CDSS con los sctids de los síntomas del paciente
+    y el sistema usa las Patologías sugeridas para dar de alta el Estudio.
+
+    Reglas:
+    - Solo Médico tratante (R-01, S02 I2).
+    - Usa el adaptador de CDSS (módulo 4 de la cátedra) vía integraciones.
+    - Cero, una o varias coincidencias se devuelven tal cual, sin elegir (P-19).
+    - Respuesta «no compatible con patologías lisosomales» se devuelve tal cual (P-19).
+    - Estrategia CDSS pendiente (P-28).
+    """
+    requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
+
+    from integraciones import obtener_cliente
+    from integraciones.cdss.protocolo import ClienteCdss
+
+    cliente: ClienteCdss = obtener_cliente("cdss")
+    sugerencia = cliente.sugerir_patologias(sctids)
+
+    patologias_sugeridas = []
+    for p in sugerencia.patologias:
+        patologias_sugeridas.append({
+            "codigo": p.codigo,
+            "nombre": p.nombre,
+        })
+
+    return {
+        "compatible": sugerencia.compatible,
+        "estrategia": sugerencia.estrategia,
+        "patologias": patologias_sugeridas,
+        "mensaje": sugerencia.mensaje,
+    }

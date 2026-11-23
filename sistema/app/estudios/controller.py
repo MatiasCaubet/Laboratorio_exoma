@@ -120,3 +120,75 @@ def set_hallazgos_secundarios(request, id_estudio: int, payload: schemas.SetHall
         solicita=payload.solicita_hallazgos_secundarios,
     )
     return _estudio_a_out(estudio)
+
+
+# ---------------------------------------------------------------- Fase 07: catálogo del Gerente médico
+@router.get("/patologias/{id_patologia}/sintomas", response=list[schemas.SintomaPatologiaOut])
+def listar_sintomas_patologia(request, id_patologia: int):
+    """Listar síntomas (cardinal + secundarios) de una Patología. ESC-08/09, S08 I1-I4."""
+    desde_servicio = services.configurar_sintomas_patologia_leer(
+        actor=request.auth,
+        id_patologia=id_patologia,
+    )
+    return [
+        schemas.SintomaPatologiaOut(
+            sctid=s.id_sintoma_id,
+            termino_preferido=s.id_sintoma.termino_preferido,
+            tipo=s.tipo,
+        )
+        for s in desde_servicio
+    ]
+
+
+@router.post("/patologias/{id_patologia}/sintomas", response=list[schemas.SintomaPatologiaOut])
+def configurar_sintomas_patologia_endpoint(request, id_patologia: int,
+                                           payload: schemas.ConfigurarSintomasPatologiaIn):
+    """Configurar síntoma cardinal y secundarios de una Patología. Gerente médico. ESC-08/09."""
+    desde_servicio = services.configurar_sintomas_patologia(
+        actor=request.auth,
+        id_patologia=id_patologia,
+        cardinal=payload.cardinal,
+        secundarios=payload.secundarios,
+    )
+    return [
+        schemas.SintomaPatologiaOut(
+            sctid=s.id_sintoma_id,
+            termino_preferido=s.id_sintoma.termino_preferido,
+            tipo=s.tipo,
+        )
+        for s in desde_servicio
+    ]
+
+
+# ---------------------------------------------------------------- Fase 07: consulta CDSS (P-19, decisión (b))
+@router.post("/cdss/sintomas", response=schemas.CDSSConsultaOut)
+def consultar_cdss(request, payload: schemas.CDSSConsultaIn):
+    """Consultar el CDSS con sctids de síntomas para obtener Patologías sugeridas.
+
+    P-19, decisión (b): el Médico tratante consulta el CDSS con los síntomas del
+    paciente y el sistema usa las Patologías sugeridas para dar de alta el Estudio.
+    Cero, una o varias coincidencias se devuelven tal cual, sin elegir (P-19).
+    """
+    resultado = services.obtener_patologias_desde_cdss(
+        actor=request.auth,
+        sctids=payload.sctids,
+    )
+    return schemas.CDSSConsultaOut(
+        compatible=resultado["compatible"],
+        estrategia=resultado["estrategia"],
+        patologias=resultado["patologias"],
+        mensaje=resultado["mensaje"],
+    )
+
+
+@router.get("/patologias/", response=list[schemas.PatologiaOut])
+def listar_patologias(request):
+    """Listar todas las Patologías del catálogo. Gerente médico. ESC-08/09."""
+    patologias = services.listar_patologias(actor=request.auth)
+    return [
+        schemas.PatologiaOut(
+            id_patologia=p.id_patologia,
+            nombre=p.nombre,
+        )
+        for p in patologias
+    ]

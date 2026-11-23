@@ -27,6 +27,7 @@
 - [x] `asociar_patologias(*, actor, id_estudio, patologias: list[int])`: solo si estudio en `Creado`; re-sincroniza genes obligatorios.
 - [x] `agregar_genes_adicionales(*, actor, id_estudio, genes: list[int])`: rechaza si el gen es obligatorio para una patología del estudio (CT-02).
 - [x] `set_hallazgos_secundarios(*, actor, id_estudio, solicita: bool)`.
+- [x] Endpoint `POST /patologias/{id}/sintomas` y `GET /patologias/{id}/sintomas` para el catálogo del Gerente médico (usa `configurar_sintomas_patologia` / `configurar_sintomas_patologia_leer`).
 
 ## Archivos que toca
 - `sistema/app/estudios/services.py` (modificar)
@@ -43,7 +44,7 @@
 - P-21 (retiro de patología) no se resuelve: no eliminar genes automáticamente.
 
 ## Cierre de seguimiento
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+- [x] Documentación e índice global actualizados con evidencia (`informe_revisor-backend_iteracion5.md`, `checklist_endpoint_gerente_catalogo.md`).
+- [x] WBS compartido sincronizado (t-3-5), sin cambiar responsables ni plazos.
 
 ---

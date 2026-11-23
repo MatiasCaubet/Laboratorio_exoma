@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { AltaEstudioPayload, EstudioOut, EstudioListOut } from '@/types';
+import type { AltaEstudioPayload, EstudioOut, EstudioListOut, PatologiaOut } from '@/types';
 
 export async function darAltaEstudio(payload: AltaEstudioPayload): Promise<EstudioOut> {
   return api.post<EstudioOut>('/estudios/', payload);
@@ -41,4 +41,16 @@ export async function listarSintomas(q: string, limite: number = 10): Promise<{
   query.append('q', q);
   query.append('limite', limite.toString());
   return api.get(`/sintomas/?${query.toString()}`);
+}
+
+export async function listarPatologias(): Promise<PatologiaOut[]> {
+  return api.get<PatologiaOut[]>('/patologias/');
+}
+
+export async function obtenerSintomasPatologia(idPatologia: number): Promise<Array<{
+  sctid: string;
+  termino_preferido: string;
+  tipo: string;
+}>> {
+  return api.get(`/patologias/${idPatologia}/sintomas`);
 }
