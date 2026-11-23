@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Card, SectionHeader, Tag, Button, Input, Alert, Label, Table } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
-import type { Presupuesto, ObraSocialCatalogo, Autorizacion, CuponAsignadoOut, Pago } from '@/types';
+import { extraccionesService } from '@/services/extracciones';
+import type { Presupuesto, ObraSocialCatalogo, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno } from '@/types';
 
 interface EstudioInfo {
   id_estudio: number;
@@ -10,6 +12,10 @@ interface EstudioInfo {
 }
 
 export function Presupuesto() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const estudioQuery = Number(searchParams.get('estudio'));
+  const mpStatus = searchParams.get('mp_status');
+
   const {
     obtenerPresupuesto,
     listarObrasSociales,
@@ -21,7 +27,10 @@ export function Presupuesto() {
     error,
   } = useGestionEconomica();
 
-  const [estudio] = useState<EstudioInfo>({ id_estudio: 1, paciente_nombre: 'Paciente', medico_nombre: 'Dr. Ejemplo' });
+  const [estudios, setEstudios] = useState<EstudioTurno[]>([]);
+  const [estudio, setEstudio] = useState<EstudioInfo>({ id_estudio: estudioQuery || 1, paciente_nombre: 'Paciente', medico_nombre: 'Dr. Ejemplo' });
+  const [filtroEstudios, setFiltroEstudios] = useState<'todos' | 'pendientes'>('pendientes');
+  const [presupuestosMap, setPresupuestosMap] = useState<Record<number, Presupuesto>>({});
   const [presupuesto, setPresupuesto] = useState<Presupuesto | null>(null);
   const [obrasSociales, setObrasSociales] = useState<ObraSocialCatalogo[]>([]);
   const [autorizacion, setAutorizacion] = useState<Autorizacion | null>(null);
@@ -29,10 +38,14 @@ export function Presupuesto() {
   const [aplicarCupon, setAplicarCupon] = useState(false);
   const [pagosPrevios] = useState<number>(0);
   const [pagos, setPagos] = useState<Pago[]>([]);
+  const [pagosUnificados, setPagosUnificados] = useState<Pago[]>([]);
+  const [mostrarTodosPagos, setMostrarTodosPagos] = useState(true);
+  const [filtroHistorial, setFiltroHistorial] = useState('');
   const [loading, setLoading] = useState(false);
+  const [confirmandoPago, setConfirmandoPago] = useState(false);
 
   const cargarDatos = useCallback(async () => {
-    const estudioId = 1;
+    const estudioId = estudio.id_estudio;
     try {
       const [pres, os, auths, cupon, pagosData] = await Promise.all([
         obtenerPresupuesto(estudioId),
@@ -52,14 +65,124 @@ export function Presupuesto() {
     } catch (err) {
       console.error('Error cargando datos:', err);
     }
-  }, [obtenerPresupuesto, listarObrasSociales, listarAutorizaciones, obtenerCuponPaciente, obtenerPagos]);
+  }, [obtenerPresupuesto, listarObrasSociales, listarAutorizaciones, obtenerCuponPaciente, obtenerPagos, estudio.id_estudio]);
+
+  useEffect(() => {
+    if (estudioQuery) {
+      setEstudio(prev => ({ ...prev, id_estudio: estudioQuery }));
+    } else if (!estudioQuery && estudios.length === 0) {
+      // Cargar lista de estudios y seleccionar automáticamente
+      extraccionesService.misEstudios().then((data) => {
+        setEstudios(data);
+        const sinHabilitacion = data.find(e => !e.habilitado);
+        const elegido = sinHabilitacion || data[0];
+        if (elegido) {
+          setEstudio(prev => ({ ...prev, id_estudio: elegido.id_estudio }));
+          setSearchParams({ estudio: String(elegido.id_estudio) }, { replace: true });
+        }
+      }).catch(() => {});
+    }
+  }, [estudioQuery, estudios.length, setSearchParams]);
+
+  useEffect(() => {
+    // Cargar estudios una sola vez si no hay query
+    if (!estudioQuery && estudios.length === 0) {
+      extraccionesService.misEstudios().then(setEstudios).catch(() => {});
+    }
+  }, [estudioQuery, estudios.length]);
+
+  useEffect(() => {
+    if (estudios.length > 0 && Object.keys(presupuestosMap).length === 0) {
+      // Precargar presupuestos para mostrar importe en tarjetas
+      Promise.all(
+        estudios.map(async (e) => {
+          try {
+            const pres = await obtenerPresupuesto(e.id_estudio);
+            return { id: e.id_estudio, pres };
+          } catch {
+            return { id: e.id_estudio, pres: null };
+          }
+        })
+      ).then(results => {
+        const map: Record<number, Presupuesto> = {};
+        results.forEach(r => { if (r.pres) map[r.id] = r.pres; });
+        setPresupuestosMap(map);
+      });
+    }
+  }, [estudios, obtenerPresupuesto, presupuestosMap]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     cargarDatos();
-  }, [cargarDatos]);
+  }, [cargarDatos, estudio.id_estudio]);
+
+  useEffect(() => {
+    // Confirmar retorno de Mercado Pago si volvemos con mp_status
+    if (mpStatus === 'success' || mpStatus === 'approved') {
+      const paymentId = searchParams.get('payment_id');
+      const externalRef = String(estudio.id_estudio);
+      let attempts = 0;
+      const maxAttempts = 8;
+      const intervalMs = 2000;
+
+      setConfirmandoPago(true);
+
+      const tryConfirm = async () => {
+        if (pagos.length > 0) {
+          setConfirmandoPago(false);
+          return;
+        }
+        if (attempts >= maxAttempts) {
+          setConfirmandoPago(false);
+          return;
+        }
+        attempts += 1;
+        try {
+          await fetch('/api/gestion-economica/pagos/mercadopago/confirmar-retorno', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRFToken': (document.cookie.match(/csrftoken=([^;]+)/)?.[1] || ''),
+            },
+            credentials: 'include',
+            body: JSON.stringify({
+              payment_id: paymentId,
+              status: mpStatus,
+              external_reference: externalRef,
+              id_estudio: estudio.id_estudio,
+            }),
+          });
+        } catch {}
+        await cargarDatos();
+      };
+
+      tryConfirm();
+      const interval = setInterval(() => {
+        tryConfirm();
+      }, intervalMs);
+
+      return () => {
+        clearInterval(interval);
+        setConfirmandoPago(false);
+      };
+    }
+  }, [mpStatus, estudio.id_estudio, cargarDatos, searchParams, pagos.length]);
+
+  useEffect(() => {
+    if (mostrarTodosPagos) {
+      fetch('/api/gestion-economica/pagos/mis-pagos', { credentials: 'include' })
+        .then(r => r.json())
+        .then((data: Pago[]) => setPagosUnificados(data || []))
+        .catch(() => setPagosUnificados([]));
+    } else {
+      setPagosUnificados([]);
+    }
+  }, [mostrarTodosPagos, estudio.id_estudio]);
+
+  const isPagoRegistrado = pagos && pagos.length > 0;
 
   const handlePagar = async () => {
+    if (isPagoRegistrado) return;
     setLoading(true);
     try {
       const payload = {
@@ -81,6 +204,7 @@ export function Presupuesto() {
   };
 
   const handlePagarMP = async () => {
+    if (isPagoRegistrado) return;
     setLoading(true);
     try {
       const res = await crearPreferenciaMP({ id_estudio: estudio.id_estudio, cupon_codigo: aplicarCupon && cuponAsignado ? cuponAsignado.codigo : undefined, cuotas: 1 });
@@ -97,6 +221,24 @@ export function Presupuesto() {
   const tieneAutorizada = autorizacion?.resultado === 'Autorizada';
   const tieneRechazada = autorizacion?.resultado === 'Rechazada' && !tieneAutorizada;
 
+  const getEstadoEconomico = (e: EstudioTurno) => {
+    const tienePago = pagosUnificados.some(p => Number(p.id_estudio) === Number(e.id_estudio));
+    const habilitadoReal = e.habilitado || tienePago;
+    if (e.estado === 'Por pagar') {
+      return habilitadoReal ? { label: 'Pagado', variant: 'default' as const } : { label: 'Pendiente de pago', variant: 'pend' as const };
+    }
+    if (e.estado === 'Pendiente de autorización') {
+      return habilitadoReal ? { label: 'Autorizado OS', variant: 'default' as const } : { label: 'Pendiente de pago', variant: 'pend' as const };
+    }
+    // Otros estados: si está habilitado o tiene pago se considera Pagado/Autorizado
+    return habilitadoReal ? { label: 'Pagado', variant: 'default' as const } : { label: 'Pendiente de pago', variant: 'pend' as const };
+  };
+
+  const handleChangeEstudio = (id: number) => {
+    setEstudio(prev => ({ ...prev, id_estudio: id }));
+    setSearchParams({ estudio: String(id) });
+  };
+
   if (error) {
     return <Alert variant="danger">{error}</Alert>;
   }
@@ -109,6 +251,113 @@ export function Presupuesto() {
           Estudio {estudio?.id_estudio} · Solicitado por Dr/a. {estudio?.medico_nombre}. El turno se habilita después del pago o de la autorización de la obra social.
         </p>
       </div>
+
+      {estudios.length > 0 && (
+        <div style={{ marginBottom: '24px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0 }}>Mis estudios</h2>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => setFiltroEstudios('pendientes')}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '6px',
+                  border: '1px solid var(--color-border)',
+                  background: filtroEstudios === 'pendientes' ? 'var(--color-primary)' : 'transparent',
+                  color: filtroEstudios === 'pendientes' ? 'white' : 'inherit',
+                  cursor: 'pointer',
+                  fontSize: '13px'
+                }}
+              >
+                Pendientes de pago
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltroEstudios('todos')}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '6px',
+                  border: '1px solid var(--color-border)',
+                  background: filtroEstudios === 'todos' ? 'var(--color-primary)' : 'transparent',
+                  color: filtroEstudios === 'todos' ? 'white' : 'inherit',
+                  cursor: 'pointer',
+                  fontSize: '13px'
+                }}
+              >
+                Todos
+              </button>
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
+            {estudios
+              .filter(e => {
+                if (filtroEstudios === 'pendientes') {
+                  const estado = getEstadoEconomico(e);
+                  return estado.label === 'Pendiente de pago';
+                }
+                return true;
+              })
+              .map(e => {
+                const estado = getEstadoEconomico(e);
+                const pres = presupuestosMap[e.id_estudio];
+                const nombreEstudio = e.patologias?.join(', ') || 'Estudio';
+                const fechaSolicitud = pres?.fecha_creacion ? new Date(pres.fecha_creacion).toLocaleDateString('es-AR') : '—';
+                const importe = pres?.total_usd ? `USD ${pres.total_usd}` : '—';
+                const activo = e.id_estudio === estudio.id_estudio;
+                return (
+                  <div
+                    key={e.id_estudio}
+                    onClick={() => handleChangeEstudio(e.id_estudio)}
+                    style={{
+                      border: activo ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
+                      borderRadius: '8px',
+                      padding: '12px',
+                      background: 'white',
+                      cursor: 'pointer',
+                      boxShadow: activo ? '0 0 0 2px rgba(0,123,255,0.2)' : 'none'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
+                      <div style={{ fontWeight: 600, fontSize: '14px' }}>
+                        #{String(e.id_estudio).padStart(4, '0')} · {nombreEstudio}
+                      </div>
+                      <Tag variant={estado.variant}>{estado.label}</Tag>
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#4A5563', lineHeight: 1.4 }}>
+                      <div>Fecha solicitud: {fechaSolicitud}</div>
+                      <div>Médico: {estudio.medico_nombre}</div>
+                      <div>Importe: {importe}</div>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
+      {mpStatus === 'success' && (
+        <Alert variant="info" style={{ marginBottom: '16px' }}>
+          <strong>Pago recibido</strong>
+          <br />
+          Mercado Pago confirmó el pago. El estudio quedará habilitado una vez se procese la autorización.
+        </Alert>
+      )}
+      {mpStatus === 'failure' && (
+        <Alert variant="danger" style={{ marginBottom: '16px' }}>
+          <strong>Pago fallido</strong>
+          <br />
+          No se pudo completar el pago con Mercado Pago. Podés intentar nuevamente.
+        </Alert>
+      )}
+
+      {isPagoRegistrado && (
+        <Alert variant="info" style={{ marginBottom: '16px' }}>
+          <strong>Habilitación económica completa</strong>
+          <br />
+          El estudio ya cuenta con un pago registrado. No se pueden registrar nuevos pagos. Consultá el historial de pagos a continuación.
+        </Alert>
+      )}
 
       {pagosPrevios > 0 && (
         <Alert variant="warn">
@@ -141,8 +390,8 @@ export function Presupuesto() {
             <Label>Cupón asignado por su médico (opcional)</Label>
             {cuponAsignado ? (
               <label className="checkbox-label">
-                <input type="checkbox" checked={aplicarCupon} onChange={e => setAplicarCupon(e.target.checked)} />
-                Unidad de Cupón de {cuponAsignado.porcentaje}% · asignada por Dr/a. [Nombre Apellido] · Vence {cuponAsignado.fecha_vencimiento}
+                <input type="checkbox" checked={aplicarCupon} onChange={e => setAplicarCupon(e.target.checked)} disabled={isPagoRegistrado} />
+                Cupón {cuponAsignado.codigo} · {cuponAsignado.porcentaje}% · asignado el {new Date(cuponAsignado.fecha_asignacion).toLocaleDateString('es-AR')} · Vence {new Date(cuponAsignado.fecha_vencimiento).toLocaleDateString('es-AR')}
               </label>
             ) : (
               <div style={{ padding: '12px', background: '#F5F5F5', borderRadius: '6px', fontSize: '13px', color: '#666' }}>
@@ -161,8 +410,8 @@ export function Presupuesto() {
             <span>A pagar</span>
             <span>USD {presupuesto?.total_usd || 0} {aplicarCupon && cuponAsignado ? `(con descuento ${cuponAsignado.porcentaje}%)` : ''}</span>
           </div>
-          <Button variant="primary" type="button" style={{ width: '100%', marginTop: '12px' }} onClick={handlePagar} disabled={loading}>Pagar (simulado)</Button>
-          <Button variant="secondary" type="button" style={{ width: '100%', marginTop: '8px' }} onClick={handlePagarMP} disabled={loading}>Pagar con Mercado Pago (Sandbox)</Button>
+          <Button variant="primary" type="button" style={{ width: '100%', marginTop: '12px' }} onClick={handlePagar} disabled={loading || isPagoRegistrado || confirmandoPago}>{confirmandoPago ? 'Confirmando acreditación con Mercado Pago...' : 'Pagar (simulado)'}</Button>
+          <Button variant="secondary" type="button" style={{ width: '100%', marginTop: '8px' }} onClick={handlePagarMP} disabled={loading || isPagoRegistrado || confirmandoPago}>{confirmandoPago ? 'Confirmando acreditación con Mercado Pago...' : 'Pagar con Mercado Pago (Sandbox)'}</Button>
           <Tag variant="bd" style={{ display: 'block', marginTop: '8px', textAlign: 'center' }}>4 · BD: registro del pago</Tag>
         </Card>
 
@@ -211,25 +460,53 @@ export function Presupuesto() {
       </div>
 
       {/* Historial de pagos */}
-      {pagos && pagos.length > 0 && (
-        <Card>
-          <SectionHeader title="Historial de pagos" tag={<Tag variant="bd">4 · BD: pagos del estudio</Tag>} />
-          <Table
-            columns={[
-              { key: 'id_pago', header: 'Pago' },
-              { key: 'fecha', header: 'Fecha', render: (item: Pago) => new Date(item.fecha_creacion).toLocaleDateString('es-AR') },
-              { key: 'importe', header: 'Importe', render: (item: Pago) => `USD ${item.importe}` },
-              { key: 'origen', header: 'Origen' },
-              { key: 'importe_neto', header: 'Neto', render: (item: Pago) => item.importe_neto ? `USD ${item.importe_neto}` : '—' },
-              { key: 'porcentaje_descuento_aplicado', header: 'Descuento', render: (item: Pago) => item.porcentaje_descuento_aplicado ? `${item.porcentaje_descuento_aplicado}%` : '—' },
-              { key: 'id_cupon', header: 'Cupón', render: (item: Pago) => item.id_cupon ? `Cupón ${item.id_cupon}` : '—' },
-            ]}
-            data={pagos}
-            keyExtractor={(item) => String(item.id_pago)}
-            emptyMessage="No hay pagos registrados"
-          />
-        </Card>
-      )}
+      <Card>
+        <SectionHeader title="Historial de pagos" tag={<Tag variant="bd">4 · BD: pagos del estudio</Tag>} />
+        <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+            <input type="checkbox" checked={mostrarTodosPagos} onChange={e => setMostrarTodosPagos(e.target.checked)} />
+            Todos mis estudios
+          </label>
+          {mostrarTodosPagos && (
+            <input
+              type="text"
+              placeholder="Buscar por #estudio, nombre, pago u origen"
+              value={filtroHistorial}
+              onChange={e => setFiltroHistorial(e.target.value)}
+              style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--color-border)', fontSize: '13px', flex: '1 1 240px' }}
+            />
+          )}
+        </div>
+        <Table
+          columns={[
+            { key: 'estudio', header: 'Estudio', render: (item: Pago) => { const est = estudios.find(e => Number(e.id_estudio) === Number(item.id_estudio)); const nombre = est?.patologias?.join(', ') || 'Estudio'; return `#${String(item.id_estudio).padStart(4, '0')} - ${nombre}`; } },
+            { key: 'id_pago', header: 'Pago' },
+            { key: 'fecha', header: 'Fecha', render: (item: Pago) => new Date(item.fecha_creacion).toLocaleDateString('es-AR') },
+            { key: 'importe', header: 'Importe', render: (item: Pago) => `USD ${item.importe}` },
+            { key: 'origen', header: 'Origen' },
+            { key: 'cuotas', header: 'Cuotas', render: (item: Pago) => {
+              const totales = item.cuotas_totales ?? 1;
+              return totales > 1 ? `${totales} cuotas · USD ${(item.monto_por_cuota ?? item.importe).toFixed(2)}/cuota` : '1 cuota';
+            }},
+            { key: 'importe_neto', header: 'Neto', render: (item: Pago) => item.importe_neto ? `USD ${item.importe_neto}` : '—' },
+            { key: 'porcentaje_descuento_aplicado', header: 'Descuento', render: (item: Pago) => item.porcentaje_descuento_aplicado ? `${item.porcentaje_descuento_aplicado}%` : '—' },
+            { key: 'id_cupon', header: 'Cupón', render: (item: Pago) => item.id_cupon ? `Cupón ${item.id_cupon}` : '—' },
+          ]}
+          data={(mostrarTodosPagos ? pagosUnificados : pagos).filter(item => {
+            if (!mostrarTodosPagos) return true;
+            const q = filtroHistorial.trim().toLowerCase();
+            if (!q) return true;
+            const est = estudios.find(e => Number(e.id_estudio) === Number(item.id_estudio));
+            const nombre = est?.patologias?.join(', ') || '';
+            const matchesEstudio = `#${String(item.id_estudio).padStart(4,'0')}`.toLowerCase().includes(q) || nombre.toLowerCase().includes(q);
+            const matchesPago = String(item.id_pago).includes(q);
+            const matchesOrigen = (item.origen || '').toLowerCase().includes(q);
+            return matchesEstudio || matchesPago || matchesOrigen;
+          })}
+          keyExtractor={(item) => `${item.id_estudio}-${item.id_pago}`}
+          emptyMessage="No hay pagos registrados"
+        />
+      </Card>
 
       <Card>
         <SectionHeader title="Reclamo ante rechazo de obra social" tag={<Tag variant="pend">P-25</Tag>} />

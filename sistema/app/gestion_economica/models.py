@@ -81,6 +81,7 @@ class Pago(Auditable):
     # Significado de `origen` pendiente de definir con el equipo (ajuste 3).
     origen = models.CharField(max_length=100)
     id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
+    cuotas_totales = models.PositiveIntegerField(default=1)
     # 'aplicar': cada cupón se aplica a lo sumo una vez (UNIQUE, CT-07).
     # Que un Pago admita un solo cupón es una hipótesis (Modelo v1.1 R22).
     id_cupon = models.OneToOneField(

@@ -1,5 +1,6 @@
 """Servicios de gestión económica: presupuestos, obras sociales, autorizaciones, cupones."""
 from decimal import Decimal
+from typing import Optional
 from django.db import transaction, models
 from django.utils import timezone
 import types
@@ -678,11 +679,14 @@ def obtener_pagos_estudio(actor, id_estudio: int):
     pagos = Pago.objects.filter(id_estudio=id_estudio).order_by('-fecha_creacion')
     # Obtener cuotas de la preferencia MP si existe
     from gestion_economica.models import MPPreference
-    pref = MPPreference.objects.filter(id_estudio=id_estudio).order_by('-id_preferencia').first()
-    cuotas_totales = int(pref.cuotas) if pref else 1
+    pref = MPPreference.objects.filter(id_estudio=id_estudio, estado='aprobado').order_by('-id_preferencia').first()
+    pref_cuotas = int(pref.cuotas) if pref else 1
     # Mapear a dicts compatibles con PagoOut (evita FK object en id_estudio)
     result = []
     for p in pagos:
+        cuotas_totales = int(p.cuotas_totales) if p.cuotas_totales and p.cuotas_totales > 1 else pref_cuotas
+        if not cuotas_totales:
+            cuotas_totales = 1
         importe_dec = Decimal(p.importe)
         monto_por_cuota = (importe_dec / Decimal(cuotas_totales)).quantize(Decimal('0.01')) if cuotas_totales > 0 else importe_dec
         result.append({
@@ -698,6 +702,73 @@ def obtener_pagos_estudio(actor, id_estudio: int):
             'cuotas_totales': cuotas_totales,
             'cuota_actual': 1,
             'monto_por_cuota': float(monto_por_cuota),
+        })
+    return result
+
+
+def obtener_pagos_paciente(actor, estudio_id: Optional[int] = None):
+    """Lista todos los pagos del paciente autenticado, opcionalmente filtrado por estudio.
+    PACIENTE (dueño) o ADMINISTRATIVO."""
+    from usuarios.roles import ADMINISTRATIVO
+    requiere_rol(actor, PACIENTE, ADMINISTRATIVO)
+
+    from pacientes.models import Paciente
+    from estudios.models import Estudio
+    from gestion_economica.models import MPPreference
+
+    if actor.rol == 'paciente':
+        try:
+            paciente = Paciente.objects.get(id_usuario=actor)
+        except Paciente.DoesNotExist as exc:
+            raise PermisoDenegado("Usuario sin perfil de paciente asociado.") from exc
+        estudios_qs = Estudio.objects.filter(id_paciente=paciente)
+        if estudio_id:
+            estudios_qs = estudios_qs.filter(id_estudio=estudio_id)
+    else:
+        # ADMINISTRATIVO
+        if estudio_id:
+            estudios_qs = Estudio.objects.filter(id_estudio=estudio_id)
+        else:
+            estudios_qs = Estudio.objects.all()
+
+    estudios_ids = list(estudios_qs.values_list('id_estudio', flat=True))
+    if not estudios_ids:
+        return []
+
+    pagos = Pago.objects.filter(id_estudio__in=estudios_ids).order_by('-fecha_creacion')
+    # Prefetch cuotas por estudio - solo preferencias aprobadas
+    from django.db.models import Max
+    pref_max = MPPreference.objects.filter(id_estudio__in=estudios_ids, estado='aprobado').values('id_estudio').annotate(max_id=Max('id_preferencia'))
+    pref_map = {}
+    for row in pref_max:
+        pref = MPPreference.objects.filter(id_estudio=row['id_estudio'], id_preferencia=row['max_id']).first()
+        if pref:
+            pref_map[row['id_estudio']] = pref.cuotas
+
+    result = []
+    for p in pagos:
+        cuotas_pago = int(p.cuotas_totales) if p.cuotas_totales and p.cuotas_totales > 1 else 1
+        cuotas_pref = int(pref_map.get(p.id_estudio_id, 1))
+        cuotas_totales = cuotas_pago if cuotas_pago > 1 else cuotas_pref
+        importe_dec = Decimal(p.importe)
+        monto_por_cuota = (importe_dec / Decimal(cuotas_totales)).quantize(Decimal('0.01')) if cuotas_totales > 0 else importe_dec
+        # Obtener info básica del estudio para mostrar en frontend
+        estudio = estudios_qs.filter(id_estudio=p.id_estudio_id).first()
+        result.append({
+            'id_pago': p.id_pago,
+            'importe': p.importe,
+            'origen': p.origen,
+            'id_estudio': p.id_estudio_id,
+            'id_cupon': p.id_cupon_id if p.id_cupon_id else None,
+            'fecha_creacion': p.fecha_creacion,
+            'fecha_actualizacion': p.fecha_actualizacion,
+            'importe_neto': getattr(p, 'importe_neto', None),
+            'porcentaje_descuento_aplicado': getattr(p, 'porcentaje_descuento_aplicado', None),
+            'cuotas_totales': cuotas_totales,
+            'cuota_actual': 1,
+            'monto_por_cuota': float(monto_por_cuota),
+            'estudio_estado': estudio.estado if estudio else None,
+            'modalidad_economica': estudio.modalidad_economica if estudio else None,
         })
     return result
 

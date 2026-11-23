@@ -306,10 +306,14 @@ def procesar_webhook_mp(raw_body: bytes, signature_header: str = '') -> bool:
             importe=preference.importe_neto_usd,
             origen='mercadopago',
             id_estudio=preference.id_estudio,
+            cuotas_totales=installments,
         )
         _registrar_pago(pago.id_pago)
     else:
         pago = pago_existente
+        if pago.cuotas_totales != installments:
+            pago.cuotas_totales = installments
+            pago.save(update_fields=['cuotas_totales'])
 
     # Facturación ARCA post-pago sin revertir cobro
     from .services_facturacion import obtener_facturador_arca
@@ -411,11 +415,15 @@ def confirmar_retorno_mp(actor, payload: dict):
     pref.save()
     # Crear pago si no existe
     from gestion_economica.models import Pago
-    pago_existente = Pago.objects.filter(id_estudio=pref.id_estudio, origen='mercadopago').exists()
+    pago_existente = Pago.objects.filter(id_estudio=pref.id_estudio, origen='mercadopago').first()
     if not pago_existente:
-        pago = Pago.objects.create(importe=pref.importe_neto_usd, origen='mercadopago', id_estudio=pref.id_estudio)
+        pago = Pago.objects.create(importe=pref.importe_neto_usd, origen='mercadopago', id_estudio=pref.id_estudio, cuotas_totales=installments)
         from gestion_economica.integridad import _registrar_pago
         _registrar_pago(pago.id_pago)
+    else:
+        if pago_existente.cuotas_totales != installments:
+            pago_existente.cuotas_totales = installments
+            pago_existente.save(update_fields=['cuotas_totales'])
     logger.info('Confirmación retorno MP aprobada para payment %s estudio %s', payment_id, pref.id_estudio_id)
     return {'ok': True, 'message': 'aprobado'}
 

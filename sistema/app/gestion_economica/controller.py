@@ -170,6 +170,16 @@ def obtener_pagos_estudio(request: HttpRequest, estudio_id: int):
         raise e
 
 
+@router.get("/pagos/mis-pagos", response=List[schemas.PagoOut])
+def obtener_pagos_paciente(request: HttpRequest, estudio_id: int = None):
+    """Lista todos los pagos del paciente autenticado, opcionalmente filtrado por estudio.
+    PACIENTE o ADMINISTRATIVO."""
+    try:
+        return services.obtener_pagos_paciente(request.user, estudio_id)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
 @router.get("/registros-financieros/{estudio_id}", response=schemas.RegistroFinancieroOut)
 def obtener_registro_financiero(request: HttpRequest, estudio_id: int):
     """Obtiene el registro financiero de un estudio. Solo ADMINISTRATIVO."""

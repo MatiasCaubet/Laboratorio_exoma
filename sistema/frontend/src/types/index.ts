@@ -365,6 +365,9 @@ export interface Pago {
   fecha_actualizacion: string;
   importe_neto: number | null;
   porcentaje_descuento_aplicado: number | null;
+  cuotas_totales?: number;
+  cuota_actual?: number;
+  monto_por_cuota?: number;
 }
 
 export interface MPPreferenciaIn {

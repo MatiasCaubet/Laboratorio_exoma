@@ -14,6 +14,7 @@ from .services import (
     registrar_pago_particular,
     aplicar_cupon_a_pago,
     obtener_pagos_estudio,
+    obtener_pagos_paciente,
     obtener_registro_financiero,
     crear_cupones_gerencia,
     asignar_cupon_a_medico,
@@ -849,3 +850,97 @@ class MPInstalmentsTests(TestCase):
         self.assertTrue(len(pagos) >= 1)
         self.assertEqual(pagos[0]['cuotas_totales'], 3)
         self.assertAlmostEqual(pagos[0]['monto_por_cuota'], float(500 / 3), places=2)
+
+    def test_cuotas_persistidas_en_pago_con_multiples_preferencias(self):
+        from unittest.mock import MagicMock, patch
+        from .models import MPPreference, Pago
+        from .services_mercadopago import confirmar_retorno_mp
+        e = estudio()
+        actor = e.id_paciente.id_usuario
+        # crear dos preferencias
+        pref1 = MPPreference.objects.create(
+            id_estudio=e,
+            preference_id='pref_1',
+            init_point='https://example.com',
+            cuotas=1,
+            importe_neto_usd=Decimal('500'),
+            importe_neto_ars=Decimal('500000'),
+            cotizacion_usd_ars=Decimal('1000'),
+            estado='pendiente',
+        )
+        pref2 = MPPreference.objects.create(
+            id_estudio=e,
+            preference_id='pref_2',
+            init_point='https://example.com',
+            cuotas=1,
+            importe_neto_usd=Decimal('500'),
+            importe_neto_ars=Decimal('500000'),
+            cotizacion_usd_ars=Decimal('1000'),
+            estado='pendiente',
+        )
+        mock_cliente = MagicMock()
+        mock_cliente.consultar_pago.return_value = {
+            'status': 'approved',
+            'installments': 6,
+            'external_reference': pref2.preference_id,
+        }
+        with patch('gestion_economica.services_mercadopago.obtener_cliente_mp', return_value=mock_cliente):
+            confirmar_retorno_mp(actor, {'payment_id': 'pay_777', 'external_reference': pref2.preference_id})
+
+        pago = Pago.objects.get(id_estudio=e, origen='mercadopago')
+        self.assertEqual(pago.cuotas_totales, 6)
+
+        pagos_estudio = obtener_pagos_estudio(actor, e.id_estudio)
+        self.assertEqual(pagos_estudio[0]['cuotas_totales'], 6)
+
+        pagos_paciente = obtener_pagos_paciente(actor)
+        self.assertTrue(any(p['cuotas_totales'] == 6 for p in pagos_paciente if p['id_estudio'] == e.id_estudio))
+
+    def test_pagos_endpoint_incluye_cuotas(self):
+        from django.test import Client
+        from usuarios.roles import PACIENTE
+        e = estudio()
+        actor = e.id_paciente.id_usuario
+        Pago.objects.create(importe=Decimal('500'), origen='mercadopago', id_estudio=e, cuotas_totales=12)
+        client = Client()
+        # Django Ninja uses session auth; simulate logged in user by forcing request.user in test client
+        # Use force_login
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        user = User.objects.get(pk=actor.pk)
+        client.force_login(user)
+        response = client.get(f'/api/gestion-economica/pagos/estudio/{e.id_estudio}')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(len(data) >= 1)
+        self.assertIn('cuotas_totales', data[0])
+        self.assertEqual(data[0]['cuotas_totales'], 12)
+        self.assertIn('monto_por_cuota', data[0])
+
+
+class PagosPacienteTests(TestCase):
+    def test_obtener_pagos_paciente_lista_pagos_multiples_estudios(self):
+        paciente_user = usuario('paciente_compartido', rol=PACIENTE)
+        from pacientes.models import Paciente
+        from estudios.models import Estudio
+        paciente = Paciente.objects.create(id_usuario=paciente_user, fecha_nacimiento='2000-01-01', resumen_historia_clinica='', tipo_sospecha='Clínica')
+        medico_user = usuario('medico_compartido')
+        e1 = Estudio.objects.create(id_usuario=medico_user, id_paciente=paciente, estado='Creado', modalidad_economica='Particular')
+        e2 = Estudio.objects.create(id_usuario=medico_user, id_paciente=paciente, estado='Creado', modalidad_economica='Particular')
+        Pago.objects.create(importe=Decimal('100'), origen='Particular', id_estudio=e1)
+        Pago.objects.create(importe=Decimal('200'), origen='Particular', id_estudio=e2)
+
+        pagos = obtener_pagos_paciente(paciente_user)
+        self.assertEqual(len(pagos), 2)
+        ids = {p['id_estudio'] for p in pagos}
+        self.assertIn(e1.id_estudio, ids)
+        self.assertIn(e2.id_estudio, ids)
+
+    def test_obtener_pagos_paciente_filtro_por_estudio(self):
+        e1 = estudio()
+        paciente_user = e1.id_paciente.id_usuario
+        Pago.objects.create(importe=Decimal('100'), origen='Particular', id_estudio=e1)
+        pagos = obtener_pagos_paciente(paciente_user, estudio_id=e1.id_estudio)
+        self.assertEqual(len(pagos), 1)
+        self.assertEqual(pagos[0]['id_estudio'], e1.id_estudio)
+

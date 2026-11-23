@@ -164,6 +164,9 @@ class PagoOut(Schema):
     fecha_actualizacion: datetime
     importe_neto: Optional[Decimal] = None
     porcentaje_descuento_aplicado: Optional[Decimal] = None
+    cuotas_totales: int = 1
+    cuota_actual: int = 1
+    monto_por_cuota: float = 0.0
 
 
 class MPPreferenciaIn(Schema):
