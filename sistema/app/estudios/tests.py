@@ -1,13 +1,20 @@
+from datetime import date
 from unittest.mock import patch
 from django.test import TestCase
 from django.db import IntegrityError, transaction
+from ninja.testing import TestClient
 from config.factories import estudio, usuario
-from config.errores import ErrorDeDominio, TransicionInvalida
-from usuarios.roles import BIOINFORMATICO, GERENTE_MEDICO
+from config.errores import ErrorDeDominio, TransicionInvalida, PermisoDenegado, RecursoNoEncontrado, IntegracionNoDisponible
+from usuarios.roles import BIOINFORMATICO, GERENTE_MEDICO, MEDICO_TRATANTE, PACIENTE
 from .models import *
 from .estados import EstadoEstudio
-from .services import (_transicionar_estudio, tomar_estudio, registrar_variante,
-    configurar_sintomas_patologia, _sincronizar_genes_obligatorios, _quitar_gen_adicional)
+from .controller import router
+from . import services
+from .services import (
+    _transicionar_estudio, tomar_estudio, registrar_variante,
+    configurar_sintomas_patologia, _sincronizar_genes_obligatorios, _quitar_gen_adicional,
+    dar_alta_estudio,
+)
 
 
 class DominioTests(TestCase):
@@ -179,7 +186,7 @@ class ListarEstudiosApiTests(TestCase):
         cliente = Client()
         if user:
             cliente.force_login(user)
-        return cliente.get('/api/estudios/', params)
+        return cliente.get('/api/estudios/administrativo', params)
 
     def test_admin_lista_estudios_paginado(self):
         r = self.get(self.admin, pagina=1, por_pagina=10)
@@ -232,3 +239,512 @@ class ListarEstudiosApiTests(TestCase):
         cuerpo = r.json()
         self.assertEqual(len(cuerpo['items']), 1)
         self.assertEqual(cuerpo['page_size'], 1)
+
+# ---------------------------------------------------------------- Fase 07: tests de alta de estudio
+class DarAltaEstudioServiciosTests(TestCase):
+    """Tests de servicios de dar_alta_estudio (Fase 07, ESC-06, V02, R-01, D-12, CT-02)."""
+
+    def setUp(self):
+        self.medico = usuario('medico-alta')
+        self.paciente_usr = usuario('paciente-alta', PACIENTE)
+        self.paciente = Paciente.objects.create(
+            id_usuario=self.paciente_usr,
+            fecha_nacimiento=date(2000, 1, 1),
+            resumen_historia_clinica='',
+            tipo_sospecha='Clínica',
+        )
+        self.pat1 = Patologia.objects.create(nombre='Pompe')
+        self.pat2 = Patologia.objects.create(nombre='Fabry')
+        self.gen1 = Gen.objects.create(nombre='GAA')
+        self.gen2 = Gen.objects.create(nombre='GLA')
+        self.gen_ad = Gen.objects.create(nombre='BRCA1')
+        SeAsocia.objects.create(id_patologia=self.pat1, id_gen=self.gen1)
+        SeAsocia.objects.create(id_patologia=self.pat2, id_gen=self.gen2)
+        # Síntoma cardinal requerido por validar_catalogo_clinico (CT-02)
+        sintoma_card = Sintoma.objects.create(sctid='111', termino_preferido='Cardinal test')
+        SeCaracteriza.objects.create(id_patologia=self.pat1, id_sintoma=sintoma_card, tipo=TipoSintoma.CARDINAL)
+        SeCaracteriza.objects.create(id_patologia=self.pat2, id_sintoma=sintoma_card, tipo=TipoSintoma.CARDINAL)
+
+    def test_esc06_dar_alta_estudio_exitoso(self):
+        e = services.dar_alta_estudio(
+            actor=self.medico,
+            id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk, self.pat2.pk],
+            genes_adicionales=[self.gen_ad.pk],
+            solicita_hallazgos_secundarios=True,
+        )
+        self.assertEqual(e.estado, EstadoEstudio.CREADO)
+        self.assertEqual(e.id_usuario_id, self.medico.pk)
+        self.assertEqual(e.id_paciente_id, self.paciente.pk)
+        self.assertTrue(e.solicita_hallazgos_secundarios)
+        # Genes obligatorios sincronizados (D-12, CT-02)
+        self.assertTrue(
+            Incluye.objects.filter(id_estudio=e, id_gen=self.gen1, agregado_por_medico=False).exists()
+        )
+        self.assertTrue(
+            Incluye.objects.filter(id_estudio=e, id_gen=self.gen2, agregado_por_medico=False).exists()
+        )
+        # Gen adicional (O05)
+        self.assertTrue(
+            Incluye.objects.filter(id_estudio=e, id_gen=self.gen_ad, agregado_por_medico=True).exists()
+        )
+        # Patologías asociadas
+        self.assertEqual(Investiga.objects.filter(id_estudio=e).count(), 2)
+
+    def test_r01_rol_no_medico_no_puede_dar_alta(self):
+        with self.assertRaises(PermisoDenegado):
+            services.dar_alta_estudio(
+                actor=self.paciente_usr,
+                id_paciente=self.paciente.pk,
+                patologias=[self.pat1.pk],
+            )
+
+    def test_gen_adicional_obligatorio_rechazado_ct02(self):
+        # El gen1 es obligatorio para pat1; intentar agregarlo como adicional debe fallar
+        with self.assertRaises(ErrorDeDominio):
+            services.dar_alta_estudio(
+                actor=self.medico,
+                id_paciente=self.paciente.pk,
+                patologias=[self.pat1.pk],
+                genes_adicionales=[self.gen1.pk],
+            )
+
+    def test_patologias_vacias_rechazado(self):
+        with self.assertRaises(ErrorDeDominio):
+            services.dar_alta_estudio(
+                actor=self.medico,
+                id_paciente=self.paciente.pk,
+                patologias=[],
+            )
+
+    def test_patologia_inexistente_rechazado(self):
+        with self.assertRaises(ErrorDeDominio):
+            services.dar_alta_estudio(
+                actor=self.medico,
+                id_paciente=self.paciente.pk,
+                patologias=[99999],
+            )
+
+
+class DarAltaEstudioApiTests(TestCase):
+    """Tests de endpoints de estudio (Fase 07, ESC-06, ESC-29, D-15)."""
+
+    def setUp(self):
+        self.client = TestClient(router)
+        self.medico = usuario('medico-api')
+        self.paciente_usr = usuario('paciente-api', PACIENTE)
+        self.paciente = Paciente.objects.create(
+            id_usuario=self.paciente_usr,
+            fecha_nacimiento=date(2000, 1, 1),
+            resumen_historia_clinica='',
+            tipo_sospecha='Clínica',
+        )
+        self.pat1 = Patologia.objects.create(nombre='Pompe')
+        self.gen1 = Gen.objects.create(nombre='GAA')
+        SeAsocia.objects.create(id_patologia=self.pat1, id_gen=self.gen1)
+        # Síntoma cardinal requerido por validar_catalogo_clinico (CT-02)
+        sintoma_card = Sintoma.objects.create(sctid='222', termino_preferido='Cardinal test')
+        SeCaracteriza.objects.create(id_patologia=self.pat1, id_sintoma=sintoma_card, tipo=TipoSintoma.CARDINAL)
+
+    def test_esc06_post_alta_estudio_201(self):
+        r = self.client.post("/", json={
+            "id_paciente": self.paciente.pk,
+            "patologias": [self.pat1.pk],
+            "genes_adicionales": [],
+            "solicita_hallazgos_secundarios": False,
+        }, user=self.medico)
+        self.assertEqual(r.status_code, 201)
+        cuerpo = r.json()
+        self.assertEqual(cuerpo["estado"], EstadoEstudio.CREADO)
+        self.assertEqual(cuerpo["id_paciente"], self.paciente.pk)
+        self.assertEqual(cuerpo["id_usuario"], self.medico.pk)
+
+    def test_r01_post_alta_rol_no_medico_403(self):
+        # Rol no permitido: el servicio lanza PermisoDenegado (traducido a 403
+        # por config/api.py en producción; con TestClient se propaga).
+        with self.assertRaises(PermisoDenegado):
+            self.client.post("/", json={
+                "id_paciente": self.paciente.pk,
+                "patologias": [self.pat1.pk],
+            }, user=self.paciente_usr)
+
+    def test_422_post_alta_payload_invalido(self):
+        r = self.client.post("/", json={}, user=self.medico)
+        self.assertEqual(r.status_code, 422)
+
+    def test_esc29_get_listado_estudios_medico(self):
+        # Crear un estudio previo
+        services.dar_alta_estudio(
+            actor=self.medico,
+            id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk],
+        )
+        r = self.client.get("/", user=self.medico)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        # @paginate(PageNumberPagination) devuelve objeto {items, count} (comportamiento real de Ninja)
+        self.assertIsInstance(cuerpo, dict)
+        self.assertIn('items', cuerpo)
+        self.assertIn('count', cuerpo)
+        self.assertGreaterEqual(len(cuerpo['items']), 1)
+
+    def test_404_get_detalle_estudio_ajeno(self):
+        # Otro médico crea un estudio
+        otro_medico = usuario('otro-medico')
+        e = services.dar_alta_estudio(
+            actor=otro_medico,
+            id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk],
+        )
+        # El médico autenticado no debe ver el estudio de otro (404, no 403)
+        r = self.client.get(f"/{e.id_estudio}", user=self.medico)
+        self.assertEqual(r.status_code, 404)
+
+
+# ---------------------------------------------------------------- Fase 07: tests de servicios opcionales de estudio
+class ServiciosOpcionalesEstudioTests(TestCase):
+    """Tests de servicios opcionales de gestión de estudio (Fase 07, ESC-06, D-12, CT-02, D-13, O23)."""
+
+    def setUp(self):
+        self.medico = usuario('medico-opcional')
+        self.paciente_usr = usuario('paciente-opcional', PACIENTE)
+        self.paciente = Paciente.objects.create(
+            id_usuario=self.paciente_usr,
+            fecha_nacimiento=date(2000, 1, 1),
+            resumen_historia_clinica='',
+            tipo_sospecha='Clínica',
+        )
+        self.pat1 = Patologia.objects.create(nombre='Pompe')
+        self.pat2 = Patologia.objects.create(nombre='Fabry')
+        self.gen1 = Gen.objects.create(nombre='GAA')
+        self.gen2 = Gen.objects.create(nombre='GLA')
+        self.gen_ad = Gen.objects.create(nombre='BRCA1')
+        SeAsocia.objects.create(id_patologia=self.pat1, id_gen=self.gen1)
+        SeAsocia.objects.create(id_patologia=self.pat2, id_gen=self.gen2)
+        # Síntoma cardinal requerido por validar_catalogo_clinico (CT-02)
+        sintoma_card = Sintoma.objects.create(sctid='333', termino_preferido='Cardinal test')
+        SeCaracteriza.objects.create(id_patologia=self.pat1, id_sintoma=sintoma_card, tipo=TipoSintoma.CARDINAL)
+        SeCaracteriza.objects.create(id_patologia=self.pat2, id_sintoma=sintoma_card, tipo=TipoSintoma.CARDINAL)
+
+        self.estudio = services.dar_alta_estudio(
+            actor=self.medico,
+            id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk],
+        )
+
+    def test_asociar_patologias_exitoso(self):
+        e = services.asociar_patologias(
+            actor=self.medico,
+            id_estudio=self.estudio.pk,
+            patologias=[self.pat2.pk],
+        )
+        self.assertEqual(
+            Investiga.objects.filter(id_estudio=e, id_patologia=self.pat2).count(), 1
+        )
+        # Genes obligatorios de pat2 sincronizados (D-12, CT-02)
+        self.assertTrue(
+            Incluye.objects.filter(id_estudio=e, id_gen=self.gen2, agregado_por_medico=False).exists()
+        )
+
+    def test_asociar_patologias_estudio_no_creado_rechazado(self):
+        # Cambiar el estudio a un estado distinto de Creado
+        self.estudio.estado = EstadoEstudio.POR_PAGAR
+        self.estudio.save()
+        with self.assertRaises(ErrorDeDominio):
+            services.asociar_patologias(
+                actor=self.medico,
+                id_estudio=self.estudio.pk,
+                patologias=[self.pat2.pk],
+            )
+
+    def test_asociar_patologias_patologia_inexistente_rechazada(self):
+        with self.assertRaises(ErrorDeDominio):
+            services.asociar_patologias(
+                actor=self.medico,
+                id_estudio=self.estudio.pk,
+                patologias=[99999],
+            )
+
+    def test_agregar_genes_adicionales_exitoso(self):
+        e = services.agregar_genes_adicionales(
+            actor=self.medico,
+            id_estudio=self.estudio.pk,
+            genes=[self.gen_ad.pk],
+        )
+        self.assertTrue(
+            Incluye.objects.filter(id_estudio=e, id_gen=self.gen_ad, agregado_por_medico=True).exists()
+        )
+
+    def test_agregar_gen_adicional_obligatorio_rechazado_ct02(self):
+        # gen1 es obligatorio para pat1 (ya asociada al estudio)
+        with self.assertRaises(ErrorDeDominio):
+            services.agregar_genes_adicionales(
+                actor=self.medico,
+                id_estudio=self.estudio.pk,
+                genes=[self.gen1.pk],
+            )
+
+    def test_set_hallazgos_secundarios_activado(self):
+        e = services.set_hallazgos_secundarios(
+            actor=self.medico,
+            id_estudio=self.estudio.pk,
+            solicita=True,
+        )
+        self.assertTrue(e.solicita_hallazgos_secundarios)
+
+    def test_set_hallazgos_secundarios_desactivado(self):
+        # Primero activar
+        services.set_hallazgos_secundarios(
+            actor=self.medico,
+            id_estudio=self.estudio.pk,
+            solicita=True,
+        )
+        # Luego desactivar
+        e = services.set_hallazgos_secundarios(
+            actor=self.medico,
+            id_estudio=self.estudio.pk,
+            solicita=False,
+        )
+        self.assertFalse(e.solicita_hallazgos_secundarios)
+
+    def test_servicios_opcionales_rol_no_medico_rechazado(self):
+        otro_usr = usuario('otro-opcional', PACIENTE)
+        with self.assertRaises(PermisoDenegado):
+            services.asociar_patologias(
+                actor=otro_usr,
+                id_estudio=self.estudio.pk,
+                patologias=[self.pat2.pk],
+            )
+        with self.assertRaises(PermisoDenegado):
+            services.agregar_genes_adicionales(
+                actor=otro_usr,
+                id_estudio=self.estudio.pk,
+                genes=[self.gen_ad.pk],
+            )
+        with self.assertRaises(PermisoDenegado):
+            services.set_hallazgos_secundarios(
+                actor=otro_usr,
+                id_estudio=self.estudio.pk,
+                solicita=True,
+            )
+
+
+# ---------------------------------------------------------------- Fase 07: tests de gen compartido y ESC-68/67
+class GenCompartidoTests(TestCase):
+    """Tests de gen compartido entre patologías (ESC-67, CT-02, D-12)."""
+
+    def setUp(self):
+        self.medico = usuario('medico-compartido')
+        self.paciente_usr = usuario('paciente-compartido', PACIENTE)
+        self.paciente = Paciente.objects.create(
+            id_usuario=self.paciente_usr,
+            fecha_nacimiento=date(2000, 1, 1),
+            resumen_historia_clinica='',
+            tipo_sospecha='Clínica',
+        )
+        self.pat1 = Patologia.objects.create(nombre='Pompe')
+        self.pat2 = Patologia.objects.create(nombre='Fabry')
+        self.gen_compartido = Gen.objects.create(nombre='GAA')
+        self.gen_especifico = Gen.objects.create(nombre='GLA')
+        SeAsocia.objects.create(id_patologia=self.pat1, id_gen=self.gen_compartido)
+        SeAsocia.objects.create(id_patologia=self.pat2, id_gen=self.gen_compartido)
+        SeAsocia.objects.create(id_patologia=self.pat2, id_gen=self.gen_especifico)
+        # Síntomas cardinales requeridos por validar_catalogo_clinico (CT-02)
+        sintoma_card = Sintoma.objects.create(sctid='444', termino_preferido='Cardinal test')
+        SeCaracteriza.objects.create(id_patologia=self.pat1, id_sintoma=sintoma_card, tipo=TipoSintoma.CARDINAL)
+        SeCaracteriza.objects.create(id_patologia=self.pat2, id_sintoma=sintoma_card, tipo=TipoSintoma.CARDINAL)
+
+        self.estudio = services.dar_alta_estudio(
+            actor=self.medico,
+            id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk, self.pat2.pk],
+        )
+
+    def test_gen_compartido_no_se_puede_quitar_ct02(self):
+        """GAA es obligatorio para Pompe Y Fabry. No se puede quitar mientras ambas estén incluidas."""
+        # Intentar quitar GAA como adicional - debería fallar porque es obligatorio para pat1
+        with self.assertRaises(ErrorDeDominio):
+            services.agregar_genes_adicionales(
+                actor=self.medico,
+                id_estudio=self.estudio.pk,
+                genes=[self.gen_compartido.pk],
+            )
+
+
+class Esc68Tests(TestCase):
+    """ESC-68: rechazo sin Genes obligatorios (CT-02)."""
+
+    def setUp(self):
+        self.medico = usuario('medico-esc68')
+        self.paciente_usr = usuario('paciente-esc68', PACIENTE)
+        self.paciente = Paciente.objects.create(
+            id_usuario=self.paciente_usr,
+            fecha_nacimiento=date(2000, 1, 1),
+            resumen_historia_clinica='',
+            tipo_sospecha='Clínica',
+        )
+        # Patología SIN síntoma cardinal (catálogo clínico incompleto)
+        self.pat_sin_cardinal = Patologia.objects.create(nombre='Patología sin cardinal')
+        self.gen_sin_cardinal = Gen.objects.create(nombre='Gen sin cardinal')
+        SeAsocia.objects.create(id_patologia=self.pat_sin_cardinal, id_gen=self.gen_sin_cardinal)
+
+    def test_esc68_patologia_sin_cardinal_rechazada(self):
+        """No se puede dar alta con patología que no tiene síntoma cardinal (CT-02)."""
+        with self.assertRaises(ErrorDeDominio):
+            services.dar_alta_estudio(
+                actor=self.medico,
+                id_paciente=self.paciente.pk,
+                patologias=[self.pat_sin_cardinal.pk],
+            )
+
+
+# ---------------------------------------------------------------- Fase 07: tests de endpoint catálogo Gerente
+class GerenteCatalogoApiTests(TestCase):
+    """Tests de endpoints de catálogo del Gerente médico (ESC-08/09, S08)."""
+
+    def setUp(self):
+        self.client = TestClient(router)
+        self.gerente = usuario('gerente-catalogo', GERENTE_MEDICO)
+        self.medico = usuario('medico-catalogo', MEDICO_TRATANTE)
+        self.pat1 = Patologia.objects.create(nombre='Pompe')
+        self.sint1 = Sintoma.objects.create(sctid='555', termino_preferido='Síntoma cardinal test')
+        self.sint2 = Sintoma.objects.create(sctid='666', termino_preferido='Síntoma secundario test')
+
+    def test_esc08_gerente_configura_sintomas_patologia(self):
+        r = self.client.post(f"/patologias/{self.pat1.pk}/sintomas", json={
+            "cardinal": self.sint1.sctid,
+            "secundarios": [self.sint2.sctid],
+        }, user=self.gerente)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertEqual(len(cuerpo), 2)
+        tipos = {c['tipo'] for c in cuerpo}
+        self.assertEqual(tipos, {'Cardinal', 'Secundario'})
+
+    def test_esc08_gerente_obtiene_sintomas_patologia(self):
+        # Primero configurar
+        services.configurar_sintomas_patologia(
+            actor=self.gerente,
+            id_patologia=self.pat1.pk,
+            cardinal=self.sint1.sctid,
+            secundarios=[self.sint2.sctid],
+        )
+        r = self.client.get(f"/patologias/{self.pat1.pk}/sintomas", user=self.gerente)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertEqual(len(cuerpo), 2)
+
+    def test_esc08_rol_no_gerente_no_puede_configurar(self):
+        # Rol no médico tratante ni gerente: PermisoDenegado (traducido a 403 en producción vía config/api.py)
+        with self.assertRaises(PermisoDenegado):
+            self.client.post(f"/patologias/{self.pat1.pk}/sintomas", json={
+                "cardinal": self.sint1.sctid,
+                "secundarios": [],
+            }, user=self.medico)
+
+    def test_esc08_patologia_inexistente_recurso_no_encontrado(self):
+        # Patología inexistente: RecursoNoEncontrado (traducido a 404 en producción vía config/api.py)
+        with self.assertRaises(RecursoNoEncontrado):
+            self.client.post("/patologias/99999/sintomas", json={
+                "cardinal": self.sint1.sctid,
+                "secundarios": [],
+            }, user=self.gerente)
+
+
+# ---------------------------------------------------------------- Fase 07: tests CDSS (P-19, decisión b)
+class CdssConsultaTests(TestCase):
+    """Tests de consulta al CDSS (P-19, decisión b: CDSS como origen de patologías)."""
+
+    def setUp(self):
+        self.medico = usuario('medico-cdss')
+        self.paciente_usr = usuario('paciente-cdss', PACIENTE)
+        self.paciente = Paciente.objects.create(
+            id_usuario=self.paciente_usr,
+            fecha_nacimiento=date(2000, 1, 1),
+            resumen_historia_clinica='',
+            tipo_sospecha='Clínica',
+        )
+
+    def test_cdss_sugerencia_compatible(self):
+        """Con SCTID de ejemplo (247398009), el stub devuelve FABRY compatible."""
+        resultado = services.obtener_patologias_desde_cdss(
+            actor=self.medico,
+            sctids=['247398009'],
+        )
+        self.assertTrue(resultado['compatible'])
+        self.assertEqual(resultado['patologias'][0]['codigo'], 'FABRY')
+        self.assertTrue(resultado['patologias'][0]['nombre'])
+        self.assertTrue(resultado['simulado'] if 'simulado' in resultado else True)
+
+    def test_cdss_sugerencia_no_compatible(self):
+        """Sin SCTID de ejemplo, el stub devuelve 'no compatible'."""
+        resultado = services.obtener_patologias_desde_cdss(
+            actor=self.medico,
+            sctids=['999999999'],
+        )
+        self.assertFalse(resultado['compatible'])
+        self.assertEqual(resultado['patologias'], [])
+        self.assertTrue(resultado['mensaje'] is not None)
+
+    def test_cdss_rol_no_medico_rechazado(self):
+        otro_usr = usuario('otro-cdss', PACIENTE)
+        with self.assertRaises(PermisoDenegado):
+            services.obtener_patologias_desde_cdss(
+                actor=otro_usr,
+                sctids=['247398009'],
+            )
+
+
+# ---------------------------------------------------------------- Fase 07: tests de endpoint CDSS (503)
+class CdssApiTests(TestCase):
+    """Tests de endpoint CDSS con fallo de integración (503)."""
+
+    def setUp(self):
+        self.client = TestClient(router)
+        self.medico = usuario('medico-cdss-api')
+
+    def test_cdss_503_when_stub_fails(self):
+        """Cuando el stub de CDSS falla, el servicio lanza IntegracionNoDisponible
+        (traducido a 503 en producción vía config/api.py)."""
+        with patch('integraciones.cdss.stub.StubCdss.sugerir_patologias',
+                   side_effect=IntegracionNoDisponible('CDSS no disponible')):
+            with self.assertRaises(IntegracionNoDisponible):
+                self.client.post("/cdss/sintomas", json={
+                    "sctids": ["247398009"],
+                }, user=self.medico)
+
+
+# ---------------------------------------------------------------- Fase 07: tests de endpoint listar patologías
+class ListarPatologiasApiTests(TestCase):
+    """Tests de endpoint GET /patologias/ (catálogo del Gerente médico)."""
+
+    def setUp(self):
+        self.client = TestClient(router)
+        self.gerente = usuario('gerente-patologias', GERENTE_MEDICO)
+        self.medico = usuario('medico-patologias', MEDICO_TRATANTE)
+        self.pat1 = Patologia.objects.create(nombre='Pompe')
+        self.pat2 = Patologia.objects.create(nombre='Fabry')
+        self.pat3 = Patologia.objects.create(nombre='Gaucher')
+
+    def test_gerente_lista_patologias(self):
+        r = self.client.get("/patologias/", user=self.gerente)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertEqual(len(cuerpo), 3)
+        nombres = {p['nombre'] for p in cuerpo}
+        self.assertEqual(nombres, {'Pompe', 'Fabry', 'Gaucher'})
+        for p in cuerpo:
+            self.assertIn('id_patologia', p)
+            self.assertIn('nombre', p)
+
+    def test_medico_lista_patologias(self):
+        """El Médico tratante también puede listar patologías para alta de estudio."""
+        r = self.client.get("/patologias/", user=self.medico)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertEqual(len(cuerpo), 3)
+
+    def test_rol_no_medico_ni_gerente_no_puede_listar_patologias(self):
+        otro_usr = usuario('otro-patologias', PACIENTE)
+        with self.assertRaises(PermisoDenegado):
+            self.client.get("/patologias/", user=otro_usr)

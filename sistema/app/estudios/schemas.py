@@ -6,6 +6,28 @@ from datetime import date
 class EstudioOut(Schema):
     id_estudio: int
     estado: str
+    solicita_hallazgos_secundarios: bool
+    modalidad_economica: str | None = None
+    fecha_creacion: str
+    fecha_actualizacion: str
+    id_paciente: int
+    id_usuario: int
+    patologias: list[str] = []
+    genes_adicionales: list[int] = []
+    cantidad_genes: int = 0
+
+
+class AltaEstudioIn(Schema):
+    """Entrada de alta de estudio. Solo campos que el cliente puede fijar.
+
+    Sin estado ni fechas de auditoría (D-21). Sin mínimo de síntomas en el schema:
+    depende de V01/P-01, se valida en el servicio (django-ninja-api §4 regla 4).
+    """
+
+    id_paciente: int
+    patologias: list[int]
+    genes_adicionales: list[int] = []
+    solicita_hallazgos_secundarios: bool = False
 
 
 class EstudioListOut(Schema):
@@ -38,4 +60,54 @@ class SintomaCandidatoOut(Schema):
 class BusquedaSintomasOut(Schema):
     publicacion: str | None
     resultados: list[SintomaCandidatoOut]
-    simulado: bool          # skill django-ninja-api §11: la marca de simulado llega al frontend
+    simulado: bool  # skill django-ninja-api §11: la marca de simulado llega al frontend
+
+
+class AsociarPatologiasIn(Schema):
+    """Entrada para asociar patologías a un estudio existente."""
+    id_estudio: int
+    patologias: list[int]
+
+
+class AgregarGenesAdicionalesIn(Schema):
+    """Entrada para agregar genes adicionales a un estudio existente."""
+    id_estudio: int
+    genes: list[int]
+
+
+class SetHallazgosSecundariosIn(Schema):
+    """Entrada para activar/desactivar solicitud de hallazgos secundarios."""
+    id_estudio: int
+    solicita_hallazgos_secundarios: bool
+
+
+class SintomaPatologiaOut(Schema):
+    """Síntoma de una Patología con su tipo (cardinal/secundario)."""
+    sctid: str
+    termino_preferido: str
+    tipo: str
+
+
+class ConfigurarSintomasPatologiaIn(Schema):
+    """Entrada para configurar síntomas de una Patología (Gerente médico)."""
+    cardinal: str
+    secundarios: list[str] = []
+
+
+class CDSSConsultaIn(Schema):
+    """Entrada para consultar el CDSS con sctids de síntomas (P-19, decisión (b))."""
+    sctids: list[str]
+
+
+class CDSSConsultaOut(Schema):
+    """Salida de la consulta al CDSS con Patologías sugeridas (P-19, decisión (b))."""
+    compatible: bool
+    estrategia: str | None = None
+    patologias: list[dict] = []
+    mensaje: str | None = None
+
+
+class PatologiaOut(Schema):
+    """Patología del catálogo (Gerente médico / alta de estudio)."""
+    id_patologia: int
+    nombre: str

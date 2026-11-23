@@ -1,13 +1,14 @@
 """Primitivas internas de integridad; no son endpoints ni flujos completos."""
 from django.db import transaction
 from config.errores import ErrorDeDominio, TransicionInvalida, RecursoNoEncontrado
-from usuarios.roles import BIOINFORMATICO
+from usuarios.roles import BIOINFORMATICO, MEDICO_TRATANTE, GERENTE_MEDICO
 from usuarios.services import requiere_rol
 from .estados import EstadoEstudio, TipoSintoma
 from .models import (
     Estudio, CambioDeEstado, Patologia, SeCaracteriza, SeAsocia,
-    Incluye, Investiga, Variante, SeRegistran,
+    Gen, Incluye, Investiga, Variante, SeRegistran,
 )
+from pacientes.models import Paciente
 
 
 def obtener_estudio(estudio_id: int):
@@ -134,11 +135,12 @@ def configurar_sintomas_patologia(*, actor, id_patologia, cardinal, secundarios)
     if Sintoma.objects.filter(pk__in=ids).count() != len(ids):
         raise ErrorDeDominio("Síntomas inexistentes.")
     SeCaracteriza.objects.filter(id_patologia=patologia).delete()
-    SeCaracteriza.objects.bulk_create([
+    creados = SeCaracteriza.objects.bulk_create([
         SeCaracteriza(id_patologia=patologia, id_sintoma_id=valor,
                       tipo=TipoSintoma.CARDINAL if valor == cardinal else TipoSintoma.SECUNDARIO)
         for valor in ids
     ])
+    return SeCaracteriza.objects.filter(id_patologia=patologia).select_related("id_sintoma")
 
 
 def validar_catalogo_clinico(id_patologia):
@@ -209,3 +211,225 @@ def buscar_sintomas(*, actor, consulta: str, limite: int, cliente=None):
         from config.errores import DatosInvalidos
         raise DatosInvalidos("La consulta requiere al menos 3 caracteres y un límite entre 1 y 50.")
     return (cliente or obtener_cliente("snomed")).buscar_sintomas(consulta, limite)
+
+
+# ---------------------------------------------------------------- Fase 07: alta de estudio
+@transaction.atomic
+def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
+                     genes_adicionales: list[int] = [],
+                     solicita_hallazgos_secundarios: bool = False) -> Estudio:
+    """V02 / ESC-06: alta de Estudio de exoma clínico por el Médico tratante.
+
+    Reglas:
+    - Solo Médico tratante da de alta (R-01, S02 I2).
+    - genes obligatorios de patologías incluidas se sincronizan (D-12, CT-02).
+    - genes adicionales son opcionales y vienen de Bioinformática API / Apigen (O05).
+    - hallazgos secundarios son solicitud global (D-13, O23, P-04, P-22).
+    - retiro de patología no elimina genes automáticamente (P-21).
+    - V01 (síntoma cardinal o dos secundarios) se valida en alta del paciente,
+      no aquí: P-01 (sospecha familiar asintomática) sigue abierto.
+    - modalidad_economica queda nula hasta que se elija en la fase de Presupuesto
+      (fase 08; decisión §3.8 del plan de fase 07).
+    - Las Patologías se obtienen consultando el CDSS (P-19, decisión (b)):
+      el Médico tratante consulta el CDSS con los síntomas del paciente y el
+      sistema usa las Patologías sugeridas para dar de alta el Estudio.
+    """
+    requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
+
+    paciente = _obtener(Paciente.objects, pk=id_paciente)
+
+    patologias = list(dict.fromkeys(patologias))  # sin duplicados, conserva orden
+    if not patologias:
+        raise ErrorDeDominio("Debe indicar al menos una patología.")
+
+    pat_qs = Patologia.objects.filter(pk__in=patologias)
+    if pat_qs.count() != len(patologias):
+        raise ErrorDeDominio("Una o más patologías no existen.")
+
+    genes_adicionales = list(dict.fromkeys(genes_adicionales))
+    genes_qs = Gen.objects.filter(pk__in=genes_adicionales)
+    if genes_qs.count() != len(genes_adicionales):
+        raise ErrorDeDominio("Uno o más genes adicionales no existen.")
+
+    estudio = Estudio.objects.create(
+        id_usuario=actor,
+        id_paciente=paciente,
+        estado=EstadoEstudio.CREADO,
+        modalidad_economica=None,  # nula hasta Presupuesto (fase 08; decisión §3.8)
+        solicita_hallazgos_secundarios=solicita_hallazgos_secundarios,
+    )
+
+    # Asociar patologías incluidas (Investiga)
+    for id_patologia in patologias:
+        Investiga.objects.create(id_estudio=estudio, id_patologia_id=id_patologia)
+
+    # Sincronizar genes obligatorios de las patologías (D-12, CT-02)
+    _sincronizar_genes_obligatorios(estudio.pk)
+
+    # Agregar genes adicionales solo si no son obligatorios ya (CT-02)
+    for id_gen in genes_adicionales:
+        patologias_del_estudio = Investiga.objects.filter(
+            id_estudio=estudio
+        ).values_list("id_patologia_id", flat=True)
+        if SeAsocia.objects.filter(
+            id_patologia_id__in=patologias_del_estudio, id_gen_id=id_gen
+        ).exists():
+            raise ErrorDeDominio(
+                f"El gen {id_gen} es obligatorio para una patología del estudio."
+            )
+        Incluye.objects.get_or_create(
+            id_estudio=estudio, id_gen_id=id_gen,
+            defaults={"agregado_por_medico": True},
+        )
+
+    return estudio
+
+
+# ---------------------------------------------------------------- Fase 07: servicios opcionales de gestión de estudio
+
+@transaction.atomic
+def asociar_patologias(*, actor, id_estudio: int, patologias: list[int]) -> Estudio:
+    """V02 / ESC-06: asocia patologías a un estudio existente en estado Creado.
+
+    Reglas:
+    - Solo Médico tratante (R-01, S02 I2).
+    - El estudio debe estar en estado Creado (D-12, CT-02).
+    - Re-sincroniza genes obligatorios de las patologías asociadas.
+    """
+    requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
+
+    estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
+    if estudio.estado != EstadoEstudio.CREADO:
+        raise ErrorDeDominio("Solo se pueden asociar patologías a un estudio en estado Creado.")
+
+    patologias = list(dict.fromkeys(patologias))  # sin duplicados, conserva orden
+    if not patologias:
+        raise ErrorDeDominio("Debe indicar al menos una patología.")
+
+    pat_qs = Patologia.objects.filter(pk__in=patologias)
+    if pat_qs.count() != len(patologias):
+        raise ErrorDeDominio("Una o más patologías no existen.")
+
+    # Reemplazar patologías asociadas (Investiga)
+    Investiga.objects.filter(id_estudio=estudio).delete()
+    for id_patologia in patologias:
+        Investiga.objects.create(id_estudio=estudio, id_patologia_id=id_patologia)
+
+    # Re-sincronizar genes obligatorios (D-12, CT-02)
+    _sincronizar_genes_obligatorios(estudio.pk)
+
+    return estudio
+
+
+@transaction.atomic
+def agregar_genes_adicionales(*, actor, id_estudio: int, genes: list[int]) -> Estudio:
+    """V02 / ESC-06: agrega genes adicionales opcionales a un estudio existente.
+
+    Reglas:
+    - Solo Médico tratante (R-01, S02 I2).
+    - Los genes adicionales no pueden ser obligatorios para una patología del estudio (CT-02, D-12).
+    """
+    requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
+
+    estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
+    if estudio.estado != EstadoEstudio.CREADO:
+        raise ErrorDeDominio("Solo se pueden agregar genes adicionales a un estudio en estado Creado.")
+
+    genes = list(dict.fromkeys(genes))  # sin duplicados, conserva orden
+    if not genes:
+        raise ErrorDeDominio("Debe indicar al menos un gen.")
+
+    genes_qs = Gen.objects.filter(pk__in=genes)
+    if genes_qs.count() != len(genes):
+        raise ErrorDeDominio("Uno o más genes no existen.")
+
+    patologias_del_estudio = Investiga.objects.filter(
+        id_estudio=estudio
+    ).values_list("id_patologia_id", flat=True)
+
+    for id_gen in genes:
+        # Rechazar si el gen es obligatorio para una patología del estudio (CT-02)
+        if SeAsocia.objects.filter(
+            id_patologia_id__in=patologias_del_estudio, id_gen_id=id_gen
+        ).exists():
+            raise ErrorDeDominio(
+                f"El gen {id_gen} es obligatorio para una patología del estudio."
+            )
+        Incluye.objects.get_or_create(
+            id_estudio=estudio, id_gen_id=id_gen,
+            defaults={"agregado_por_medico": True},
+        )
+
+    return estudio
+
+
+@transaction.atomic
+def set_hallazgos_secundarios(*, actor, id_estudio: int, solicita: bool) -> Estudio:
+    """V02 / ESC-06: activa o desactiva la solicitud global de hallazgos secundarios.
+
+    Reglas:
+    - Solo Médico tratante (R-01, S02 I2).
+    - Es una solicitud global del conjunto completo (D-13, O23), no selección individual.
+    - Costo y versión del catálogo siguen pendientes (P-04, P-22).
+    """
+    requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
+
+    estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
+    estudio.solicita_hallazgos_secundarios = solicita
+    estudio.save(update_fields=['solicita_hallazgos_secundarios', 'fecha_actualizacion'])
+
+    return estudio
+
+
+def configurar_sintomas_patologia_leer(*, actor, id_patologia: int):
+    """Leer síntomas (cardinal + secundarios) de una Patología. Gerente médico. ESC-08/09."""
+    requiere_rol(actor, GERENTE_MEDICO)  # S08
+    patologia = _obtener(Patologia.objects, pk=id_patologia)
+    return (
+        SeCaracteriza.objects.filter(id_patologia=patologia)
+        .select_related("id_sintoma")
+        .order_by("tipo", "id_sintoma__termino_preferido")
+    )
+
+
+def listar_patologias(*, actor) -> list:
+    """Listar todas las Patologías del catálogo. Médico tratante y Gerente médico. ESC-08/09."""
+    requiere_rol(actor, MEDICO_TRATANTE, GERENTE_MEDICO)  # S02, S08
+    return Patologia.objects.all().order_by("nombre")
+
+
+@transaction.atomic
+def obtener_patologias_desde_cdss(*, actor, sctids: list[str]) -> list[dict]:
+    """P-19, decisión (b): consultar el CDSS para obtener Patologías sugeridas.
+
+    El Médico tratante consulta el CDSS con los sctids de los síntomas del paciente
+    y el sistema usa las Patologías sugeridas para dar de alta el Estudio.
+
+    Reglas:
+    - Solo Médico tratante (R-01, S02 I2).
+    - Usa el adaptador de CDSS (módulo 4 de la cátedra) vía integraciones.
+    - Cero, una o varias coincidencias se devuelven tal cual, sin elegir (P-19).
+    - Respuesta «no compatible con patologías lisosomales» se devuelve tal cual (P-19).
+    - Estrategia CDSS pendiente (P-28).
+    """
+    requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
+
+    from integraciones import obtener_cliente
+    from integraciones.cdss.protocolo import ClienteCdss
+
+    cliente: ClienteCdss = obtener_cliente("cdss")
+    sugerencia = cliente.sugerir_patologias(sctids)
+
+    patologias_sugeridas = []
+    for p in sugerencia.patologias:
+        patologias_sugeridas.append({
+            "codigo": p.codigo,
+            "nombre": p.nombre,
+        })
+
+    return {
+        "compatible": sugerencia.compatible,
+        "estrategia": sugerencia.estrategia,
+        "patologias": patologias_sugeridas,
+        "mensaje": sugerencia.mensaje,
+    }
