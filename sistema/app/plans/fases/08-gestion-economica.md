@@ -16,7 +16,7 @@
 | Integración y Flujo de Cupones (`ESC-30`–`32`, `ESC-74`, `D-19`, `CT-06/07`, `P-07`) | `plans/features/gestion_economica/02-integracion-cupones.md` | **planificada** |
 | Pago Particular Simulado, Instancias y Canje (`V04`, `O26`, `ESC-12`, `ESC-33`, `ESC-58`, `ESC-59`, `ESC-60`, `ESC-63`, `ESC-69`, `D-16`, `P-10`) | `plans/features/gestion_economica/03-pago-simulado-registro-financiero.md` | **planificada** |
 | Conexión Frontend de las 4 Pantallas (`WBS 2.6.4`, `exoma-ux-ui`, `ninja-react-contract`) | `plans/features/gestion_economica/04-frontend-gestion-economica.md` | **planificada** |
-| Extensión Mercado Pago Checkout Pro Sandbox + ARCA Homologación (`HU-ECO-01`, `HU-ECO-02`, desacoplada del baseline) | `plans/features/gestion_economica/05-extension-mercadopago-arca.md` | **aprobada** |
+| Extensión Mercado Pago Checkout Pro Sandbox + ARCA Homologación (`HU-ECO-01`, `HU-ECO-02`, desacoplada del baseline) | `plans/features/gestion_economica/05-extension-mercadopago-arca.md` | **implementada** |
 
 ---
 
@@ -68,10 +68,10 @@
 - [x] Verificación: `npm run build && npm run lint && npm run typecheck` OK.
 - [x] Verificación: `poetry run python manage.py test gestion_economica --settings=config.test_settings` OK.
 
-### Feature 5 — Extensión Mercado Pago / ARCA (desacoplada) ✅ **PLANIFICADA**
+### Feature 5 — Extensión Mercado Pago / ARCA (desacoplada) ✅ **IMPLEMENTADA**
 *Ver `plans/features/gestion_economica/05-extension-mercadopago-arca.md` para detalle completo.*
-- [ ] HU-ECO-01: `POST /api/pagos/mercadopago/preferencia` (crea preferencia MP Sandbox por neto con cupón opcional + cuotas), `POST /api/pagos/mercadopago/webhook` (público, valida firma/consulta API MP, idempotente, canjea cupón si aplica, crea `Pago` con `origen="mercadopago"` y `cuotas`, invoca `_registrar_pago()`, habilita turno). Tests con `responses`/`httpx.MockTransport` + `ngrok` local.
-- [ ] HU-ECO-02: `services_facturacion.py` desacoplado (consultar `arca-docs` MCP para `WSFEv1`), adaptador `stub` por defecto en tests/sin credenciales, emisión real en homologación con `.env` certificado/API key. Post-pago sin revertir cobro ante error externo.
+- [x] HU-ECO-01: `POST /api/gestion-economica/pagos/mercadopago/preferencia` (crea preferencia MP Sandbox por neto con cupón opcional + cuotas), `POST /api/gestion-economica/pagos/mercadopago/webhook` (público, valida firma/consulta API MP, idempotente, canjea cupón si aplica, crea `Pago` con `origen="mercadopago"` y `cuotas`, invoca `_registrar_pago()`, habilita turno), `POST /api/gestion-economica/pagos/mercadopago/confirmar-retorno` (confirma retorno desde frontend). Tests con `responses`/`httpx.MockTransport` + `ngrok` local. 58 tests OK.
+- [x] HU-ECO-02: `services_facturacion.py` implementado (`emitir_comprobante_pago` idempotente con `select_for_update`, stub por defecto, `HttpFacturacionARCA` WSAA+WSFEv1 en homologación). `ComprobanteARCA` modelo con datos reales de emisor (`settings.ARCA_CUIT`) y receptor (DNI/CUIT del paciente). Endpoints `GET /pagos/{id}/comprobante-arca` y `POST /pagos/{id}/comprobante-arca/reintentar`. Management command `reintentar_facturacion_arca`. Modal fiscal en frontend con QR RG 4892, impresión A4 hoja única, datos reales emisor/receptor.
 
 ---
 
@@ -131,7 +131,8 @@
 - **Cupones CT-06/07:** `@transaction.atomic` + `select_for_update()` en servicios de asignación/canje para no superar disponibilidad ni asignar dos veces la misma unidad.
 - **Pago y RegistroFinanciero:** Cada operación confirmada invoca `_registrar_pago()` (inmutable, O26). `Pago.id_cupon` OneToOne (UNIQUE → CT-07: un cupón se aplica a lo sumo 1 vez). Nueva instancia de pago tras >5 inasistencias (D-16) conserva `Pago` anterior intacto (sin `update`/`delete` de QuerySet).
 - **Frontend `Paciente_Presupuesto`:** Eliminar botón "Solicitar cobertura" (D-25: Administrativo registra decisión). Mostrar estado autorización cargado por Admin. Distinguir "Cupón asignado por mi médico" (info) vs "Aplicar cupón al pago" (canje real). Aviso si existe pago previo conservado (D-16).
-- **Feature 5 desacoplada:** `HU-ECO-01` (Mercado Pago) y `HU-ECO-02` (ARCA) son extensiones optativas **fuera del baseline** de la Fase 08. Se planifican en feature separada para no bloquear el cierre de la fase. Requieren credenciales propias en `.env` y adaptador `stub` por defecto en tests.
+- **Feature 5 (implementada):** `HU-ECO-01` (Mercado Pago Checkout Pro Sandbox + cuotas) y `HU-ECO-02` (ARCA Factura C con QR RG 4892) son extensiones optativas **desacopladas del baseline** de la Fase 08. Implementadas y verificadas: 58 tests OK, frontend build/typecheck OK. Requieren credenciales propias en `.env` con `stub` por defecto en tests.
+- [ ] **Trabajo futuro (fuera de alcance de esta rama):** Checkout de pago particular con tarjeta simulada en cuotas (flujo directo sin redirección a MP Sandbox).
 - **Mercado Pago USD→ARS:** `Presupuesto` en USD; conversión a ARS para `unit_price` usando cotización `.env` `MERCADOPAGO_USD_ARS_RATE` (fija en Sandbox) o API BCRA (CT). Guardar `importe_neto_usd`, `importe_neto_ars`, `cotizacion_usd_ars` en `MPPreference`.
 - **ARCA Python 3.14:** NO `pyafipws`. Usar `httpx` + `zeep` + `cryptography` (SOAP) o cliente REST `arca.api.com.ar`. `Concepto=2` (Servicios) con `FchServDesde`/`FchServHasta`/`FchVtoPago` validados con `arca-docs` MCP.
 

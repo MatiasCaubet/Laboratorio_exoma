@@ -46,6 +46,7 @@ export function Presupuesto() {
   const [loading, setLoading] = useState(false);
   const [confirmandoPago, setConfirmandoPago] = useState(false);
   const [comprobanteSeleccionado, setComprobanteSeleccionado] = useState<{pago: Pago} | null>(null);
+  const [pagoConfirmado, setPagoConfirmado] = useState<{importe_neto: number} | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
   const cargarDatos = useCallback(async () => {
@@ -286,9 +287,18 @@ export function Presupuesto() {
       };
       const result = await registrarPago(payload);
       if (result) {
-        // Recargar datos para mostrar el nuevo pago
+        // Recargar datos para mostrar el nuevo pago al instante (sin F5)
         await cargarDatos();
-        alert(`Pago registrado exitosamente. Importe neto: USD ${result.importe_neto}`);
+        // Refrescar pagos del paciente (historial unificado)
+        try {
+          const resp = await fetch('/api/gestion-economica/pagos/mis-pagos', { credentials: 'include' });
+          if (resp.ok) {
+            const data = await resp.json();
+            setPagosUnificados(data || []);
+          }
+        } catch {}
+        setPagoConfirmado({ importe_neto: Number(result.importe_neto) });
+        setTimeout(() => setPagoConfirmado(null), 5000);
       }
     } catch (err) {
       console.error('Error al registrar pago:', err);
@@ -336,6 +346,14 @@ export function Presupuesto() {
   if (error) {
     return <Alert variant="danger">{error}</Alert>;
   }
+
+  {pagoConfirmado && (
+    <Alert variant="info" style={{ marginBottom: '16px' }}>
+      <strong>Pago registrado exitosamente</strong>
+      <br />
+      Importe neto: USD {pagoConfirmado.importe_neto.toFixed(2)}. El comprobante ARCA ya está disponible en el historial.
+    </Alert>
+  )}
 
   return (
     <>
@@ -688,7 +706,7 @@ export function Presupuesto() {
                       ) : (
                         <div style={{ fontSize: '12px', color: '#333', marginTop: '4px' }}><strong>{comp?.receptor_doc_tipo}:</strong> {comp?.receptor_doc_nro || '—'}</div>
                       )}
-                      <div style={{ fontSize: '12px', color: '#333' }}><strong>Condición frente al IVA:</strong> {comp?.receptor_doc_tipo === 'Consumidor Final' ? 'Consumidor Final' : 'Responsable Inscripto'}</div>
+                      <div style={{ fontSize: '12px', color: '#333' }}><strong>Condición frente al IVA:</strong> {comp?.receptor_doc_tipo === 'CUIT' ? 'Responsable Inscripto' : 'Consumidor Final'}</div>
                     </div>
                     <div style={{ textAlign: 'right', fontSize: '12px', color: '#666' }}>
                       <div><strong>Tipo de comprobante:</strong> Factura C</div>

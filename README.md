@@ -17,6 +17,7 @@ Todo el proyecto está en `sistema/`:
 - `AGENTS.md`, `CONTEXTO_DOMINIO.md` y `DECISIONES.md`: instrucciones de trabajo, mapa de dominio y registro de decisiones y pendientes. `AGENTS.md` es el documento **padre** de instrucciones; `app/AGENTS.md` es su **hijo** técnico (ver «Jerarquía de instrucciones» en `AGENTS.md`).
 - `Documentación de requerimientos/`: `Fuentes/` (audio de la entrevista, su transcripción automática y artículo de WBS; ahí van las fuentes metodológicas que faltan), `Productos de especificación de requerimientos/` (LEL, escenarios de Leite, análisis, aclaraciones del PO y trazabilidad; el índice es `ESPECIFICACION_VIGENTE.md`) y `Prototipo/` (maquetas por actor).
 - API SNOMED externa, desarrollada por nuestro equipo (decisión D-09). El código completo está en el tag git `archivo-api-snomed`. El contrato e instructivo se conservan en `sistema/app/docs/integraciones/snomed/`. La API sigue desplegada en Supabase. La release RF2 no se versiona (`sistema/.gitignore`): cada integrante la descarga por separado.
+- Integración Mercado Pago + ARCA (Feature 5 Extensión): ver `sistema/app/docs/CONFIGURACION_MP_ARCA.md` para pasos de levantamiento, variables de `.env` y librerías usadas.
 - `app/`: backend Django + Django Ninja. Su organización está en `Estructura_Repositorio_Exoma.md`.
 - `frontend/`: interfaz; todavía vacía, con tecnología a definir.
 - `historial/`: versiones anteriores de los documentos operativos y del WBS.
