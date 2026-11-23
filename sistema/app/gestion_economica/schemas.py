@@ -1,7 +1,9 @@
 from ninja import Schema
+from pydantic import Field
 from decimal import Decimal
 from datetime import datetime
 from typing import Optional, List
+import os
 
 
 class Page(Schema):
@@ -152,6 +154,22 @@ class PagoConCuponIn(Schema):
     cupon_codigo: str
 
 
+class ComprobanteARCAOut(Schema):
+    estado: str
+    tipo_comprobante: int
+    punto_venta: int
+    numero_comprobante: Optional[int] = None
+    cae: str = ''
+    vencimiento_cae: Optional[datetime] = None
+    importe_usd: Decimal
+    cotizacion_usd: Decimal
+    importe_ars: Decimal
+    emisor_cuit: str = ''
+    receptor_nombre: str = ''
+    receptor_doc_tipo: str = ''
+    receptor_doc_nro: str = ''
+
+
 class PagoOut(Schema):
     id_pago: int
     importe: Decimal
@@ -162,3 +180,47 @@ class PagoOut(Schema):
     fecha_actualizacion: datetime
     importe_neto: Optional[Decimal] = None
     porcentaje_descuento_aplicado: Optional[Decimal] = None
+    cuotas_totales: int = 1
+    cuota_actual: int = 1
+    monto_por_cuota: float = 0.0
+    comprobante_arca: Optional[ComprobanteARCAOut] = None
+
+
+
+class MPPreferenciaIn(Schema):
+    id_estudio: int
+    cupon_codigo: Optional[str] = None
+    cuotas: int = Field(default=1, ge=1, le=12)
+
+
+class MPPreferenciaOut(Schema):
+    preference_id: str
+    init_point: str
+    sandbox_init_point: str
+
+
+class MPWebhookIn(Schema):
+    action: str
+    api_version: str
+    data: dict
+    date_created: str
+    id: int
+    live_mode: bool
+    type: str
+    user_id: int
+
+
+class PagoMPOut(Schema):
+    id_pago: int
+    importe: Decimal
+    origen: str
+    id_estudio: int
+    id_cupon: Optional[int] = None
+    fecha_creacion: datetime
+    fecha_actualizacion: datetime
+    importe_neto: Optional[Decimal] = None
+    porcentaje_descuento_aplicado: Optional[Decimal] = None
+    cuotas: int
+    mp_preference_id: str
+    mp_payment_id: Optional[str] = None
+

@@ -81,6 +81,7 @@ class Pago(Auditable):
     # Significado de `origen` pendiente de definir con el equipo (ajuste 3).
     origen = models.CharField(max_length=100)
     id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
+    cuotas_totales = models.PositiveIntegerField(default=1)
     # 'aplicar': cada cupón se aplica a lo sumo una vez (UNIQUE, CT-07).
     # Que un Pago admita un solo cupón es una hipótesis (Modelo v1.1 R22).
     id_cupon = models.OneToOneField(
@@ -125,3 +126,78 @@ class RegistroFinanciero(RegistroInmutable):
                        | models.Q(pago__isnull=True, autorizacion__isnull=False, obra_social__isnull=False)),
             name='registro_financiero_fuente_unica',
         )]
+
+
+class MPPreference(Auditable):
+    id_preferencia = models.AutoField(primary_key=True)
+    id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
+    preference_id = models.CharField(max_length=100, unique=True)
+    init_point = models.URLField()
+    cuotas = models.PositiveIntegerField(default=1)
+    cupon_codigo = models.CharField(max_length=50, null=True, blank=True)
+    importe_neto_usd = models.DecimalField(max_digits=12, decimal_places=2)
+    importe_neto_ars = models.DecimalField(max_digits=12, decimal_places=2)
+    cotizacion_usd_ars = models.DecimalField(max_digits=12, decimal_places=4)
+    estado = models.CharField(max_length=20, choices=[
+        ('pendiente', 'Pendiente'),
+        ('aprobado', 'Aprobado'),
+        ('rechazado', 'Rechazado'),
+    ], default='pendiente')
+    mp_payment_id = models.CharField(max_length=100, null=True, blank=True)
+
+    class Meta:
+        db_table = 'mp_preference'
+
+
+class MPWebhookEvent(Auditable):
+    mp_event_id = models.CharField(max_length=100, unique=True)
+    payload = models.JSONField()
+    procesado = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = 'mp_webhook_event'
+
+
+class FacturaEmitida(Auditable):
+    id_factura = models.AutoField(primary_key=True)
+    id_pago = models.OneToOneField(Pago, db_column='id_pago', on_delete=models.PROTECT)
+    cae = models.CharField(max_length=100)
+    vto_cae = models.DateField()
+    numero_comprobante = models.CharField(max_length=50)
+    xml_request = models.TextField()
+    xml_response = models.TextField()
+    estado = models.CharField(max_length=20, choices=[
+        ('emitida', 'Emitida'),
+        ('error', 'Error'),
+    ], default='emitida')
+
+    class Meta:
+        db_table = 'factura_emitida'
+
+
+class ComprobanteARCA(Auditable):
+    id_comprobante = models.AutoField(primary_key=True)
+    pago = models.OneToOneField(Pago, on_delete=models.PROTECT, related_name='comprobante_arca')
+    estudio = models.ForeignKey('estudios.Estudio', on_delete=models.PROTECT)
+    tipo_comprobante = models.PositiveSmallIntegerField(default=11)
+    punto_venta = models.PositiveIntegerField(default=1)
+    numero_comprobante = models.PositiveIntegerField(null=True, blank=True)
+    cae = models.CharField(max_length=14, blank=True, default='')
+    vencimiento_cae = models.DateField(null=True, blank=True)
+    importe_usd = models.DecimalField(max_digits=12, decimal_places=2)
+    cotizacion_usd = models.DecimalField(max_digits=12, decimal_places=6, default=1)
+    importe_ars = models.DecimalField(max_digits=14, decimal_places=2)
+    estado = models.CharField(max_length=25, choices=[
+        ('pendiente', 'pendiente'),
+        ('emitido', 'emitido'),
+        ('rechazado', 'rechazado'),
+        ('pendiente_reintento', 'pendiente_reintento'),
+    ], default='pendiente')
+    respuesta_raw = models.TextField(blank=True, default='')
+    intento_enviado = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'comprobante_arca'
+
+
+

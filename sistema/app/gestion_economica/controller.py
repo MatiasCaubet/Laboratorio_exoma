@@ -7,6 +7,7 @@ from . import schemas, services
 from config.errores import ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado
 
 router = Router(tags=["gestion_economica"], auth=django_auth)
+webhook_router = Router(tags=["gestion_economica"], auth=None)
 
 
 # ==================== CUPONES ====================
@@ -169,10 +170,153 @@ def obtener_pagos_estudio(request: HttpRequest, estudio_id: int):
         raise e
 
 
+@router.get("/pagos/mis-pagos", response=List[schemas.PagoOut])
+def obtener_pagos_paciente(request: HttpRequest, estudio_id: int = None):
+    """Lista todos los pagos del paciente autenticado, opcionalmente filtrado por estudio.
+    PACIENTE o ADMINISTRATIVO."""
+    try:
+        return services.obtener_pagos_paciente(request.user, estudio_id)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@router.get("/pagos/{id_pago}/comprobante-arca", response=schemas.ComprobanteARCAOut)
+def obtener_comprobante_arca(request: HttpRequest, id_pago: int):
+    """Obtiene el comprobante ARCA de un pago. PACIENTE dueño o ADMINISTRATIVO."""
+    from .models import Pago, ComprobanteARCA
+    from estudios.models import Estudio
+    from pacientes.models import Paciente
+    from usuarios.roles import ADMINISTRATIVO
+    # Verificar permiso básico
+    try:
+        pago = Pago.objects.select_related('id_estudio', 'comprobante_arca').get(id_pago=id_pago)
+    except Pago.DoesNotExist:
+        raise RecursoNoEncontrado("Pago no encontrado.")
+    estudio = pago.id_estudio
+    if request.user.rol.nombre != ADMINISTRATIVO:
+        try:
+            paciente = Paciente.objects.get(id_usuario=request.user)
+            if estudio.id_paciente_id != paciente.id_paciente:
+                raise PermisoDenegado("No tiene acceso a este pago.")
+        except Paciente.DoesNotExist:
+            raise PermisoDenegado("Usuario sin perfil de paciente.")
+    comprobante = pago.comprobante_arca
+    if not comprobante:
+        raise RecursoNoEncontrado("Comprobante ARCA no encontrado.")
+    from .services import _serializar_comprobante_arca
+    return _serializar_comprobante_arca(comprobante, estudio)
+
+
+@router.post("/pagos/{id_pago}/comprobante-arca/reintentar", response={200: dict})
+def reintentar_comprobante_arca(request: HttpRequest, id_pago: int):
+    """Reintenta emisión de comprobante ARCA. Solo ADMINISTRATIVO."""
+    from usuarios.roles import ADMINISTRATIVO
+    if request.user.rol.nombre != ADMINISTRATIVO:
+        raise PermisoDenegado("Solo administrativo.")
+    from .models import Pago
+    try:
+        pago = Pago.objects.select_for_update().get(id_pago=id_pago)
+    except Pago.DoesNotExist:
+        raise RecursoNoEncontrado("Pago no encontrado.")
+    from .services_facturacion import emitir_comprobante_pago
+    try:
+        emitir_comprobante_pago(pago)
+        return {'ok': True, 'message': 'Reintento ejecutado'}
+    except Exception as e:
+        raise ErrorDeDominio(f'Error al reintentar: {e}')
+
+
 @router.get("/registros-financieros/{estudio_id}", response=schemas.RegistroFinancieroOut)
 def obtener_registro_financiero(request: HttpRequest, estudio_id: int):
     """Obtiene el registro financiero de un estudio. Solo ADMINISTRATIVO."""
     try:
         return services.obtener_registro_financiero(request.user, estudio_id)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@router.post("/pagos/mercadopago/preferencia", response=schemas.MPPreferenciaOut)
+def crear_preferencia_mp(request: HttpRequest, payload: schemas.MPPreferenciaIn):
+    from .services_mercadopago import crear_preferencia_mp as svc
+    try:
+        return svc(request.user, payload)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e
+
+
+@webhook_router.post("/pagos/mercadopago/webhook")
+def webhook_mp(request: HttpRequest):
+    # público, sin auth ni CSRF
+    from .services_mercadopago import procesar_webhook_mp
+    from config.errores import ErrorDeDominio
+    import json
+    # Soportar notificaciones legacy/ IPN con query params
+    raw_body = request.body
+    if not raw_body:
+        # Intentar leer de query params ?id=...&topic=payment o ?data.id=...
+        qs = request.GET
+        payment_id = qs.get('id') or qs.get('data.id')
+        topic = qs.get('topic') or qs.get('type')
+        if payment_id:
+            payload_dict = {
+                'id': f'legacy-{payment_id}',
+                'type': topic or 'payment',
+                'data': {'id': payment_id}
+            }
+            raw_body = json.dumps(payload_dict).encode('utf-8')
+    signature = request.headers.get('x-signature', '')
+    try:
+        procesar_webhook_mp(raw_body, signature)
+    except ErrorDeDominio:
+        # Firma inválida - retornar 200 para que MP no reintente (según especificación)
+        pass
+    except Exception:
+        pass
+    return {"received": True}
+
+
+@webhook_router.get("/pagos/mercadopago/retorno")
+def retorno_mp(request: HttpRequest):
+    # Puente público de retorno de Mercado Pago → frontend local
+    from django.conf import settings
+    from django.http import HttpResponseRedirect
+    from estudios.models import Estudio
+    # Opcional: confirmar retorno si viene payment_id aprobado
+    payment_id = request.GET.get('payment_id') or request.GET.get('collection_id') or request.GET.get('id')
+    status = request.GET.get('status') or request.GET.get('collection_status') or request.GET.get('mp_status')
+    if payment_id and status and str(status).lower() == 'approved':
+        estudio_id = request.GET.get('estudio')
+        try:
+            if estudio_id:
+                # Usar actor mock para evitar dependencia de sesión/rol en puente público
+                class MockActor:
+                    is_authenticated = True
+                    id_rol = type('obj', (object,), {'nombre': 'Paciente'})()
+                actor = MockActor()
+                payload = {
+                    'payment_id': payment_id,
+                    'status': status,
+                    'external_reference': request.GET.get('external_reference') or estudio_id,
+                    'id_estudio': estudio_id,
+                }
+                from .services_mercadopago import confirmar_retorno_mp
+                try:
+                    confirmar_retorno_mp(actor, payload)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+    frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
+    base = f'{frontend_url.rstrip("/")}/paciente/presupuesto'
+    query_string = request.META.get('QUERY_STRING', '')
+    target_url = f'{base}?{query_string}' if query_string else base
+    return HttpResponseRedirect(target_url)
+
+
+@router.post("/pagos/mercadopago/confirmar-retorno", response={200: dict})
+def confirmar_retorno_mp(request: HttpRequest, payload: dict):
+    from .services_mercadopago import confirmar_retorno_mp as svc_confirm
+    try:
+        return svc_confirm(request.user, payload)
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e

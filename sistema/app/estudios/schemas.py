@@ -1,4 +1,6 @@
 from ninja import Schema
+from typing import Optional
+from datetime import date
 
 
 class EstudioOut(Schema):
@@ -15,17 +17,6 @@ class EstudioOut(Schema):
     cantidad_genes: int = 0
 
 
-class EstudioListOut(Schema):
-    id_estudio: int
-    estado: str
-    fecha_creacion: str
-    id_paciente: int
-    patologias: list[str] = []
-    cantidad_genes: int = 0
-    solicita_hallazgos_secundarios: bool = False
-    modalidad_economica: str | None = None
-
-
 class AltaEstudioIn(Schema):
     """Entrada de alta de estudio. Solo campos que el cliente puede fijar.
 
@@ -37,6 +28,22 @@ class AltaEstudioIn(Schema):
     patologias: list[int]
     genes_adicionales: list[int] = []
     solicita_hallazgos_secundarios: bool = False
+
+
+class EstudioListOut(Schema):
+    id: int
+    paciente: str
+    patologias: str
+    genes: int
+    hallazgos: str
+    estado: str
+
+
+class EstudioPageOut(Schema):
+    items: list[EstudioListOut]
+    count: int
+    page: int
+    page_size: int
 
 
 class SintomaCandidatoOut(Schema):

@@ -1,3 +1,5 @@
+from typing import Optional
+
 from ninja import Query, Router
 from ninja.pagination import paginate, PageNumberPagination
 from ninja.security import django_auth
@@ -7,6 +9,18 @@ router = Router(tags=["estudios"], auth=django_auth)
 
 # Fase 03: proxy de SNOMED montado en /api/sintomas/ (la clave nunca llega al frontend).
 sintomas_router = Router(tags=["sintomas"], auth=django_auth)
+
+
+@router.get("/administrativo", response=schemas.EstudioPageOut)
+def listar_estudios_administrativo(request,
+                    estado: Optional[str] = Query(None, description="Filtrar por estado (ej. Creado, Por_pagar)"),
+                    pagina: int = Query(1, ge=1),
+                    por_pagina: int = Query(20, ge=1, le=100)):
+    """
+    Lista estudios con filtro opcional por estado.
+    Solo ADMINISTRATIVO.
+    """
+    return services.listar_estudios(actor=request.auth, estado=estado, pagina=pagina, por_pagina=por_pagina)
 
 
 @sintomas_router.get("/", response={200: schemas.BusquedaSintomasOut})
@@ -40,18 +54,19 @@ def _estudio_a_out(estudio) -> schemas.EstudioOut:
 
 
 def _estudio_list_out(estudio) -> schemas.EstudioListOut:
-    patologias = [
+    persona = estudio.id_paciente.id_usuario.id_persona
+    patologias = ", ".join([
         inv.id_patologia.nombre for inv in estudio.investiga_set.all()
-    ]
+    ])
+    genes_obligatorios = estudio.incluye_set.filter(agregado_por_medico=False).count()
+    hallazgos = "Sí" if estudio.solicita_hallazgos_secundarios else "No"
     return schemas.EstudioListOut(
-        id_estudio=estudio.id_estudio,
-        estado=estudio.estado,
-        fecha_creacion=estudio.fecha_creacion.isoformat(),
-        id_paciente=estudio.id_paciente_id,
+        id=estudio.id_estudio,
+        paciente=f"{persona.nombre} {persona.apellido}",
         patologias=patologias,
-        cantidad_genes=estudio.incluye_set.count(),
-        solicita_hallazgos_secundarios=estudio.solicita_hallazgos_secundarios,
-        modalidad_economica=estudio.modalidad_economica,
+        genes=genes_obligatorios,
+        hallazgos=hallazgos,
+        estado=estudio.estado,
     )
 
 

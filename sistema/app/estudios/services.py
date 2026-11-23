@@ -15,6 +15,58 @@ def obtener_estudio(estudio_id: int):
     return Estudio.objects.filter(pk=estudio_id).first()
 
 
+def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int = 20):
+    """
+    Lista estudios con filtro opcional por estado.
+    Solo ADMINISTRATIVO puede listar todos los estudios.
+    """
+    from usuarios.services import requiere_rol
+    from usuarios.roles import ADMINISTRATIVO
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    queryset = Estudio.objects.select_related(
+        'id_paciente__id_usuario__id_persona'
+    ).order_by('-fecha_creacion')
+
+    if estado:
+        queryset = queryset.filter(estado=estado)
+
+    total = queryset.count()
+    inicio = (pagina - 1) * por_pagina
+    fin = inicio + por_pagina
+    estudios = list(queryset[inicio:fin])
+
+    items = []
+    for e in estudios:
+        persona = e.id_paciente.id_usuario.id_persona
+        # Obtener patologías asociadas a través de Investiga (Estudio <-> Patologia)
+        from .models import Investiga, Patologia, Incluye
+        patologias_ids = Investiga.objects.filter(id_estudio=e).values_list('id_patologia_id', flat=True)
+        patologias_qs = Patologia.objects.filter(id_patologia__in=patologias_ids)
+        patologias = ", ".join([p.nombre for p in patologias_qs])
+
+        # Genes obligatorios son aquellos Incluye con agregado_por_medico=False
+        # (creados por sincronización con SeAsocia)
+        genes_obligatorios = Incluye.objects.filter(id_estudio=e, agregado_por_medico=False).count()
+        hallazgos = "Sí" if e.solicita_hallazgos_secundarios else "No"
+
+        items.append({
+            "id": e.id_estudio,
+            "paciente": f"{persona.nombre} {persona.apellido}",
+            "patologias": patologias,
+            "genes": genes_obligatorios,
+            "hallazgos": hallazgos,
+            "estado": e.estado,
+        })
+
+    return {
+        "items": items,
+        "count": total,
+        "page": pagina,
+        "page_size": por_pagina,
+    }
+
+
 def _obtener(queryset, **filtros):
     try:
         return queryset.get(**filtros)

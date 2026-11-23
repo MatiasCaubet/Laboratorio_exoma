@@ -1,18 +1,24 @@
 """Servicios de gestión económica: presupuestos, obras sociales, autorizaciones, cupones."""
+import os
 from decimal import Decimal
+from typing import Optional
+from django.conf import settings
 from django.db import transaction, models
 from django.utils import timezone
+import types
 
 from config.errores import ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado
 from usuarios.services import requiere_rol
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.models import Estudio
 from estudios.estados import EstadoEstudio
-from .models import Presupuesto, Autorizacion, ObraSocial, RegistroFinanciero, Cupon, Pago
+from .models import Presupuesto, Autorizacion, ObraSocial, RegistroFinanciero, Cupon, Pago, ComprobanteARCA
 from .integridad import _registrar_cobertura
+from pacientes.models import Paciente
 
 
-def emitir_presupuesto(actor, payload) -> Presupuesto:
+@transaction.atomic
+def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
     """Emite un presupuesto para un estudio. Solo ADMINISTRATIVO."""
     requiere_rol(actor, ADMINISTRATIVO)
 
@@ -39,14 +45,30 @@ def emitir_presupuesto(actor, payload) -> Presupuesto:
         },
     )
 
-    # Actualizar modalidad económica del estudio
+    # Actualizar modalidad económica del estudio y hallazgos secundarios
     estudio.modalidad_economica = "particular"
-    estudio.save(update_fields=["modalidad_economica", "fecha_actualizacion"])
+    # Registrar hallazgos secundarios si viene en payload
+    if hasattr(payload, 'hallazgos_secundarios'):
+        estudio.solicita_hallazgos_secundarios = bool(payload.hallazgos_secundarios)
+    estudio.save(update_fields=["modalidad_economica", "fecha_actualizacion", "solicita_hallazgos_secundarios"])
 
-    return presupuesto
+    # Construir respuesta que coincide con PresupuestoOut
+    data = {
+        "id_presupuesto": presupuesto.id_presupuesto,
+        "importe": presupuesto.importe,
+        "estudio_base_usd": 500,
+        "genes_adicionales_usd": 30,
+        "cantidad_genes_adicionales": cantidad_adicionales,
+        "hallazgos_secundarios_registrados": bool(getattr(payload, 'hallazgos_secundarios', estudio.solicita_hallazgos_secundarios)),
+        "total_usd": total,
+        "id_estudio": estudio.id_estudio,
+        "fecha_creacion": presupuesto.fecha_creacion,
+        "fecha_actualizacion": presupuesto.fecha_actualizacion,
+    }
+    return types.SimpleNamespace(**data)
 
 
-def obtener_presupuesto(actor, id_estudio: int):
+def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
     """Obtiene el presupuesto de un estudio. PACIENTE (dueño) o ADMINISTRATIVO."""
     requiere_rol(actor, PACIENTE, ADMINISTRATIVO)
 
@@ -70,7 +92,25 @@ def obtener_presupuesto(actor, id_estudio: int):
     except Presupuesto.DoesNotExist as exc:
         raise RecursoNoEncontrado("Presupuesto no emitido para este estudio.") from exc
 
-    return presupuesto
+    # Calcular cantidad genes adicionales a partir del importe
+    base_usd = Decimal("500")
+    adicional_por_gen = Decimal("30")
+    importe = Decimal(presupuesto.importe)
+    cantidad_genes_adicionales = int((importe - base_usd) / adicional_por_gen) if importe >= base_usd else 0
+
+    data = {
+        "id_presupuesto": presupuesto.id_presupuesto,
+        "importe": importe,
+        "estudio_base_usd": 500,
+        "genes_adicionales_usd": 30,
+        "cantidad_genes_adicionales": cantidad_genes_adicionales,
+        "hallazgos_secundarios_registrados": bool(estudio.solicita_hallazgos_secundarios),
+        "total_usd": importe,
+        "id_estudio": estudio.id_estudio,
+        "fecha_creacion": presupuesto.fecha_creacion,
+        "fecha_actualizacion": presupuesto.fecha_actualizacion,
+    }
+    return types.SimpleNamespace(**data)
 
 
 def listar_obras_sociales_catalogo(actor, buscar: str = None, pagina: int = 1, por_pagina: int = 20):
@@ -154,14 +194,41 @@ def registrar_decision_autorizacion(actor, payload):
 
 
 def listar_autorizaciones(actor, id_estudio: int = None):
-    """Lista las autorizaciones registradas. Solo ADMINISTRATIVO."""
-    requiere_rol(actor, ADMINISTRATIVO)
+    """Lista las autorizaciones registradas. ADMINISTRATIVO o PACIENTE (propio estudio)."""
+    from usuarios.roles import PACIENTE as ROL_PACIENTE
+    requiere_rol(actor, ADMINISTRATIVO, PACIENTE)
+
+    if actor.rol == 'paciente':
+        # PACIENTE solo puede consultar sus propios estudios
+        if not id_estudio:
+            return []
+        try:
+            estudio = Estudio.objects.get(pk=id_estudio)
+        except Estudio.DoesNotExist:
+            raise RecursoNoEncontrado("Estudio no encontrado.")
+        try:
+            from pacientes.models import Paciente
+            paciente = Paciente.objects.get(id_usuario=actor)
+            if estudio.id_paciente_id != paciente.id_paciente:
+                raise PermisoDenegado("No tiene acceso a este estudio.")
+        except Paciente.DoesNotExist:
+            raise PermisoDenegado("Usuario sin perfil de paciente asociado.")
 
     queryset = Autorizacion.objects.select_related("id_estudio").order_by("-fecha_creacion")
     if id_estudio:
         queryset = queryset.filter(id_estudio=id_estudio)
 
-    return list(queryset)
+    result = []
+    for a in queryset:
+        result.append({
+            'id_autorizacion': a.id_autorizacion,
+            'resultado': a.resultado,
+            'id_estudio': a.id_estudio_id,
+            'id_obra_social': None,  # Autorizacion no tiene id_obra_social
+            'fecha_creacion': a.fecha_creacion,
+            'fecha_actualizacion': a.fecha_actualizacion,
+        })
+    return result
 
 
 # ==================== CUPONES ====================
@@ -493,6 +560,14 @@ def registrar_pago_particular(actor, payload) -> dict:
     from .integridad import _registrar_pago
     _registrar_pago(pago.id_pago)
 
+    # Emitir comprobante ARCA de forma idempotente y no bloqueante
+    try:
+        from .services_facturacion import emitir_comprobante_pago
+        emitir_comprobante_pago(pago)
+    except Exception:
+        # No bloquear la habilitación económica
+        pass
+
     # Cambiar estado del estudio a Turno sacado (habilita reserva - Fase 9)
     # Nota: La transición real la maneja el servicio de extracciones
     # Aquí solo preparamos el terreno
@@ -510,7 +585,7 @@ def registrar_pago_particular(actor, payload) -> dict:
         "porcentaje_descuento_aplicado": porcentaje_descuento_aplicado,
     }
 
-
+@transaction.atomic
 def aplicar_cupon_a_pago(actor, pago_id: int, cupon_codigo: str) -> dict:
     """
     Endpoint auxiliar: aplica un cupón a un pago ya creado sin cupón.
@@ -592,6 +667,69 @@ def aplicar_cupon_a_pago(actor, pago_id: int, cupon_codigo: str) -> dict:
     }
 
 
+def _formatear_cuit(cuit_raw: str) -> str:
+    """Formatea un CUIT de 11 dígitos como XX-XXXXXXXX-X. Fallback si está vacío."""
+    if not cuit_raw:
+        return ''
+    digitos = ''.join(c for c in cuit_raw if c.isdigit())
+    if len(digitos) == 11:
+        return f"{digitos[:2]}-{digitos[2:10]}-{digitos[10:]}"
+    return cuit_raw
+
+
+def _doc_tipo_y_nro_para_persona(persona) -> tuple[str, str]:
+    """Devuelve (tipo, nro) para el receptor: CUIT (80), DNI (96) o Consumidor Final (99)."""
+    dni_raw = (getattr(persona, 'dni', None) or '').strip()
+    dni_digits = ''.join(c for c in dni_raw if c.isdigit())
+    if len(dni_digits) == 11:
+        return 'CUIT', dni_digits
+    if len(dni_digits) == 8:
+        return 'DNI', dni_digits
+    return 'Consumidor Final', ''
+
+
+def _serializar_comprobante_arca(comprobante: ComprobanteARCA, estudio: Estudio) -> dict:
+    """Serializa un ComprobanteARCA incluyendo datos reales de emisor y receptor."""
+    cuit_raw = getattr(settings, 'ARCA_CUIT', '') or ''
+    modo = os.getenv('ARCA_MODO', 'stub')
+    if not cuit_raw and modo != 'homologacion':
+        cuit_raw = '20123456789'
+    emisor_cuit = _formatear_cuit(cuit_raw) or '20-12345678-9'
+
+    # Receptor: paciente del estudio
+    receptor_nombre = 'Paciente'
+    receptor_doc_tipo = 'Consumidor Final'
+    receptor_doc_nro = ''
+    try:
+        paciente = estudio.id_paciente
+        if paciente:
+            usuario = paciente.id_usuario
+            if usuario and usuario.id_persona:
+                p = usuario.id_persona
+                nombre = f"{p.nombre or ''} {p.apellido or ''}".strip()
+                if nombre:
+                    receptor_nombre = nombre
+                receptor_doc_tipo, receptor_doc_nro = _doc_tipo_y_nro_para_persona(p)
+    except Exception:
+        pass
+
+    return {
+        'estado': comprobante.estado,
+        'tipo_comprobante': comprobante.tipo_comprobante,
+        'punto_venta': comprobante.punto_venta,
+        'numero_comprobante': comprobante.numero_comprobante,
+        'cae': comprobante.cae,
+        'vencimiento_cae': comprobante.vencimiento_cae,
+        'importe_usd': comprobante.importe_usd,
+        'cotizacion_usd': comprobante.cotizacion_usd,
+        'importe_ars': comprobante.importe_ars,
+        'emisor_cuit': emisor_cuit,
+        'receptor_nombre': receptor_nombre,
+        'receptor_doc_tipo': receptor_doc_tipo,
+        'receptor_doc_nro': receptor_doc_nro,
+    }
+
+
 def obtener_pagos_estudio(actor, id_estudio: int):
     """Lista todos los pagos de un estudio. PACIENTE (dueño) o ADMINISTRATIVO."""
     from usuarios.roles import ADMINISTRATIVO
@@ -612,8 +750,111 @@ def obtener_pagos_estudio(actor, id_estudio: int):
         except Paciente.DoesNotExist as exc:
             raise PermisoDenegado("Usuario sin perfil de paciente asociado.") from exc
 
-    pagos = Pago.objects.filter(id_estudio=id_estudio).order_by('-fecha_creacion')
-    return list(pagos)
+    pagos = Pago.objects.filter(id_estudio=id_estudio).select_related('comprobante_arca').order_by('-fecha_creacion')
+    # Obtener cuotas de la preferencia MP si existe
+    from gestion_economica.models import MPPreference
+    pref = MPPreference.objects.filter(id_estudio=id_estudio, estado='aprobado').order_by('-id_preferencia').first()
+    pref_cuotas = int(pref.cuotas) if pref else 1
+    # Mapear a dicts compatibles con PagoOut (evita FK object en id_estudio)
+    result = []
+    for p in pagos:
+        cuotas_totales = int(p.cuotas_totales) if p.cuotas_totales and p.cuotas_totales > 1 else pref_cuotas
+        if not cuotas_totales:
+            cuotas_totales = 1
+        importe_dec = Decimal(p.importe)
+        monto_por_cuota = (importe_dec / Decimal(cuotas_totales)).quantize(Decimal('0.01')) if cuotas_totales > 0 else importe_dec
+        comprobante = getattr(p, 'comprobante_arca', None)
+        comprobante_dict = None
+        if comprobante:
+            comprobante_dict = _serializar_comprobante_arca(comprobante, estudio)
+        result.append({
+            'id_pago': p.id_pago,
+            'importe': p.importe,
+            'origen': p.origen,
+            'id_estudio': p.id_estudio_id,
+            'id_cupon': p.id_cupon_id if p.id_cupon_id else None,
+            'fecha_creacion': p.fecha_creacion,
+            'fecha_actualizacion': p.fecha_actualizacion,
+            'importe_neto': getattr(p, 'importe_neto', None),
+            'porcentaje_descuento_aplicado': getattr(p, 'porcentaje_descuento_aplicado', None),
+            'cuotas_totales': cuotas_totales,
+            'cuota_actual': 1,
+            'monto_por_cuota': float(monto_por_cuota),
+            'comprobante_arca': comprobante_dict,
+        })
+    return result
+
+
+def obtener_pagos_paciente(actor, estudio_id: Optional[int] = None):
+    """Lista todos los pagos del paciente autenticado, opcionalmente filtrado por estudio.
+    PACIENTE (dueño) o ADMINISTRATIVO."""
+    from usuarios.roles import ADMINISTRATIVO
+    requiere_rol(actor, PACIENTE, ADMINISTRATIVO)
+
+    from pacientes.models import Paciente
+    from estudios.models import Estudio
+    from gestion_economica.models import MPPreference
+
+    if actor.rol == 'paciente':
+        try:
+            paciente = Paciente.objects.get(id_usuario=actor)
+        except Paciente.DoesNotExist as exc:
+            raise PermisoDenegado("Usuario sin perfil de paciente asociado.") from exc
+        estudios_qs = Estudio.objects.filter(id_paciente=paciente)
+        if estudio_id:
+            estudios_qs = estudios_qs.filter(id_estudio=estudio_id)
+    else:
+        # ADMINISTRATIVO
+        if estudio_id:
+            estudios_qs = Estudio.objects.filter(id_estudio=estudio_id)
+        else:
+            estudios_qs = Estudio.objects.all()
+
+    estudios_ids = list(estudios_qs.values_list('id_estudio', flat=True))
+    if not estudios_ids:
+        return []
+
+    pagos = Pago.objects.filter(id_estudio__in=estudios_ids).select_related('comprobante_arca').order_by('-fecha_creacion')
+    # Prefetch cuotas por estudio - solo preferencias aprobadas
+    from django.db.models import Max
+    pref_max = MPPreference.objects.filter(id_estudio__in=estudios_ids, estado='aprobado').values('id_estudio').annotate(max_id=Max('id_preferencia'))
+    pref_map = {}
+    for row in pref_max:
+        pref = MPPreference.objects.filter(id_estudio=row['id_estudio'], id_preferencia=row['max_id']).first()
+        if pref:
+            pref_map[row['id_estudio']] = pref.cuotas
+
+    result = []
+    for p in pagos:
+        cuotas_pago = int(p.cuotas_totales) if p.cuotas_totales and p.cuotas_totales > 1 else 1
+        cuotas_pref = int(pref_map.get(p.id_estudio_id, 1))
+        cuotas_totales = cuotas_pago if cuotas_pago > 1 else cuotas_pref
+        importe_dec = Decimal(p.importe)
+        monto_por_cuota = (importe_dec / Decimal(cuotas_totales)).quantize(Decimal('0.01')) if cuotas_totales > 0 else importe_dec
+        # Obtener info básica del estudio para mostrar en frontend
+        estudio = estudios_qs.filter(id_estudio=p.id_estudio_id).first()
+        comprobante = getattr(p, 'comprobante_arca', None)
+        comprobante_dict = None
+        if comprobante:
+            comprobante_dict = _serializar_comprobante_arca(comprobante, estudio)
+        result.append({
+            'id_pago': p.id_pago,
+            'importe': p.importe,
+            'origen': p.origen,
+            'id_estudio': p.id_estudio_id,
+            'id_cupon': p.id_cupon_id if p.id_cupon_id else None,
+            'fecha_creacion': p.fecha_creacion,
+            'fecha_actualizacion': p.fecha_actualizacion,
+            'importe_neto': getattr(p, 'importe_neto', None),
+            'porcentaje_descuento_aplicado': getattr(p, 'porcentaje_descuento_aplicado', None),
+            'cuotas_totales': cuotas_totales,
+            'cuota_actual': 1,
+            'monto_por_cuota': float(monto_por_cuota),
+            'estudio_estado': estudio.estado if estudio else None,
+            'modalidad_economica': estudio.modalidad_economica if estudio else None,
+            'comprobante_arca': comprobante_dict,
+        })
+    return result
 
 
 def obtener_registro_financiero(actor, id_estudio: int):

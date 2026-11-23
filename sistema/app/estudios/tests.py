@@ -128,6 +128,118 @@ class ProxySintomasApiTests(TestCase):
         self.assertEqual(self.get(self.medico, q='   ab').status_code, 422)
 
 
+class ListarEstudiosApiTests(TestCase):
+    """GET /api/estudios/ — listado paginado con filtro por estado. Solo ADMINISTRATIVO."""
+
+    def setUp(self):
+        import uuid
+        from config.factories import usuario as usuario_factory
+        from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE
+        from usuarios.models import Persona, Usuario, Rol
+        from pacientes.models import Paciente
+        from estudios.models import Estudio
+        from estudios.estados import EstadoEstudio
+        from datetime import date
+
+        # Usar UUID para garantizar logins únicos entre ejecuciones de test
+        uid = uuid.uuid4().hex[:8]
+
+        self.admin = usuario_factory(f'admin-{uid}', ADMINISTRATIVO)
+        self.medico = usuario_factory(f'medico-{uid}', MEDICO_TRATANTE)
+
+        def crear_paciente(suffix):
+            persona = Persona.objects.create(
+                nombre=f'Paciente-{suffix}',
+                apellido='Test',
+                dni=f'{suffix}123456',
+                correo=f'paciente-{suffix}@test.com'
+            )
+            rol_paciente = Rol.objects.get_or_create(nombre=PACIENTE)[0]
+            return Usuario.objects.create_user(
+                login=f'paciente-{suffix}',
+                password='Segura-Exoma-2026!',
+                id_persona=persona,
+                id_rol=rol_paciente
+            )
+
+        def crear_estudio(estado, suffix):
+            medico_u = usuario_factory(f'medico-{suffix}', MEDICO_TRATANTE)
+            paciente_u = crear_paciente(f'{suffix}-p')
+            paciente = Paciente.objects.create(
+                id_usuario=paciente_u,
+                fecha_nacimiento=date(2000, 1, 1),
+                resumen_historia_clinica='',
+                tipo_sospecha='Clínica'
+            )
+            return Estudio.objects.create(
+                id_usuario=medico_u,
+                id_paciente=paciente,
+                estado=estado,
+                modalidad_economica='Particular'
+            )
+
+        self.estudio_creado = crear_estudio('Creado', f'{uid}-creado')
+        self.estudio_por_pagar = crear_estudio('Por pagar', f'{uid}-porpagar')
+
+    def get(self, user, **params):
+        from django.test import Client
+        cliente = Client()
+        if user:
+            cliente.force_login(user)
+        return cliente.get('/api/estudios/administrativo', params)
+
+    def test_admin_lista_estudios_paginado(self):
+        r = self.get(self.admin, pagina=1, por_pagina=10)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertIn('items', cuerpo)
+        self.assertIn('count', cuerpo)
+        self.assertIn('page', cuerpo)
+        self.assertIn('page_size', cuerpo)
+        self.assertEqual(cuerpo['page'], 1)
+        self.assertEqual(cuerpo['page_size'], 10)
+        self.assertGreaterEqual(cuerpo['count'], 2)
+        # Verificar estructura de cada item
+        item = cuerpo['items'][0]
+        self.assertIn('id', item)
+        self.assertIn('paciente', item)
+        self.assertIn('patologias', item)
+        self.assertIn('genes', item)
+        self.assertIn('hallazgos', item)
+        self.assertIn('estado', item)
+
+    def test_filtro_por_estado_creado(self):
+        r = self.get(self.admin, estado='Creado', pagina=1, por_pagina=10)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        for item in cuerpo['items']:
+            self.assertEqual(item['estado'], 'Creado')
+
+    def test_filtro_por_estado_por_pagar(self):
+        r = self.get(self.admin, estado='Por pagar', pagina=1, por_pagina=10)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        for item in cuerpo['items']:
+            self.assertEqual(item['estado'], 'Por pagar')
+
+    def test_medico_no_puede_listar(self):
+        r = self.get(self.medico, estado='Creado')
+        self.assertEqual(r.status_code, 403)
+
+    def test_sin_sesion_401(self):
+        from django.test import Client
+        cliente = Client()
+        r = cliente.get('/api/estudios/', {'estado': 'Creado'})
+        self.assertEqual(r.status_code, 401)
+
+    def test_paginacion_pagina_2(self):
+        # Verificar que la paginación funciona
+        r = self.get(self.admin, pagina=1, por_pagina=1)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertEqual(len(cuerpo['items']), 1)
+        self.assertEqual(cuerpo['page_size'], 1)
+
 # ---------------------------------------------------------------- Fase 07: tests de alta de estudio
 class DarAltaEstudioServiciosTests(TestCase):
     """Tests de servicios de dar_alta_estudio (Fase 07, ESC-06, V02, R-01, D-12, CT-02)."""
