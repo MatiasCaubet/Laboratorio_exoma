@@ -13,16 +13,16 @@
 ## Checklist de pasos
 
 ### Backend — Controller (`sistema/app/estudios/controller.py`)
-- [ ] `POST /` → `201 EstudioOut`, body `AltaEstudioIn`, auth `django_auth`, llama `services.dar_alta_estudio(actor=request.auth, ...)`. Trazado R-01/S02 I2.
-- [ ] `GET /` → lista `EstudioListOut`, query params opcionales `estado`, `paciente`, `patologia`; paginación `PageNumberPagination page_size=20` (CT, django-ninja-api §10). Filtro por pertenencia según rol (D-15 alcance pendiente).
-- [ ] `GET /{id_estudio}` → `200 EstudioOut`, 404 si no existe o es ajeno (no revelar existencia, CT).
+- [x] `POST /` → `201 EstudioOut`, body `AltaEstudioIn`, auth `django_auth`, llama `services.dar_alta_estudio(actor=request.auth, ...)`. Trazado R-01/S02 I2.
+- [x] `GET /` → lista `EstudioListOut`, query params opcionales `estado`, `patologia`; paginación `PageNumberPagination page_size=20` (CT, django-ninja-api §10). Filtro por pertenencia según rol (D-15 alcance pendiente).
+- [x] `GET /{id_estudio}` → `200 EstudioOut`, 404 si no existe o es ajeno (no revelar existencia, CT).
 
 ### Backend — Tests (`sistema/app/estudios/tests.py`)
-- [ ] `test_esc06_dar_alta_estudio_exitoso`: médico tratante, paciente válido, patologías → 201, estudio en Creado, genes obligatorios sincronizados.
-- [ ] `test_r01_rol_no_medico_no_puede_dar_alta_403`: paciente/administrativo → 403.
-- [ ] `test_esc29_listado_estudios_medico`: listado filtrado por pertenencia.
-- [ ] `test_422_entrada_invalida_alta`: payload inválido → 422.
-- [ ] `test_404_estudio_no_encontrado_404`: id inexistente → 404.
+- [x] `test_esc06_dar_alta_estudio_exitoso`: médico tratante, paciente válido, patologías → 201, estudio en Creado, genes obligatorios sincronizados.
+- [x] `test_r01_rol_no_medico_no_puede_dar_alta_403`: paciente/administrativo → 403.
+- [x] `test_esc29_listado_estudios_medico`: listado filtrado por pertenencia.
+- [x] `test_422_entrada_invalida_alta`: payload inválido → 422.
+- [x] `test_404_estudio_no_encontrado_404`: id inexistente → 404.
 
 ## Archivos que toca
 - `sistema/app/estudios/controller.py` (modificar)

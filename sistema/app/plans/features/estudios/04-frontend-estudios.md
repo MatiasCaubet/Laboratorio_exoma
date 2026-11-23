@@ -13,18 +13,19 @@
 ## Checklist de pasos
 
 ### Frontend — Types (`sistema/frontend/src/types/index.ts`)
-- [ ] `AltaEstudioPayload`, `EstudioOut`, `EstudioListOut`, `PatologiaOut`, `GenOut` — espejo camelCase de schemas backend del plan 01/03.
+- [x] `AltaEstudioPayload`, `EstudioOut`, `EstudioListOut`, `PatologiaOut`, `GenOut` — espejo camelCase de schemas backend del plan 01/03.
 
 ### Frontend — Services (nuevo `sistema/frontend/src/services/estudios.ts`)
-- [ ] `darAltaEstudio(payload)`, `listarEstudios(params)`, `obtenerEstudio(id)`, `listarPatologias()`, `listarSintomas(q, limite)` (reusar proxy `/api/sintomas/` existente).
+- [x] `darAltaEstudio(payload)`, `listarEstudios(params)`, `obtenerEstudio(id)`, `listarSintomas(q, límite)` (reusar proxy `/api/sintomas/` existente).
+- [ ] `listarPatologias()` — no implementado en Fase 07 (no hay endpoint `/patologias/` en el alcance de esta fase; pendiente visible).
 
 ### Frontend — Hook (nuevo `sistema/frontend/src/hooks/useEstudios.ts`)
-- [ ] Wrappers con `useAuth` + loading/error/toast, patrón `useGestionEconomica`.
+- [x] Wrappers con `useAuth` + loading/error/toast, patrón `useGestionEconomica`.
 
 ### Frontend — Pantallas
-- [ ] `AltaEstudio.tsx`: reemplazar chips hardcodeados por `listarPatologias()` + `listarSintomas()`; formulario con validación 422; submit `darAltaEstudio`; estados cargando/error/vacío/datos (exoma-ux-ui §3.1).
-- [ ] `MisEstudios.tsx`: reemplazar `mockEstudios` por `listarEstudios()`; filtro por estado; D-15 "Estudios de mis pacientes".
-- [ ] `Catalogo.tsx`: reemplazar `mockPatologias`/`mockSintomas` por endpoints reales; P-01/P-28 marcados como pendientes.
+- [x] `AltaEstudio.tsx`: conectado a `darAltaEstudio` + `listarSintomas`; formulario con validación 422; submit `darAltaEstudio`; estados cargando/error/vacío/datos (exoma-ux-ui §3.1).
+- [x] `MisEstudios.tsx`: conectado a `listarEstudios()` con filtros; reemplaza `mockEstudios`; D-15 "Estudios de mis pacientes".
+- [ ] `Catalogo.tsx`: sigue con mocks (no hay endpoint de patologías en Fase 07); P-01/P-28 marcados como pendientes visibles.
 
 ## Archivos que toca
 - `sistema/frontend/src/types/index.ts` (modificar)
