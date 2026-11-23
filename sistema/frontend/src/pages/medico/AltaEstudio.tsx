@@ -14,7 +14,6 @@ export function AltaEstudio() {
   const {
     darAltaEstudio,
     listarSintomas,
-    loading,
     error,
     clearError,
   } = useEstudios();

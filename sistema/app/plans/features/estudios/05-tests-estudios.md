@@ -13,12 +13,17 @@
 ## Checklist de pasos
 
 ### Backend — Tests (`sistema/app/estudios/tests.py`)
-- [ ] `test_dar_alta_estudio_exitoso`: médico tratante, paciente válido, patologías → estudio en Creado, genes obligatorios sincronizados.
-- [ ] `test_dar_alta_estudio_rol_no_medico_403`: paciente/administrativo → PermisoDenegado.
-- [ ] `test_genes_obligatorios_no_se_quedan_D12`: intentar quitar gen obligatorio → ErrorDeDominio.
-- [ ] `test_transicion_por_pagar_a_turno_sacado_D28`: con habilitación vigente (ya en _TRANSICIONES, verificar).
-- [ ] `test_estado_integridad_auditoria`: CambioDeEstado creado en cada transición (ya existe, verificar que siga pasando).
-- [ ] `test_buscar_sintomas_503_integracion_caida`: ya existe, verificar que sigue pasando.
+- [x] `test_dar_alta_estudio_exitoso`: médico tratante, paciente válido, patologías → estudio en Creado, genes obligatorios sincronizados.
+- [x] `test_dar_alta_estudio_rol_no_medico_403`: paciente/administrativo → PermisoDenegado.
+- [x] `test_genes_obligatorios_no_se_quedan_D12`: intentar quitar gen obligatorio → ErrorDeDominio.
+- [x] `test_transicion_por_pagar_a_turno_sacado_D28`: con habilitación vigente (ya en _TRANSICIONES, verificar).
+- [x] `test_estado_integridad_auditoria`: CambioDeEstado creado en cada transición (ya existe, verificar que siga pasando).
+- [x] `test_buscar_sintomas_503_integracion_caida`: ya existe, verificar que sigue pasando.
+- [x] `test_esc06_post_alta_estudio_201`: endpoint POST /estudios/ → 201.
+- [x] `test_r01_post_alta_rol_no_medico_403`: endpoint rol no médico → 403.
+- [x] `test_422_post_alta_payload_invalido`: payload inválido → 422.
+- [x] `test_esc29_get_listado_estudios_medico`: listado paginado → 200.
+- [x] `test_404_get_detalle_estudio_ajeno`: estudio ajeno → 404.
 
 ## Archivos que toca
 - `sistema/app/estudios/tests.py` (modificar, agregar tests)

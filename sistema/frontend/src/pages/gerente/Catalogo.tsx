@@ -1,4 +1,4 @@
-import { Card, SectionHeader, Tag, StatePill, Button, Input, Table, Label } from '@/components/ui';
+import { Card, SectionHeader, Tag, StatePill, Button, Input, Label } from '@/components/ui';
 
 const mockPatologias = [
   { nombre: 'Fabry', sintomas: 12 },
@@ -54,28 +54,28 @@ export function Catalogo() {
         <Card style={{ flex: '3 1 420px', minWidth: 0 }}>
           <SectionHeader title="Síntomas asociados a Fabry" tag={<Tag variant="bd">2 · BD: síntomas SNOMED por patología</Tag>} />
           <div style={{ overflowX: 'auto' }}>
-            <Table>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
               <thead>
                 <tr>
-                  <th>Código SNOMED</th>
-                  <th>Síntoma</th>
-                  <th>Tipo</th>
-                  <th>Acción</th>
+                  <th style={{ textAlign: 'left', fontWeight: 600, color: '#4A5563', padding: '10px', borderBottom: '1px solid #D9DEDC', background: '#F7F9F8' }}>Código SNOMED</th>
+                  <th style={{ textAlign: 'left', fontWeight: 600, color: '#4A5563', padding: '10px', borderBottom: '1px solid #D9DEDC', background: '#F7F9F8' }}>Síntoma</th>
+                  <th style={{ textAlign: 'left', fontWeight: 600, color: '#4A5563', padding: '10px', borderBottom: '1px solid #D9DEDC', background: '#F7F9F8' }}>Tipo</th>
+                  <th style={{ textAlign: 'left', fontWeight: 600, color: '#4A5563', padding: '10px', borderBottom: '1px solid #D9DEDC', background: '#F7F9F8' }}>Acción</th>
                 </tr>
               </thead>
               <tbody>
                 {mockSintomas.map((item) => (
-                  <tr key={item.codigo}>
-                    <td style={{ fontFamily: 'IBM Plex Mono', monospace }}>{item.codigo}</td>
-                    <td>{item.nombre}</td>
-                    <td>
+                  <tr key={item.codigo} style={{ borderBottom: '1px solid #ECEFEE' }}>
+                    <td style={{ padding: '10px', fontFamily: 'IBM Plex Mono' }}>{item.codigo}</td>
+                    <td style={{ padding: '10px' }}>{item.nombre}</td>
+                    <td style={{ padding: '10px' }}>
                       {item.tipo === 'Cardinal' ? (
                         <StatePill variant="default">{item.tipo}</StatePill>
                       ) : (
                         <StatePill variant="muted">{item.tipo}</StatePill>
                       )}
                     </td>
-                    <td>
+                    <td style={{ padding: '10px' }}>
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <a href="#" style={{ color: '#0F5F63', fontSize: '13px' }}>Editar</a>
                         <span style={{ color: '#4A5563' }}>{' · '}</span>
@@ -85,7 +85,7 @@ export function Catalogo() {
                   </tr>
                 ))}
               </tbody>
-            </Table>
+            </table>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', alignItems: 'end', paddingTop: '6px', borderTop: '1px solid var(--color-divider)' }}>
             <div>

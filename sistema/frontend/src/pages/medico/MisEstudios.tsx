@@ -13,14 +13,12 @@ export function MisEstudios() {
     clearError,
   } = useEstudios();
   const [estudios, setEstudios] = useState<EstudioListOut[]>([]);
-  const [total, setTotal] = useState(0);
 
   useEffect(() => {
     listarEstudios({ estado: filtroEstado || undefined, patologia: filtroPatologia || undefined })
       .then((resultado) => {
         if (resultado) {
           setEstudios(resultado.items);
-          setTotal(resultado.count);
         }
       })
       .catch(() => clearError());
@@ -76,7 +74,7 @@ export function MisEstudios() {
                 header: 'Estado',
                 render: (e) => <StatePill variant={e.estado === 'Informado' ? 'success' : 'default'}>{e.estado}</StatePill>,
               },
-              { key: 'fecha', header: 'Actualizado', render: (e) => e.fecha_actualizacion },
+              { key: 'fecha', header: 'Actualizado', render: (e) => e.fecha_creacion },
               {
                 key: 'actions',
                 header: 'Acciones',

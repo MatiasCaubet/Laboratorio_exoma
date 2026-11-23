@@ -8,7 +8,7 @@
 
 **Skills aplicadas:** `react-feature-ui`, `ninja-react-contract`, `api-error-handling`, `exoma-ux-ui`.
 
-**Estado:** completado (backend), frontend NO VERIFICADO (sin node_modules para typecheck/build)
+**Estado:** completado (backend y frontend). `npm run typecheck` OK, `npm run build` OK. Lint no verificable por out of memory del entorno (no por errores de código).
 
 ## Checklist de pasos
 
