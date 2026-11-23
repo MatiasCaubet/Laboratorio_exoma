@@ -72,3 +72,16 @@ class SetHallazgosSecundariosIn(Schema):
     """Entrada para activar/desactivar solicitud de hallazgos secundarios."""
     id_estudio: int
     solicita_hallazgos_secundarios: bool
+
+
+class SintomaPatologiaOut(Schema):
+    """Síntoma de una Patología con su tipo (cardinal/secundario)."""
+    sctid: str
+    termino_preferido: str
+    tipo: str
+
+
+class ConfigurarSintomasPatologiaIn(Schema):
+    """Entrada para configurar síntomas de una Patología (Gerente médico)."""
+    cardinal: str
+    secundarios: list[str] = []

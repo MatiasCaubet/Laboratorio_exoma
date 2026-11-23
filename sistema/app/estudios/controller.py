@@ -120,3 +120,41 @@ def set_hallazgos_secundarios(request, id_estudio: int, payload: schemas.SetHall
         solicita=payload.solicita_hallazgos_secundarios,
     )
     return _estudio_a_out(estudio)
+
+
+# ---------------------------------------------------------------- Fase 07: catálogo del Gerente médico
+@router.get("/patologias/{id_patologia}/sintomas", response=list[schemas.SintomaPatologiaOut])
+def listar_sintomas_patologia(request, id_patologia: int):
+    """Listar síntomas (cardinal + secundarios) de una Patología. ESC-08/09, S08 I1-I4."""
+    desde_servicio = services.configurar_sintomas_patologia_leer(
+        actor=request.auth,
+        id_patologia=id_patologia,
+    )
+    return [
+        schemas.SintomaPatologiaOut(
+            sctid=s.id_sintoma_id,
+            termino_preferido=s.id_sintoma.termino_preferido,
+            tipo=s.tipo,
+        )
+        for s in desde_servicio
+    ]
+
+
+@router.post("/patologias/{id_patologia}/sintomas", response=list[schemas.SintomaPatologiaOut])
+def configurar_sintomas_patologia_endpoint(request, id_patologia: int,
+                                           payload: schemas.ConfigurarSintomasPatologiaIn):
+    """Configurar síntoma cardinal y secundarios de una Patología. Gerente médico. ESC-08/09."""
+    desde_servicio = services.configurar_sintomas_patologia(
+        actor=request.auth,
+        id_patologia=id_patologia,
+        cardinal=payload.cardinal,
+        secundarios=payload.secundarios,
+    )
+    return [
+        schemas.SintomaPatologiaOut(
+            sctid=s.id_sintoma_id,
+            termino_preferido=s.id_sintoma.termino_preferido,
+            tipo=s.tipo,
+        )
+        for s in desde_servicio
+    ]

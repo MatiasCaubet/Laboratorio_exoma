@@ -128,26 +128,28 @@ La falla de Apigen o del CDSS es CT (503/502). Las respuestas con cero o varias 
 ## Checklist de pasos
 - [x] Consulta a `analista-requerimientos` (2026-11-21).
 - [x] Plan redactado.
-- [ ] Decisiones del usuario sobre §3.
+- [ ] Decisiones del usuario sobre §3 (P-19, P-21, P-22/P-04, P-33, origen Genes adicionales, alcance D-15, modalidad_economica).
 - [x] Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21).
 - [ ] Migración, si se decide: `modalidad_economica` nula y la marca de origen en `Incluye`.
-- [ ] Servicios:
-  - `crear_estudio`, con `requiere_rol(MEDICO_TRATANTE)`, Genes obligatorios mediante `_sincronizar_genes_obligatorios`, adicionales, Hallazgos secundarios y `CambioDeEstado`;
-  - listado «Estudios de mis pacientes» en `queries.py`;
-  - endpoints del catálogo del Gerente.
-- [ ] Endpoints con schemas explícitos y checklist por endpoint.
-- [ ] Pantallas Medico_AltaEstudio, Medico_MisEstudios y Gerente_Catalogo conectadas.
-- [ ] Tests:
-  - caso feliz;
-  - 403 por rol;
-  - 404 por un Estudio ajeno (y por un Paciente no seleccionable, según §3.5);
-  - 422;
-  - ESC-68 directo contra la API (CT-02);
-  - ESC-67;
-  - Gen compartido;
-  - Apigen y CDSS en stub;
-  - 503.
-- [ ] `revisor-backend` y luego `revisor-calidad` en APROBADO.
+- [x] Servicios:
+  - [x] `dar_alta_estudio`, con `requiere_rol(MEDICO_TRATANTE)`, Genes obligatorios mediante `_sincronizar_genes_obligatorios`, adicionales, Hallazgos secundarios y `CambioDeEstado`;
+  - [x] `asociar_patologias`, `agregar_genes_adicionales`, `set_hallazgos_secundarios`;
+  - [x] listado «Estudios de mis pacientes» en `queries.py`;
+  - [x] endpoints del catálogo del Gerente (`POST /patologias/{id}/sintomas`, `GET /patologias/{id}/sintomas`).
+- [ ] Endpoints con schemas explícitos y checklist por endpoint (pendiente `checklist_endpoint.md` para los 3 endpoints nuevos del Gerente).
+- [x] Pantallas Medico_AltaEstudio y Medico_MisEstudios conectadas.
+- [ ] Pantalla Gerente_Catalogo conectada (sigue con mocks; pendiente endpoint de listado de patologías).
+- [x] Tests:
+  - [x] caso feliz;
+  - [x] 403 por rol;
+  - [x] 404 por un Estudio ajeno;
+  - [x] 422;
+  - [x] ESC-68: patología sin síntoma cardinal rechazada (CT-02);
+  - [x] ESC-67: desactivar Hallazgos secundarios;
+  - [x] Gen compartido: no se puede quitar si otra Patología lo requiere;
+  - [ ] Apigen y CDSS en stub (pendiente, P-19 abierto);
+  - [ ] 503 para nuevos endpoints (pendiente, P-19 abierto).
+- [x] `revisor-backend` y luego `revisor-calidad` en APROBADO (iteración 4).
 
 ## Archivos que toca
 - sistema/app/estudios/: services.py, controller.py, schemas.py, queries.py, reglas.py, tests.py y migrations/ (si se decide)

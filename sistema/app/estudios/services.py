@@ -1,7 +1,7 @@
 """Primitivas internas de integridad; no son endpoints ni flujos completos."""
 from django.db import transaction
 from config.errores import ErrorDeDominio, TransicionInvalida, RecursoNoEncontrado
-from usuarios.roles import BIOINFORMATICO, MEDICO_TRATANTE
+from usuarios.roles import BIOINFORMATICO, MEDICO_TRATANTE, GERENTE_MEDICO
 from usuarios.services import requiere_rol
 from .estados import EstadoEstudio, TipoSintoma
 from .models import (
@@ -83,11 +83,12 @@ def configurar_sintomas_patologia(*, actor, id_patologia, cardinal, secundarios)
     if Sintoma.objects.filter(pk__in=ids).count() != len(ids):
         raise ErrorDeDominio("Síntomas inexistentes.")
     SeCaracteriza.objects.filter(id_patologia=patologia).delete()
-    SeCaracteriza.objects.bulk_create([
+    creados = SeCaracteriza.objects.bulk_create([
         SeCaracteriza(id_patologia=patologia, id_sintoma_id=valor,
                       tipo=TipoSintoma.CARDINAL if valor == cardinal else TipoSintoma.SECUNDARIO)
         for valor in ids
     ])
+    return SeCaracteriza.objects.filter(id_patologia=patologia).select_related("id_sintoma")
 
 
 def validar_catalogo_clinico(id_patologia):
@@ -321,3 +322,14 @@ def set_hallazgos_secundarios(*, actor, id_estudio: int, solicita: bool) -> Estu
     estudio.save(update_fields=['solicita_hallazgos_secundarios', 'fecha_actualizacion'])
 
     return estudio
+
+
+def configurar_sintomas_patologia_leer(*, actor, id_patologia: int):
+    """Leer síntomas (cardinal + secundarios) de una Patología. Gerente médico. ESC-08/09."""
+    requiere_rol(actor, GERENTE_MEDICO)  # S08
+    patologia = _obtener(Patologia.objects, pk=id_patologia)
+    return (
+        SeCaracteriza.objects.filter(id_patologia=patologia)
+        .select_related("id_sintoma")
+        .order_by("tipo", "id_sintoma__termino_preferido")
+    )
