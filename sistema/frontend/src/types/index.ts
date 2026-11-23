@@ -524,3 +524,49 @@ export interface PagoPayload {
 export interface PagoConCuponPayload {
   cupon_codigo: string;
 }
+
+// ============================================================
+// Feature 07: Estudios
+// ============================================================
+
+export interface AltaEstudioPayload {
+  id_paciente: number;
+  patologias: number[];
+  genes_adicionales?: number[];
+  solicita_hallazgos_secundarios?: boolean;
+}
+
+export interface EstudioOut {
+  id_estudio: number;
+  estado: string;
+  solicita_hallazgos_secundarios: boolean;
+  modalidad_economica: string;
+  fecha_creacion: string;
+  fecha_actualizacion: string;
+  id_paciente: number;
+  id_usuario: number;
+  patologias: string[];
+  genes_adicionales: number[];
+  cantidad_genes: number;
+}
+
+export interface EstudioListOut {
+  id_estudio: number;
+  estado: string;
+  fecha_creacion: string;
+  id_paciente: number;
+  patologias: string[];
+  cantidad_genes: number;
+  solicita_hallazgos_secundarios: boolean;
+  modalidad_economica: string | null;
+}
+
+export interface PatologiaOut {
+  id_patologia: number;
+  nombre: string;
+}
+
+export interface GenOut {
+  id_gen: number;
+  nombre: string;
+}

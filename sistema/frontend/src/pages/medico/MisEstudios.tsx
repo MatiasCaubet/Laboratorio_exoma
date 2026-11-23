@@ -1,67 +1,93 @@
+import { useEffect, useState } from 'react';
 import { Card, SectionHeader, Table, Tag, StatePill, Button, Input } from '@/components/ui';
-
-const mockEstudios = [
-  { id: 'EST-0001', paciente: 'Fernández, Lucía', patologias: 'Fabry', genes: 7, hallazgos: 'Sí', estado: 'Informado', fecha: '15/03/2024' },
-  { id: 'EST-0002', paciente: 'Rojas, Mateo', patologias: 'Pompe', genes: 4, hallazgos: 'No', estado: 'En análisis de un bioinformático', fecha: '20/03/2024' },
-  { id: 'EST-0003', paciente: 'García, Sofía', patologias: 'Gaucher', genes: 5, hallazgos: 'Sí', estado: 'Datos crudos recibidos', fecha: '10/03/2024' },
-  { id: 'EST-0004', paciente: 'López, Diego', patologias: 'ASMD', genes: 6, hallazgos: 'No', estado: 'Por pagar', fecha: '05/03/2024' },
-  { id: 'EST-0005', paciente: 'Martínez, Ana', patologias: 'Mucopolisacaridosis I', genes: 8, hallazgos: 'Sí', estado: 'Turno sacado', fecha: '01/03/2024' },
-];
+import { useEstudios } from '@/hooks/useEstudios';
+import type { EstudioListOut } from '@/types';
 
 export function MisEstudios() {
+  const [filtroEstado, setFiltroEstado] = useState<string>('');
+  const [filtroPatologia, setFiltroPatologia] = useState<string>('');
+  const {
+    listarEstudios,
+    loading,
+    error,
+    clearError,
+  } = useEstudios();
+  const [estudios, setEstudios] = useState<EstudioListOut[]>([]);
+
+  useEffect(() => {
+    listarEstudios({ estado: filtroEstado || undefined, patologia: filtroPatologia || undefined })
+      .then((resultado) => {
+        if (resultado) {
+          setEstudios(resultado.items);
+        }
+      })
+      .catch(() => clearError());
+  }, [listarEstudios, filtroEstado, filtroPatologia, clearError]);
+
   return (
     <div>
       <div className="page-header">
         <h1 className="page-title">Estudios de mis pacientes</h1>
-        <p className="page-subtitle">Seguimiento de estudios solicitados. D-15: acceso a estudios propios.</p>
+        <p className="page-subtitle">Estado de trazabilidad de cada estudio solicitado, con su informe cuando está disponible. D-15: acceso a estudios propios.</p>
       </div>
+
+      {error && <div style={{ color: '#8F3E07', padding: '0 20px 12px' }}>{error}</div>}
 
       <Card>
         <SectionHeader
           title="Filtros"
           actions={
             <div style={{ display: 'flex', gap: '8px' }}>
-              <Input placeholder="Buscar por paciente, estudio, patología..." style={{ width: '300px' }} />
-              <Input placeholder="Estado" style={{ width: '200px' }} />
+              <Input placeholder="Buscar por patología..." value={filtroPatologia} onChange={(e) => setFiltroPatologia(e.target.value)} style={{ width: '300px' }} />
+              <select
+                value={filtroEstado}
+                onChange={(e) => setFiltroEstado(e.target.value)}
+                className="in"
+                style={{ width: '200px' }}
+              >
+                <option value="">Todos</option>
+                <option value="Creado">Creado</option>
+                <option value="Por pagar">Por pagar</option>
+                <option value="Pendiente de autorización">Pendiente de autorización</option>
+                <option value="Turno sacado">Turno sacado</option>
+                <option value="Listo para retirar">Listo para retirar</option>
+                <option value="En viaje a la Facility de secuenciación">En viaje a la Facility de secuenciación</option>
+                <option value="Siendo procesado en la Facility de secuenciación">Siendo procesado en la Facility de secuenciación</option>
+                <option value="Datos crudos recibidos desde la Facility de secuenciación">Datos crudos recibidos desde la Facility de secuenciación</option>
+                <option value="En análisis de un bioinformático">En análisis de un bioinformático</option>
+                <option value="Informado">Informado</option>
+              </select>
+              <Button variant="primary" type="button" onClick={() => {}}>Filtrar</Button>
             </div>
           }
         />
-        <Table
-          columns={[
-            { key: 'id', header: 'Estudio' },
-            { key: 'paciente', header: 'Paciente' },
-            { key: 'patologias', header: 'Patologías' },
-            { key: 'genes', header: 'Genes' },
-            { key: 'hallazgos', header: 'Hallazgos secundarios' },
-            {
-              key: 'estado',
-              header: 'Estado',
-              render: (item) => (
-                <StatePill variant={item.estado === 'Informado' ? 'success' : 'default'}>
-                  {item.estado}
-                </StatePill>
-              ),
-            },
-            {
-              key: 'actions',
-              header: 'Acciones',
-              render: (item) => (
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  {item.estado === 'Informado' && (
-                    <Button size="sm" variant="secondary">Ver informe</Button>
-                  )}
-                  {item.estado === 'En análisis de un bioinformático' && (
-                    <Button size="sm" variant="secondary">Ver progreso</Button>
-                  )}
-                  <Button size="sm" variant="secondary">Ver detalle</Button>
-                </div>
-              ),
-            },
-          ]}
-          data={mockEstudios}
-          keyExtractor={(item) => item.id}
-          emptyMessage="No hay estudios registrados"
-        />
+        {loading ? (
+          <p style={{ padding: '0 20px 20px' }} aria-live="polite">Cargando…</p>
+        ) : (
+          <Table<EstudioListOut>
+            columns={[
+              { key: 'id', header: 'Estudio', render: (e) => `[EST-${String(e.id_estudio).padStart(4, '0')}]` },
+              { key: 'paciente', header: 'Paciente', render: (e) => String(e.id_paciente) },
+              { key: 'patologias', header: 'Patologías', render: (e) => e.patologias.join(', ') || '—' },
+              {
+                key: 'estado',
+                header: 'Estado',
+                render: (e) => <StatePill variant={e.estado === 'Informado' ? 'success' : 'default'}>{e.estado}</StatePill>,
+              },
+              { key: 'fecha', header: 'Actualizado', render: (e) => e.fecha_creacion },
+              {
+                key: 'actions',
+                header: 'Acciones',
+                render: () => (
+                  <Button size="sm" variant="secondary" type="button">Ver detalle</Button>
+                ),
+              },
+            ]}
+            data={estudios}
+            keyExtractor={(item) => String(item.id_estudio)}
+            emptyMessage="No hay estudios registrados"
+          />
+        )}
       </Card>
 
       <Card>

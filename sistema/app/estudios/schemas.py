@@ -4,6 +4,39 @@ from ninja import Schema
 class EstudioOut(Schema):
     id_estudio: int
     estado: str
+    solicita_hallazgos_secundarios: bool
+    modalidad_economica: str
+    fecha_creacion: str
+    fecha_actualizacion: str
+    id_paciente: int
+    id_usuario: int
+    patologias: list[str] = []
+    genes_adicionales: list[int] = []
+    cantidad_genes: int = 0
+
+
+class EstudioListOut(Schema):
+    id_estudio: int
+    estado: str
+    fecha_creacion: str
+    id_paciente: int
+    patologias: list[str] = []
+    cantidad_genes: int = 0
+    solicita_hallazgos_secundarios: bool = False
+    modalidad_economica: str | None = None
+
+
+class AltaEstudioIn(Schema):
+    """Entrada de alta de estudio. Solo campos que el cliente puede fijar.
+
+    Sin estado ni fechas de auditoría (D-21). Sin mínimo de síntomas en el schema:
+    depende de V01/P-01, se valida en el servicio (django-ninja-api §4 regla 4).
+    """
+
+    id_paciente: int
+    patologias: list[int]
+    genes_adicionales: list[int] = []
+    solicita_hallazgos_secundarios: bool = False
 
 
 class SintomaCandidatoOut(Schema):
@@ -20,4 +53,22 @@ class SintomaCandidatoOut(Schema):
 class BusquedaSintomasOut(Schema):
     publicacion: str | None
     resultados: list[SintomaCandidatoOut]
-    simulado: bool          # skill django-ninja-api §11: la marca de simulado llega al frontend
+    simulado: bool  # skill django-ninja-api §11: la marca de simulado llega al frontend
+
+
+class AsociarPatologiasIn(Schema):
+    """Entrada para asociar patologías a un estudio existente."""
+    id_estudio: int
+    patologias: list[int]
+
+
+class AgregarGenesAdicionalesIn(Schema):
+    """Entrada para agregar genes adicionales a un estudio existente."""
+    id_estudio: int
+    genes: list[int]
+
+
+class SetHallazgosSecundariosIn(Schema):
+    """Entrada para activar/desactivar solicitud de hallazgos secundarios."""
+    id_estudio: int
+    solicita_hallazgos_secundarios: bool
