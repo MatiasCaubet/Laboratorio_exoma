@@ -180,3 +180,19 @@ MAILERS = {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
     },
 }
+
+# Mercado Pago
+MERCADOPAGO_ACCESS_TOKEN = os.getenv('MERCADOPAGO_ACCESS_TOKEN', '')
+MERCADOPAGO_SANDBOX = os.getenv('MERCADOPAGO_SANDBOX', 'true').lower() == 'true'
+MERCADOPAGO_USD_ARS_RATE = os.getenv('MERCADOPAGO_USD_ARS_RATE', '1000')
+MERCADOPAGO_WEBHOOK_SECRET = os.getenv('MERCADOPAGO_WEBHOOK_SECRET', '')
+MERCADOPAGO_CUOTAS_MAX = int(os.getenv('MERCADOPAGO_CUOTAS_MAX', '12'))
+
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')
+MERCADOPAGO_WEBHOOK_URL = os.getenv('MERCADOPAGO_WEBHOOK_URL', '')
+
+# ARCA
+ARCA_ENV = os.getenv('ARCA_ENV', 'homologacion')
+ARCA_CUIT = os.getenv('ARCA_CUIT', '')
+ARCA_CERT_PATH = os.getenv('ARCA_CERT_PATH', '')
+ARCA_KEY_PATH = os.getenv('ARCA_KEY_PATH', '')

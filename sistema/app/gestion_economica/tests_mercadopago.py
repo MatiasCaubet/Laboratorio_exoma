@@ -182,7 +182,7 @@ class MercadoPagoWebhookTests(TestCase):
 
         # Pago creado
         pago = Pago.objects.get(id_estudio=self.estudio)
-        self.assertEqual(pago.importe, Decimal('500000'))
+        self.assertEqual(pago.importe, Decimal('500'))
         self.assertEqual(pago.origen, 'mercadopago')
 
         # RegistroFinanciero creado (via _registrar_pago)
@@ -299,7 +299,7 @@ class MercadoPagoARCAResilienceTests(TestCase):
 
         # Pago creado y confirmado
         pago = Pago.objects.get(id_estudio=self.estudio)
-        self.assertEqual(pago.importe, Decimal('500000'))
+        self.assertEqual(pago.importe, Decimal('500'))
 
         # RegistroFinanciero creado (no revertido)
         from gestion_economica.models import RegistroFinanciero

@@ -5,6 +5,7 @@ from usuarios.controller import router as usuarios_router
 from pacientes.controller import router as pacientes_router
 from estudios.controller import router as estudios_router, sintomas_router
 from gestion_economica.controller import router as gestion_economica_router
+from gestion_economica.controller import webhook_router as gestion_economica_webhook_router
 from extracciones.controller import router as extracciones_router
 from logistica.controller import router as logistica_router
 from resultados.controller import router as resultados_router
@@ -44,6 +45,7 @@ api.add_router("/usuarios/", usuarios_router)
 api.add_router("/pacientes/", pacientes_router)
 api.add_router("/estudios/", estudios_router)
 api.add_router("/gestion-economica/", gestion_economica_router)
+api.add_router("/gestion-economica/", gestion_economica_webhook_router)
 api.add_router("/extracciones/", extracciones_router)
 api.add_router("/logistica/", logistica_router)
 api.add_router("/resultados/", resultados_router)

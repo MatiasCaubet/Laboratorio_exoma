@@ -1,9 +1,27 @@
 from ninja import Schema
+from typing import Optional
+from datetime import date
 
 
 class EstudioOut(Schema):
     id_estudio: int
     estado: str
+
+
+class EstudioListOut(Schema):
+    id: int
+    paciente: str
+    patologias: str
+    genes: int
+    hallazgos: str
+    estado: str
+
+
+class EstudioPageOut(Schema):
+    items: list[EstudioListOut]
+    count: int
+    page: int
+    page_size: int
 
 
 class SintomaCandidatoOut(Schema):

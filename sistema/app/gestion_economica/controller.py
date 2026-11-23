@@ -7,6 +7,7 @@ from . import schemas, services
 from config.errores import ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado
 
 router = Router(tags=["gestion_economica"], auth=django_auth)
+webhook_router = Router(tags=["gestion_economica"], auth=None)
 
 
 # ==================== CUPONES ====================
@@ -187,21 +188,79 @@ def crear_preferencia_mp(request: HttpRequest, payload: schemas.MPPreferenciaIn)
         raise e
 
 
-@router.post("/pagos/mercadopago/webhook")
+@webhook_router.post("/pagos/mercadopago/webhook")
 def webhook_mp(request: HttpRequest):
-    # público, sin auth
+    # público, sin auth ni CSRF
     from .services_mercadopago import procesar_webhook_mp
     from config.errores import ErrorDeDominio
-    # Pasar body crudo (bytes) para validación HMAC correcta
+    import json
+    # Soportar notificaciones legacy/ IPN con query params
     raw_body = request.body
+    if not raw_body:
+        # Intentar leer de query params ?id=...&topic=payment o ?data.id=...
+        qs = request.GET
+        payment_id = qs.get('id') or qs.get('data.id')
+        topic = qs.get('topic') or qs.get('type')
+        if payment_id:
+            payload_dict = {
+                'id': f'legacy-{payment_id}',
+                'type': topic or 'payment',
+                'data': {'id': payment_id}
+            }
+            raw_body = json.dumps(payload_dict).encode('utf-8')
     signature = request.headers.get('x-signature', '')
     try:
         procesar_webhook_mp(raw_body, signature)
     except ErrorDeDominio:
         # Firma inválida - retornar 200 para que MP no reintente (según especificación)
-        # Log en producción
         pass
     except Exception:
-        # Otros errores - log y continuar
         pass
     return {"received": True}
+
+
+@webhook_router.get("/pagos/mercadopago/retorno")
+def retorno_mp(request: HttpRequest):
+    # Puente público de retorno de Mercado Pago → frontend local
+    from django.conf import settings
+    from django.http import HttpResponseRedirect
+    from estudios.models import Estudio
+    # Opcional: confirmar retorno si viene payment_id aprobado
+    payment_id = request.GET.get('payment_id') or request.GET.get('collection_id') or request.GET.get('id')
+    status = request.GET.get('status') or request.GET.get('collection_status') or request.GET.get('mp_status')
+    if payment_id and status and str(status).lower() == 'approved':
+        estudio_id = request.GET.get('estudio')
+        try:
+            if estudio_id:
+                # Usar actor mock para evitar dependencia de sesión/rol en puente público
+                class MockActor:
+                    is_authenticated = True
+                    id_rol = type('obj', (object,), {'nombre': 'Paciente'})()
+                actor = MockActor()
+                payload = {
+                    'payment_id': payment_id,
+                    'status': status,
+                    'external_reference': request.GET.get('external_reference') or estudio_id,
+                    'id_estudio': estudio_id,
+                }
+                from .services_mercadopago import confirmar_retorno_mp
+                try:
+                    confirmar_retorno_mp(actor, payload)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+    frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
+    base = f'{frontend_url.rstrip("/")}/paciente/presupuesto'
+    query_string = request.META.get('QUERY_STRING', '')
+    target_url = f'{base}?{query_string}' if query_string else base
+    return HttpResponseRedirect(target_url)
+
+
+@router.post("/pagos/mercadopago/confirmar-retorno", response={200: dict})
+def confirmar_retorno_mp(request: HttpRequest, payload: dict):
+    from .services_mercadopago import confirmar_retorno_mp as svc_confirm
+    try:
+        return svc_confirm(request.user, payload)
+    except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
+        raise e

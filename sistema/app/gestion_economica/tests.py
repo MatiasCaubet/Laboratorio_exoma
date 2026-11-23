@@ -288,7 +288,7 @@ class AutorizacionTests(TestCase):
 
         filtradas = listar_autorizaciones(self.admin, id_estudio=e1.id_estudio)
         self.assertEqual(len(filtradas), 1)
-        self.assertEqual(filtradas[0].id_estudio_id, e1.id_estudio)
+        self.assertEqual(filtradas[0]['id_estudio'], e1.id_estudio)
 
 
 class PagoTests(TestCase):
@@ -589,7 +589,7 @@ class PagoTests(TestCase):
         pagos_servicio = obtener_pagos_estudio(self.admin, e.id_estudio)
         self.assertEqual(len(pagos_servicio), 2)
         # Más reciente primero
-        self.assertEqual(pagos_servicio[0].id_pago, result2['id_pago'])
+        self.assertEqual(pagos_servicio[0]['id_pago'], result2['id_pago'])
 
 
 class CuponesServicesTests(TestCase):
@@ -792,3 +792,60 @@ class CuponesServicesTests(TestCase):
         medico = usuario('medico_test2', rol=MEDICO_TRATANTE)
         with self.assertRaises(PermisoDenegado):
             obtener_cupon_asignado_paciente(medico)
+
+
+class MercadoPagoWebhookCSRFTests(TestCase):
+    def test_webhook_no_csrf(self):
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        payload = {
+            'id': 'evt_test',
+            'type': 'payment',
+            'data': {'id': 'PAY-123'}
+        }
+        import json
+        response = client.post(
+            '/api/gestion-economica/pagos/mercadopago/webhook',
+            data=json.dumps(payload),
+            content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json().get('received'), True)
+
+
+class MPInstalmentsTests(TestCase):
+    def test_obtener_pagos_estudio_refleja_cuotas_mp(self):
+        from unittest.mock import MagicMock, patch
+        from .models import MPPreference, Pago
+        from .services_mercadopago import confirmar_retorno_mp
+        e = estudio()
+        actor = e.id_paciente.id_usuario
+        pref = MPPreference.objects.create(
+            id_estudio=e,
+            preference_id='pref_123',
+            init_point='https://example.com',
+            cuotas=1,
+            importe_neto_usd=Decimal('500'),
+            importe_neto_ars=Decimal('500000'),
+            cotizacion_usd_ars=Decimal('1000'),
+            estado='pendiente',
+        )
+        Pago.objects.create(importe=Decimal('500'), origen='mercadopago', id_estudio=e)
+
+        mock_cliente = MagicMock()
+        mock_cliente.consultar_pago.return_value = {
+            'status': 'approved',
+            'installments': 3,
+            'external_reference': pref.preference_id,
+        }
+        with patch('gestion_economica.services_mercadopago.obtener_cliente_mp', return_value=mock_cliente):
+            confirmar_retorno_mp(actor, {'payment_id': 'pay_999', 'external_reference': pref.preference_id})
+
+        pref.refresh_from_db()
+        self.assertEqual(pref.cuotas, 3)
+        self.assertEqual(pref.estado, 'aprobado')
+
+        pagos = obtener_pagos_estudio(actor, e.id_estudio)
+        self.assertTrue(len(pagos) >= 1)
+        self.assertEqual(pagos[0]['cuotas_totales'], 3)
+        self.assertAlmostEqual(pagos[0]['monto_por_cuota'], float(500 / 3), places=2)
