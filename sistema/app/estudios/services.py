@@ -225,3 +225,99 @@ def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
         )
 
     return estudio
+
+
+# ---------------------------------------------------------------- Fase 07: servicios opcionales de gestión de estudio
+
+@transaction.atomic
+def asociar_patologias(*, actor, id_estudio: int, patologias: list[int]) -> Estudio:
+    """V02 / ESC-06: asocia patologías a un estudio existente en estado Creado.
+
+    Reglas:
+    - Solo Médico tratante (R-01, S02 I2).
+    - El estudio debe estar en estado Creado (D-12, CT-02).
+    - Re-sincroniza genes obligatorios de las patologías asociadas.
+    """
+    requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
+
+    estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
+    if estudio.estado != EstadoEstudio.CREADO:
+        raise ErrorDeDominio("Solo se pueden asociar patologías a un estudio en estado Creado.")
+
+    patologias = list(dict.fromkeys(patologias))  # sin duplicados, conserva orden
+    if not patologias:
+        raise ErrorDeDominio("Debe indicar al menos una patología.")
+
+    pat_qs = Patologia.objects.filter(pk__in=patologias)
+    if pat_qs.count() != len(patologias):
+        raise ErrorDeDominio("Una o más patologías no existen.")
+
+    # Reemplazar patologías asociadas (Investiga)
+    Investiga.objects.filter(id_estudio=estudio).delete()
+    for id_patologia in patologias:
+        Investiga.objects.create(id_estudio=estudio, id_patologia_id=id_patologia)
+
+    # Re-sincronizar genes obligatorios (D-12, CT-02)
+    _sincronizar_genes_obligatorios(estudio.pk)
+
+    return estudio
+
+
+@transaction.atomic
+def agregar_genes_adicionales(*, actor, id_estudio: int, genes: list[int]) -> Estudio:
+    """V02 / ESC-06: agrega genes adicionales opcionales a un estudio existente.
+
+    Reglas:
+    - Solo Médico tratante (R-01, S02 I2).
+    - Los genes adicionales no pueden ser obligatorios para una patología del estudio (CT-02, D-12).
+    """
+    requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
+
+    estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
+    if estudio.estado != EstadoEstudio.CREADO:
+        raise ErrorDeDominio("Solo se pueden agregar genes adicionales a un estudio en estado Creado.")
+
+    genes = list(dict.fromkeys(genes))  # sin duplicados, conserva orden
+    if not genes:
+        raise ErrorDeDominio("Debe indicar al menos un gen.")
+
+    genes_qs = Gen.objects.filter(pk__in=genes)
+    if genes_qs.count() != len(genes):
+        raise ErrorDeDominio("Uno o más genes no existen.")
+
+    patologias_del_estudio = Investiga.objects.filter(
+        id_estudio=estudio
+    ).values_list("id_patologia_id", flat=True)
+
+    for id_gen in genes:
+        # Rechazar si el gen es obligatorio para una patología del estudio (CT-02)
+        if SeAsocia.objects.filter(
+            id_patologia_id__in=patologias_del_estudio, id_gen_id=id_gen
+        ).exists():
+            raise ErrorDeDominio(
+                f"El gen {id_gen} es obligatorio para una patología del estudio."
+            )
+        Incluye.objects.get_or_create(
+            id_estudio=estudio, id_gen_id=id_gen,
+            defaults={"agregado_por_medico": True},
+        )
+
+    return estudio
+
+
+@transaction.atomic
+def set_hallazgos_secundarios(*, actor, id_estudio: int, solicita: bool) -> Estudio:
+    """V02 / ESC-06: activa o desactiva la solicitud global de hallazgos secundarios.
+
+    Reglas:
+    - Solo Médico tratante (R-01, S02 I2).
+    - Es una solicitud global del conjunto completo (D-13, O23), no selección individual.
+    - Costo y versión del catálogo siguen pendientes (P-04, P-22).
+    """
+    requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
+
+    estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
+    estudio.solicita_hallazgos_secundarios = solicita
+    estudio.save(update_fields=['solicita_hallazgos_secundarios', 'fecha_actualizacion'])
+
+    return estudio

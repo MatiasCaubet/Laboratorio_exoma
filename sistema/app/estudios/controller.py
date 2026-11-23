@@ -86,3 +86,37 @@ def detalle_estudio(request, id_estudio: int):
     """Detalle de un estudio. 404 si no existe o es ajeno al médico."""
     estudio = queries.estudio_visible_o_404(actor=request.auth, id_estudio=id_estudio)
     return _estudio_a_out(estudio)
+
+
+# ---------------------------------------------------------------- Fase 07: servicios opcionales de gestión de estudio
+@router.post("/{id_estudio}/patologias", response=schemas.EstudioOut)
+def asociar_patologias(request, id_estudio: int, payload: schemas.AsociarPatologiasIn):
+    """Asociar patologías a un estudio existente en estado Creado."""
+    estudio = services.asociar_patologias(
+        actor=request.auth,
+        id_estudio=id_estudio,
+        patologias=payload.patologias,
+    )
+    return _estudio_a_out(estudio)
+
+
+@router.post("/{id_estudio}/genes-adicionales", response=schemas.EstudioOut)
+def agregar_genes_adicionales(request, id_estudio: int, payload: schemas.AgregarGenesAdicionalesIn):
+    """Agregar genes adicionales opcionales a un estudio en estado Creado."""
+    estudio = services.agregar_genes_adicionales(
+        actor=request.auth,
+        id_estudio=id_estudio,
+        genes=payload.genes,
+    )
+    return _estudio_a_out(estudio)
+
+
+@router.patch("/{id_estudio}/hallazgos-secundarios", response=schemas.EstudioOut)
+def set_hallazgos_secundarios(request, id_estudio: int, payload: schemas.SetHallazgosSecundariosIn):
+    """Activar o desactivar la solicitud global de hallazgos secundarios."""
+    estudio = services.set_hallazgos_secundarios(
+        actor=request.auth,
+        id_estudio=id_estudio,
+        solicita=payload.solicita_hallazgos_secundarios,
+    )
+    return _estudio_a_out(estudio)

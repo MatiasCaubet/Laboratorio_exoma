@@ -287,3 +287,131 @@ class DarAltaEstudioApiTests(TestCase):
         # El médico autenticado no debe ver el estudio de otro (404, no 403)
         r = self.client.get(f"/{e.id_estudio}", user=self.medico)
         self.assertEqual(r.status_code, 404)
+
+
+# ---------------------------------------------------------------- Fase 07: tests de servicios opcionales de estudio
+class ServiciosOpcionalesEstudioTests(TestCase):
+    """Tests de servicios opcionales de gestión de estudio (Fase 07, ESC-06, D-12, CT-02, D-13, O23)."""
+
+    def setUp(self):
+        self.medico = usuario('medico-opcional')
+        self.paciente_usr = usuario('paciente-opcional', PACIENTE)
+        self.paciente = Paciente.objects.create(
+            id_usuario=self.paciente_usr,
+            fecha_nacimiento=date(2000, 1, 1),
+            resumen_historia_clinica='',
+            tipo_sospecha='Clínica',
+        )
+        self.pat1 = Patologia.objects.create(nombre='Pompe')
+        self.pat2 = Patologia.objects.create(nombre='Fabry')
+        self.gen1 = Gen.objects.create(nombre='GAA')
+        self.gen2 = Gen.objects.create(nombre='GLA')
+        self.gen_ad = Gen.objects.create(nombre='BRCA1')
+        SeAsocia.objects.create(id_patologia=self.pat1, id_gen=self.gen1)
+        SeAsocia.objects.create(id_patologia=self.pat2, id_gen=self.gen2)
+        # Síntoma cardinal requerido por validar_catalogo_clinico (CT-02)
+        sintoma_card = Sintoma.objects.create(sctid='333', termino_preferido='Cardinal test')
+        SeCaracteriza.objects.create(id_patologia=self.pat1, id_sintoma=sintoma_card, tipo=TipoSintoma.CARDINAL)
+        SeCaracteriza.objects.create(id_patologia=self.pat2, id_sintoma=sintoma_card, tipo=TipoSintoma.CARDINAL)
+
+        self.estudio = services.dar_alta_estudio(
+            actor=self.medico,
+            id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk],
+        )
+
+    def test_asociar_patologias_exitoso(self):
+        e = services.asociar_patologias(
+            actor=self.medico,
+            id_estudio=self.estudio.pk,
+            patologias=[self.pat2.pk],
+        )
+        self.assertEqual(
+            Investiga.objects.filter(id_estudio=e, id_patologia=self.pat2).count(), 1
+        )
+        # Genes obligatorios de pat2 sincronizados (D-12, CT-02)
+        self.assertTrue(
+            Incluye.objects.filter(id_estudio=e, id_gen=self.gen2, agregado_por_medico=False).exists()
+        )
+
+    def test_asociar_patologias_estudio_no_creado_rechazado(self):
+        # Cambiar el estudio a un estado distinto de Creado
+        self.estudio.estado = EstadoEstudio.POR_PAGAR
+        self.estudio.save()
+        with self.assertRaises(ErrorDeDominio):
+            services.asociar_patologias(
+                actor=self.medico,
+                id_estudio=self.estudio.pk,
+                patologias=[self.pat2.pk],
+            )
+
+    def test_asociar_patologias_patologia_inexistente_rechazada(self):
+        with self.assertRaises(ErrorDeDominio):
+            services.asociar_patologias(
+                actor=self.medico,
+                id_estudio=self.estudio.pk,
+                patologias=[99999],
+            )
+
+    def test_agregar_genes_adicionales_exitoso(self):
+        e = services.agregar_genes_adicionales(
+            actor=self.medico,
+            id_estudio=self.estudio.pk,
+            genes=[self.gen_ad.pk],
+        )
+        self.assertTrue(
+            Incluye.objects.filter(id_estudio=e, id_gen=self.gen_ad, agregado_por_medico=True).exists()
+        )
+
+    def test_agregar_gen_adicional_obligatorio_rechazado_ct02(self):
+        # gen1 es obligatorio para pat1 (ya asociada al estudio)
+        with self.assertRaises(ErrorDeDominio):
+            services.agregar_genes_adicionales(
+                actor=self.medico,
+                id_estudio=self.estudio.pk,
+                genes=[self.gen1.pk],
+            )
+
+    def test_set_hallazgos_secundarios_activado(self):
+        e = services.set_hallazgos_secundarios(
+            actor=self.medico,
+            id_estudio=self.estudio.pk,
+            solicita=True,
+        )
+        self.assertTrue(e.solicita_hallazgos_secundarios)
+
+    def test_set_hallazgos_secundarios_desactivado(self):
+        # Primero activar
+        services.set_hallazgos_secundarios(
+            actor=self.medico,
+            id_estudio=self.estudio.pk,
+            solicita=True,
+        )
+        # Luego desactivar
+        e = services.set_hallazgos_secundarios(
+            actor=self.medico,
+            id_estudio=self.estudio.pk,
+            solicita=False,
+        )
+        self.assertFalse(e.solicita_hallazgos_secundarios)
+
+    def test_servicios_opcionales_rol_no_medico_rechazado(self):
+        otro_usr = usuario('otro-opcional', PACIENTE)
+        with self.assertRaises(PermisoDenegado):
+            services.asociar_patologias(
+                actor=otro_usr,
+                id_estudio=self.estudio.pk,
+                patologias=[self.pat2.pk],
+            )
+        with self.assertRaises(PermisoDenegado):
+            services.agregar_genes_adicionales(
+                actor=otro_usr,
+                id_estudio=self.estudio.pk,
+                genes=[self.gen_ad.pk],
+            )
+        with self.assertRaises(PermisoDenegado):
+            services.set_hallazgos_secundarios(
+                actor=otro_usr,
+                id_estudio=self.estudio.pk,
+                solicita=True,
+            )

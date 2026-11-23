@@ -24,9 +24,9 @@
   - [x] No valida V01 en este servicio (P-01 abierto: tensión sospecha familiar asintomática).
   - [x] No elimina genes ni patologías: retiro de patología sigue P-21.
   - [x] Comentarios de trazabilidad con ESC-xx, símbolo LEL o D-xx.
-- [ ] `asociar_patologias(*, actor, id_estudio, patologias: list[int])`: solo si estudio en `Creado`; re-sincroniza genes obligatorios.
-- [ ] `agregar_genes_adicionales(*, actor, id_estudio, genes: list[int])`: rechaza si el gen es obligatorio para una patología del estudio (CT-02).
-- [ ] `set_hallazgos_secundarios(*, actor, id_estudio, solicita: bool)`.
+- [x] `asociar_patologias(*, actor, id_estudio, patologias: list[int])`: solo si estudio en `Creado`; re-sincroniza genes obligatorios.
+- [x] `agregar_genes_adicionales(*, actor, id_estudio, genes: list[int])`: rechaza si el gen es obligatorio para una patología del estudio (CT-02).
+- [x] `set_hallazgos_secundarios(*, actor, id_estudio, solicita: bool)`.
 
 ## Archivos que toca
 - `sistema/app/estudios/services.py` (modificar)

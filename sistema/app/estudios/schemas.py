@@ -54,3 +54,21 @@ class BusquedaSintomasOut(Schema):
     publicacion: str | None
     resultados: list[SintomaCandidatoOut]
     simulado: bool  # skill django-ninja-api §11: la marca de simulado llega al frontend
+
+
+class AsociarPatologiasIn(Schema):
+    """Entrada para asociar patologías a un estudio existente."""
+    id_estudio: int
+    patologias: list[int]
+
+
+class AgregarGenesAdicionalesIn(Schema):
+    """Entrada para agregar genes adicionales a un estudio existente."""
+    id_estudio: int
+    genes: list[int]
+
+
+class SetHallazgosSecundariosIn(Schema):
+    """Entrada para activar/desactivar solicitud de hallazgos secundarios."""
+    id_estudio: int
+    solicita_hallazgos_secundarios: bool
