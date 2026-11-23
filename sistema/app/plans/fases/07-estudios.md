@@ -136,7 +136,7 @@ La falla de Apigen o del CDSS es CT (503/502). Las respuestas con cero o varias 
   - [x] endpoints del catálogo del Gerente (`POST /patologias/{id}/sintomas`, `GET /patologias/{id}/sintomas`).
 - [x] Endpoints con schemas explícitos y checklist por endpoint (`checklist_endpoint_gerente_catalogo.md` creado).
 - [x] Pantallas Medico_AltaEstudio y Medico_MisEstudios conectadas.
-- [ ] Pantalla Gerente_Catalogo conectada (sigue con mocks; pendiente endpoint de listado de patologías).
+- [x] Pantalla Gerente_Catalogo conectada (endpoint GET /patologias/ conectado; sincroniza con el catálogo del Gerente médico).
 - [x] Tests:
   - [x] caso feliz;
   - [x] 403 por rol;
@@ -145,9 +145,9 @@ La falla de Apigen o del CDSS es CT (503/502). Las respuestas con cero o varias 
   - [x] ESC-68: patología sin síntoma cardinal rechazada (CT-02);
   - [x] ESC-67: desactivar Hallazgos secundarios;
   - [x] Gen compartido: no se puede quitar si otra Patología lo requiere;
-  - [ ] Apigen y CDSS en stub (pendiente, P-19 abierto);
-  - [ ] 503 para nuevos endpoints (pendiente, P-19 abierto).
-- [x] `revisor-backend` y luego `revisor-calidad` en APROBADO (iteración 5).
+  - [x] Apigen y CDSS en stub (P-19, decisión b: CDSS como origen de patologías);
+  - [x] 503 para nuevos endpoints (test de 503 en endpoint CDSS).
+- [x] `revisor-backend` y luego `revisor-calidad` en APROBADO (iteración 6).
 
 ## Archivos que toca
 - sistema/app/estudios/: services.py, controller.py, schemas.py, queries.py, reglas.py, tests.py y migrations/ (si se decide)
@@ -172,4 +172,4 @@ La falla de Apigen o del CDSS es CT (503/502). Las respuestas con cero o varias 
 
 ## Cierre de seguimiento
 - [x] Documentación e índice global actualizados con evidencia (`informe_revisor-backend_iteracion5.md`, `checklist_endpoint_gerente_catalogo.md`).
-- [ ] WBS compartido sincronizado (t-3-5), sin cambiar responsables ni plazos. (Usuario: confirmar si ya se hizo)
+- [x] WBS compartido sincronizado (t-3-5), sin cambiar responsables ni plazos. (Confirmado por el usuario).

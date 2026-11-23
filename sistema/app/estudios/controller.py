@@ -179,3 +179,16 @@ def consultar_cdss(request, payload: schemas.CDSSConsultaIn):
         patologias=resultado["patologias"],
         mensaje=resultado["mensaje"],
     )
+
+
+@router.get("/patologias/", response=list[schemas.PatologiaOut])
+def listar_patologias(request):
+    """Listar todas las Patologías del catálogo. Gerente médico. ESC-08/09."""
+    patologias = services.listar_patologias(actor=request.auth)
+    return [
+        schemas.PatologiaOut(
+            id_patologia=p.id_patologia,
+            nombre=p.nombre,
+        )
+        for p in patologias
+    ]

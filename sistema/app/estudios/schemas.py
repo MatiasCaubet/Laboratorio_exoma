@@ -98,3 +98,9 @@ class CDSSConsultaOut(Schema):
     estrategia: str | None = None
     patologias: list[dict] = []
     mensaje: str | None = None
+
+
+class PatologiaOut(Schema):
+    """Patología del catálogo (Gerente médico / alta de estudio)."""
+    id_patologia: int
+    nombre: str

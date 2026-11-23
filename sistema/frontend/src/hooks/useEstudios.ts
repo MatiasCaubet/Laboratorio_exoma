@@ -1,10 +1,16 @@
 import { useState, useCallback } from 'react';
-import type { AltaEstudioPayload, EstudioOut, EstudioListOut } from '@/types';
+import type {
+  AltaEstudioPayload,
+  EstudioOut,
+  EstudioListOut,
+  PatologiaOut,
+} from '@/types';
 import {
   darAltaEstudio,
   listarEstudios,
   obtenerEstudio,
   listarSintomas,
+  listarPatologias,
 } from '@/services/estudios';
 import { ApiError } from '@/services/api';
 
@@ -28,6 +34,7 @@ interface UseEstudiosReturn {
     }>;
     simulado: boolean;
   } | null>;
+  listarPatologias: () => Promise<PatologiaOut[] | null>;
   loading: boolean;
   error: string | null;
   clearError: () => void;
@@ -84,11 +91,17 @@ export function useEstudios(): UseEstudiosReturn {
     [handleRequest]
   );
 
+  const listarPatologiasFn = useCallback(
+    () => handleRequest(() => listarPatologias()),
+    [handleRequest]
+  );
+
   return {
     darAltaEstudio: darAltaEstudioFn,
     listarEstudios: listarEstudiosFn,
     obtenerEstudio: obtenerEstudioFn,
     listarSintomas: listarSintomasFn,
+    listarPatologias: listarPatologiasFn,
     loading,
     error,
     clearError,

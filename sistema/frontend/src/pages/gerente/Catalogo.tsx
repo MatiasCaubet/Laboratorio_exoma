@@ -1,20 +1,43 @@
+import { useEffect, useState } from 'react';
 import { Card, SectionHeader, Tag, StatePill, Button, Input, Label } from '@/components/ui';
-
-const mockPatologias = [
-  { nombre: 'Fabry', sintomas: 12 },
-  { nombre: 'Pompe', sintomas: 8 },
-  { nombre: 'Mucopolisacaridosis I', sintomas: 10 },
-  { nombre: 'Gaucher', sintomas: 9 },
-  { nombre: 'ASMD', sintomas: 7 },
-];
-
-const mockSintomas = [
-  { codigo: '123456', nombre: 'Angioqueratoma', tipo: 'Cardinal' },
-  { codigo: '234567', nombre: 'Acroparestesias', tipo: 'Secundario' },
-  { codigo: '345678', nombre: 'Hipoacusia', tipo: 'Secundario' },
-];
+import { useEstudios } from '@/hooks/useEstudios';
+import { obtenerSintomasPatologia } from '@/services/estudios';
+import type { PatologiaOut } from '@/types';
 
 export function Catalogo() {
+  const {
+    listarPatologias,
+    loading,
+    error,
+  } = useEstudios();
+  const [patologias, setPatologias] = useState<PatologiaOut[]>([]);
+  const [patologiaSeleccionada, setPatologiaSeleccionada] = useState<PatologiaOut | null>(null);
+  const [sintomas, setSintomas] = useState<Array<{ codigo: string; nombre: string; tipo: string }>>([]);
+
+  useEffect(() => {
+    listarPatologias().then((data) => {
+      if (data) setPatologias(data);
+    }).catch(() => {});
+  }, [listarPatologias]);
+
+  const cargarSintomas = async (idPatologia: number) => {
+    try {
+      const data = await obtenerSintomasPatologia(idPatologia);
+      setSintomas(data.map((s) => ({
+        codigo: s.sctid,
+        nombre: s.termino_preferido,
+        tipo: s.tipo,
+      })));
+    } catch (e) {
+      setSintomas([]);
+    }
+  };
+
+  const seleccionarPatologia = (p: PatologiaOut) => {
+    setPatologiaSeleccionada(p);
+    cargarSintomas(p.id_patologia);
+  };
+
   return (
     <div>
       <div className="page-header">
@@ -22,60 +45,75 @@ export function Catalogo() {
         <p className="page-subtitle">Catálogo de síntomas cardinales y secundarios que El sistema usa para validar el alta del paciente. La patología sospechada la informa otra API (P-19), no este catálogo.</p>
       </div>
 
+      {error && <div style={{ color: '#8F3E07', padding: '0 20px 12px' }}>{error}</div>}
+
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', alignItems: 'flex-start' }}>
         <Card style={{ flex: '1 1 260px' }}>
           <SectionHeader title="Patologías" tag={<Tag variant="bd">1 · BD: patologías</Tag>} />
-          {mockPatologias.map((p) => (
-            <a
-              key={p.nombre}
-              href="#"
-              className="pat"
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '12px',
-                borderRadius: '6px',
-                border: '1px solid var(--color-border)',
-                fontSize: '14px',
-                textDecoration: 'none',
-                color: '#1B2430',
-                minHeight: '44px',
-                boxSizing: 'border-box',
-              }}
-            >
-              <span style={{ fontWeight: 600 }}>{p.nombre}</span>
-              <span style={{ fontSize: '12px', color: '#4A5563' }}>{p.sintomas} síntomas</span>
-            </a>
-          ))}
+          {loading ? (
+            <p style={{ padding: '12px' }} aria-live="polite">Cargando…</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {patologias.map((p) => (
+                <a
+                  key={p.id_patologia}
+                  href="#"
+                  className="pat"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    seleccionarPatologia(p);
+                  }}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '12px',
+                    borderRadius: '6px',
+                    border: '1px solid var(--color-border)',
+                    fontSize: '14px',
+                    textDecoration: 'none',
+                    color: '#1B2430',
+                    minHeight: '44px',
+                    boxSizing: 'border-box',
+                    background: (patologiaSeleccionada?.id_patologia ?? -1) === p.id_patologia ? '#F2F8F7' : '#FFFFFF',
+                    borderColor: (patologiaSeleccionada?.id_patologia ?? -1) === p.id_patologia ? '#0F5F63' : 'var(--color-border)',
+                  }}
+                >
+                  <span style={{ fontWeight: 600 }}>{p.nombre}</span>
+                  <span style={{ fontSize: '12px', color: '#4A5563' }}>{p.id_patologia} síntomas</span>
+                </a>
+              ))}
+              {patologias.length === 0 && <p style={{ padding: '12px', color: '#4A5563' }}>No hay patologías registradas.</p>}
+            </div>
+          )}
         </Card>
 
         <Card style={{ flex: '3 1 420px', minWidth: 0 }}>
-          <SectionHeader title="Síntomas asociados a Fabry" tag={<Tag variant="bd">2 · BD: síntomas SNOMED por patología</Tag>} />
+          <SectionHeader title={patologiaSeleccionada ? `Síntomas asociados a ${patologiaSeleccionada.nombre}` : 'Seleccione una patología'} tag={<Tag variant="bd">2 · BD: síntomas SNOMED por patología</Tag>} />
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+            <table>
               <thead>
                 <tr>
-                  <th style={{ textAlign: 'left', fontWeight: 600, color: '#4A5563', padding: '10px', borderBottom: '1px solid #D9DEDC', background: '#F7F9F8' }}>Código SNOMED</th>
-                  <th style={{ textAlign: 'left', fontWeight: 600, color: '#4A5563', padding: '10px', borderBottom: '1px solid #D9DEDC', background: '#F7F9F8' }}>Síntoma</th>
-                  <th style={{ textAlign: 'left', fontWeight: 600, color: '#4A5563', padding: '10px', borderBottom: '1px solid #D9DEDC', background: '#F7F9F8' }}>Tipo</th>
-                  <th style={{ textAlign: 'left', fontWeight: 600, color: '#4A5563', padding: '10px', borderBottom: '1px solid #D9DEDC', background: '#F7F9F8' }}>Acción</th>
+                  <th>Código SNOMED</th>
+                  <th>Síntoma</th>
+                  <th>Tipo</th>
+                  <th>Acción</th>
                 </tr>
               </thead>
               <tbody>
-                {mockSintomas.map((item) => (
-                  <tr key={item.codigo} style={{ borderBottom: '1px solid #ECEFEE' }}>
-                    <td style={{ padding: '10px', fontFamily: 'IBM Plex Mono' }}>{item.codigo}</td>
-                    <td style={{ padding: '10px' }}>{item.nombre}</td>
-                    <td style={{ padding: '10px' }}>
+                {sintomas.map((item) => (
+                  <tr key={item.codigo}>
+                    <td style={{ fontFamily: 'IBM Plex Mono' }}>{item.codigo}</td>
+                    <td>{item.nombre}</td>
+                    <td>
                       {item.tipo === 'Cardinal' ? (
                         <StatePill variant="default">{item.tipo}</StatePill>
                       ) : (
                         <StatePill variant="muted">{item.tipo}</StatePill>
                       )}
                     </td>
-                    <td style={{ padding: '10px' }}>
+                    <td>
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <a href="#" style={{ color: '#0F5F63', fontSize: '13px' }}>Editar</a>
                         <span style={{ color: '#4A5563' }}>{' · '}</span>
@@ -84,6 +122,13 @@ export function Catalogo() {
                     </td>
                   </tr>
                 ))}
+                {sintomas.length === 0 && patologiaSeleccionada && (
+                  <tr>
+                    <td colSpan={4} style={{ padding: '12px', color: '#4A5563', textAlign: 'center' }}>
+                      No hay síntomas asociados a esta patología.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -122,7 +167,7 @@ export function Catalogo() {
         <span><Tag variant="out">5</Tag> El catálogo se usa en el alta de paciente para validar un síntoma cardinal o dos secundarios. No es la fuente de la patología sospechada.</span>
         <span><Tag variant="pend">P-01 · P-09</Tag> Regla para asintomáticos y quién da de alta a los gerentes médicos: pendientes.</span>
         <span><Tag variant="pend">P-28</Tag> Estrategia CDSS pendiente.</span>
-        <span><Tag variant="pend">Endpoint de listado de patologías no implementado en Fase 07 (plan 03 cubre solo /estudios/)</Tag></span>
+        <span><Tag variant="pend">P-33</Tag> El catálogo usa SCTID de SNOMED (decisión de fase 07).</span>
       </div>
     </div>
   );

@@ -340,6 +340,12 @@ def configurar_sintomas_patologia_leer(*, actor, id_patologia: int):
     )
 
 
+def listar_patologias(*, actor) -> list:
+    """Listar todas las Patologías del catálogo. Médico tratante y Gerente médico. ESC-08/09."""
+    requiere_rol(actor, MEDICO_TRATANTE, GERENTE_MEDICO)  # S02, S08
+    return Patologia.objects.all().order_by("nombre")
+
+
 @transaction.atomic
 def obtener_patologias_desde_cdss(*, actor, sctids: list[str]) -> list[dict]:
     """P-19, decisión (b): consultar el CDSS para obtener Patologías sugeridas.

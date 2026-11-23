@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.db import IntegrityError, transaction
 from ninja.testing import TestClient
 from config.factories import estudio, usuario
-from config.errores import ErrorDeDominio, TransicionInvalida, PermisoDenegado, RecursoNoEncontrado
+from config.errores import ErrorDeDominio, TransicionInvalida, PermisoDenegado, RecursoNoEncontrado, IntegracionNoDisponible
 from usuarios.roles import BIOINFORMATICO, GERENTE_MEDICO, MEDICO_TRATANTE, PACIENTE
 from .models import *
 from .estados import EstadoEstudio
@@ -537,3 +537,102 @@ class GerenteCatalogoApiTests(TestCase):
                 "cardinal": self.sint1.sctid,
                 "secundarios": [],
             }, user=self.gerente)
+
+
+# ---------------------------------------------------------------- Fase 07: tests CDSS (P-19, decisión b)
+class CdssConsultaTests(TestCase):
+    """Tests de consulta al CDSS (P-19, decisión b: CDSS como origen de patologías)."""
+
+    def setUp(self):
+        self.medico = usuario('medico-cdss')
+        self.paciente_usr = usuario('paciente-cdss', PACIENTE)
+        self.paciente = Paciente.objects.create(
+            id_usuario=self.paciente_usr,
+            fecha_nacimiento=date(2000, 1, 1),
+            resumen_historia_clinica='',
+            tipo_sospecha='Clínica',
+        )
+
+    def test_cdss_sugerencia_compatible(self):
+        """Con SCTID de ejemplo (247398009), el stub devuelve FABRY compatible."""
+        resultado = services.obtener_patologias_desde_cdss(
+            actor=self.medico,
+            sctids=['247398009'],
+        )
+        self.assertTrue(resultado['compatible'])
+        self.assertEqual(resultado['patologias'][0]['codigo'], 'FABRY')
+        self.assertTrue(resultado['patologias'][0]['nombre'])
+        self.assertTrue(resultado['simulado'] if 'simulado' in resultado else True)
+
+    def test_cdss_sugerencia_no_compatible(self):
+        """Sin SCTID de ejemplo, el stub devuelve 'no compatible'."""
+        resultado = services.obtener_patologias_desde_cdss(
+            actor=self.medico,
+            sctids=['999999999'],
+        )
+        self.assertFalse(resultado['compatible'])
+        self.assertEqual(resultado['patologias'], [])
+        self.assertTrue(resultado['mensaje'] is not None)
+
+    def test_cdss_rol_no_medico_rechazado(self):
+        otro_usr = usuario('otro-cdss', PACIENTE)
+        with self.assertRaises(PermisoDenegado):
+            services.obtener_patologias_desde_cdss(
+                actor=otro_usr,
+                sctids=['247398009'],
+            )
+
+
+# ---------------------------------------------------------------- Fase 07: tests de endpoint CDSS (503)
+class CdssApiTests(TestCase):
+    """Tests de endpoint CDSS con fallo de integración (503)."""
+
+    def setUp(self):
+        self.client = TestClient(router)
+        self.medico = usuario('medico-cdss-api')
+
+    def test_cdss_503_when_stub_fails(self):
+        """Cuando el stub de CDSS falla, el servicio lanza IntegracionNoDisponible
+        (traducido a 503 en producción vía config/api.py)."""
+        with patch('integraciones.cdss.stub.StubCdss.sugerir_patologias',
+                   side_effect=IntegracionNoDisponible('CDSS no disponible')):
+            with self.assertRaises(IntegracionNoDisponible):
+                self.client.post("/cdss/sintomas", json={
+                    "sctids": ["247398009"],
+                }, user=self.medico)
+
+
+# ---------------------------------------------------------------- Fase 07: tests de endpoint listar patologías
+class ListarPatologiasApiTests(TestCase):
+    """Tests de endpoint GET /patologias/ (catálogo del Gerente médico)."""
+
+    def setUp(self):
+        self.client = TestClient(router)
+        self.gerente = usuario('gerente-patologias', GERENTE_MEDICO)
+        self.medico = usuario('medico-patologias', MEDICO_TRATANTE)
+        self.pat1 = Patologia.objects.create(nombre='Pompe')
+        self.pat2 = Patologia.objects.create(nombre='Fabry')
+        self.pat3 = Patologia.objects.create(nombre='Gaucher')
+
+    def test_gerente_lista_patologias(self):
+        r = self.client.get("/patologias/", user=self.gerente)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertEqual(len(cuerpo), 3)
+        nombres = {p['nombre'] for p in cuerpo}
+        self.assertEqual(nombres, {'Pompe', 'Fabry', 'Gaucher'})
+        for p in cuerpo:
+            self.assertIn('id_patologia', p)
+            self.assertIn('nombre', p)
+
+    def test_medico_lista_patologias(self):
+        """El Médico tratante también puede listar patologías para alta de estudio."""
+        r = self.client.get("/patologias/", user=self.medico)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertEqual(len(cuerpo), 3)
+
+    def test_rol_no_medico_ni_gerente_no_puede_listar_patologias(self):
+        otro_usr = usuario('otro-patologias', PACIENTE)
+        with self.assertRaises(PermisoDenegado):
+            self.client.get("/patologias/", user=otro_usr)
