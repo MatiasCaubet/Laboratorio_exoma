@@ -158,3 +158,24 @@ def configurar_sintomas_patologia_endpoint(request, id_patologia: int,
         )
         for s in desde_servicio
     ]
+
+
+# ---------------------------------------------------------------- Fase 07: consulta CDSS (P-19, decisión (b))
+@router.post("/cdss/sintomas", response=schemas.CDSSConsultaOut)
+def consultar_cdss(request, payload: schemas.CDSSConsultaIn):
+    """Consultar el CDSS con sctids de síntomas para obtener Patologías sugeridas.
+
+    P-19, decisión (b): el Médico tratante consulta el CDSS con los síntomas del
+    paciente y el sistema usa las Patologías sugeridas para dar de alta el Estudio.
+    Cero, una o varias coincidencias se devuelven tal cual, sin elegir (P-19).
+    """
+    resultado = services.obtener_patologias_desde_cdss(
+        actor=request.auth,
+        sctids=payload.sctids,
+    )
+    return schemas.CDSSConsultaOut(
+        compatible=resultado["compatible"],
+        estrategia=resultado["estrategia"],
+        patologias=resultado["patologias"],
+        mensaje=resultado["mensaje"],
+    )

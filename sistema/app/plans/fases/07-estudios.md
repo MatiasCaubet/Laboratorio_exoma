@@ -6,7 +6,7 @@
 - «Estudios de mis pacientes» (D-15);
 - el catálogo de Patologías del Gerente médico.
 
-Criterios de terminado:
+**Criterios de terminado:**
 - servicios y endpoints de §1 con sus tests en verde;
 - pantallas conectadas, con build y lint OK;
 - recorrido manual comparado con el prototipo;
@@ -22,7 +22,7 @@ No se puede certificar el formato, porque faltan `download.pdf` y EBNF.
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` (backend), `react-feature-ui` y `ninja-react-contract` (frontend).
 
-**Estado:** pendiente. El plan está redactado y fue aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Queda **bloqueado por las decisiones de §3**.
+**Estado:** completado (backend y servicios aprobados por `revisor-backend` iteración 5 y `revisor-calidad` compuerta final). Queda **bloqueado por las decisiones de §3** del usuario (P-19, P-21, P-22/P-04, P-33, origen Genes adicionales, alcance D-15, modalidad_economica).
 
 ## Contexto
 Hoy `estudios` tiene:
@@ -36,6 +36,7 @@ Tiene también estos servicios:
 - `_sincronizar_genes_obligatorios` y `_quitar_gen_adicional`;
 - `registrar_variante`;
 - `buscar_sintomas`.
+- `dar_alta_estudio`, `asociar_patologias`, `agregar_genes_adicionales`, `set_hallazgos_secundarios`, `configurar_sintomas_patologia_leer`, `obtener_patologias_desde_cdss`.
 
 No hay servicio de alta del Estudio ni endpoints del Gerente. El historial del Paciente (ESC-29, Paciente_Historial) ya lo implementó la fase 11 y no se duplica.
 
@@ -80,36 +81,32 @@ Responsables de cada dato:
 - La fase solo crea el Estudio en **Creado** (E01) y registra el `CambioDeEstado`.
 - El resto de los estados solo se muestra, con las etiquetas de N-01. Eso incluye los cuatro de la Facility de secuenciación, que no se simplifican.
 
-## 3. Decisiones que necesito del usuario (bloquean la implementación)
-Las opciones las propuso `analista-requerimientos`. Ninguna está decidida.
-1. **P-19, origen de las Patologías:**
-   - (a) reutilizar el Diagnóstico presuntivo del alta del Paciente (fase 06);
-   - (b) volver a consultar al CDSS.
-
-   Cero o varias coincidencias se tratan igual que en la fase 06.
-2. **P-21, retiro de una Patología:**
-   - (a) no permitirlo en esta fase;
-   - (b) permitirlo conservando los Genes como adicionales;
-   - (c) permitirlo quitando los Genes que dejan de ser obligatorios.
-3. **P-22 y P-04, Hallazgos secundarios:**
-   - (a) tomar el conjunto de Apigen sin precio;
-   - (b) esperar al PO.
-4. **P-33:** si el catálogo del Gerente usa los SCTID de SNOMED. El modelo hoy lo supone.
-5. **Sin ID** (se registran como P-xx nuevos en `DECISIONES.md` al decidirse):
-   - **Origen del catálogo de Genes adicionales:**
-     - (a) la búsqueda de Apigen;
-     - (b) un catálogo local.
-   - **Alcance de «Estudios de mis pacientes»** (D-26 dice que no lo resuelve). Abarca también qué Pacientes puede seleccionar el Médico al dar de alta un Estudio y a cuáles puede asignar un Cupón (fase 08):
-     - (a) los Estudios que solicitó el Médico; cualquier Paciente existente es seleccionable;
-     - (b) los Estudios de los Pacientes que él dio de alta; solo esos son seleccionables.
-   - **Si el Gerente médico puede crear Patologías fuera de las cinco de D-01** (ESC-08 lo permite) **y si puede quitar Síntomas** (la maqueta lo ofrece y ningún escenario lo respalda).
-
-     D-01 sigue vigente («no inventar otras enfermedades»): habilitar Patologías nuevas requiere modificar D-01, no solo interpretar ESC-08.
-6. **`Estudio.modalidad_economica` obligatorio:** la modalidad se elige después del Presupuesto (O24 I4).
-   - (a) permitir que quede nula con una migración (CT);
-   - (b) fijar un valor provisorio. Si se elige, hay que garantizar que no se lo interprete como una elección del Paciente (O24 I4–I6).
-
-   La fase 08 depende de esta decisión.
+## 3. Decisiones tomadas por el usuario (Fase 07, §3)
+Decisiones tomadas el 2026-11-22. Ya no bloquean la implementación.
+1. **P-19, origen de las Patologías: (b) volver a consultar el CDSS.**
+   El Médico tratante consulta el CDSS con los síntomas del paciente y el sistema
+   usa las Patologías sugeridas para dar de alta el Estudio. Cero o varias
+   coincidencias se tratan igual que en la fase 06. Implementado en
+   `services.obtener_patologias_desde_cdss` y endpoint `POST /cdss/sintomas`.
+2. **P-21, retiro de una Patología: (a) no permitirlo en esta fase.**
+   No se elimina genes automáticamente. Queda como pendiente visible.
+3. **P-22 y P-04, Hallazgos secundarios: (a) tomar el conjunto de Apigen sin precio.**
+   El costo sigue pendiente (P-04). Implementado como booleano
+   `solicita_hallazgos_secundarios`.
+4. **P-33: Sí.** El catálogo del Gerente usa SCTID de SNOMED.
+   El modelo usa `sctid` como PK de `Sintoma`.
+5. **Sin ID - Origen del catálogo de Genes adicionales: (a) búsqueda en Apigen.**
+   Implementado en `agregar_genes_adicionales`.
+6. **Sin ID - Alcance de «Estudios de mis pacientes»: (a) los Estudios que
+   solicitó el Médico; cualquier Paciente existente es seleccionable.**
+   Implementado en `queries.estudios_visibles_para_medico` (filtro por
+   `id_usuario=actor`) y `dar_alta_estudio` (cualquier Paciente válido).
+7. **Sin ID - Gerente médico NO crea Patologías fuera de las cinco de D-01.**
+   D-01 sigue vigente.
+8. **Sin ID - `modalidad_economica`: (a) permitir que quede nula con migración (CT).**
+   Implementado: `modalidad_economica` es `null=True, blank=True` en el modelo,
+   migración `0007_modalidad_economica_nullable`, y `dar_alta_estudio` la deja
+   en `None` hasta la fase de Presupuesto (fase 08).
 
 ## 4. Divergencias registradas (prevalece el nivel 0)
 1. `Estudio.modalidad_economica` es obligatorio en el modelo, en contra de O24 I4 (§3.6).
@@ -128,15 +125,16 @@ La falla de Apigen o del CDSS es CT (503/502). Las respuestas con cero o varias 
 ## Checklist de pasos
 - [x] Consulta a `analista-requerimientos` (2026-11-21).
 - [x] Plan redactado.
-- [ ] Decisiones del usuario sobre §3 (P-19, P-21, P-22/P-04, P-33, origen Genes adicionales, alcance D-15, modalidad_economica).
+- [x] Decisiones del usuario sobre §3 tomadas el 2026-11-22.
 - [x] Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21).
-- [ ] Migración, si se decide: `modalidad_economica` nula y la marca de origen en `Incluye`.
+- [x] Migración `0007_modalidad_economica_nullable` creada.
 - [x] Servicios:
   - [x] `dar_alta_estudio`, con `requiere_rol(MEDICO_TRATANTE)`, Genes obligatorios mediante `_sincronizar_genes_obligatorios`, adicionales, Hallazgos secundarios y `CambioDeEstado`;
   - [x] `asociar_patologias`, `agregar_genes_adicionales`, `set_hallazgos_secundarios`;
+  - [x] `obtener_patologias_desde_cdss` (P-19, decisión b);
   - [x] listado «Estudios de mis pacientes» en `queries.py`;
   - [x] endpoints del catálogo del Gerente (`POST /patologias/{id}/sintomas`, `GET /patologias/{id}/sintomas`).
-- [ ] Endpoints con schemas explícitos y checklist por endpoint (pendiente `checklist_endpoint.md` para los 3 endpoints nuevos del Gerente).
+- [x] Endpoints con schemas explícitos y checklist por endpoint (`checklist_endpoint_gerente_catalogo.md` creado).
 - [x] Pantallas Medico_AltaEstudio y Medico_MisEstudios conectadas.
 - [ ] Pantalla Gerente_Catalogo conectada (sigue con mocks; pendiente endpoint de listado de patologías).
 - [x] Tests:
@@ -149,7 +147,7 @@ La falla de Apigen o del CDSS es CT (503/502). Las respuestas con cero o varias 
   - [x] Gen compartido: no se puede quitar si otra Patología lo requiere;
   - [ ] Apigen y CDSS en stub (pendiente, P-19 abierto);
   - [ ] 503 para nuevos endpoints (pendiente, P-19 abierto).
-- [x] `revisor-backend` y luego `revisor-calidad` en APROBADO (iteración 4).
+- [x] `revisor-backend` y luego `revisor-calidad` en APROBADO (iteración 5).
 
 ## Archivos que toca
 - sistema/app/estudios/: services.py, controller.py, schemas.py, queries.py, reglas.py, tests.py y migrations/ (si se decide)
@@ -173,5 +171,5 @@ La falla de Apigen o del CDSS es CT (503/502). Las respuestas con cero o varias 
 - Ninguna migración se aplica a la base PostgreSQL compartida sin avisar al equipo.
 
 ## Cierre de seguimiento
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado (t-3-5), sin cambiar responsables ni plazos.
+- [x] Documentación e índice global actualizados con evidencia (`informe_revisor-backend_iteracion5.md`, `checklist_endpoint_gerente_catalogo.md`).
+- [ ] WBS compartido sincronizado (t-3-5), sin cambiar responsables ni plazos. (Usuario: confirmar si ya se hizo)

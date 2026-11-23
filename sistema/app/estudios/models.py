@@ -45,7 +45,7 @@ class Estudio(Auditable):
     id_estudio = models.AutoField(primary_key=True)
     estado = models.CharField(max_length=100, choices=EstadoEstudio.choices)
     solicita_hallazgos_secundarios = models.BooleanField(default=False)
-    modalidad_economica = models.CharField(max_length=100)
+    modalidad_economica = models.CharField(max_length=100, null=True, blank=True)
     resultado = models.CharField(max_length=100, null=True, blank=True, choices=ResultadoEstudio.choices)
     archivo_datos_crudos = models.FileField(upload_to='estudios/datos_crudos/', null=True, blank=True)
     fecha_recepcion_datos_crudos = models.DateTimeField(null=True, blank=True)

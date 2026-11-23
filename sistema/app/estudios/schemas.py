@@ -5,7 +5,7 @@ class EstudioOut(Schema):
     id_estudio: int
     estado: str
     solicita_hallazgos_secundarios: bool
-    modalidad_economica: str
+    modalidad_economica: str | None = None
     fecha_creacion: str
     fecha_actualizacion: str
     id_paciente: int
@@ -85,3 +85,16 @@ class ConfigurarSintomasPatologiaIn(Schema):
     """Entrada para configurar síntomas de una Patología (Gerente médico)."""
     cardinal: str
     secundarios: list[str] = []
+
+
+class CDSSConsultaIn(Schema):
+    """Entrada para consultar el CDSS con sctids de síntomas (P-19, decisión (b))."""
+    sctids: list[str]
+
+
+class CDSSConsultaOut(Schema):
+    """Salida de la consulta al CDSS con Patologías sugeridas (P-19, decisión (b))."""
+    compatible: bool
+    estrategia: str | None = None
+    patologias: list[dict] = []
+    mensaje: str | None = None
