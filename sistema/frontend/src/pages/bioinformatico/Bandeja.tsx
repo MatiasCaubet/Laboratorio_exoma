@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Alert, Button, Card, StatePill, Table, Tag } from '@/components/ui';
+import { Alert, Button, Card, StatePill, Table, Tag, Skeleton } from '@/components/ui';
 import { ApiError } from '@/services/api';
 import { TAMANIO_PAGINA, codigoEstudio, formatearFecha, resultadosService } from '@/services/resultados';
 import type { EstudioBandeja } from '@/types';
@@ -112,7 +112,7 @@ export function Bandeja() {
       {error && <Alert variant="danger" role="alert">{error}</Alert>}
 
       {cargando ? (
-        <Card><p aria-live="polite">Cargando estudios…</p></Card>
+        <Card><Skeleton etiqueta="Cargando estudios" /></Card>
       ) : pestania === 'disponibles' ? (
         <Card style={{ padding: 0, overflow: 'hidden' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '16px 20px' }}>
@@ -123,7 +123,7 @@ export function Bandeja() {
             keyExtractor={(item) => String(item.id_estudio)} emptyMessage="No hay estudios disponibles para tomar."
             striped={false} />
           {totalDisponibles > TAMANIO_PAGINA && (
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '13px', padding: '12px 20px' }}>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-sm)', padding: '12px 20px' }}>
               <Button size="sm" type="button" disabled={paginaCola <= 1}
                 onClick={() => { setCargando(true); void cargar(paginaCola - 1); }}>Anterior</Button>
               <span>Página {paginaCola} de {Math.ceil(totalDisponibles / TAMANIO_PAGINA)}</span>
@@ -131,7 +131,7 @@ export function Bandeja() {
                 onClick={() => { setCargando(true); void cargar(paginaCola + 1); }}>Siguiente</Button>
             </div>
           )}
-          <div style={{ padding: '12px 20px', fontSize: '13px', color: '#4A5563' }}>
+          <div style={{ padding: '12px 20px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
             Al tomarlo, el estudio pasa a «En análisis de un bioinformático» y sale de la cola de los demás.
           </div>
         </Card>
@@ -139,10 +139,10 @@ export function Bandeja() {
         <Card>
           <h2 className="sec" style={{ marginBottom: '12px' }}>Estudios asignados en análisis</h2>
           {asignados.length === 0 ? (
-            <p style={{ color: '#4A5563' }}>No tenés estudios en análisis.</p>
+            <p style={{ color: 'var(--color-text-muted)' }}>No tenés estudios en análisis.</p>
           ) : (
             asignados.map((estudio) => (
-              <div key={estudio.id_estudio} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', fontSize: '14px', padding: '8px 0', borderBottom: '1px solid var(--color-divider)' }}>
+              <div key={estudio.id_estudio} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', fontSize: 'var(--text-md)', padding: '8px 0', borderBottom: '1px solid var(--color-divider)' }}>
                 <span>
                   {codigoEstudio(estudio.id_estudio)} · {estudio.patologias.join(', ')}
                   {estudio.pompe_urgente && <> · <StatePill variant="urgent">Pompe urgente</StatePill></>}
@@ -160,7 +160,7 @@ export function Bandeja() {
         </Card>
       )}
 
-      <div style={{ marginTop: '12px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
         <Tag variant="pend">P-12</Tag> Lista de avisos internos pendiente; el aviso de datos crudos llega por correo.
         <Tag variant="pend">Zona 10</Tag> La edad para Pompe urgente se evalúa a la fecha de la consulta.
       </div>

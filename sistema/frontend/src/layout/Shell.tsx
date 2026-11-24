@@ -24,7 +24,7 @@ export function Shell() {
   const isCambiarContrasena = location.pathname === '/cambiar-contrasena';
   const isPublicRoute = isLogin || isRegistroMedico || isCambiarContrasena;
 
-  // Cerrar menú al navegar (usando key en Header/Sidebar para resetear)
+  // La key por ruta cierra el menú y reinicia la entrada sutil de cada página.
   const routeKey = location.pathname;
 
   const handleMenuClick = () => setIsMenuOpen(!isMenuOpen);
@@ -35,45 +35,29 @@ export function Shell() {
       <a href="#main-content" className="skip-link">
         Saltar al contenido principal
       </a>
-      {/* Header siempre visible, incluso en rutas públicas */}
-      <Header key={routeKey} onMenuClick={handleMenuClick} isMobile={isMobile} isMenuOpen={isMenuOpen} />
-      {isPublicRoute ? (
-        // Rutas públicas: solo Header + contenido centrado sin Sidebar
-        <main
-          id="main-content"
-          className="container main-content"
-          style={{
-            flex: '1',
-            minWidth: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '24px',
-            minHeight: 'calc(100vh - 72px)', // 72px aprox altura del header
-          }}
-          role="main"
-        >
+      {/* El login ocupa la pantalla completa: tiene su propia marca */}
+      {!isLogin && <Header key={routeKey} onMenuClick={handleMenuClick} isMobile={isMobile} isMenuOpen={isMenuOpen} />}
+      {isLogin ? (
+        <main id="main-content" style={{ flex: 1, display: 'flex' }}>
           <Outlet />
         </main>
+      ) : isPublicRoute ? (
+        <main id="main-content" className="container main-content main-publico">
+          <div key={routeKey} className="page-enter" style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
+            <Outlet />
+          </div>
+        </main>
       ) : (
-        // Rutas privadas: layout completo con Sidebar
         <div style={{ display: 'flex', flex: 1 }}>
           <Sidebar key={routeKey} isOpen={isMenuOpen} onClose={handleMenuClose} isMobile={isMobile} />
           <main
             id="main-content"
             className="container main-content"
-            style={{
-              flex: '999 1 560px',
-              minWidth: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '20px',
-              paddingBottom: isTransportista ? '100px' : '24px',
-            }}
-            role="main"
+            style={{ flex: '999 1 560px', minWidth: 0, paddingBottom: isTransportista ? 100 : 32 }}
           >
-            <Outlet />
+            <div key={routeKey} className="page-enter">
+              <Outlet />
+            </div>
           </main>
         </div>
       )}

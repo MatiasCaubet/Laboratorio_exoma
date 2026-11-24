@@ -116,7 +116,7 @@ export function Cupones() {
               },
             },
             { key: 'fecha_vencimiento', header: 'Vigencia', render: (item: Cupon) => (
-              <span style={{ color: estaVencido(item.fecha_vencimiento) ? '#A02828' : '#2B3440' }}>
+              <span style={{ color: estaVencido(item.fecha_vencimiento) ? 'var(--color-error)' : 'var(--color-text)' }}>
                 {formatearFecha(item.fecha_vencimiento)}
                 {estaVencido(item.fecha_vencimiento) && ' <Tag variant="pend">Vencido</Tag>'}
               </span>
@@ -146,7 +146,7 @@ export function Cupones() {
             <h3>Asignar cupón {selectedCupon.codigo} a paciente</h3>
             <form onSubmit={handleAsignarSubmit}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '12px' }}>
-                <label style={{ fontSize: '13px', fontWeight: 500, color: '#2B3440' }}>Cupón (readonly)</label>
+                <label style={{ fontSize: 'var(--text-sm)', fontWeight: 500, color: 'var(--color-text)' }}>Cupón (readonly)</label>
                 <input
                   type="text"
                   value={selectedCupon.codigo}
@@ -155,7 +155,7 @@ export function Cupones() {
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '12px' }}>
-                <label style={{ fontSize: '13px', fontWeight: 500, color: '#2B3440' }}>Buscar paciente</label>
+                <label style={{ fontSize: 'var(--text-sm)', fontWeight: 500, color: 'var(--color-text)' }}>Buscar paciente</label>
                 <div style={{ position: 'relative' }}>
                   <input
                     type="text"
@@ -165,7 +165,7 @@ export function Cupones() {
                     style={{ padding: '8px', borderRadius: '6px', border: '1px solid var(--color-border)', width: '100%' }}
                   />
                   {pacientes.length > 0 && (
-                    <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'white', border: '1px solid var(--color-border)', borderRadius: '6px', maxHeight: '200px', overflow: 'auto', zIndex: 10 }}>
+                    <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--color-card-bg)', border: '1px solid var(--color-border)', borderRadius: '6px', maxHeight: '200px', overflow: 'auto', zIndex: 10 }}>
                       {pacientes.map(p => (
                         <div
                           key={p.id_paciente}
@@ -182,7 +182,7 @@ export function Cupones() {
                   )}
                 </div>
                 <Input label="Número de afiliado" placeholder="[Nº afiliado]" disabled />
-                <p style={{ fontSize: '13px', color: '#4A5563', marginTop: '8px' }}>
+                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '8px' }}>
                   <Tag variant="src">Solo catálogo</Tag> El administrativo registra la decisión (D-25). No hay botón &quot;Solicitar cobertura&quot;.
                 </p>
               </div>

@@ -5,6 +5,7 @@ import { Login } from '@/pages/Login';
 import { RegistroMedico } from '@/pages/RegistroMedico';
 import { CambiarContrasena } from '@/pages/CambiarContrasena';
 import { Avisos } from '@/pages/Avisos';
+import { MiPerfil } from '@/pages/MiPerfil';
 
 // Médico pages
 import { AltaPaciente } from '@/pages/medico/AltaPaciente';
@@ -55,6 +56,7 @@ export const router = createBrowserRouter([
           { path: 'cambiar-contrasena', element: <CambiarContrasena /> },
           // Avisos internos de cualquier rol (ESC-48, Deseable)
           { path: 'avisos', element: <Avisos /> },
+          { path: 'mi-perfil', element: <MiPerfil /> },
           // Médico
           {
             path: 'medico',

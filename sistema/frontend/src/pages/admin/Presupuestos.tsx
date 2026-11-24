@@ -201,7 +201,7 @@ export function Presupuestos() {
               header: 'Decisión',
               render: (item: AutorizacionRow) =>
                 item.decision === 'Autorizada' ? (
-                  <Tag variant="bd" style={{ background: '#DCEBEA', color: '#0A4245' }}>Autorizada</Tag>
+                  <Tag variant="bd" style={{ background: 'var(--color-state-pill-bg)', color: 'var(--color-primary-hover)' }}>Autorizada</Tag>
                 ) : (
                   <Tag variant="out">Rechazada</Tag>
                 ),
@@ -215,7 +215,7 @@ export function Presupuestos() {
         />
         <div className="grid-2" style={{ marginTop: '16px', marginBottom: '12px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <label style={{ fontSize: '13px', fontWeight: 500, color: '#2B3440' }}>Estudio</label>
+            <label style={{ fontSize: 'var(--text-sm)', fontWeight: 500, color: 'var(--color-text)' }}>Estudio</label>
             <select
               value={autorizacionForm.estudio_id}
               onChange={e => setAutorizacionForm({ ...autorizacionForm, estudio_id: e.target.value })}
@@ -228,7 +228,7 @@ export function Presupuestos() {
             </select>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <label style={{ fontSize: '13px', fontWeight: 500, color: '#2B3440' }}>Obra social</label>
+            <label style={{ fontSize: 'var(--text-sm)', fontWeight: 500, color: 'var(--color-text)' }}>Obra social</label>
             <select
               value={autorizacionForm.obra_social_id}
               onChange={e => setAutorizacionForm({ ...autorizacionForm, obra_social_id: e.target.value })}
@@ -246,7 +246,7 @@ export function Presupuestos() {
           <Button variant="primary" type="button" onClick={() => { setAutorizacionForm({ ...autorizacionForm, resultado: 'Autorizada' }); handleAutorizacionSubmit(); }}>Registrar Autorizada</Button>
           <Button variant="secondary" type="button" onClick={() => { setAutorizacionForm({ ...autorizacionForm, resultado: 'Rechazada' }); handleAutorizacionSubmit(); }}>Registrar Rechazada</Button>
         </div>
-        <p style={{ fontSize: '13px', color: '#4A5563' }}>
+        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
           <Tag variant="api">5 · API ← Módulo de obras sociales</Tag> Catálogo con % de cobertura.
           <Tag variant="pend">P-06</Tag> Cobertura parcial sin política.
           <Tag variant="pend">P-07</Tag> Límites/reglas cupones.

@@ -3,7 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 const BOTTOM_NAV_ITEMS = [
   { label: 'Recorrido', path: '/transportista/recorrido' },
   { label: 'Historial', path: '/transportista/historial' },
-  { label: 'Perfil', path: '/transportista/perfil' },
+  { label: 'Mis datos', path: '/transportista/perfil' },
 ];
 
 export function BottomNavTransportista() {

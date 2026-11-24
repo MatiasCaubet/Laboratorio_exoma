@@ -2,10 +2,10 @@ import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { useSearchParams } from 'react-router-dom';
-import { Card, SectionHeader, Tag, Input, Alert, Label, Table } from '@/components/ui';
+import { Card, SectionHeader, Tag, Input, Alert, Label, Table, Skeleton } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { extraccionesService } from '@/services/extracciones';
-import type { Presupuesto, ObraSocialCatalogo, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload } from '@/types';
+import type { Presupuesto, ObraSocialCatalogo, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut } from '@/types';
 import styles from './Presupuesto.module.css';
 
 interface EstudioInfo {
@@ -33,7 +33,6 @@ export function Presupuesto() {
   const [estudios, setEstudios] = useState<EstudioTurno[]>([]);
   const [estudio, setEstudio] = useState<EstudioInfo>({ id_estudio: estudioQuery || 1, paciente_nombre: 'Paciente', medico_nombre: 'Dr. Ejemplo' });
   const [filtroEstudios, setFiltroEstudios] = useState<'todos' | 'pendientes'>('pendientes');
-  const [presupuestosMap, setPresupuestosMap] = useState<Record<number, Presupuesto>>({});
   const [presupuesto, setPresupuesto] = useState<Presupuesto | null>(null);
   const [cargandoPresupuesto, setCargandoPresupuesto] = useState(false);
   const [obrasSociales, setObrasSociales] = useState<ObraSocialCatalogo[]>([]);
@@ -45,11 +44,11 @@ export function Presupuesto() {
   const [pagosUnificados, setPagosUnificados] = useState<Pago[]>([]);
   const [mostrarTodosPagos, setMostrarTodosPagos] = useState(true);
   const [filtroHistorial, setFiltroHistorial] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [confirmandoPago, setConfirmandoPago] = useState(false);
+  const [, setLoading] = useState(false);
+  const [confirmandoPago, setConfirmandoPago] = useState(() => mpStatus === 'success' || mpStatus === 'approved');
   const [comprobanteSeleccionado, setComprobanteSeleccionado] = useState<{pago: Pago} | null>(null);
   const [pagoConfirmado, setPagoConfirmado] = useState<{id_pago: number; importe_neto: number} | null>(null);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [qr, setQr] = useState<{ pago: Pago; url: string | null } | null>(null);
   /* ---------- Feature 6: modal de pago con tarjeta simulada ---------- */
   const [mostrarModalTarjeta, setMostrarModalTarjeta] = useState(false);
   const [tarjetaNumero, setTarjetaNumero] = useState('');
@@ -92,6 +91,8 @@ export function Presupuesto() {
 
   useEffect(() => {
     if (estudioQuery) {
+      // El estudio elegido vive en la URL (?estudio=); este efecto la sincroniza con el estado local.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setEstudio(prev => ({ ...prev, id_estudio: estudioQuery }));
     } else if (!estudioQuery && estudios.length > 0) {
       // Seleccionar por defecto: primero estudio con pago registrado (tiene presupuesto), o Por pagar, o el más reciente
@@ -127,8 +128,6 @@ export function Presupuesto() {
       const maxAttempts = 8;
       const intervalMs = 2000;
 
-      setConfirmandoPago(true);
-
       const tryConfirm = async () => {
         if (pagos.length > 0) {
           setConfirmandoPago(false);
@@ -157,7 +156,9 @@ export function Presupuesto() {
               id_estudio: estudio.id_estudio,
             }),
           });
-        } catch {}
+        } catch {
+          // Sin red o sin pagos: la lista queda como estaba.
+        }
         await cargarDatos();
       };
 
@@ -171,7 +172,7 @@ export function Presupuesto() {
         setConfirmandoPago(false);
       };
     }
-  }, [mpStatus, estudio.id_estudio, cargarDatos, searchParams, pagos.length]);
+  }, [mpStatus, estudio.id_estudio, cargarDatos, searchParams, setSearchParams, pagos.length]);
 
   useEffect(() => {
     if (mostrarTodosPagos) {
@@ -179,8 +180,6 @@ export function Presupuesto() {
         .then(r => r.json())
         .then((data: Pago[]) => setPagosUnificados(data || []))
         .catch(() => setPagosUnificados([]));
-    } else {
-      setPagosUnificados([]);
     }
   }, [mostrarTodosPagos, estudio.id_estudio]);
 
@@ -286,7 +285,6 @@ export function Presupuesto() {
   }
 
   const importeTotal = Number(presupuesto?.total_usd) || 0;
-  const cotizacionArs = 1000; // P-39: referencia MERCADOPAGO_USD_ARS_RATE
 
   const handlePagarTarjeta = async () => {
     if (!validarTarjeta()) return;
@@ -310,10 +308,11 @@ export function Presupuesto() {
             const data = await resp.json();
             setPagosUnificados(data || []);
           }
-        } catch {}
+        } catch {
+          // Sin red o sin pagos: la lista queda como estaba.
+        }
         // Capturar id_pago para acceso directo a Factura C
         setPagoConfirmado({ id_pago: result.id_pago, importe_neto: Number(result.importe_neto ?? 0) });
-        setTimeout(() => setPagoConfirmado(null), 5000);
         setMostrarModalTarjeta(false);
         // Resetear formulario de tarjeta
         setTarjetaNumero('');
@@ -332,22 +331,22 @@ export function Presupuesto() {
 
   // Generación de QR fiscal (RG 4892) vía librería qrcode, solo cuando se abre el modal
   useEffect(() => {
-    if (!comprobanteSeleccionado) {
-      setQrDataUrl(null);
-      return;
-    }
-    const comp = (comprobanteSeleccionado.pago as any).comprobante_arca;
-    const fechaEmision = comp?.fecha_emision ? formatearFechaAR(comp.fecha_emision) : (comprobanteSeleccionado.pago.fecha_creacion ? formatearFechaAR(comprobanteSeleccionado.pago.fecha_creacion) : '');
+    if (!comprobanteSeleccionado) return;
+    const pagoQr = comprobanteSeleccionado.pago;
+    const comp = pagoQr.comprobante_arca;
+    const fechaEmision = comprobanteSeleccionado.pago.fecha_creacion ? formatearFechaAR(comprobanteSeleccionado.pago.fecha_creacion) : '';
     const payload = armarPayloadQR(comp, fechaEmision);
     const urlArcaQr = `https://www.afip.gob.ar/fe/qr/?p=${btoa(unescape(encodeURIComponent(payload)))}`;
     QRCode.toDataURL(urlArcaQr, { width: 120, margin: 1 })
-      .then(setQrDataUrl)
-      .catch(() => setQrDataUrl(null));
+      .then((url) => setQr({ pago: pagoQr, url }))
+      .catch(() => setQr({ pago: pagoQr, url: null }));
+    // armarPayloadQR solo usa constantes y sus argumentos.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [comprobanteSeleccionado]);
 
   const isPagoRegistrado = pagos && pagos.some(p => Number(p.id_estudio) === Number(estudio.id_estudio));
 
-  function armarPayloadQR(comp: any, fechaEmision: string): string {
+  function armarPayloadQR(comp: ComprobanteARCAOut | undefined, fechaEmision: string): string {
     const cuitDigits = (comp?.emisor_cuit || CUIT_EMISOR).replace(/-/g, '');
     let tipoDocRec = 99;
     let nroDocRec = '0';
@@ -385,37 +384,6 @@ export function Presupuesto() {
       document.title = tituloOriginal;
     }, { once: true });
   }
-
-  const handlePagar = async () => {
-    if (isPagoRegistrado) return;
-    setLoading(true);
-    try {
-      const payload = {
-        id_estudio: estudio?.id_estudio,
-        cupon_codigo: aplicarCupon && cuponAsignado ? cuponAsignado.codigo : undefined,
-        origen: 'particular_simulado',
-      };
-      const result = await registrarPago(payload);
-      if (result) {
-        // Recargar datos para mostrar el nuevo pago al instante (sin F5)
-        await cargarDatos();
-        // Refrescar pagos del paciente (historial unificado)
-        try {
-          const resp = await fetch('/api/gestion-economica/pagos/mis-pagos', { credentials: 'include' });
-          if (resp.ok) {
-            const data = await resp.json();
-            setPagosUnificados(data || []);
-          }
-        } catch {}
-        setPagoConfirmado({ id_pago: result.id_pago, importe_neto: Number(result.importe_neto) });
-        setTimeout(() => setPagoConfirmado(null), 5000);
-      }
-    } catch (err) {
-      console.error('Error al registrar pago:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handlePagarMP = async () => {
     if (isPagoRegistrado) return;
@@ -457,31 +425,6 @@ export function Presupuesto() {
     return <Alert variant="danger">{error}</Alert>;
   }
 
-  {pagoConfirmado && (
-    <div className={styles.pagoConfirmadoBanner}>
-      <strong>Pago registrado exitosamente</strong>
-      <br />
-      Importe neto: USD {Number(pagoConfirmado.importe_neto).toFixed(2)}. El comprobante ARCA ya está disponible.
-      <div className={styles.bannerAcciones}>
-        <button
-          className={styles.bannerBtnFactura}
-          type="button"
-          onClick={() => {
-            // Abrir el modal del comprobante del pago recién emitido
-            const pagoReciente = pagos.find(p => p.id_pago === pagoConfirmado.id_pago);
-            if (pagoReciente) {
-              setComprobanteSeleccionado({ pago: pagoReciente });
-            }
-          }}
-        >
-          Ver Factura C (ARCA)
-        </button>
-        <button className={styles.bannerBtnCerrar} type="button" onClick={() => setPagoConfirmado(null)}>
-          Cerrar
-        </button>
-      </div>
-    </div>
-  )}
 
   return (
     <>
@@ -495,6 +438,31 @@ export function Presupuesto() {
           .no-print { display: none !important; }
         }
       `}</style>
+      {pagoConfirmado && (
+        <div className={styles.pagoConfirmadoBanner} role="status">
+          <strong>Pago registrado exitosamente</strong>
+          <br />
+          Importe neto: USD {Number(pagoConfirmado.importe_neto).toFixed(2)}. El comprobante ARCA ya está disponible.
+          <div className={styles.bannerAcciones}>
+            <button
+              className={styles.bannerBtnFactura}
+              type="button"
+              onClick={() => {
+                // Abrir el modal del comprobante del pago recién emitido
+                const pagoReciente = pagos.find(p => p.id_pago === pagoConfirmado.id_pago);
+                if (pagoReciente) {
+                  setComprobanteSeleccionado({ pago: pagoReciente });
+                }
+              }}
+            >
+              Ver Factura C (ARCA)
+            </button>
+            <button className={styles.bannerBtnCerrar} type="button" onClick={() => setPagoConfirmado(null)}>
+              Cerrar
+            </button>
+          </div>
+        </div>
+      )}
       {/* Modal de pago con tarjeta simulada (Feature 6) */}
       {mostrarModalTarjeta && (
         <div
@@ -513,7 +481,7 @@ export function Presupuesto() {
           <div
             style={{
               position: 'relative',
-              background: 'white',
+              background: 'var(--color-card-bg)',
               borderRadius: '12px',
               boxShadow: '0 24px 80px rgba(0, 0, 0, 0.25)',
               width: '100%',
@@ -533,21 +501,21 @@ export function Presupuesto() {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 paddingBottom: '12px',
-                borderBottom: '1px solid #e5e7eb',
+                borderBottom: '1px solid var(--color-border)',
                 marginBottom: '16px',
               }}
             >
-              <h2 style={{ fontSize: '17px', fontWeight: '700', color: '#111827', margin: 0, letterSpacing: '-0.01em' }}>Pago con tarjeta simulada</h2>
+              <h2 style={{ fontSize: '1.0625rem', fontWeight: '700', color: 'var(--color-text)', margin: 0, letterSpacing: '-0.01em' }}>Pago con tarjeta simulada</h2>
               <button
                 type="button"
                 onClick={() => setMostrarModalTarjeta(false)}
                 style={{
                   background: 'none',
                   border: 'none',
-                  fontSize: '22px',
+                  fontSize: '1.375rem',
                   lineHeight: '1',
                   cursor: 'pointer',
-                  color: '#6b7280',
+                  color: 'var(--color-text-muted)',
                   padding: '4px 8px',
                   borderRadius: '6px',
                 }}
@@ -557,7 +525,7 @@ export function Presupuesto() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-              <label style={{ fontSize: '12px', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>Número de tarjeta</label>
+              <label style={{ fontSize: 'var(--text-xs)', fontWeight: '600', color: 'var(--color-text)', marginBottom: '4px' }}>Número de tarjeta</label>
               <input
                 type="text"
                 placeholder="4532 0151 1234 5678"
@@ -570,19 +538,19 @@ export function Presupuesto() {
                 style={{
                   width: '100%',
                   padding: '10px 12px',
-                  border: erroresTarjeta.numero ? '1px solid #dc2626' : '1px solid #d1d5db',
+                  border: erroresTarjeta.numero ? '1px solid var(--color-error)' : '1px solid var(--color-border)',
                   borderRadius: '8px',
-                  fontSize: '14px',
-                  color: '#111827',
-                  background: '#fff',
+                  fontSize: 'var(--text-md)',
+                  color: 'var(--color-text)',
+                  background: 'var(--color-card-bg)',
                   boxSizing: 'border-box',
                 }}
               />
-              {erroresTarjeta.numero && <span style={{ fontSize: '11px', color: '#dc2626', marginTop: '4px' }}>{erroresTarjeta.numero}</span>}
+              {erroresTarjeta.numero && <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-error)', marginTop: '4px' }}>{erroresTarjeta.numero}</span>}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-              <label style={{ fontSize: '12px', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>Titular</label>
+              <label style={{ fontSize: 'var(--text-xs)', fontWeight: '600', color: 'var(--color-text)', marginBottom: '4px' }}>Titular</label>
               <input
                 type="text"
                 placeholder="JUAN PEREZ"
@@ -594,20 +562,20 @@ export function Presupuesto() {
                 style={{
                   width: '100%',
                   padding: '10px 12px',
-                  border: erroresTarjeta.titular ? '1px solid #dc2626' : '1px solid #d1d5db',
+                  border: erroresTarjeta.titular ? '1px solid var(--color-error)' : '1px solid var(--color-border)',
                   borderRadius: '8px',
-                  fontSize: '14px',
-                  color: '#111827',
-                  background: '#fff',
+                  fontSize: 'var(--text-md)',
+                  color: 'var(--color-text)',
+                  background: 'var(--color-card-bg)',
                   boxSizing: 'border-box',
                 }}
               />
-              {erroresTarjeta.titular && <span style={{ fontSize: '11px', color: '#dc2626', marginTop: '4px' }}>{erroresTarjeta.titular}</span>}
+              {erroresTarjeta.titular && <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-error)', marginTop: '4px' }}>{erroresTarjeta.titular}</span>}
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-                <label style={{ fontSize: '12px', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>Vencimiento (MM/AA)</label>
+                <label style={{ fontSize: 'var(--text-xs)', fontWeight: '600', color: 'var(--color-text)', marginBottom: '4px' }}>Vencimiento (MM/AA)</label>
                 <input
                   type="text"
                   placeholder="12/30"
@@ -620,19 +588,19 @@ export function Presupuesto() {
                   style={{
                     width: '100%',
                     padding: '10px 12px',
-                    border: erroresTarjeta.vencimiento ? '1px solid #dc2626' : '1px solid #d1d5db',
+                    border: erroresTarjeta.vencimiento ? '1px solid var(--color-error)' : '1px solid var(--color-border)',
                     borderRadius: '8px',
-                    fontSize: '14px',
-                    color: '#111827',
-                    background: '#fff',
+                    fontSize: 'var(--text-md)',
+                    color: 'var(--color-text)',
+                    background: 'var(--color-card-bg)',
                     boxSizing: 'border-box',
                   }}
                 />
-                {erroresTarjeta.vencimiento && <span style={{ fontSize: '11px', color: '#dc2626', marginTop: '4px' }}>{erroresTarjeta.vencimiento}</span>}
+                {erroresTarjeta.vencimiento && <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-error)', marginTop: '4px' }}>{erroresTarjeta.vencimiento}</span>}
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-                <label style={{ fontSize: '12px', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>CVV</label>
+                <label style={{ fontSize: 'var(--text-xs)', fontWeight: '600', color: 'var(--color-text)', marginBottom: '4px' }}>CVV</label>
                 <input
                   type="text"
                   placeholder="123"
@@ -645,15 +613,15 @@ export function Presupuesto() {
                   style={{
                     width: '100%',
                     padding: '10px 12px',
-                    border: erroresTarjeta.cvv ? '1px solid #dc2626' : '1px solid #d1d5db',
+                    border: erroresTarjeta.cvv ? '1px solid var(--color-error)' : '1px solid var(--color-border)',
                     borderRadius: '8px',
-                    fontSize: '14px',
-                    color: '#111827',
-                    background: '#fff',
+                    fontSize: 'var(--text-md)',
+                    color: 'var(--color-text)',
+                    background: 'var(--color-card-bg)',
                     boxSizing: 'border-box',
                   }}
                 />
-                {erroresTarjeta.cvv && <span style={{ fontSize: '11px', color: '#dc2626', marginTop: '4px' }}>{erroresTarjeta.cvv}</span>}
+                {erroresTarjeta.cvv && <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-error)', marginTop: '4px' }}>{erroresTarjeta.cvv}</span>}
               </div>
             </div>
 
@@ -663,11 +631,11 @@ export function Presupuesto() {
               style={{
                 width: '100%',
                 padding: '10px 14px',
-                border: '1px solid #d1d5db',
+                border: '1px solid var(--color-border)',
                 borderRadius: '8px',
-                background: '#f9fafb',
-                color: '#374151',
-                fontSize: '13px',
+                background: 'var(--color-surface-raised)',
+                color: 'var(--color-text)',
+                fontSize: 'var(--text-sm)',
                 fontWeight: '500',
                 cursor: 'pointer',
                 display: 'flex',
@@ -679,8 +647,8 @@ export function Presupuesto() {
               Autocompletar tarjeta de prueba
             </button>
 
-            <div style={{ marginTop: '8px', padding: '16px', border: '1px solid #e5e7eb', borderRadius: '10px', background: '#f9fafb' }}>
-              <div style={{ fontSize: '12px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>Cuotas</div>
+            <div style={{ marginTop: '8px', padding: '16px', border: '1px solid var(--color-border)', borderRadius: '10px', background: 'var(--color-surface-raised)' }}>
+              <div style={{ fontSize: 'var(--text-xs)', fontWeight: '600', color: 'var(--color-text)', marginBottom: '8px' }}>Cuotas</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginBottom: '16px' }}>
                 {[1, 3, 6, 12].map(c => (
                   <button
@@ -689,11 +657,11 @@ export function Presupuesto() {
                     onClick={() => setCuotasSeleccionadas(c as 1 | 3 | 6 | 12)}
                     style={{
                       padding: '10px 6px',
-                      border: cuotasSeleccionadas === c ? '1px solid #0F5F63' : '1px solid #d1d5db',
+                      border: cuotasSeleccionadas === c ? '1px solid var(--color-primary)' : '1px solid var(--color-border)',
                       borderRadius: '8px',
-                      background: cuotasSeleccionadas === c ? '#e4f5f5' : '#fff',
-                      color: cuotasSeleccionadas === c ? '#0F5F63' : '#374151',
-                      fontSize: '14px',
+                      background: cuotasSeleccionadas === c ? 'var(--color-accent-soft)' : 'var(--color-card-bg)',
+                      color: cuotasSeleccionadas === c ? 'var(--color-primary)' : 'var(--color-text)',
+                      fontSize: 'var(--text-md)',
                       fontWeight: '600',
                       cursor: 'pointer',
                     }}
@@ -702,15 +670,15 @@ export function Presupuesto() {
                   </button>
                 ))}
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#374151', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', color: 'var(--color-text)', marginBottom: '6px' }}>
                 <span>Importe total</span>
                 <span>USD {importeTotal.toFixed(2)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#374151', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', color: 'var(--color-text)', marginBottom: '6px' }}>
                 <span>Por cuota</span>
                 <span>USD {(importeTotal / cuotasSeleccionadas).toFixed(2)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: '700', color: '#111827', borderTop: '1px solid #e5e7eb', paddingTop: '8px', marginTop: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', fontWeight: '700', color: 'var(--color-text)', borderTop: '1px solid var(--color-border)', paddingTop: '8px', marginTop: '6px' }}>
                 <span>Total (ARS, ref. 1 USD = ARS 1000)</span>
                 <span>ARS {(importeTotal * 1000).toFixed(2)}</span>
               </div>
@@ -725,9 +693,9 @@ export function Presupuesto() {
                 padding: '12px',
                 border: 'none',
                 borderRadius: '8px',
-                background: procesandoTarjeta || cargandoPresupuesto || !presupuesto ? '#bfe3e3' : '#0F5F63',
+                background: procesandoTarjeta || cargandoPresupuesto || !presupuesto ? 'var(--color-state-pill-bg)' : 'var(--color-primary)',
                 color: '#fff',
-                fontSize: '14px',
+                fontSize: 'var(--text-md)',
                 fontWeight: '600',
                 cursor: procesandoTarjeta || cargandoPresupuesto || !presupuesto ? 'not-allowed' : 'pointer',
                 marginTop: '4px',
@@ -750,7 +718,7 @@ export function Presupuesto() {
       {estudios.length > 0 && (
         <div style={{ marginBottom: '24px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '12px' }}>
-            <label style={{ fontWeight: 600, fontSize: '14px', color: '#374151' }}>Seleccionar estudio:</label>
+            <label style={{ fontWeight: 600, fontSize: 'var(--text-md)', color: 'var(--color-text)' }}>Seleccionar estudio:</label>
             <select
               value={String(estudio.id_estudio)}
               onChange={e => handleChangeEstudio(Number(e.target.value))}
@@ -758,8 +726,8 @@ export function Presupuesto() {
                 padding: '8px 12px',
                 borderRadius: '6px',
                 border: '1px solid var(--color-border)',
-                background: 'white',
-                fontSize: '14px',
+                background: 'var(--color-card-bg)',
+                fontSize: 'var(--text-md)',
                 minWidth: '260px',
               }}
             >
@@ -782,7 +750,7 @@ export function Presupuesto() {
                   );
                 })}
             </select>
-            <span style={{ fontSize: '13px', color: '#6b7280' }}>
+            <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
               {estudios.filter(e => {
                 if (filtroEstudios === 'pendientes') {
                   const estado = getEstadoEconomico(e);
@@ -803,7 +771,7 @@ export function Presupuesto() {
                 background: filtroEstudios === 'pendientes' ? 'var(--color-primary)' : 'transparent',
                 color: filtroEstudios === 'pendientes' ? 'white' : 'inherit',
                 cursor: 'pointer',
-                fontSize: '13px'
+                fontSize: 'var(--text-sm)'
               }}
             >
               Pendientes de pago
@@ -818,7 +786,7 @@ export function Presupuesto() {
                 background: filtroEstudios === 'todos' ? 'var(--color-primary)' : 'transparent',
                 color: filtroEstudios === 'todos' ? 'white' : 'inherit',
                 cursor: 'pointer',
-                fontSize: '13px'
+                fontSize: 'var(--text-sm)'
               }}
             >
               Todos
@@ -847,18 +815,18 @@ export function Presupuesto() {
                       border: activo ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
                       borderRadius: '8px',
                       padding: '12px',
-                      background: 'white',
+                      background: 'var(--color-card-bg)',
                       cursor: 'pointer',
                       boxShadow: activo ? '0 0 0 2px rgba(0,123,255,0.2)' : 'none'
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
-                      <div style={{ fontWeight: 600, fontSize: '14px' }}>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--text-md)' }}>
                         #{String(e.id_estudio).padStart(4, '0')} · {nombreEstudio}
                       </div>
                       <Tag variant={estado.variant}>{estado.label}</Tag>
                     </div>
-                    <div style={{ fontSize: '12px', color: '#4A5563', lineHeight: 1.4 }}>
+                    <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', lineHeight: 1.4 }}>
                       <div>Estado: {estado.label}</div>
                       <div>Médico: {estudio.medico_nombre}</div>
                       <div>Importe: {importe}</div>
@@ -904,7 +872,7 @@ export function Presupuesto() {
       <Card>
         <SectionHeader title="Presupuesto" />
         {cargandoPresupuesto ? (
-          <div style={{ padding: '20px', textAlign: 'center', color: '#666' }}>Cargando presupuesto...</div>
+          <Skeleton etiqueta="Cargando presupuesto" />
         ) : presupuesto ? (
           <>
             <div className="row"><span>Estudio base (hasta 5 genes)</span><span>USD {presupuesto.estudio_base_usd}</span></div>
@@ -913,7 +881,7 @@ export function Presupuesto() {
             <div className="row" style={{ fontWeight: 600, borderBottom: 'none' }}><span>Total</span><span>USD {presupuesto.total_usd}</span></div>
           </>
         ) : (
-          <div style={{ padding: '20px', textAlign: 'center', color: '#666' }}>
+          <div style={{ padding: '20px', textAlign: 'center', color: 'var(--color-text-muted)' }}>
             Aún no se ha emitido un presupuesto para este estudio. Solicitá al administrativo que lo genere.
           </div>
         )}
@@ -922,7 +890,7 @@ export function Presupuesto() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px' }}>
         <Card>
           <SectionHeader title="Opción A · Pago particular" />
-          <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#4A5563' }}>Pago en una única operación.</p>
+          <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>Pago en una única operación.</p>
           <div className="form-group">
             <Label>Cupón asignado por su médico (opcional)</Label>
             {cuponAsignado ? (
@@ -931,11 +899,11 @@ export function Presupuesto() {
                 Cupón {cuponAsignado.codigo} · {cuponAsignado.porcentaje}% · asignado el {new Date(cuponAsignado.fecha_asignacion).toLocaleDateString('es-AR')} · Vence {new Date(cuponAsignado.fecha_vencimiento).toLocaleDateString('es-AR')}
               </label>
             ) : (
-              <div style={{ padding: '12px', background: '#F5F5F5', borderRadius: '6px', fontSize: '13px', color: '#666' }}>
+              <div style={{ padding: '12px', background: 'var(--color-surface-raised)', borderRadius: '6px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
                 No tenés cupones de descuento activos para este estudio.
               </div>
             )}
-            <p style={{ fontSize: '13px', color: '#4A5563' }}>Aplicarla a este pago es una operación distinta de la asignación.</p>
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>Aplicarla a este pago es una operación distinta de la asignación.</p>
           </div>
           <div className="row" style={{ borderBottom: 'none', fontWeight: 600, marginTop: '12px' }}>
             <span>A pagar</span>
@@ -963,24 +931,24 @@ export function Presupuesto() {
 
         <Card>
           <SectionHeader title="Opción B · Obra social" />
-          <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#4A5563' }}>La autorización se gestiona por fuera del sistema. El administrativo registra la decisión.</p>
+          <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>La autorización se gestiona por fuera del sistema. El administrativo registra la decisión.</p>
 
           {tieneAutorizada ? (
-            <div style={{ padding: '12px', borderRadius: '6px', background: '#DCEBEA', fontSize: '13px' }}>
-              <strong style={{ color: '#0A4245' }}>Decisión registrada: Autorizada</strong>
+            <div style={{ padding: '12px', borderRadius: '6px', background: 'var(--color-state-pill-bg)', fontSize: 'var(--text-sm)' }}>
+              <strong style={{ color: 'var(--color-primary-hover)' }}>Decisión registrada: Autorizada</strong>
               <br />{autorizacion?.fecha_creacion ? new Date(autorizacion.fecha_creacion).toLocaleDateString() : ''} · cargada por administrativo
             </div>
           ) : tieneRechazada ? (
             <>
-              <div style={{ padding: '12px', borderRadius: '6px', background: '#FDECEA', fontSize: '13px' }}>
-                <strong style={{ color: '#A02828' }}>Decisión registrada: Rechazada</strong>
+              <div style={{ padding: '12px', borderRadius: '6px', background: 'var(--color-danger-bg)', fontSize: 'var(--text-sm)' }}>
+                <strong style={{ color: 'var(--color-error)' }}>Decisión registrada: Rechazada</strong>
                 <br />{autorizacion?.fecha_creacion ? new Date(autorizacion.fecha_creacion).toLocaleDateString() : ''} · cargada por administrativo
               </div>
             </>
           ) : (
             <>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '12px' }}>
-                <label style={{ fontSize: '13px', fontWeight: 500, color: '#2B3440' }}>Obra social</label>
+                <label style={{ fontSize: 'var(--text-sm)', fontWeight: 500, color: 'var(--color-text)' }}>Obra social</label>
                 <select
                   style={{ padding: '8px', borderRadius: '6px', border: '1px solid var(--color-border)', width: '100%' }}
                   disabled
@@ -1001,7 +969,7 @@ export function Presupuesto() {
       <Card>
         <SectionHeader title="Historial de pagos" />
         <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--text-sm)' }}>
             <input type="checkbox" checked={mostrarTodosPagos} onChange={e => setMostrarTodosPagos(e.target.checked)} />
             Todos mis estudios
           </label>
@@ -1011,7 +979,7 @@ export function Presupuesto() {
               placeholder="Buscar por #estudio, nombre, pago u origen"
               value={filtroHistorial}
               onChange={e => setFiltroHistorial(e.target.value)}
-              style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--color-border)', fontSize: '13px', flex: '1 1 240px' }}
+              style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--color-border)', fontSize: 'var(--text-sm)', flex: '1 1 240px' }}
             />
           )}
         </div>
@@ -1027,7 +995,7 @@ export function Presupuesto() {
               return totales > 1 ? `${totales} cuotas · USD ${Number(item.monto_por_cuota ?? item.importe).toFixed(2)}/cuota` : '1 cuota';
             }},
             { key: 'comprobante', header: 'Comprobante ARCA', render: (item: Pago) => {
-              const comp = (item as any).comprobante_arca;
+              const comp = item.comprobante_arca;
               if (!comp) return '—';
               if (comp.estado === 'emitido') {
                 const pv = String(comp.punto_venta).padStart(4, '0');
@@ -1037,15 +1005,15 @@ export function Presupuesto() {
                 return (
                   <div style={{display:'flex', flexDirection:'column', gap:'2px'}}>
                     <span style={{fontWeight:600}}>Factura C {pv}-{nro}</span>
-                    <span style={{fontSize:'12px'}}>CAE {cae} vto {vto}</span>
-                    <button onClick={() => setComprobanteSeleccionado({pago: item})} style={{fontSize:'12px', color:'#0ea5e9', background:'none', border:'none', cursor:'pointer'}}>Ver comprobante</button>
+                    <span style={{fontSize: 'var(--text-xs)'}}>CAE {cae} vto {vto}</span>
+                    <button onClick={() => setComprobanteSeleccionado({pago: item})} style={{fontSize: 'var(--text-xs)', color:'var(--color-info-text)', background:'none', border:'none', cursor:'pointer'}}>Ver comprobante</button>
                   </div>
                 );
               }
               if (comp.estado === 'pendiente_reintento' || comp.estado === 'rechazado') {
-                return <span style={{color:'#d97706'}}>Pendiente</span>;
+                return <span style={{color:'var(--color-warn-text)'}}>Pendiente</span>;
               }
-              return <span style={{color:'#6b7280'}}>En proceso</span>;
+              return <span style={{color:'var(--color-text-muted)'}}>En proceso</span>;
             }},
             { key: 'importe_neto', header: 'Neto', render: (item: Pago) => item.importe_neto ? `USD ${item.importe_neto}` : '—' },
             { key: 'porcentaje_descuento_aplicado', header: 'Descuento', render: (item: Pago) => item.porcentaje_descuento_aplicado ? `${item.porcentaje_descuento_aplicado}%` : '—' },
@@ -1069,22 +1037,20 @@ export function Presupuesto() {
 
       <Card>
         <SectionHeader title="Reclamo ante rechazo de obra social" />
-        <p style={{ margin: '0 0 12px', fontSize: '14px', lineHeight: 1.5 }}>
+        <p style={{ margin: '0 0 12px', fontSize: 'var(--text-md)', lineHeight: 1.5 }}>
           Si su obra social rechazó la cobertura, usted gestiona el reclamo <strong>directamente ante su obra social</strong>, sin intermediación del laboratorio. Presentar el reclamo no habilita el turno: el turno se habilita cuando el administrativo registra una nueva decisión Autorizada.
         </p>
       </Card>
 
       {comprobanteSeleccionado && createPortal(
         <div id="comprobante-arca-print-sheet" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={() => setComprobanteSeleccionado(null)}>
-          <div id="comprobante-arca-printable" style={{ background: 'white', borderRadius: '8px', width: '740px', padding: '24px', boxShadow: '0 8px 32px rgba(0,0,0,0.25)' }} onClick={e => e.stopPropagation()}>
+          <div id="comprobante-arca-printable" className="tema-claro" style={{ background: 'var(--color-card-bg)', borderRadius: '8px', width: '740px', padding: '24px', boxShadow: '0 8px 32px rgba(0,0,0,0.25)' }} onClick={e => e.stopPropagation()}>
             {(() => {
               const pago = comprobanteSeleccionado.pago;
-              const comp = (pago as any).comprobante_arca;
-              const est = estudios.find(e => Number(e.id_estudio) === Number(pago.id_estudio));
-              const nombreEstudio = est?.patologias?.join(', ') || 'Estudio';
+              const comp = pago.comprobante_arca;
               const pv = String(comp?.punto_venta || '').padStart(4, '0');
               const nro = comp?.numero_comprobante ? String(comp.numero_comprobante).padStart(8, '0') : '';
-              const fechaEmision = comp?.fecha_emision ? formatearFechaAR(comp.fecha_emision) : (pago.fecha_creacion ? formatearFechaAR(pago.fecha_creacion) : '');
+              const fechaEmision = pago.fecha_creacion ? formatearFechaAR(pago.fecha_creacion) : '';
               const vtoCae = comp?.vencimiento_cae ? formatearFechaAR(comp.vencimiento_cae) : '';
               const importeUsd = Number(comp?.importe_usd ?? pago.importe ?? 0);
               const ctz = Number(comp?.cotizacion_usd ?? 1);
@@ -1101,105 +1067,105 @@ export function Presupuesto() {
                   {/* Cabecera superior: Emisor | Letra C | FACTURA + datos */}
                   <div className="grid-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '18px' }}>
                     <div style={{ minWidth: '240px' }}>
-                      <div style={{ fontSize: '13px', fontWeight: 600, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '4px' }}>Emisor</div>
-                      <div style={{ fontSize: '15px', fontWeight: 700 }}><strong>Laboratorio Central - Exoma Clínico</strong></div>
-                      <div style={{ fontSize: '12px', color: '#333' }}>{DOMICILIO_EMISOR}</div>
-                      <div style={{ fontSize: '12px', color: '#333', marginTop: '2px' }}><strong>Condición frente al IVA:</strong> {CONDICION_IVA_EMISOR}</div>
+                      <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '4px' }}>Emisor</div>
+                      <div style={{ fontSize: '0.9375rem', fontWeight: 600 }}><strong>Laboratorio Central - Exoma Clínico</strong></div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text)' }}>{DOMICILIO_EMISOR}</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text)', marginTop: '2px' }}><strong>Condición frente al IVA:</strong> {CONDICION_IVA_EMISOR}</div>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '8px 12px', border: '2px solid #000', background: '#fff' }}>
-                      <div style={{ fontSize: '34px', fontWeight: 900, lineHeight: 1, letterSpacing: '-2px' }}>C</div>
-                      <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1px' }}>cod. 011</div>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '8px 12px', border: '2px solid var(--color-text)', background: 'var(--color-card-bg)' }}>
+                      <div style={{ fontSize: '2.125rem', fontWeight: 600, lineHeight: 1, letterSpacing: '-2px' }}>C</div>
+                      <div style={{ fontSize: 'var(--text-2xs)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '1px' }}>cod. 011</div>
                     </div>
 
                     <div style={{ minWidth: '260px', textAlign: 'right' }}>
-                      <div style={{ fontSize: '15px', fontWeight: 800, letterSpacing: '2px' }}>FACTURA</div>
-                      <div style={{ fontSize: '13px', fontWeight: 700, marginTop: '6px' }}>{pv}-{nro}</div>
-                      <div style={{ fontSize: '12px', color: '#333', marginTop: '4px' }}><strong>Punto de Venta:</strong> {pv}</div>
-                      <div style={{ fontSize: '12px', color: '#333' }}><strong>Comp. Nro:</strong> {nro}</div>
-                      <div style={{ fontSize: '12px', color: '#333', marginTop: '4px' }}><strong>Fecha de Emisión:</strong> {fechaEmision}</div>
-                      <div style={{ fontSize: '12px', color: '#333' }}><strong>CUIT:</strong> {comp?.emisor_cuit || CUIT_EMISOR}</div>
-                      <div style={{ fontSize: '12px', color: '#333', marginTop: '4px' }}><strong>Ingresos Brutos:</strong> {INGRESOS_BRUTOS}</div>
-                      <div style={{ fontSize: '12px', color: '#333' }}><strong>Período Facturado:</strong> {PERIODO_DESDE} / {PERIODO_HASTA}</div>
-                      <div style={{ fontSize: '11px', color: '#666', marginTop: '6px' }}>Concepto: Servicios</div>
+                      <div style={{ fontSize: '0.9375rem', fontWeight: 600, letterSpacing: '2px' }}>FACTURA</div>
+                      <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600, marginTop: '6px' }}>{pv}-{nro}</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text)', marginTop: '4px' }}><strong>Punto de Venta:</strong> {pv}</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text)' }}><strong>Comp. Nro:</strong> {nro}</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text)', marginTop: '4px' }}><strong>Fecha de Emisión:</strong> {fechaEmision}</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text)' }}><strong>CUIT:</strong> {comp?.emisor_cuit || CUIT_EMISOR}</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text)', marginTop: '4px' }}><strong>Ingresos Brutos:</strong> {INGRESOS_BRUTOS}</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text)' }}><strong>Período Facturado:</strong> {PERIODO_DESDE} / {PERIODO_HASTA}</div>
+                      <div style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-text-muted)', marginTop: '6px' }}>Concepto: Servicios</div>
                     </div>
                   </div>
 
-                  <hr style={{ border: 'none', borderTop: '1px solid #000', margin: '0 0 14px 0' }} />
+                  <hr style={{ border: 'none', borderTop: '1px solid var(--color-text)', margin: '0 0 14px 0' }} />
 
                   {/* Bloque Receptor */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
                     <div style={{ minWidth: '300px' }}>
-                      <div style={{ fontSize: '13px', fontWeight: 600, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '4px' }}>Receptor (Paciente)</div>
-                      <div style={{ fontSize: '14px', fontWeight: 600 }}>{comp?.receptor_nombre || pacienteNombre}</div>
+                      <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '4px' }}>Receptor (Paciente)</div>
+                      <div style={{ fontSize: 'var(--text-md)', fontWeight: 600 }}>{comp?.receptor_nombre || pacienteNombre}</div>
                       {comp?.receptor_doc_tipo === 'Consumidor Final' ? (
-                        <div style={{ fontSize: '12px', color: '#333', marginTop: '4px' }}><strong>DNI / CUIT:</strong> Consumidor Final</div>
+                        <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text)', marginTop: '4px' }}><strong>DNI / CUIT:</strong> Consumidor Final</div>
                       ) : (
-                        <div style={{ fontSize: '12px', color: '#333', marginTop: '4px' }}><strong>{comp?.receptor_doc_tipo}:</strong> {comp?.receptor_doc_nro || '—'}</div>
+                        <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text)', marginTop: '4px' }}><strong>{comp?.receptor_doc_tipo}:</strong> {comp?.receptor_doc_nro || '—'}</div>
                       )}
-                      <div style={{ fontSize: '12px', color: '#333' }}><strong>Condición frente al IVA:</strong> {comp?.receptor_doc_tipo === 'CUIT' ? 'Responsable Inscripto' : 'Consumidor Final'}</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text)' }}><strong>Condición frente al IVA:</strong> {comp?.receptor_doc_tipo === 'CUIT' ? 'Responsable Inscripto' : 'Consumidor Final'}</div>
                     </div>
-                    <div style={{ textAlign: 'right', fontSize: '12px', color: '#666' }}>
+                    <div style={{ textAlign: 'right', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
                       <div><strong>Tipo de comprobante:</strong> Factura C</div>
                       <div><strong>Código:</strong> 011</div>
                     </div>
                   </div>
 
-                  <hr style={{ border: 'none', borderTop: '1px solid #000', margin: '0 0 14px 0' }} />
+                  <hr style={{ border: 'none', borderTop: '1px solid var(--color-text)', margin: '0 0 14px 0' }} />
 
                   {/* Detalle de ítems */}
-                  <div style={{ fontSize: '12px' }}>
+                  <div style={{ fontSize: 'var(--text-xs)' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '10px' }}>
                       <thead>
-                        <tr style={{ borderBottom: '2px solid #000', textAlign: 'left' }}>
-                          <th style={{ padding: '4px 0', fontSize: '11px', fontWeight: 600, color: '#555', paddingRight: '16px' }}>Código</th>
-                          <th style={{ padding: '4px 0', fontSize: '11px', fontWeight: 600, color: '#555' }}>Descripción</th>
-                          <th style={{ padding: '4px 0', fontSize: '11px', fontWeight: 600, color: '#555', textAlign: 'center' }}>Cantidad</th>
-                          <th style={{ padding: '4px 8px', fontSize: '11px', fontWeight: 600, color: '#555', textAlign: 'right' }}>Importe USD</th>
-                          <th style={{ padding: '4px 8px', fontSize: '11px', fontWeight: 600, color: '#555', textAlign: 'right' }}>Cotización</th>
-                          <th style={{ padding: '4px 8px', fontSize: '11px', fontWeight: 600, color: '#555', textAlign: 'right' }}>Importe ARS</th>
+                        <tr style={{ borderBottom: '2px solid var(--color-text)', textAlign: 'left' }}>
+                          <th style={{ padding: '4px 0', fontSize: 'var(--text-2xs)', fontWeight: 600, color: 'var(--color-text-muted)', paddingRight: '16px' }}>Código</th>
+                          <th style={{ padding: '4px 0', fontSize: 'var(--text-2xs)', fontWeight: 600, color: 'var(--color-text-muted)' }}>Descripción</th>
+                          <th style={{ padding: '4px 0', fontSize: 'var(--text-2xs)', fontWeight: 600, color: 'var(--color-text-muted)', textAlign: 'center' }}>Cantidad</th>
+                          <th style={{ padding: '4px 8px', fontSize: 'var(--text-2xs)', fontWeight: 600, color: 'var(--color-text-muted)', textAlign: 'right' }}>Importe USD</th>
+                          <th style={{ padding: '4px 8px', fontSize: 'var(--text-2xs)', fontWeight: 600, color: 'var(--color-text-muted)', textAlign: 'right' }}>Cotización</th>
+                          <th style={{ padding: '4px 8px', fontSize: 'var(--text-2xs)', fontWeight: 600, color: 'var(--color-text-muted)', textAlign: 'right' }}>Importe ARS</th>
                         </tr>
                       </thead>
                       <tbody>
-                        <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
-                          <td style={{ padding: '6px 0', fontSize: '12px', paddingRight: '16px' }}>0001</td>
-                          <td style={{ padding: '6px 0', fontSize: '12px' }}>Servicios de análisis genético clínico - Estudio #{String(pago.id_estudio).padStart(4,'0')}</td>
-                          <td style={{ padding: '6px 0', fontSize: '12px', textAlign: 'center' }}>1</td>
-                          <td style={{ padding: '6px 8px', fontSize: '12px', textAlign: 'right' }}>USD {importeUsdStr}</td>
-                          <td style={{ padding: '6px 8px', fontSize: '12px', textAlign: 'right' }}>1 USD = ARS {ctzStr}</td>
-                          <td style={{ padding: '6px 8px', fontSize: '12px', fontWeight: 700, textAlign: 'right' }}>ARS {importeArsStr}</td>
+                        <tr style={{ borderBottom: '1px solid var(--color-border)' }}>
+                          <td style={{ padding: '6px 0', fontSize: 'var(--text-xs)', paddingRight: '16px' }}>0001</td>
+                          <td style={{ padding: '6px 0', fontSize: 'var(--text-xs)' }}>Servicios de análisis genético clínico - Estudio #{String(pago.id_estudio).padStart(4,'0')}</td>
+                          <td style={{ padding: '6px 0', fontSize: 'var(--text-xs)', textAlign: 'center' }}>1</td>
+                          <td style={{ padding: '6px 8px', fontSize: 'var(--text-xs)', textAlign: 'right' }}>USD {importeUsdStr}</td>
+                          <td style={{ padding: '6px 8px', fontSize: 'var(--text-xs)', textAlign: 'right' }}>1 USD = ARS {ctzStr}</td>
+                          <td style={{ padding: '6px 8px', fontSize: 'var(--text-xs)', fontWeight: 600, textAlign: 'right' }}>ARS {importeArsStr}</td>
                         </tr>
                       </tbody>
                     </table>
 
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '16px', fontSize: '13px', fontWeight: 700 }}>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '16px', fontSize: 'var(--text-sm)', fontWeight: 600 }}>
                       <div><strong>Importe Total:</strong> ARS {importeArsStr}</div>
                     </div>
                   </div>
 
-                  <hr style={{ border: 'none', borderTop: '1px solid #000', margin: '14px 0 12px 0' }} />
+                  <hr style={{ border: 'none', borderTop: '1px solid var(--color-text)', margin: '14px 0 12px 0' }} />
 
                   {/* Pie fiscal: QR + CAE */}
                   <div className="grid-pie" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                     <div style={{ textAlign: 'center', minWidth: '160px' }}>
-                      <img src={qrDataUrl || qrSrc} alt="QR AFIP" style={{ width: '110px', height: '110px', border: '1px solid #ccc', background: '#fff' }} />
-                      <div style={{ fontSize: '11px', color: '#666', marginTop: '4px' }}>Código QR (RG 4892)</div>
-                      <div style={{ fontSize: '11px', color: '#666' }}>https://www.afip.gob.ar/fe/qr/</div>
+                      <img src={(qr && qr.pago === comprobanteSeleccionado.pago ? qr.url : null) || qrSrc} alt="QR AFIP" style={{ width: '110px', height: '110px', border: '1px solid var(--color-border)', background: 'var(--color-card-bg)' }} />
+                      <div style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-text-muted)', marginTop: '4px' }}>Código QR (RG 4892)</div>
+                      <div style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-text-muted)' }}>https://www.afip.gob.ar/fe/qr/</div>
                     </div>
 
                     <div style={{ textAlign: 'left' }}>
-                      <div style={{ fontSize: '15px', fontWeight: 800, marginBottom: '4px' }}><strong>CAE N°:</strong> {comp?.cae || '—'}</div>
-                      <div style={{ fontSize: '13px', color: '#333' }}><strong>Fecha de Vto. de CAE:</strong> {vtoCae || '—'}</div>
-                      <div style={{ fontSize: '13px', color: '#333', marginTop: '6px' }}><strong>Estado:</strong> {comp?.estado === 'emitido' ? 'Emitido' : comp?.estado || '—'}</div>
-                      <div style={{ fontSize: '11px', color: '#666', marginTop: '8px' }}>Comprobante generado por ARCA - Factura C Electrónica</div>
+                      <div style={{ fontSize: '0.9375rem', fontWeight: 600, marginBottom: '4px' }}><strong>CAE N°:</strong> {comp?.cae || '—'}</div>
+                      <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}><strong>Fecha de Vto. de CAE:</strong> {vtoCae || '—'}</div>
+                      <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text)', marginTop: '6px' }}><strong>Estado:</strong> {comp?.estado === 'emitido' ? 'Emitido' : comp?.estado || '—'}</div>
+                      <div style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-text-muted)', marginTop: '8px' }}>Comprobante generado por ARCA - Factura C Electrónica</div>
                     </div>
                   </div>
 
                   {/* Botones de acción (no imprimibles) */}
-                  <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '20px', borderTop: '1px solid #e5e7eb', paddingTop: '12px' }}>
-                    <button className="no-print" onClick={handleImprimirComprobante} style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #999', background: '#fff', cursor: 'pointer', fontSize: '13px' }}>Imprimir / Guardar PDF</button>
-                    <button className="no-print" onClick={() => setComprobanteSeleccionado(null)} style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', background: '#111827', color: '#fff', cursor: 'pointer', fontSize: '13px' }}>Cerrar</button>
-                    <button className="no-print" onClick={() => setComprobanteSeleccionado(null)} style={{ border: 'none', background: 'transparent', fontSize: '24px', cursor: 'pointer', padding: '0', lineHeight: 1, marginLeft: 'auto' }}>×</button>
+                  <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '20px', borderTop: '1px solid var(--color-border)', paddingTop: '12px' }}>
+                    <button className="no-print" onClick={handleImprimirComprobante} style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid var(--color-text-muted)', background: 'var(--color-card-bg)', cursor: 'pointer', fontSize: 'var(--text-sm)' }}>Imprimir / Guardar PDF</button>
+                    <button className="no-print" onClick={() => setComprobanteSeleccionado(null)} style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', background: 'var(--color-text)', color: '#fff', cursor: 'pointer', fontSize: 'var(--text-sm)' }}>Cerrar</button>
+                    <button className="no-print" onClick={() => setComprobanteSeleccionado(null)} style={{ border: 'none', background: 'transparent', fontSize: '1.5rem', cursor: 'pointer', padding: '0', lineHeight: 1, marginLeft: 'auto' }}>×</button>
                   </div>
                 </>
               );

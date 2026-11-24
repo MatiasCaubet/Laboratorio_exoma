@@ -9,12 +9,12 @@ const mockHistorial = [
 export function Historial() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <header style={{ padding: '16px', background: '#12313A', color: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+      <header style={{ padding: '16px', background: 'var(--color-header)', color: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontWeight: 600, fontSize: '15px' }}>Historial de recorridos</span>
+          <span style={{ fontWeight: 600, fontSize: '0.9375rem' }}>Historial de recorridos</span>
           <Tag variant="pend">MAQUETA</Tag>
         </div>
-        <span style={{ fontSize: '12px', color: '#C9DEDC' }}>Transportista · [Provincia]</span>
+        <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-light)' }}>Transportista · [Provincia]</span>
       </header>
 
       <Card>
@@ -38,7 +38,7 @@ export function Historial() {
             {
               key: 'actions',
               header: 'Detalle',
-              render: () => <a href="#" style={{ color: '#0F5F63', fontSize: '13px' }}>Ver detalle</a>,
+              render: () => <a href="#" style={{ color: 'var(--color-primary)', fontSize: 'var(--text-sm)' }}>Ver detalle</a>,
             },
           ]}
           data={mockHistorial}
@@ -47,8 +47,8 @@ export function Historial() {
         />
       </Card>
 
-      <div style={{ padding: '12px', borderRadius: '8px', background: '#FFFFFF', border: '1px solid var(--color-border)', fontSize: '12px', lineHeight: 1.5, color: '#2B3440', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <span style={{ fontWeight: 600, fontSize: '11px', letterSpacing: '.06em', textTransform: 'uppercase', color: '#4A5563' }}>Flujo de datos</span>
+      <div style={{ padding: '12px', borderRadius: '8px', background: 'var(--color-card-bg)', border: '1px solid var(--color-border)', fontSize: 'var(--text-xs)', lineHeight: 1.5, color: 'var(--color-text)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <span style={{ fontWeight: 600, fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>Flujo de datos</span>
         <span><Tag variant="bd">1</Tag> Lectura del historial de recorridos del transportista.</span>
         <span><Tag variant="pend">P-11</Tag> Optimización de recorrido (deseable) - API rutas.</span>
         <span><Tag variant="pend">P-26</Tag> Quién arma la orden del día.</span>

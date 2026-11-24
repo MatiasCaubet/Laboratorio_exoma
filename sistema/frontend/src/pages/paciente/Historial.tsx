@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Alert, Button, Card, SectionHeader, StatePill, Tag, Table } from '@/components/ui';
+import { Alert, Button, Card, SectionHeader, StatePill, Tag, Table, Skeleton } from '@/components/ui';
 import { resultadosService } from '@/services/resultados';
 import type { EstudioHistorial } from '@/types';
 import { codigoEstudio, formatearFecha } from '@/services/resultados';
@@ -66,7 +66,7 @@ export function Historial() {
         <Card style={{ padding: 0, overflow: 'hidden' }}>
           <div style={{ padding: '16px 20px' }}><SectionHeader title="Historial de estudios" /></div>
           {cargando ? (
-            <p style={{ padding: '0 20px 20px' }} aria-live="polite">Cargando…</p>
+            <Skeleton etiqueta="Cargando" />
           ) : (
             <Table<EstudioHistorial>
               columns={[
@@ -81,7 +81,7 @@ export function Historial() {
                       onClick={() => void descargar(e.id_estudio)}>
                       Descargar informe PDF
                     </Button>
-                  ) : <span style={{ color: '#4A5563' }}>En proceso</span>,
+                  ) : <span style={{ color: 'var(--color-text-muted)' }}>En proceso</span>,
                 },
               ]}
               data={estudios}
@@ -91,7 +91,7 @@ export function Historial() {
           )}
         </Card>
 
-        <div style={{ marginTop: '12px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
           <Tag variant="pend">P-29</Tag> Acceso del Tutor al informe del paciente menor: pendiente.
         </div>
       </div>
@@ -99,7 +99,7 @@ export function Historial() {
   }
 
   if (cargando) {
-    return <p style={{ padding: '20px' }} aria-live="polite">Cargando…</p>;
+    return <Skeleton etiqueta="Cargando" />;
   }
 
   if (!estudio) {
@@ -133,13 +133,13 @@ export function Historial() {
       {error && <Alert variant="danger" role="alert">{error}</Alert>}
 
       {cargando ? (
-        <p style={{ padding: '20px' }} aria-live="polite">Cargando…</p>
+        <Skeleton etiqueta="Cargando" />
       ) : (
         <>
           {estudio.informe_disponible ? (
-          <Card style={{ borderColor: '#0F5F63' }}>
+          <Card style={{ borderColor: 'var(--color-primary)' }}>
             <SectionHeader title="Informe disponible" tag={<Tag variant="out">2 · SALIDA: informe PDF</Tag>} />
-            <div style={{ fontSize: '15px', lineHeight: 1.5, marginBottom: '16px' }}>
+            <div style={{ fontSize: '0.9375rem', lineHeight: 1.5, marginBottom: '16px' }}>
               Su informe individual está listo. Consulte el resultado con su médico tratante.
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
@@ -152,7 +152,7 @@ export function Historial() {
           ) : (
           <Card>
             <SectionHeader title="Informe" />
-            <div style={{ fontSize: '14px', color: '#4A5563' }}>El informe individual todavía no está disponible.</div>
+            <div style={{ fontSize: 'var(--text-md)', color: 'var(--color-text-muted)' }}>El informe individual todavía no está disponible.</div>
           </Card>
           )}
 
@@ -170,20 +170,20 @@ export function Historial() {
                         height: '14px',
                         borderRadius: '50%',
                         marginTop: '3px',
-                        background: esActual ? '#0F5F63' : '#9AA6A3',
-                        boxShadow: esActual ? '0 0 0 4px #CDE5E3' : 'none',
+                        background: esActual ? 'var(--color-primary)' : 'var(--color-btn-border)',
+                        boxShadow: esActual ? '0 0 0 4px var(--color-accent-soft)' : 'none',
                         flexShrink: 0,
                       }} />
-                      {!esUltimo && <div style={{ width: '2px', height: '40px', background: '#ECEFEE', marginTop: '4px' }} />}
+                      {!esUltimo && <div style={{ width: '2px', height: '40px', background: 'var(--color-divider)', marginTop: '4px' }} />}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="st" style={{ fontSize: '14px', fontWeight: 600, color: esActual ? '#0F5F63' : '#1B2430' }}>
+                      <div className="st" style={{ fontSize: 'var(--text-md)', fontWeight: 600, color: esActual ? 'var(--color-primary)' : 'var(--color-text)' }}>
                         {estado}
-                        {esActual && <Tag variant="bd" style={{ marginLeft: '8px', fontSize: '10px' }}>ACTUAL</Tag>}
+                        {esActual && <Tag variant="bd" style={{ marginLeft: '8px', fontSize: '0.625rem' }}>ACTUAL</Tag>}
                       </div>
-                      <div className="dt" style={{ fontSize: '12px', color: '#4A5563', marginTop: '2px' }}>
+                      <div className="dt" style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '2px' }}>
                         {/* Aquí irían las fechas reales si las tuviéramos en el modelo */}
-                        <span style={{ color: '#8F3E07' }}>[fecha del estado]</span>
+                        <span style={{ color: 'var(--color-danger-text)' }}>[fecha del estado]</span>
                         {estado === 'Por pagar' && <Tag variant="pend">P-13</Tag>}
                         {estado === 'Siendo procesado en la Facility de secuenciación' && <Tag variant="pend">P-03</Tag>}
                       </div>
@@ -196,18 +196,18 @@ export function Historial() {
 
           <Card>
             <SectionHeader title="Otros estudios" />
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', fontSize: '14px', padding: '8px 0', borderBottom: '1px solid #ECEFEE' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', fontSize: 'var(--text-md)', padding: '8px 0', borderBottom: '1px solid var(--color-divider)' }}>
               <span><strong>Estudio</strong></span>
-              <span style={{ color: '#4A5563' }}>Estado</span>
+              <span style={{ color: 'var(--color-text-muted)' }}>Estado</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {estudios.filter(e => e.id_estudio !== estudio.id_estudio).map((e) => (
-                <div key={e.id_estudio} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '14px', padding: '8px 0', borderBottom: '1px solid #ECEFEE' }}>
+                <div key={e.id_estudio} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: 'var(--text-md)', padding: '8px 0', borderBottom: '1px solid var(--color-divider)' }}>
                   <span>{codigoEstudio(e.id_estudio)} · {e.patologias.join(', ')}</span>
-                  <span style={{ color: '#4A5563' }}>{e.estado} · <Link to={`/paciente/historial/${e.id_estudio}`} style={{ color: '#0F5F63' }}>Ver detalle</Link></span>
+                  <span style={{ color: 'var(--color-text-muted)' }}>{e.estado} · <Link to={`/paciente/historial/${e.id_estudio}`} style={{ color: 'var(--color-primary)' }}>Ver detalle</Link></span>
                 </div>
               ))}
-              {estudios.length <= 1 && <p style={{ fontSize: '14px', color: '#4A5563', padding: '16px 0', textAlign: 'center' }}>No hay otros estudios registrados.</p>}
+              {estudios.length <= 1 && <p style={{ fontSize: 'var(--text-md)', color: 'var(--color-text-muted)', padding: '16px 0', textAlign: 'center' }}>No hay otros estudios registrados.</p>}
             </div>
           </Card>
         </>

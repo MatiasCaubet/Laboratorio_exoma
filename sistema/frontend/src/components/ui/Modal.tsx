@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 interface ModalProps {
   isOpen: boolean;
@@ -8,39 +8,78 @@ interface ModalProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
 }
 
+const ANCHO = { sm: 420, md: 560, lg: 720, xl: 960 };
+const ENFOCABLES = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Diálogo modal accesible: foco atrapado, Esc cierra, scroll del fondo bloqueado y foco devuelto al cerrar. */
 export function Modal({ isOpen, onClose, title, children, size = 'md' }: ModalProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  const tituloId = `modal${useId().replace(/:/g, '')}`;
+  const alCerrar = useRef(onClose);
+
+  useEffect(() => {
+    alCerrar.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const previo = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    (panel.current?.querySelector<HTMLElement>(ENFOCABLES) ?? panel.current)?.focus();
+
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        alCerrar.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !panel.current) return;
+      const enfocables = Array.from(panel.current.querySelectorAll<HTMLElement>(ENFOCABLES));
+      if (enfocables.length === 0) return;
+      const primero = enfocables[0];
+      const ultimo = enfocables[enfocables.length - 1];
+      if (e.shiftKey && document.activeElement === primero) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && document.activeElement === ultimo) {
+        e.preventDefault();
+        primero.focus();
+      }
+    };
+    document.addEventListener('keydown', alTeclear);
+    return () => {
+      document.removeEventListener('keydown', alTeclear);
+      document.body.style.overflow = overflow;
+      previo?.focus();
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  const sizeClasses = {
-    sm: 'max-w-md',
-    md: 'max-w-lg',
-    lg: 'max-w-2xl',
-    xl: 'max-w-4xl',
-  };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="fixed inset-0 bg-black/50" />
+    <div className="modal-fondo" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div
-        className={`relative w-full ${sizeClasses[size]} bg-white rounded-xl shadow-xl overflow-hidden`}
-        onClick={(e) => e.stopPropagation()}
+        ref={panel}
+        className="modal-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? tituloId : undefined}
+        tabIndex={-1}
+        style={{ maxWidth: ANCHO[size] }}
       >
         {title && (
-          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
-            <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 transition-colors"
-              aria-label="Cerrar modal"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          <div className="section-header">
+            <h2 id={tituloId} style={{ margin: 0, fontSize: 'var(--text-xl)', fontWeight: 500 }}>{title}</h2>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Cerrar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"
+                strokeLinecap="round" aria-hidden="true">
+                <path d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
           </div>
         )}
-        <div className="p-6">{children}</div>
+        {children}
       </div>
     </div>
   );
@@ -53,14 +92,9 @@ interface ModalOverlayProps {
 }
 
 export function ModalOverlay({ isOpen, onClose, children }: ModalOverlayProps) {
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="fixed inset-0 bg-black/50" />
-      <div className="relative w-full max-w-lg bg-white rounded-xl shadow-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="p-6">{children}</div>
-      </div>
-    </div>
+    <Modal isOpen={isOpen} onClose={onClose}>
+      {children}
+    </Modal>
   );
 }

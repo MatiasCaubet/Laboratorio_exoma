@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, StatePill, Tag } from '@/components/ui';
+import { Alert, Button, StatePill, Tag, Skeleton } from '@/components/ui';
 import { ApiError } from '@/services/api';
 import { logisticaService } from '@/services/logistica';
 import type { Llegada, OrdenDelDia } from '@/types';
@@ -57,9 +57,9 @@ export function Recorrido() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <header style={{ padding: '16px', background: '#12313A', color: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: '4px', borderRadius: '8px' }}>
-        <span style={{ fontWeight: 600, fontSize: '15px' }}>Orden del día</span>
-        <span style={{ fontSize: '12px', color: '#C9DEDC' }}>
+      <header style={{ padding: '16px', background: 'var(--color-header)', color: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: '4px', borderRadius: '8px' }}>
+        <span style={{ fontWeight: 600, fontSize: '0.9375rem' }}>Orden del día</span>
+        <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-light)' }}>
           {orden ? new Date(`${orden.fecha}T00:00:00`).toLocaleDateString('es-AR') : 'Hoy'} · orden fijo de paradas
         </span>
       </header>
@@ -74,14 +74,14 @@ export function Recorrido() {
       )}
 
       {cargando ? (
-        <p aria-live="polite">Cargando…</p>
+        <Skeleton etiqueta="Cargando" />
       ) : !orden ? (
         <>
           <Alert variant="info" role="status">No tenés una Orden del día para hoy.</Alert>
           {/* La llegada no exige Orden del día: puede haber Muestras en transporte de un día anterior. */}
           <div className="stop" style={{ border: '1px solid var(--color-border)', flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
-            <span style={{ fontWeight: 600, fontSize: '14px' }}>Laboratorio central · La Plata</span>
-            <span style={{ fontSize: '12px', color: '#4A5563' }}>
+            <span style={{ fontWeight: 600, fontSize: 'var(--text-md)' }}>Laboratorio central · La Plata</span>
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
               Si tenés Muestras en transporte de un día anterior, registrá su llegada.
             </span>
             <Button variant="primary" type="button" isLoading={registrando} onClick={() => void registrarLlegada()}>
@@ -95,13 +95,13 @@ export function Recorrido() {
             const estado = estadoParada(parada.muestras_para_retirar.length, parada.recogidas);
             return (
               <Link key={parada.id_centro} to={`/transportista/recorrido/${parada.id_centro}`} className="stop"
-                style={{ border: estado === 'Pendiente' ? '2px solid #0F5F63' : '1px solid var(--color-border)' }}>
+                style={{ border: estado === 'Pendiente' ? '2px solid var(--color-primary)' : '1px solid var(--color-border)' }}>
                 <span className={`num ${estado === 'Recogida' ? 'done' : estado === 'Pendiente' ? 'current' : ''}`}>
                   {estado === 'Recogida' ? '✓' : parada.posicion}
                 </span>
                 <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                  <span style={{ fontWeight: 600, fontSize: '14px' }}>{parada.centro}</span>
-                  <span style={{ fontSize: '12px', color: '#4A5563' }}>
+                  <span style={{ fontWeight: 600, fontSize: 'var(--text-md)' }}>{parada.centro}</span>
+                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
                     {parada.muestras_para_retirar.length} listas para retirar · {parada.recogidas} recogidas hoy
                   </span>
                 </span>
@@ -113,8 +113,8 @@ export function Recorrido() {
           })}
 
           <div className="stop" style={{ border: '1px solid var(--color-border)', flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
-            <span style={{ fontWeight: 600, fontSize: '14px' }}>Laboratorio central · La Plata</span>
-            <span style={{ fontSize: '12px', color: '#4A5563' }}>
+            <span style={{ fontWeight: 600, fontSize: 'var(--text-md)' }}>Laboratorio central · La Plata</span>
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
               {orden.en_transporte} muestras en transporte. Se entregan todas juntas.
             </span>
             <Button variant="primary" type="button" isLoading={registrando} disabled={orden.en_transporte === 0}
@@ -125,7 +125,7 @@ export function Recorrido() {
         </>
       )}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontSize: '12px', color: '#4A5563', alignItems: 'center' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', alignItems: 'center' }}>
         <Tag variant="pend">P-26</Tag> Quién arma la Orden del día: pendiente.
         <Tag variant="pend">P-11</Tag> Optimización del recorrido y mapa: deseable.
       </div>

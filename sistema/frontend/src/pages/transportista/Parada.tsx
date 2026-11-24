@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Alert, Button, Card, Tag } from '@/components/ui';
+import { Alert, Button, Card, Tag, Skeleton } from '@/components/ui';
 import { ApiError } from '@/services/api';
 import { codigoMuestra, logisticaService } from '@/services/logistica';
 import type { ParadaOrden } from '@/types';
@@ -46,7 +46,7 @@ export function Parada() {
     }
   };
 
-  if (cargando) return <p aria-live="polite">Cargando…</p>;
+  if (cargando) return <Skeleton etiqueta="Cargando" />;
   if (!parada) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -59,20 +59,20 @@ export function Parada() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <Link to="/transportista/recorrido" style={{ fontSize: '13px' }}>← Volver al recorrido</Link>
-      <h1 style={{ margin: 0, fontSize: '20px' }}>Parada {parada.posicion} · {parada.centro}</h1>
+      <Link to="/transportista/recorrido" style={{ fontSize: 'var(--text-sm)' }}>← Volver al recorrido</Link>
+      <h1 style={{ margin: 0, fontSize: 'var(--text-xl)' }}>Parada {parada.posicion} · {parada.centro}</h1>
 
       {error && <Alert variant="danger" role="alert">{error}</Alert>}
 
       <Card>
         <h2 className="sec" style={{ marginBottom: '8px' }}>Muestras listas para retirar</h2>
         {parada.muestras_para_retirar.length === 0 ? (
-          <p style={{ color: '#4A5563' }}>No hay muestras para retirar en este centro.</p>
+          <p style={{ color: 'var(--color-text-muted)' }}>No hay muestras para retirar en este centro.</p>
         ) : (
           <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <legend style={{ fontSize: '13px', color: '#4A5563' }}>Marcá las muestras que recogés</legend>
+            <legend style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>Marcá las muestras que recogés</legend>
             {parada.muestras_para_retirar.map((id) => (
-              <label key={id} style={{ display: 'flex', gap: '10px', alignItems: 'center', fontSize: '15px', minHeight: '44px' }}>
+              <label key={id} style={{ display: 'flex', gap: '10px', alignItems: 'center', fontSize: '0.9375rem', minHeight: '44px' }}>
                 <input type="checkbox" checked={seleccion.includes(id)} onChange={() => alternar(id)} />
                 {codigoMuestra(id)}
               </label>
@@ -83,12 +83,12 @@ export function Parada() {
           onClick={() => void registrar()} style={{ marginTop: '12px', width: '100%' }}>
           Registrar recogida ({seleccion.length})
         </Button>
-        <p style={{ fontSize: '12px', color: '#4A5563', marginTop: '8px' }}>
+        <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '8px' }}>
           Las muestras no marcadas siguen listas para retirar.
         </p>
       </Card>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontSize: '12px', color: '#4A5563', alignItems: 'center' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', alignItems: 'center' }}>
         <Tag variant="pend">P-02</Tag> Volumen de la muestra: lo registra un actor pendiente de definir.
       </div>
     </div>

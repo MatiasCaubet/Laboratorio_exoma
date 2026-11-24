@@ -77,8 +77,23 @@ description: Guía UX/UI unificada para el frontend del Sistema Core del Laborat
 | Tag | `Tag.tsx` | Estados, badges (variants: api, bd, out, src, pend, muted, urgent) |
 | Alert | estilos `.alert-*` en tokens.css | Info/Warn/Danger inline |
 | SectionHeader | `SectionHeader.tsx` | Título + subtitle + actions + tag |
-| Table | `Table.tsx` | Listados con header, hover row |
+| Table | `Table.tsx` | Listados; con `onRowClick` las filas se operan con teclado y `selectedKey` marca la elegida |
 | StatePill | `StatePill.tsx` | Estados de entidades |
+| Field | `Field.tsx` | Etiqueta + control + ayuda + error con `aria-describedby`; base de Input, Textarea y Select |
+| Textarea | `Input.tsx` | Texto largo con la misma API que Input |
+| Switch | `Switch.tsx` | Interruptor `role="switch"` con etiqueta y descripción |
+| SegmentedControl | `SegmentedControl.tsx` | Opciones excluyentes (`radiogroup`, flechas del teclado) |
+| DropdownMenu | `DropdownMenu.tsx` | Menú accesible (Esc, clic afuera, flechas); se cierra al activar un `menuitem` |
+| Modal | `Modal.tsx` | Diálogo con foco atrapado, Esc y scroll del fondo bloqueado |
+| Skeleton / EmptyState | `Estados.tsx` | Carga con la forma del contenido y estado vacío |
+
+### 2.6 Tokens, temas y preferencias (2026-11-24)
+- **Colores:** solo tokens `--color-*` de `tokens.css`; nunca hex en los `.tsx`. Los mismos nombres cambian de valor en `:root[data-theme="dark"]` y `[data-contraste="alto"]`, así que un color fijo rompe el tema oscuro. Un documento que debe verse siempre claro (la factura imprimible) usa la clase `tema-claro`.
+- **Texto:** escala en `rem` (`--text-2xs` a `--text-3xl`); la preferencia de tamaño escala `html`. No usar `px` en `fontSize`.
+- **Movimiento:** una curva (`--ease`) y tres duraciones (`--dur-fast`, `--dur-menu`, `--dur-enter`), que valen 0 con movimiento reducido. Solo se animan color, fondo, borde, opacidad y transform.
+- **Preferencias:** `hooks/usePreferencias.tsx` (tema claro/oscuro/sistema, tamaño de texto, contraste alto, reducir animaciones, densidad). Se guardan en `localStorage` del dispositivo y se aplican como `data-*` en `<html>`; `index.html` las aplica antes del primer render.
+- **Rótulos:** minúscula de oración, sin `uppercase` ni tracking. Códigos (`EST-`, `SS-`, `M-`) con la clase `.codigo` en IBM Plex Mono.
+- **Mi perfil:** `/mi-perfil`, accesible desde el menú de usuario del Header para todos los roles.
 
 ---
 
@@ -86,9 +101,9 @@ description: Guía UX/UI unificada para el frontend del Sistema Core del Laborat
 
 ### 3.1 Estados de interfaz (4 obligatorios)
 Toda vista con datos **debe** renderizar explícitamente:
-1. **Cargando** — Card centrada con "Cargando..." + spinner
+1. **Cargando** — `<Skeleton />` con la forma del contenido
 2. **Error** — `.alert-danger` con mensaje + botón reintentar
-3. **Vacío** — Card centrada con mensaje + CTA primaria
+3. **Vacío** — `<EmptyState />` (o `emptyMessage` de Table) con mensaje y, si corresponde, la acción
 4. **Datos** — Contenido real (tabla, grid, cards)
 
 ### 3.2 Formularios de alta/edición

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, SectionHeader, Table, Tag } from '@/components/ui';
+import { Alert, Button, Card, SectionHeader, Table, Tag, Skeleton } from '@/components/ui';
 import { TAMANIO_PAGINA, codigoEstudio, formatearFecha, resultadosService, type FiltrosInformados } from '@/services/resultados';
 import type { EstudioInformado } from '@/types';
 
@@ -67,7 +67,7 @@ export function Informados() {
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
         {cargando ? (
-          <p style={{ padding: '20px' }} aria-live="polite">Cargando…</p>
+          <Skeleton etiqueta="Cargando" />
         ) : (
           <Table<EstudioInformado>
             columns={[
@@ -93,7 +93,7 @@ export function Informados() {
       </Card>
 
       {paginas > 1 && (
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '13px', marginBottom: '12px' }}>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-sm)', marginBottom: '12px' }}>
           <Button size="sm" type="button" disabled={pagina <= 1} onClick={() => irA(pagina - 1)}>Anterior</Button>
           <span>Página {pagina} de {paginas} · {total} estudios</span>
           <Button size="sm" type="button" disabled={pagina >= paginas} onClick={() => irA(pagina + 1)}>Siguiente</Button>
@@ -103,13 +103,13 @@ export function Informados() {
       {seleccionado && (
         <Card>
           <SectionHeader title={`Detalle · ${codigoEstudio(seleccionado.id_estudio)}`} />
-          <p style={{ fontSize: '14px' }}><strong>Resultado consignado:</strong> {seleccionado.resultado ?? '—'}</p>
-          <p style={{ fontSize: '14px' }}><strong>Variantes registradas:</strong> {seleccionado.cantidad_variantes}</p>
+          <p style={{ fontSize: 'var(--text-md)' }}><strong>Resultado consignado:</strong> {seleccionado.resultado ?? '—'}</p>
+          <p style={{ fontSize: 'var(--text-md)' }}><strong>Variantes registradas:</strong> {seleccionado.cantidad_variantes}</p>
           <Button variant="primary" type="button" onClick={() => descargar(seleccionado.id_estudio)}>Descargar informe</Button>
         </Card>
       )}
 
-      <div style={{ marginTop: '12px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
         <Tag variant="pend">P-05</Tag> Reanálisis sin nueva extracción: iniciador y costo pendientes.
         <Tag variant="pend">Zona 20</Tag> Corrección de un informe ya emitido.
       </div>

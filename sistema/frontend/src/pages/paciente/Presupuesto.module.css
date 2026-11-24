@@ -14,7 +14,7 @@
 
 /* Modal contenedor */
 .tarjeta-modal {
-  background: white;
+  background: var(--color-card-bg);
   border-radius: 12px;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.25);
   width: 92%;
@@ -33,14 +33,14 @@
   align-items: center;
   justify-content: space-between;
   padding-bottom: 12px;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--color-border);
   margin-bottom: 16px;
 }
 
 .tarjeta-modal-title {
   font-size: 17px;
   font-weight: 700;
-  color: #111827;
+  color: var(--color-text);
   margin: 0;
   letter-spacing: -0.01em;
 }
@@ -51,14 +51,14 @@
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
-  color: #6b7280;
+  color: var(--color-text-muted);
   padding: 4px 8px;
   border-radius: 6px;
 }
 
 .tarjeta-modal-close:hover {
-  color: #111827;
-  background: #f3f4f6;
+  color: var(--color-text);
+  background: var(--color-surface-raised);
 }
 
 /* Grupo de formulario */
@@ -72,39 +72,39 @@
 .tarjeta-field-label {
   font-size: 12px;
   font-weight: 600;
-  color: #374151;
+  color: var(--color-text);
   margin-bottom: 4px;
 }
 
 .tarjeta-input {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--color-input-border);
   border-radius: 8px;
   font-size: 14px;
-  color: #111827;
-  background: #fff;
+  color: var(--color-text);
+  background: var(--color-card-bg);
   box-sizing: border-box;
 }
 
 .tarjeta-input:focus {
   outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
 }
 
 .tarjeta-input.error {
-  border-color: #dc2626;
+  border-color: var(--color-error);
 }
 
 .tarjeta-input:focus.error {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1);
+  border-color: var(--color-error);
+  box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.2);
 }
 
 .tarjeta-input-error {
   font-size: 11px;
-  color: #dc2626;
+  color: var(--color-error);
   margin-top: 4px;
 }
 
@@ -119,10 +119,10 @@
 .tarjeta-autocomplete-btn {
   width: 100%;
   padding: 10px 14px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--color-input-border);
   border-radius: 8px;
-  background: #f9fafb;
-  color: #374151;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -134,16 +134,16 @@
 }
 
 .tarjeta-autocomplete-btn:hover {
-  background: #f3f4f6;
-  border-color: #9ca3af;
-  color: #111827;
+  background: var(--color-surface-raised);
+  border-color: var(--color-text-muted);
+  color: var(--color-text);
 }
 
 /* Selector de cuotas */
 .tarjeta-cuotas-label {
   font-size: 12px;
   font-weight: 600;
-  color: #374151;
+  color: var(--color-text);
   margin-bottom: 8px;
 }
 
@@ -156,10 +156,10 @@
 
 .tarjeta-cuota-btn {
   padding: 10px 6px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--color-input-border);
   border-radius: 8px;
-  background: #fff;
-  color: #374151;
+  background: var(--color-card-bg);
+  color: var(--color-text);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -167,37 +167,37 @@
 }
 
 .tarjeta-cuota-btn:hover {
-  border-color: #2563eb;
-  background: #eef2ff;
+  border-color: var(--color-primary);
+  background: var(--color-accent-soft);
 }
 
 .tarjeta-cuota-btn.selected {
-  border-color: #2563eb;
-  background: #dbeafe;
-  color: #1d4ed8;
+  border-color: var(--color-primary);
+  background: var(--color-accent-soft);
+  color: var(--color-primary-hover);
 }
 
 /* Caja de resumen de importe */
 .tarjeta-preview {
   margin-top: 8px;
   padding: 16px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--color-border);
   border-radius: 10px;
-  background: #f9fafb;
+  background: var(--color-surface-raised);
 }
 
 .tarjeta-preview-row {
   display: flex;
   justify-content: space-between;
   font-size: 13px;
-  color: #374151;
+  color: var(--color-text);
   margin-bottom: 6px;
 }
 
 .tarjeta-preview-row.total {
   font-weight: 700;
-  color: #111827;
-  border-top: 1px solid #e5e7eb;
+  color: var(--color-text);
+  border-top: 1px solid var(--color-border);
   padding-top: 8px;
   margin-top: 6px;
 }
@@ -208,8 +208,8 @@
   padding: 12px;
   border: none;
   border-radius: 8px;
-  background: #2563eb;
-  color: #fff;
+  background: var(--color-primary);
+  color: var(--color-card-bg);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -217,12 +217,12 @@
 }
 
 .tarjeta-pagar-btn:disabled {
-  background: #93c5fd;
+  background: var(--color-border-dark);
   cursor: not-allowed;
 }
 
 .tarjeta-pagar-btn:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: var(--color-primary-hover);
 }
 
 /* Banner de confirmación con acceso directo a Factura C */
@@ -232,13 +232,13 @@
   gap: 12px;
   padding: 16px;
   border-radius: 8px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  background: var(--color-info-bg);
+  border: 1px solid var(--color-info-border);
   margin-bottom: 16px;
 }
 
 .pago-confirmado-banner strong {
-  color: #1e40af;
+  color: var(--color-primary-hover);
 }
 
 .pago-confirmado-banner .banner-acciones {
@@ -249,10 +249,10 @@
 
 .banner-btn-factura {
   padding: 8px 14px;
-  border: 1px solid #2563eb;
+  border: 1px solid var(--color-primary);
   border-radius: 6px;
-  background: #fff;
-  color: #2563eb;
+  background: var(--color-card-bg);
+  color: var(--color-primary);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -262,22 +262,22 @@
 }
 
 .banner-btn-factura:hover {
-  background: #eff6ff;
+  background: var(--color-info-bg);
 }
 
 .banner-btn-cerrar {
   padding: 8px 14px;
   border: none;
   border-radius: 6px;
-  background: #6b7280;
-  color: #fff;
+  background: var(--color-text-muted);
+  color: var(--color-card-bg);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 }
 
 .banner-btn-cerrar:hover {
-  background: #4b5563;
+  background: var(--color-text-muted);
 }
 
 /* Utilidad: ocultar visualmente pero mantener accesible */

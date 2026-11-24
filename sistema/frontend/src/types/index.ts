@@ -1,9 +1,9 @@
 // Shared types for frontend - Espejo exacto camelCase de schemas backend (ninja-react-contract)
 
 export interface Usuario {
-  id: number;
+  // Espejo de usuarios/schemas.py UsuarioOut.
   id_usuario: number;
-  username: string;
+  login: string;
   email: string;
   nombre_completo: string;
   rol: string;
