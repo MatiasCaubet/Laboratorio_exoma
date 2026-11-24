@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Card, SectionHeader, Table, Tag, StatePill, Button, Input } from '@/components/ui';
 import { useEstudios } from '@/hooks/useEstudios';
 import type { EstudioListOut } from '@/types';
 
 export function MisEstudios() {
+  const navigate = useNavigate();
   const [filtroEstado, setFiltroEstado] = useState<string>('');
   const [filtroPatologia, setFiltroPatologia] = useState<string>('');
   const {
@@ -80,7 +82,7 @@ export function MisEstudios() {
                     key: 'actions',
                     header: 'Acciones',
                     render: (e) => (
-                      <Button size="sm" variant="secondary" type="button" onClick={() => window.location.href = `/medico/estudios/${e.id}`}>
+                      <Button size="sm" variant="secondary" type="button" onClick={() => navigate(`/medico/estudios/${e.id}`)}>
                         Ver detalle
                       </Button>
                     ),

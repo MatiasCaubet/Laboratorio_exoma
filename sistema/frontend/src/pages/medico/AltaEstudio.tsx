@@ -264,123 +264,6 @@ export function AltaEstudio() {
           </Card>
 
           <Card>
-            <SectionHeader title="Patologías incluidas" tag={<Tag variant="api">3 · API Bioinformática: genes por patología</Tag>} />
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
-              {patologias.map((id) => {
-                const pat = patologiasDisponibles.find(p => p.id_patologia === id);
-                return (
-                  <Chip key={id} removable onRemove={() => quitarPatologia(id)} style={{ background: '#EAF0FB', border: '1px solid #8FAAE0', color: '#1B2A4A' }}>
-                    {pat?.nombre || `Patología ${id}`}
-                    <Tag variant="bd" style={{ marginLeft: '6px', fontSize: '10px' }}>Obligatorio</Tag>
-                  </Chip>
-                );
-              })}
-              <div style={{ position: 'relative', display: 'inline-flex' }}>
-                <input
-                  type="text"
-                  placeholder="Buscar patología (mín. 2 caracteres)..."
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val.length >= 2) filtrarPatologias(val);
-                    else setMostrarPatologias(false);
-                  }}
-                  onFocus={() => setMostrarPatologias(true)}
-                  onBlur={() => setTimeout(() => setMostrarPatologias(false), 200)}
-                  style={{ padding: '4px 8px', fontSize: '13px', border: '1px solid #B9C1BF', borderRadius: '4px', minWidth: '280px' }}
-                  autoComplete="off"
-                />
-                {mostrarPatologias && patologiaFiltradas.length > 0 && (
-                  <div style={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: 0,
-                    right: 0,
-                    background: '#fff',
-                    border: '1px solid #B9C1BF',
-                    borderRadius: '4px',
-                    marginTop: '4px',
-                    maxHeight: '200px',
-                    overflowY: 'auto',
-                    zIndex: 10,
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
-                  }}>
-                    {patologiaFiltradas.map((p) => (
-                      <button
-                        key={p.id_patologia}
-                        type="button"
-                        onClick={() => agregarPatologia(p.id_patologia)}
-                        style={{
-                          width: '100%',
-                          padding: '10px 12px',
-                          textAlign: 'left',
-                          border: 'none',
-                          background: 'transparent',
-                          fontSize: '13px',
-                          color: '#1B2430',
-                          cursor: 'pointer',
-                        }}
-                        onMouseOver={(e) => e.currentTarget.style.background = '#F2F8F7'}
-                        onMouseOut={(e) => e.currentTarget.style.background = 'transparent'}
-                      >
-                        {p.nombre} <span style={{ fontFamily: 'IBM Plex Mono', fontSize: '11px', color: '#4A5563' }}>({p.id_patologia})</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {mostrarPatologias && patologiaFiltradas.length === 0 && (
-                  <div style={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: 0,
-                    right: 0,
-                    background: '#fff',
-                    border: '1px solid #B9C1BF',
-                    borderRadius: '4px',
-                    marginTop: '4px',
-                    padding: '12px',
-                    textAlign: 'center',
-                    color: '#4A5563',
-                    fontSize: '13px',
-                    zIndex: 10,
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
-                  }}>
-                    No se encontraron patologías
-                  </div>
-                )}
-              </div>
-            </div>
-            <p style={{ fontSize: '13px', color: '#4A5563' }}>
-              <Tag variant="bd">4 · BD: catálogo patologías/genes</Tag> Genes obligatorios bloqueados mientras la patología esté incluida.
-              <Tag variant="pend">P-21</Tag> Retiro de patología y tratamiento de genes que dejan de ser obligatorios.
-            </p>
-          </Card>
-
-          {/* Genes obligatorios por patología */}
-          <Card>
-            <SectionHeader title="Genes obligatorios por patología" tag={<Tag variant="api">3 · Bioinformática API: genes por patología</Tag>} />
-            {patologias.length > 0 ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
-                {patologias.map((id) => {
-                  const pat = patologiasDisponibles.find(p => p.id_patologia === id);
-                  return (
-                    <div key={id} style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', padding: '8px 12px', background: '#F2F8F7', border: '1px solid #0F5F63', borderRadius: '6px' }}>
-                      <span style={{ fontWeight: 600, color: '#0F5F63' }}>{pat?.nombre || `Patología ${id}`}:</span>
-                      <Chip style={{ background: '#E8F5E9', border: '1px solid #81C784', color: '#2E7D32' }}>🔒 [GEN] · {pat?.nombre || `Patología ${id}`}</Chip>
-                      <Tag variant="bd" style={{ marginLeft: '6px', fontSize: '10px' }}>Obligatorio</Tag>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p style={{ fontSize: '13px', color: '#4A5563' }}>Seleccione patologías para ver sus genes obligatorios.</p>
-            )}
-            <p style={{ fontSize: '13px', color: '#4A5563' }}>
-              <Tag variant="bd">4 · BD: catálogo patologías/genes</Tag> Genes obligatorios bloqueados mientras la patología esté incluida.
-              <Tag variant="pend">P-21</Tag> Retiro de patología y tratamiento de genes que dejan de ser obligatorios.
-            </p>
-          </Card>
-
-          <Card>
             <SectionHeader title="Genes adicionales (opcionales)" tag={<Tag variant="src">5 · FUENTE: médico</Tag>} />
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
               {genesAdicionales.map((id) => (
@@ -390,12 +273,17 @@ export function AltaEstudio() {
               ))}
               <input
                 type="number"
-                placeholder="ID gen adicional"
-                onChange={(e) => {
-                  const id = parseInt(e.target.value, 10);
-                  if (!isNaN(id) && !genesAdicionales.includes(id)) {
+                placeholder="ID gen adicional (Enter para agregar)"
+                aria-label="ID de gen adicional"
+                onKeyDown={(e) => {
+                  // Agregar recién al confirmar con Enter: con onChange, un ID de varios dígitos se cortaba en el primero.
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  const input = e.currentTarget;
+                  const id = parseInt(input.value, 10);
+                  if (!isNaN(id) && id > 0) {
                     agregarGenAdicional(id);
-                    e.target.value = '';
+                    input.value = '';
                   }
                 }}
                 style={{ padding: '6px 10px', fontSize: '13px', border: '1px solid #B9C1BF', borderRadius: '6px', minHeight: '44px' }}

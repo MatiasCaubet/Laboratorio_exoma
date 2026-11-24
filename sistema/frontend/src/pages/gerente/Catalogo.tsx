@@ -58,8 +58,17 @@ export function Catalogo() {
 
     setGuardandoSintoma(true);
     try {
-      const cardinal = nuevoSintomaTipo === 'Cardinal' ? nuevoSintomaCodigo : '';
-      const secundarios = nuevoSintomaTipo === 'Secundario' ? [nuevoSintomaCodigo] : [];
+      // El backend reemplaza la configuración completa (un cardinal + secundarios):
+      // se arma a partir de los síntomas actuales para no borrar los existentes.
+      const codigo = nuevoSintomaCodigo.trim();
+      const otros = sintomas.filter((s) => s.codigo !== codigo);
+      const cardinalActual = otros.find((s) => s.tipo === 'Cardinal')?.codigo ?? '';
+      const secundariosActuales = otros.filter((s) => s.tipo === 'Secundario').map((s) => s.codigo);
+      const cardinal = nuevoSintomaTipo === 'Cardinal' ? codigo : cardinalActual;
+      const secundarios = nuevoSintomaTipo === 'Secundario'
+        ? [...secundariosActuales, codigo]
+        // Un nuevo cardinal reemplaza al anterior, que pasa a secundario para no perderlo.
+        : [...secundariosActuales, ...(cardinalActual ? [cardinalActual] : [])];
 
       const resultado = await configurarSintomasPatologia(patologiaSeleccionada.id_patologia, {
         cardinal,
@@ -98,18 +107,14 @@ export function Catalogo() {
 
     setGuardandoSintoma(true);
     try {
-      // Para editar, reconfiguramos toda la patología con el síntoma actualizado
-      const cardinal = nuevoSintomaTipo === 'Cardinal' ? nuevoSintomaCodigo : (editandoSintoma.tipo === 'Cardinal' ? '' : editandoSintoma.codigo);
-      const secundarios = nuevoSintomaTipo === 'Secundario' ? [nuevoSintomaCodigo] : (editandoSintoma.tipo === 'Secundario' ? [] : [editandoSintoma.codigo]);
+      // Para editar, se reconfigura la patología reemplazando el síntoma editado por el nuevo valor.
+      const codigo = nuevoSintomaCodigo.trim();
+      const otrosSintomas = sintomas.filter((s) => s.codigo !== editandoSintoma.codigo && s.codigo !== codigo);
+      const otrosCardinales = otrosSintomas.filter((s) => s.tipo === 'Cardinal').map((s) => s.codigo);
+      const otrosSecundarios = otrosSintomas.filter((s) => s.tipo === 'Secundario').map((s) => s.codigo);
 
-      // Obtener los otros síntomas actuales
-      const otrosSintomas = sintomas.filter(s => s.codigo !== editandoSintoma.codigo);
-      const otrosCardinales = otrosSintomas.filter(s => s.tipo === 'Cardinal').map(s => s.codigo);
-      const otrosSecundarios = otrosSintomas.filter(s => s.tipo === 'Secundario').map(s => s.codigo);
-
-      // Determinar el cardinal final
-      const finalCardinal = cardinal || otrosCardinales[0] || '';
-      const finalSecundarios = [...secundarios, ...otrosSecundarios].filter(Boolean);
+      const finalCardinal = nuevoSintomaTipo === 'Cardinal' ? codigo : (otrosCardinales[0] ?? '');
+      const finalSecundarios = nuevoSintomaTipo === 'Secundario' ? [...otrosSecundarios, codigo] : otrosSecundarios;
 
       const resultado = await configurarSintomasPatologia(patologiaSeleccionada!.id_patologia, {
         cardinal: finalCardinal,
