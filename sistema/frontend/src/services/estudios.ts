@@ -21,6 +21,28 @@ export async function listarEstudios(params?: {
   );
 }
 
+export async function listarEstudiosAdministrativo(params?: {
+  estado?: string;
+  pagina?: number;
+  por_pagina?: number;
+}): Promise<{
+  items: Array<{ id: number; paciente: string; patologias: string; genes: number; hallazgos: string; estado: string }>;
+  count: number;
+  page: number;
+  page_size: number;
+}> {
+  const query = new URLSearchParams();
+  if (params?.estado) query.append('estado', params.estado);
+  if (params?.pagina) query.append('pagina', params.pagina.toString());
+  if (params?.por_pagina) query.append('por_pagina', params.por_pagina.toString());
+  return api.get<{
+    items: Array<{ id: number; paciente: string; patologias: string; genes: number; hallazgos: string; estado: string }>;
+    count: number;
+    page: number;
+    page_size: number;
+  }>(`/estudios/administrativo?${query.toString()}`);
+}
+
 export async function obtenerEstudio(idEstudio: number): Promise<EstudioOut> {
   return api.get<EstudioOut>(`/estudios/${idEstudio}`);
 }

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, FormEvent } from 'react';
 import { Card, SectionHeader, Tag, Button, Input, Table, Alert } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
+import { listarEstudiosAdministrativo } from '@/services/estudios';
 
 interface EstudioPendiente {
   id: string;
@@ -41,10 +42,16 @@ export function Presupuestos() {
 
   const cargarDatos = useCallback(async () => {
     try {
-      const res = await fetch('/api/estudios?estado=Creado', { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setEstudiosPendientes(data.items || data);
+      const res = await listarEstudiosAdministrativo({ estado: 'Creado' });
+      if (res) {
+        setEstudiosPendientes(res.items.map((i) => ({
+          id: String(i.id),
+          paciente: i.paciente,
+          patologias: i.patologias,
+          genes: i.genes,
+          hallazgos: i.hallazgos,
+          estado: i.estado,
+        })));
       }
 
       const auths = await listarAutorizaciones();

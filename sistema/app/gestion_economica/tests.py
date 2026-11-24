@@ -1052,3 +1052,229 @@ class PagosPacienteTests(TestCase):
         self.assertEqual(len(pagos), 1)
         self.assertEqual(pagos[0]['id_estudio'], e1.id_estudio)
 
+
+class PagoTarjetaCuotasTests(TestCase):
+    """Feature 6: pago con tarjeta simulada en cuotas y Factura C ARCA."""
+
+    def test_registrar_pago_con_cuotas_validas(self):
+        """cuotas_totales=3 se persiste en Pago y se calcula monto_por_cuota."""
+        from .services import registrar_pago_particular
+        from .models import Pago, Presupuesto
+        e = estudio()
+        e.estado = EstadoEstudio.POR_PAGAR
+        e.save()
+        actor = e.id_paciente.id_usuario
+        Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+        payload = type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'origen': 'particular_tarjeta',
+            'cupon_codigo': None,
+            'cuotas_totales': 3,
+        })
+        res = registrar_pago_particular(actor, payload)
+        pago = Pago.objects.get(id_pago=res['id_pago'])
+        self.assertEqual(pago.cuotas_totales, 3)
+        self.assertEqual(res['cuotas_totales'], 3)
+        self.assertEqual(res['cuota_actual'], 1)
+        self.assertEqual(res['monto_por_cuota'], round(500 / 3, 2))
+
+    def test_registrar_pago_con_cuotas_una(self):
+        """cuotas_totales=1 (default) persiste sin descuento ni división."""
+        from .services import registrar_pago_particular
+        from .models import Pago, Presupuesto
+        e = estudio()
+        e.estado = EstadoEstudio.POR_PAGAR
+        e.save()
+        actor = e.id_paciente.id_usuario
+        Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+        payload = type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'origen': 'particular_tarjeta',
+            'cupon_codigo': None,
+            'cuotas_totales': 1,
+        })
+        res = registrar_pago_particular(actor, payload)
+        pago = Pago.objects.get(id_pago=res['id_pago'])
+        self.assertEqual(pago.cuotas_totales, 1)
+        self.assertEqual(res['monto_por_cuota'], 500.0)
+
+    def test_schema_rechaza_cuotas_fuera_de_conjunto(self):
+        """cuotas_totales=2 (fuera de {1,3,6,12}) es rechazado por el schema PagoIn."""
+        from .schemas import PagoIn
+        from pydantic import ValidationError
+        with self.assertRaises(ValidationError) as ctx:
+            PagoIn(id_estudio=1, origen='particular_tarjeta', cuotas_totales=2)
+        self.assertIn('cuotas_totales', str(ctx.exception))
+
+    def test_schema_acepta_cuotas_validas(self):
+        """cuotas_totales=1, 3, 6, 12 son aceptados por el schema PagoIn."""
+        from .schemas import PagoIn
+        for cuotas in (1, 3, 6, 12):
+            p = PagoIn(id_estudio=1, origen='particular_tarjeta', cuotas_totales=cuotas)
+            self.assertEqual(p.cuotas_totales, cuotas)
+
+    def test_schema_default_cuotas_es_uno(self):
+        """cuotas_totales defaults to 1 cuando no se envía."""
+        from .schemas import PagoIn
+        p = PagoIn(id_estudio=1, origen='particular_simulado')
+        self.assertEqual(p.cuotas_totales, 1)
+
+    def test_registrar_pago_con_cuotas_seis_endpoint(self):
+        """cuotas_totales=6 por servicio crea pago con cuotas correctas."""
+        from .services import registrar_pago_particular
+        from .models import Pago, Presupuesto
+        e = estudio()
+        e.estado = EstadoEstudio.POR_PAGAR
+        e.save()
+        actor = e.id_paciente.id_usuario
+        Presupuesto.objects.create(id_estudio=e, importe=Decimal('600'))
+        payload = type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'origen': 'particular_tarjeta',
+            'cupon_codigo': None,
+            'cuotas_totales': 6,
+        })
+        res = registrar_pago_particular(actor, payload)
+        pago = Pago.objects.get(id_pago=res['id_pago'])
+        self.assertEqual(pago.cuotas_totales, 6)
+        self.assertEqual(res['cuotas_totales'], 6)
+        self.assertEqual(res['monto_por_cuota'], round(600 / 6, 2))
+
+    def test_emision_arca_automatica_pago_tarjeta(self):
+        """ComprobanteARCA se emite automáticamente tras pago con tarjeta (stub)."""
+        from .services import registrar_pago_particular
+        from .models import Pago, ComprobanteARCA, Presupuesto
+        e = estudio()
+        e.estado = EstadoEstudio.POR_PAGAR
+        e.save()
+        actor = e.id_paciente.id_usuario
+        Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+        payload = type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'origen': 'particular_tarjeta',
+            'cupon_codigo': None,
+            'cuotas_totales': 1,
+        })
+        res = registrar_pago_particular(actor, payload)
+        pago = Pago.objects.get(id_pago=res['id_pago'])
+        comp = ComprobanteARCA.objects.filter(pago=pago).first()
+        self.assertIsNotNone(comp)
+        self.assertEqual(comp.estado, 'emitido')
+        self.assertEqual(comp.importe_usd, Decimal('500'))
+
+    def test_idempotencia_comprobante_arca_pago_tarjeta(self):
+        """Doble emisión de ComprobanteARCA no duplica ni pide segundo CAE."""
+        from .services_facturacion import emitir_comprobante_pago
+        from .models import Pago, ComprobanteARCA
+        e = estudio()
+        pago = Pago.objects.create(
+            importe=Decimal('500'), origen='particular_tarjeta', id_estudio=e, cuotas_totales=3
+        )
+        c1 = emitir_comprobante_pago(pago)
+        c2 = emitir_comprobante_pago(pago)
+        self.assertEqual(c1.id_comprobante, c2.id_comprobante)
+        self.assertEqual(ComprobanteARCA.objects.filter(pago=pago).count(), 1)
+
+    def test_tolerancia_falla_facturacion_no_revierte_pago_tarjeta(self):
+        """Pago y RegistroFinanciero se crean aunque falle la facturación ARCA."""
+        from .services import registrar_pago_particular
+        from .models import Pago, RegistroFinanciero, ComprobanteARCA, Presupuesto
+        from unittest.mock import patch
+        e = estudio()
+        e.estado = EstadoEstudio.POR_PAGAR
+        e.save()
+        actor = e.id_paciente.id_usuario
+        Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+        payload = type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'origen': 'particular_tarjeta',
+            'cupon_codigo': None,
+            'cuotas_totales': 3,
+        })
+        # Forzar falla en facturación para verificar que no revierte el pago
+        with patch('gestion_economica.services_facturacion.emitir_comprobante_pago', side_effect=Exception('AFIP caído')):
+            res = registrar_pago_particular(actor, payload)
+        pago = Pago.objects.get(id_pago=res['id_pago'])
+        self.assertIsNotNone(pago)
+        self.assertEqual(pago.cuotas_totales, 3)
+        # RegistroFinanciero debe existir (O26)
+        self.assertTrue(RegistroFinanciero.objects.filter(pago=pago).exists())
+        # ComprobanteARCA no se crea (falla controlada, no bloquea)
+        self.assertFalse(ComprobanteARCA.objects.filter(pago=pago).exists())
+
+
+class FlujoAdministrativoPacienteTests(TestCase):
+    """Flujo completo: ADMINISTRATIVO lista en /api/estudios/administrativo -> emite presupuesto -> paciente consulta."""
+
+    def setUp(self):
+        self.admin = usuario('admin_flujo', rol=ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente_flujo', rol=PACIENTE)
+        self.medico = usuario('medico_flujo', rol=MEDICO_TRATANTE)
+
+    def test_flujo_admin_lista_emitir_paciente_consulta_modalidad_nullable(self):
+        """Estudio con modalidad_economica=None (development): admin lo ve en /administrativo, emite presupuesto, paciente lo consulta."""
+        from django.test import Client
+        from .services import emitir_presupuesto, obtener_presupuesto
+        from .models import Presupuesto
+
+        # Estudio con modalidad_economica=None (caso tras merge con development)
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente_user)
+        e.modalidad_economica = None
+        e.save(update_fields=['modalidad_economica'])
+        self.assertIsNone(e.modalidad_economica)
+
+        # 1. ADMINISTRATIVO lista estudios en /api/estudios/administrativo
+        cliente = Client()
+        cliente.force_login(self.admin)
+        resp = cliente.get('/api/estudios/administrativo', {'estado': 'Creado'})
+        self.assertEqual(resp.status_code, 200)
+        cuerpo = resp.json()
+        ids = [item['id'] for item in cuerpo['items']]
+        self.assertIn(e.id_estudio, ids, "El estudio debe aparecer en el listado administrativo")
+
+        # 2. ADMINISTRATIVO emite presupuesto
+        payload = type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 1,
+            'hallazgos_secundarios': False,
+        })
+        result = emitir_presupuesto(self.admin, payload)
+        self.assertEqual(result.importe, Decimal("530"))  # 500 + 1*30
+
+        # modalidad_economica debe pasar de None a "particular"
+        e.refresh_from_db()
+        self.assertEqual(e.modalidad_economica, "particular")
+
+        # 3. PACIENTE dueño consulta el presupuesto emitido
+        pres = obtener_presupuesto(self.paciente_user, e.id_estudio)
+        self.assertEqual(pres.importe, Decimal("530"))
+        self.assertEqual(pres.id_estudio, e.id_estudio)
+
+    def test_flujo_admin_lista_emitir_paciente_consulta_modalidad_particular(self):
+        """Estudio con modalidad_economica='Particular' (caso base): mismo flujo debe funcionar."""
+        from django.test import Client
+        from .services import emitir_presupuesto, obtener_presupuesto
+
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente_user)
+        e.modalidad_economica = 'Particular'
+        e.save(update_fields=['modalidad_economica'])
+
+        cliente = Client()
+        cliente.force_login(self.admin)
+        resp = cliente.get('/api/estudios/administrativo', {'estado': 'Creado'})
+        self.assertEqual(resp.status_code, 200)
+        cuerpo = resp.json()
+        ids = [item['id'] for item in cuerpo['items']]
+        self.assertIn(e.id_estudio, ids)
+
+        payload = type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })
+        result = emitir_presupuesto(self.admin, payload)
+        self.assertEqual(result.importe, Decimal("500"))
+
+        pres = obtener_presupuesto(self.paciente_user, e.id_estudio)
+        self.assertEqual(pres.importe, Decimal("500"))
+

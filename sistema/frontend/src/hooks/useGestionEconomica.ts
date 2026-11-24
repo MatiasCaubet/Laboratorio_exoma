@@ -49,7 +49,7 @@ interface UseGestionEconomicaReturn {
   listarCuponesGerente: (pagina?: number, por_pagina?: number) => Promise<CuponPage | null>;
   listarCuponesMedico: (pagina?: number, por_pagina?: number) => Promise<CuponPage | null>;
   obtenerCuponPaciente: () => Promise<CuponAsignadoOut | null>;
-  registrarPago: (payload: { id_estudio: number, cupon_codigo?: string, origen?: string }) => Promise<Pago | null>;
+  registrarPago: (payload: { id_estudio: number, cupon_codigo?: string, origen?: string, cuotas_totales?: 1 | 3 | 6 | 12 }) => Promise<Pago | null>;
   aplicarCuponAPago: (pagoId: number, cupon_codigo: string) => Promise<Pago | null>;
   obtenerPagos: (estudioId: number) => Promise<Pago[] | null>;
   obtenerRegistroFinanciero: (estudioId: number) => Promise<RegistroFinanciero | null>;
@@ -151,7 +151,7 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
   );
 
   const registrarPagoFn = useCallback(
-    (payload: { id_estudio: number, cupon_codigo?: string, origen?: string }) => handleRequest(() => registrarPago(payload)),
+    (payload: { id_estudio: number, cupon_codigo?: string, origen?: string, cuotas_totales?: 1 | 3 | 6 | 12 }) => handleRequest(() => registrarPago(payload)),
     [handleRequest]
   );
 
