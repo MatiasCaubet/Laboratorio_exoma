@@ -548,12 +548,18 @@ def registrar_pago_particular(actor, payload) -> dict:
         porcentaje_descuento_aplicado = cupon.porcentaje_descuento
         importe_neto = importe_bruto * (Decimal("1") - porcentaje_descuento_aplicado / Decimal("100"))
 
+    # Calcular cuotas y monto por cuota (formato consistente con Mercado Pago)
+    cuotas_totales = int(getattr(payload, 'cuotas_totales', 1)) if getattr(payload, 'cuotas_totales', 1) else 1
+    importe_dec = Decimal(importe_bruto)
+    monto_por_cuota = float((importe_dec / Decimal(cuotas_totales)).quantize(Decimal('0.01'))) if cuotas_totales > 0 else float(importe_dec)
+
     # Crear Pago
     pago = Pago.objects.create(
         id_estudio=estudio,
         importe=importe_bruto,
         origen=origen,
         id_cupon=cupon,
+        cuotas_totales=cuotas_totales,
     )
 
     # Invocar primitiva de integridad para RegistroFinanciero (O26)
@@ -583,6 +589,9 @@ def registrar_pago_particular(actor, payload) -> dict:
         "fecha_actualizacion": pago.fecha_actualizacion,
         "importe_neto": importe_neto,
         "porcentaje_descuento_aplicado": porcentaje_descuento_aplicado,
+        "cuotas_totales": cuotas_totales,
+        "cuota_actual": 1,
+        "monto_por_cuota": monto_por_cuota,
     }
 
 @transaction.atomic

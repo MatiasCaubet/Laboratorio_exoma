@@ -125,3 +125,35 @@ poetry run python manage.py reintentar_facturacion_arca
 ```
 
 Reintenta emisión de todos los `ComprobanteARCA` en estado `pendiente_reintento`.
+
+---
+
+## 6. Feature 6 — Pago con tarjeta simulada en cuotas y Factura C ARCA
+
+### Alcance
+
+**Backend (`gestion_economica`):**
+- `POST /api/gestion-economica/pagos/` acepta `cuotas_totales` (`1`, `3`, `6` o `12`) en el payload (`PagoIn`), con validación Pydantic que devuelve `422` para cualquier otro valor (P-40).
+- `Pago.cuotas_totales` se persiste en la creación del pago; el cálculo `monto_por_cuota = importe / cuotas_totales` se expone en `PagoOut` y se muestra en el historial como `X cuotas · USD Y/cuota`, consistente con el formato de Mercado Pago.
+- Emisión automática de `ComprobanteARCA` (Factura C) tras cada pago, sin revertir el cobro si falla la facturación (estado `pendiente_reintento`, reintento manual por Administrativo).
+- `origen="particular_tarjeta"` distingue este flujo del pago simulado simple (`particular_simulado`) y de Mercado Pago (`mercadopago`) (P-38).
+
+**Frontend (`Presupuesto.tsx`):**
+- Botón `"Pagar con tarjeta"` reemplaza a `"Pagar (simulado)"` (P-41).
+- Modal con campos de tarjeta (número, titular, vencimiento MM/AA, CVV) y botón `"Autocompletar tarjeta de prueba"`.
+- Validación **solo en cliente**: Luhn para número, titular no vacío, vencimiento futuro, CVV 3-4 dígitos. **Nunca se envían ni guardan datos de tarjeta al backend.**
+- Selector de cuotas `1`, `3`, `6`, `12` con preview en USD y ARS (cotización de referencia `MERCADOPAGO_USD_ARS_RATE` = 1000 por defecto, P-39).
+- Al confirmar, se captura el `id_pago` del pago creado y se muestra un banner con botón `"Ver Factura C (ARCA)"` que abre directamente el modal del comprobante recién emitido.
+- Auto-refresco del historial de pagos tras confirmar (sin F5).
+- Estilos del modal en archivo CSS separado (`Presupuesto.module.css`), sin inline styles en los componentes nuevos.
+
+### Prueba manual
+
+1. Levantar backend y frontend (`poetry run python manage.py runserver` + `npm run dev`).
+2. Como Paciente, ir a Presupuesto de un estudio en estado "Por pagar".
+3. Clic en "Pagar con tarjeta" → se abre el modal.
+4. Clic en "Autocompletar tarjeta de prueba" → se llenan los campos con datos de prueba.
+5. Seleccionar cuotas (ej. 3) → se ve preview USD por cuota y total en ARS.
+6. Clic en "Confirmar pago con tarjeta" → se crea el pago, se emite ComprobanteARCA (stub), se muestra banner con "Ver Factura C (ARCA)".
+7. Clic en "Ver Factura C (ARCA)" → se abre el modal del comprobante del pago recién creado.
+8. El historial de pagos se actualiza automáticamente mostrando la columna "Cuotas" con el formato `3 cuotas · USD 166.67/cuota`.

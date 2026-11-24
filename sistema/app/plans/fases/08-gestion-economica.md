@@ -17,6 +17,7 @@
 | Pago Particular Simulado, Instancias y Canje (`V04`, `O26`, `ESC-12`, `ESC-33`, `ESC-58`, `ESC-59`, `ESC-60`, `ESC-63`, `ESC-69`, `D-16`, `P-10`) | `plans/features/gestion_economica/03-pago-simulado-registro-financiero.md` | **planificada** |
 | Conexión Frontend de las 4 Pantallas (`WBS 2.6.4`, `exoma-ux-ui`, `ninja-react-contract`) | `plans/features/gestion_economica/04-frontend-gestion-economica.md` | **planificada** |
 | Extensión Mercado Pago Checkout Pro Sandbox + ARCA Homologación (`HU-ECO-01`, `HU-ECO-02`, desacoplada del baseline) | `plans/features/gestion_economica/05-extension-mercadopago-arca.md` | **implementada** |
+| Pago con tarjeta simulada en cuotas y Factura C ARCA (`V04`, `ESC-12`, `O26`, `D-16`, `P-10`, `CT-07`) | `plans/features/gestion_economica/06-pago-tarjeta-simulada.md` | **implementada** |
 
 ---
 

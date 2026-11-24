@@ -2,10 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { useSearchParams } from 'react-router-dom';
-import { Card, SectionHeader, Tag, Button, Input, Alert, Label, Table } from '@/components/ui';
+import { Card, SectionHeader, Tag, Input, Alert, Label, Table } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { extraccionesService } from '@/services/extracciones';
-import type { Presupuesto, ObraSocialCatalogo, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno } from '@/types';
+import type { Presupuesto, ObraSocialCatalogo, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload } from '@/types';
+import styles from './Presupuesto.module.css';
 
 interface EstudioInfo {
   id_estudio: number;
@@ -34,6 +35,7 @@ export function Presupuesto() {
   const [filtroEstudios, setFiltroEstudios] = useState<'todos' | 'pendientes'>('pendientes');
   const [presupuestosMap, setPresupuestosMap] = useState<Record<number, Presupuesto>>({});
   const [presupuesto, setPresupuesto] = useState<Presupuesto | null>(null);
+  const [cargandoPresupuesto, setCargandoPresupuesto] = useState(false);
   const [obrasSociales, setObrasSociales] = useState<ObraSocialCatalogo[]>([]);
   const [autorizacion, setAutorizacion] = useState<Autorizacion | null>(null);
   const [cuponAsignado, setCuponAsignado] = useState<CuponAsignadoOut | null>(null);
@@ -46,75 +48,70 @@ export function Presupuesto() {
   const [loading, setLoading] = useState(false);
   const [confirmandoPago, setConfirmandoPago] = useState(false);
   const [comprobanteSeleccionado, setComprobanteSeleccionado] = useState<{pago: Pago} | null>(null);
-  const [pagoConfirmado, setPagoConfirmado] = useState<{importe_neto: number} | null>(null);
+  const [pagoConfirmado, setPagoConfirmado] = useState<{id_pago: number; importe_neto: number} | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  /* ---------- Feature 6: modal de pago con tarjeta simulada ---------- */
+  const [mostrarModalTarjeta, setMostrarModalTarjeta] = useState(false);
+  const [tarjetaNumero, setTarjetaNumero] = useState('');
+  const [tarjetaTitular, setTarjetaTitular] = useState('');
+  const [tarjetaVencimiento, setTarjetaVencimiento] = useState('');
+  const [tarjetaCVV, setTarjetaCVV] = useState('');
+  const [erroresTarjeta, setErroresTarjeta] = useState<Record<string, string>>({});
+  const [cuotasSeleccionadas, setCuotasSeleccionadas] = useState<1 | 3 | 6 | 12>(1);
+  const [procesandoTarjeta, setProcesandoTarjeta] = useState(false);
 
   const cargarDatos = useCallback(async () => {
     const estudioId = estudio.id_estudio;
+    setCargandoPresupuesto(true);
+    setPresupuesto(null); // Resetear al iniciar carga de nuevo estudio (evita datos obsoletos en 404)
     try {
-      const [pres, os, auths, cupon, pagosData] = await Promise.all([
-        obtenerPresupuesto(estudioId),
-        listarObrasSociales(),
-        listarAutorizaciones(estudioId),
-        obtenerCuponPaciente(),
-        obtenerPagos(estudioId),
-      ]);
+      // Cargar cada dato de forma independiente: un fallo en uno no bloquea los demás
+      const pres = await obtenerPresupuesto(estudioId).catch(() => null);
       if (pres) setPresupuesto(pres);
+
+      const os = await listarObrasSociales().catch(() => null);
       if (os) setObrasSociales(os.items);
+
+      const auths = await listarAutorizaciones(estudioId).catch(() => null);
       if (auths && auths.length > 0) {
         const ultima = auths[0];
         setAutorizacion(ultima);
       }
+
+      const cupon = await obtenerCuponPaciente().catch(() => null);
       if (cupon) setCuponAsignado(cupon);
+
+      const pagosData = await obtenerPagos(estudioId).catch(() => null);
       if (pagosData) setPagos(pagosData);
     } catch (err) {
       console.error('Error cargando datos:', err);
+    } finally {
+      setCargandoPresupuesto(false);
     }
   }, [obtenerPresupuesto, listarObrasSociales, listarAutorizaciones, obtenerCuponPaciente, obtenerPagos, estudio.id_estudio]);
 
   useEffect(() => {
     if (estudioQuery) {
       setEstudio(prev => ({ ...prev, id_estudio: estudioQuery }));
-    } else if (!estudioQuery && estudios.length === 0) {
-      // Cargar lista de estudios y seleccionar automáticamente
+    } else if (!estudioQuery && estudios.length > 0) {
+      // Seleccionar por defecto: primero estudio con pago registrado (tiene presupuesto), o Por pagar, o el más reciente
+      const estudiosConPago = pagosUnificados.map(p => p.id_estudio);
+      const estudioPresupuesto = estudios.find(e => estudiosConPago.includes(e.id_estudio));
+      const estudioPorPagar = estudios.find(e => e.estado === 'Por pagar' || e.estado === 'Pendiente de autorización');
+      const elegido = estudioPresupuesto || estudioPorPagar || estudios[0];
+      setEstudio(prev => ({ ...prev, id_estudio: elegido.id_estudio }));
+      setSearchParams({ estudio: String(elegido.id_estudio) }, { replace: true });
+    }
+  }, [estudioQuery, estudios.length, estudios, pagosUnificados, setSearchParams]);
+
+  useEffect(() => {
+    // Cargar estudios del paciente logueado una sola vez
+    if (estudios.length === 0) {
       extraccionesService.misEstudios().then((data) => {
         setEstudios(data);
-        const sinHabilitacion = data.find(e => !e.habilitado);
-        const elegido = sinHabilitacion || data[0];
-        if (elegido) {
-          setEstudio(prev => ({ ...prev, id_estudio: elegido.id_estudio }));
-          setSearchParams({ estudio: String(elegido.id_estudio) }, { replace: true });
-        }
       }).catch(() => {});
     }
-  }, [estudioQuery, estudios.length, setSearchParams]);
-
-  useEffect(() => {
-    // Cargar estudios una sola vez si no hay query
-    if (!estudioQuery && estudios.length === 0) {
-      extraccionesService.misEstudios().then(setEstudios).catch(() => {});
-    }
-  }, [estudioQuery, estudios.length]);
-
-  useEffect(() => {
-    if (estudios.length > 0 && Object.keys(presupuestosMap).length === 0) {
-      // Precargar presupuestos para mostrar importe en tarjetas
-      Promise.all(
-        estudios.map(async (e) => {
-          try {
-            const pres = await obtenerPresupuesto(e.id_estudio);
-            return { id: e.id_estudio, pres };
-          } catch {
-            return { id: e.id_estudio, pres: null };
-          }
-        })
-      ).then(results => {
-        const map: Record<number, Presupuesto> = {};
-        results.forEach(r => { if (r.pres) map[r.id] = r.pres; });
-        setPresupuestosMap(map);
-      });
-    }
-  }, [estudios, obtenerPresupuesto, presupuestosMap]);
+  }, [estudios.length]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -220,6 +217,119 @@ export function Presupuesto() {
     try { return new Date(fecha).toLocaleDateString('es-AR'); } catch { return ''; }
   }
 
+  /* ---------- Feature 6: validación de tarjeta solo en cliente ---------- */
+
+  function luhnCheck(numero: string): boolean {
+    let suma = 0;
+    let alternate = false;
+    for (let i = numero.length - 1; i >= 0; i--) {
+      let n = parseInt(numero[i], 10);
+      if (alternate) {
+        n *= 2;
+        if (n > 9) n -= 9;
+      }
+      suma += n;
+      alternate = !alternate;
+    }
+    return suma % 10 === 0;
+  }
+
+  function validarNumeroTarjeta(numero: string): string | null {
+    const digitos = numero.replace(/\s/g, '');
+    if (!/^\d{13,19}$/.test(digitos)) return 'Número de tarjeta inválido (13 a 19 dígitos).';
+    if (!luhnCheck(digitos)) return 'Número de tarjeta inválido (falla Luhn).';
+    return null;
+  }
+
+  function validarTitular(titular: string): string | null {
+    if (!titular.trim()) return 'El titular es obligatorio.';
+    if (!/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ\s]+$/.test(titular.trim())) return 'El titular solo puede contener letras.';
+    return null;
+  }
+
+  function validarVencimiento(vencimiento: string): string | null {
+    if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(vencimiento)) return 'Formato de vencimiento inválido (MM/AA).';
+    const [mes, anio] = vencimiento.split('/').map(Number);
+    const ahora = new Date();
+    const añoActual = ahora.getFullYear() % 100;
+    const mesActual = ahora.getMonth() + 1;
+    if (anio < añoActual || (anio === añoActual && mes < mesActual)) return 'La tarjeta está vencida.';
+    return null;
+  }
+
+  function validarCVV(cvv: string): string | null {
+    if (!/^\d{3,4}$/.test(cvv)) return 'CVV inválido (3 o 4 dígitos).';
+    return null;
+  }
+
+  function validarTarjeta(): boolean {
+    const errores: Record<string, string> = {};
+    const eNumero = validarNumeroTarjeta(tarjetaNumero);
+    if (eNumero) errores.numero = eNumero;
+    const eTitular = validarTitular(tarjetaTitular);
+    if (eTitular) errores.titular = eTitular;
+    const eVencimiento = validarVencimiento(tarjetaVencimiento);
+    if (eVencimiento) errores.vencimiento = eVencimiento;
+    const eCVV = validarCVV(tarjetaCVV);
+    if (eCVV) errores.cvv = eCVV;
+    setErroresTarjeta(errores);
+    return Object.keys(errores).length === 0;
+  }
+
+  function autocompletarTarjetaPrueba(): void {
+    // Tarjeta de prueba simulada (no se envía al backend) — número válido según algoritmo de Luhn
+    setTarjetaNumero('4242 4242 4242 4242');
+    setTarjetaTitular('JUAN PEREZ');
+    setTarjetaVencimiento('12/30');
+    setTarjetaCVV('123');
+    setErroresTarjeta({});
+  }
+
+  const importeTotal = Number(presupuesto?.total_usd) || 0;
+  const cotizacionArs = 1000; // P-39: referencia MERCADOPAGO_USD_ARS_RATE
+
+  const handlePagarTarjeta = async () => {
+    if (!validarTarjeta()) return;
+    if (isPagoRegistrado) return;
+    setProcesandoTarjeta(true);
+    try {
+      const payload: PagoPayload = {
+        id_estudio: estudio?.id_estudio ?? 0,
+        origen: 'particular_tarjeta',
+        cupon_codigo: aplicarCupon && cuponAsignado ? cuponAsignado.codigo : undefined,
+        cuotas_totales: cuotasSeleccionadas,
+      };
+      const result = await registrarPago(payload);
+      if (result) {
+        // Recargar datos para mostrar el nuevo pago al instante (sin F5)
+        await cargarDatos();
+        // Refrescar pagos del paciente (historial unificado)
+        try {
+          const resp = await fetch('/api/gestion-economica/pagos/mis-pagos', { credentials: 'include' });
+          if (resp.ok) {
+            const data = await resp.json();
+            setPagosUnificados(data || []);
+          }
+        } catch {}
+        // Capturar id_pago para acceso directo a Factura C
+        setPagoConfirmado({ id_pago: result.id_pago, importe_neto: Number(result.importe_neto ?? 0) });
+        setTimeout(() => setPagoConfirmado(null), 5000);
+        setMostrarModalTarjeta(false);
+        // Resetear formulario de tarjeta
+        setTarjetaNumero('');
+        setTarjetaTitular('');
+        setTarjetaVencimiento('');
+        setTarjetaCVV('');
+        setErroresTarjeta({});
+        setCuotasSeleccionadas(1);
+      }
+    } catch (err) {
+      console.error('Error al pagar con tarjeta:', err);
+    } finally {
+      setProcesandoTarjeta(false);
+    }
+  };
+
   // Generación de QR fiscal (RG 4892) vía librería qrcode, solo cuando se abre el modal
   useEffect(() => {
     if (!comprobanteSeleccionado) {
@@ -235,7 +345,7 @@ export function Presupuesto() {
       .catch(() => setQrDataUrl(null));
   }, [comprobanteSeleccionado]);
 
-  const isPagoRegistrado = pagos && pagos.length > 0;
+  const isPagoRegistrado = pagos && pagos.some(p => Number(p.id_estudio) === Number(estudio.id_estudio));
 
   function armarPayloadQR(comp: any, fechaEmision: string): string {
     const cuitDigits = (comp?.emisor_cuit || CUIT_EMISOR).replace(/-/g, '');
@@ -297,7 +407,7 @@ export function Presupuesto() {
             setPagosUnificados(data || []);
           }
         } catch {}
-        setPagoConfirmado({ importe_neto: Number(result.importe_neto) });
+        setPagoConfirmado({ id_pago: result.id_pago, importe_neto: Number(result.importe_neto) });
         setTimeout(() => setPagoConfirmado(null), 5000);
       }
     } catch (err) {
@@ -348,11 +458,29 @@ export function Presupuesto() {
   }
 
   {pagoConfirmado && (
-    <Alert variant="info" style={{ marginBottom: '16px' }}>
+    <div className={styles.pagoConfirmadoBanner}>
       <strong>Pago registrado exitosamente</strong>
       <br />
-      Importe neto: USD {pagoConfirmado.importe_neto.toFixed(2)}. El comprobante ARCA ya está disponible en el historial.
-    </Alert>
+      Importe neto: USD {Number(pagoConfirmado.importe_neto).toFixed(2)}. El comprobante ARCA ya está disponible.
+      <div className={styles.bannerAcciones}>
+        <button
+          className={styles.bannerBtnFactura}
+          type="button"
+          onClick={() => {
+            // Abrir el modal del comprobante del pago recién emitido
+            const pagoReciente = pagos.find(p => p.id_pago === pagoConfirmado.id_pago);
+            if (pagoReciente) {
+              setComprobanteSeleccionado({ pago: pagoReciente });
+            }
+          }}
+        >
+          Ver Factura C (ARCA)
+        </button>
+        <button className={styles.bannerBtnCerrar} type="button" onClick={() => setPagoConfirmado(null)}>
+          Cerrar
+        </button>
+      </div>
+    </div>
   )}
 
   return (
@@ -367,6 +495,249 @@ export function Presupuesto() {
           .no-print { display: none !important; }
         }
       `}</style>
+      {/* Modal de pago con tarjeta simulada (Feature 6) */}
+      {mostrarModalTarjeta && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '24px',
+          }}
+          onClick={() => setMostrarModalTarjeta(false)}
+        >
+          <div
+            style={{
+              position: 'relative',
+              background: 'white',
+              borderRadius: '12px',
+              boxShadow: '0 24px 80px rgba(0, 0, 0, 0.25)',
+              width: '100%',
+              maxWidth: '480px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              padding: '24px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '20px',
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingBottom: '12px',
+                borderBottom: '1px solid #e5e7eb',
+                marginBottom: '16px',
+              }}
+            >
+              <h2 style={{ fontSize: '17px', fontWeight: '700', color: '#111827', margin: 0, letterSpacing: '-0.01em' }}>Pago con tarjeta simulada</h2>
+              <button
+                type="button"
+                onClick={() => setMostrarModalTarjeta(false)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  fontSize: '22px',
+                  lineHeight: '1',
+                  cursor: 'pointer',
+                  color: '#6b7280',
+                  padding: '4px 8px',
+                  borderRadius: '6px',
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+              <label style={{ fontSize: '12px', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>Número de tarjeta</label>
+              <input
+                type="text"
+                placeholder="4532 0151 1234 5678"
+                value={tarjetaNumero}
+                onChange={e => {
+                  setTarjetaNumero(e.target.value);
+                  if (erroresTarjeta.numero) setErroresTarjeta(prev => ({ ...prev, numero: undefined }));
+                }}
+                maxLength={19}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  border: erroresTarjeta.numero ? '1px solid #dc2626' : '1px solid #d1d5db',
+                  borderRadius: '8px',
+                  fontSize: '14px',
+                  color: '#111827',
+                  background: '#fff',
+                  boxSizing: 'border-box',
+                }}
+              />
+              {erroresTarjeta.numero && <span style={{ fontSize: '11px', color: '#dc2626', marginTop: '4px' }}>{erroresTarjeta.numero}</span>}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+              <label style={{ fontSize: '12px', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>Titular</label>
+              <input
+                type="text"
+                placeholder="JUAN PEREZ"
+                value={tarjetaTitular}
+                onChange={e => {
+                  setTarjetaTitular(e.target.value);
+                  if (erroresTarjeta.titular) setErroresTarjeta(prev => ({ ...prev, titular: undefined }));
+                }}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  border: erroresTarjeta.titular ? '1px solid #dc2626' : '1px solid #d1d5db',
+                  borderRadius: '8px',
+                  fontSize: '14px',
+                  color: '#111827',
+                  background: '#fff',
+                  boxSizing: 'border-box',
+                }}
+              />
+              {erroresTarjeta.titular && <span style={{ fontSize: '11px', color: '#dc2626', marginTop: '4px' }}>{erroresTarjeta.titular}</span>}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+                <label style={{ fontSize: '12px', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>Vencimiento (MM/AA)</label>
+                <input
+                  type="text"
+                  placeholder="12/30"
+                  value={tarjetaVencimiento}
+                  onChange={e => {
+                    setTarjetaVencimiento(e.target.value);
+                    if (erroresTarjeta.vencimiento) setErroresTarjeta(prev => ({ ...prev, vencimiento: undefined }));
+                  }}
+                  maxLength={5}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    border: erroresTarjeta.vencimiento ? '1px solid #dc2626' : '1px solid #d1d5db',
+                    borderRadius: '8px',
+                    fontSize: '14px',
+                    color: '#111827',
+                    background: '#fff',
+                    boxSizing: 'border-box',
+                  }}
+                />
+                {erroresTarjeta.vencimiento && <span style={{ fontSize: '11px', color: '#dc2626', marginTop: '4px' }}>{erroresTarjeta.vencimiento}</span>}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+                <label style={{ fontSize: '12px', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>CVV</label>
+                <input
+                  type="text"
+                  placeholder="123"
+                  value={tarjetaCVV}
+                  onChange={e => {
+                    setTarjetaCVV(e.target.value);
+                    if (erroresTarjeta.cvv) setErroresTarjeta(prev => ({ ...prev, cvv: undefined }));
+                  }}
+                  maxLength={4}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    border: erroresTarjeta.cvv ? '1px solid #dc2626' : '1px solid #d1d5db',
+                    borderRadius: '8px',
+                    fontSize: '14px',
+                    color: '#111827',
+                    background: '#fff',
+                    boxSizing: 'border-box',
+                  }}
+                />
+                {erroresTarjeta.cvv && <span style={{ fontSize: '11px', color: '#dc2626', marginTop: '4px' }}>{erroresTarjeta.cvv}</span>}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={autocompletarTarjetaPrueba}
+              style={{
+                width: '100%',
+                padding: '10px 14px',
+                border: '1px solid #d1d5db',
+                borderRadius: '8px',
+                background: '#f9fafb',
+                color: '#374151',
+                fontSize: '13px',
+                fontWeight: '500',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+              }}
+            >
+              Autocompletar tarjeta de prueba
+            </button>
+
+            <div style={{ marginTop: '8px', padding: '16px', border: '1px solid #e5e7eb', borderRadius: '10px', background: '#f9fafb' }}>
+              <div style={{ fontSize: '12px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>Cuotas</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginBottom: '16px' }}>
+                {[1, 3, 6, 12].map(c => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setCuotasSeleccionadas(c as 1 | 3 | 6 | 12)}
+                    style={{
+                      padding: '10px 6px',
+                      border: cuotasSeleccionadas === c ? '1px solid #0F5F63' : '1px solid #d1d5db',
+                      borderRadius: '8px',
+                      background: cuotasSeleccionadas === c ? '#e4f5f5' : '#fff',
+                      color: cuotasSeleccionadas === c ? '#0F5F63' : '#374151',
+                      fontSize: '14px',
+                      fontWeight: '600',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#374151', marginBottom: '6px' }}>
+                <span>Importe total</span>
+                <span>USD {importeTotal.toFixed(2)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#374151', marginBottom: '6px' }}>
+                <span>Por cuota</span>
+                <span>USD {(importeTotal / cuotasSeleccionadas).toFixed(2)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: '700', color: '#111827', borderTop: '1px solid #e5e7eb', paddingTop: '8px', marginTop: '6px' }}>
+                <span>Total (ARS, ref. 1 USD = ARS 1000)</span>
+                <span>ARS {(importeTotal * 1000).toFixed(2)}</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handlePagarTarjeta}
+              disabled={procesandoTarjeta || cargandoPresupuesto || !presupuesto}
+              style={{
+                width: '100%',
+                padding: '12px',
+                border: 'none',
+                borderRadius: '8px',
+                background: procesandoTarjeta || cargandoPresupuesto || !presupuesto ? '#bfe3e3' : '#0F5F63',
+                color: '#fff',
+                fontSize: '14px',
+                fontWeight: '600',
+                cursor: procesandoTarjeta || cargandoPresupuesto || !presupuesto ? 'not-allowed' : 'pointer',
+                marginTop: '4px',
+              }}
+            >
+              {procesandoTarjeta ? 'Procesando...' : 'Confirmar pago con tarjeta'}
+            </button>
+          </div>
+        </div>
+      )}
     <div>
       <div className="page-header">
         <h1 className="page-title">Presupuesto y habilitación económica</h1>
@@ -375,42 +746,83 @@ export function Presupuesto() {
         </p>
       </div>
 
+      {/* Selector de estudios del paciente */}
       {estudios.length > 0 && (
         <div style={{ marginBottom: '24px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0 }}>Mis estudios</h2>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={() => setFiltroEstudios('pendientes')}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: '6px',
-                  border: '1px solid var(--color-border)',
-                  background: filtroEstudios === 'pendientes' ? 'var(--color-primary)' : 'transparent',
-                  color: filtroEstudios === 'pendientes' ? 'white' : 'inherit',
-                  cursor: 'pointer',
-                  fontSize: '13px'
-                }}
-              >
-                Pendientes de pago
-              </button>
-              <button
-                type="button"
-                onClick={() => setFiltroEstudios('todos')}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: '6px',
-                  border: '1px solid var(--color-border)',
-                  background: filtroEstudios === 'todos' ? 'var(--color-primary)' : 'transparent',
-                  color: filtroEstudios === 'todos' ? 'white' : 'inherit',
-                  cursor: 'pointer',
-                  fontSize: '13px'
-                }}
-              >
-                Todos
-              </button>
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '12px' }}>
+            <label style={{ fontWeight: 600, fontSize: '14px', color: '#374151' }}>Seleccionar estudio:</label>
+            <select
+              value={String(estudio.id_estudio)}
+              onChange={e => handleChangeEstudio(Number(e.target.value))}
+              style={{
+                padding: '8px 12px',
+                borderRadius: '6px',
+                border: '1px solid var(--color-border)',
+                background: 'white',
+                fontSize: '14px',
+                minWidth: '260px',
+              }}
+            >
+              {estudios
+                .filter(e => {
+                  if (filtroEstudios === 'pendientes') {
+                    const estado = getEstadoEconomico(e);
+                    return estado.label === 'Pendiente de pago';
+                  }
+                  return true;
+                })
+                .map(e => {
+                  const tienePago = pagosUnificados.some(p => Number(p.id_estudio) === Number(e.id_estudio));
+                  const estado = getEstadoEconomico(e);
+                  return (
+                    <option key={e.id_estudio} value={e.id_estudio}>
+                      #{String(e.id_estudio).padStart(4, '0')} · {e.patologias?.join(', ') || 'Estudio'}
+                      {tienePago ? ' · Pagado' : estado.label === 'Pendiente de pago' ? ' · Pendiente de pago' : ''}
+                    </option>
+                  );
+                })}
+            </select>
+            <span style={{ fontSize: '13px', color: '#6b7280' }}>
+              {estudios.filter(e => {
+                if (filtroEstudios === 'pendientes') {
+                  const estado = getEstadoEconomico(e);
+                  return estado.label === 'Pendiente de pago';
+                }
+                return true;
+              }).length} de {estudios.length} estudios
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setFiltroEstudios('pendientes')}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '6px',
+                border: '1px solid var(--color-border)',
+                background: filtroEstudios === 'pendientes' ? 'var(--color-primary)' : 'transparent',
+                color: filtroEstudios === 'pendientes' ? 'white' : 'inherit',
+                cursor: 'pointer',
+                fontSize: '13px'
+              }}
+            >
+              Pendientes de pago
+            </button>
+            <button
+              type="button"
+              onClick={() => setFiltroEstudios('todos')}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '6px',
+                border: '1px solid var(--color-border)',
+                background: filtroEstudios === 'todos' ? 'var(--color-primary)' : 'transparent',
+                color: filtroEstudios === 'todos' ? 'white' : 'inherit',
+                cursor: 'pointer',
+                fontSize: '13px'
+              }}
+            >
+              Todos
+            </button>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
             {estudios
@@ -423,10 +835,9 @@ export function Presupuesto() {
               })
               .map(e => {
                 const estado = getEstadoEconomico(e);
-                const pres = presupuestosMap[e.id_estudio];
+                const pagoEstudio = pagosUnificados.find(p => Number(p.id_estudio) === Number(e.id_estudio));
                 const nombreEstudio = e.patologias?.join(', ') || 'Estudio';
-                const fechaSolicitud = pres?.fecha_creacion ? new Date(pres.fecha_creacion).toLocaleDateString('es-AR') : '—';
-                const importe = pres?.total_usd ? `USD ${pres.total_usd}` : '—';
+                const importe = pagoEstudio ? `USD ${pagoEstudio.importe}` : '—';
                 const activo = e.id_estudio === estudio.id_estudio;
                 return (
                   <div
@@ -448,7 +859,7 @@ export function Presupuesto() {
                       <Tag variant={estado.variant}>{estado.label}</Tag>
                     </div>
                     <div style={{ fontSize: '12px', color: '#4A5563', lineHeight: 1.4 }}>
-                      <div>Fecha solicitud: {fechaSolicitud}</div>
+                      <div>Estado: {estado.label}</div>
                       <div>Médico: {estudio.medico_nombre}</div>
                       <div>Importe: {importe}</div>
                     </div>
@@ -492,7 +903,9 @@ export function Presupuesto() {
 
       <Card>
         <SectionHeader title="Presupuesto" />
-        {presupuesto ? (
+        {cargandoPresupuesto ? (
+          <div style={{ padding: '20px', textAlign: 'center', color: '#666' }}>Cargando presupuesto...</div>
+        ) : presupuesto ? (
           <>
             <div className="row"><span>Estudio base (hasta 5 genes)</span><span>USD {presupuesto.estudio_base_usd}</span></div>
             <div className="row"><span>Genes adicionales: {presupuesto.cantidad_genes_adicionales} × USD {presupuesto.genes_adicionales_usd}</span><span>USD {presupuesto.cantidad_genes_adicionales * presupuesto.genes_adicionales_usd}</span></div>
@@ -500,7 +913,9 @@ export function Presupuesto() {
             <div className="row" style={{ fontWeight: 600, borderBottom: 'none' }}><span>Total</span><span>USD {presupuesto.total_usd}</span></div>
           </>
         ) : (
-          <div style={{ padding: '20px', textAlign: 'center', color: '#666' }}>Cargando presupuesto...</div>
+          <div style={{ padding: '20px', textAlign: 'center', color: '#666' }}>
+            Aún no se ha emitido un presupuesto para este estudio. Solicitá al administrativo que lo genere.
+          </div>
         )}
       </Card>
 
@@ -526,8 +941,24 @@ export function Presupuesto() {
             <span>A pagar</span>
             <span>USD {presupuesto?.total_usd || 0} {aplicarCupon && cuponAsignado ? `(con descuento ${cuponAsignado.porcentaje}%)` : ''}</span>
           </div>
-          <Button variant="primary" type="button" style={{ width: '100%', marginTop: '12px' }} onClick={handlePagar} disabled={loading || isPagoRegistrado || confirmandoPago}>{confirmandoPago ? 'Confirmando acreditación con Mercado Pago...' : 'Pagar (simulado)'}</Button>
-          <Button variant="secondary" type="button" style={{ width: '100%', marginTop: '8px' }} onClick={handlePagarMP} disabled={loading || isPagoRegistrado || confirmandoPago}>{confirmandoPago ? 'Confirmando acreditación con Mercado Pago...' : 'Pagar con Mercado Pago'}</Button>
+          <button
+            type="button"
+            onClick={() => setMostrarModalTarjeta(true)}
+            disabled={cargandoPresupuesto || confirmandoPago || !presupuesto}
+            className="btn btn-primary"
+            style={{ width: '100%', marginTop: '12px' }}
+          >
+            {procesandoTarjeta ? 'Procesando pago con tarjeta...' : 'Pagar con tarjeta'}
+          </button>
+          <button
+            type="button"
+            onClick={handlePagarMP}
+            disabled={cargandoPresupuesto || confirmandoPago || !presupuesto}
+            className="btn"
+            style={{ width: '100%', marginTop: '8px' }}
+          >
+            {confirmandoPago ? 'Confirmando acreditación con Mercado Pago...' : 'Pagar con Mercado Pago'}
+          </button>
         </Card>
 
         <Card>
@@ -593,7 +1024,7 @@ export function Presupuesto() {
             { key: 'origen', header: 'Origen' },
             { key: 'cuotas', header: 'Cuotas', render: (item: Pago) => {
               const totales = item.cuotas_totales ?? 1;
-              return totales > 1 ? `${totales} cuotas · USD ${(item.monto_por_cuota ?? item.importe).toFixed(2)}/cuota` : '1 cuota';
+              return totales > 1 ? `${totales} cuotas · USD ${Number(item.monto_por_cuota ?? item.importe).toFixed(2)}/cuota` : '1 cuota';
             }},
             { key: 'comprobante', header: 'Comprobante ARCA', render: (item: Pago) => {
               const comp = (item as any).comprobante_arca;
@@ -777,6 +1208,7 @@ export function Presupuesto() {
         </div>
       , document.body)}
     </div>
+
     </>
   );
 }

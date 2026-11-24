@@ -1,0 +1,309 @@
+/* Presupuesto.module.css — Estilos exclusivos del modal de pago con tarjeta (Feature 6) */
+
+/* Modal overlay */
+.tarjeta-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 24px;
+}
+
+/* Modal contenedor */
+.tarjeta-modal {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.25);
+  width: 92%;
+  max-width: 480px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Header del modal */
+.tarjeta-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 16px;
+}
+
+.tarjeta-modal-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #111827;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.tarjeta-modal-close {
+  background: none;
+  border: none;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  color: #6b7280;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.tarjeta-modal-close:hover {
+  color: #111827;
+  background: #f3f4f6;
+}
+
+/* Grupo de formulario */
+.tarjeta-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tarjeta-field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 4px;
+}
+
+.tarjeta-input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #111827;
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.tarjeta-input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.tarjeta-input.error {
+  border-color: #dc2626;
+}
+
+.tarjeta-input:focus.error {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1);
+}
+
+.tarjeta-input-error {
+  font-size: 11px;
+  color: #dc2626;
+  margin-top: 4px;
+}
+
+/* Filas de 2 columnas (vencimiento + CVV) */
+.tarjeta-row-dos-columnas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* Botón autocompletar */
+.tarjeta-autocomplete-btn {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #f9fafb;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.2s;
+}
+
+.tarjeta-autocomplete-btn:hover {
+  background: #f3f4f6;
+  border-color: #9ca3af;
+  color: #111827;
+}
+
+/* Selector de cuotas */
+.tarjeta-cuotas-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 8px;
+}
+
+.tarjeta-cuotas-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.tarjeta-cuota-btn {
+  padding: 10px 6px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  color: #374151;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.tarjeta-cuota-btn:hover {
+  border-color: #2563eb;
+  background: #eef2ff;
+}
+
+.tarjeta-cuota-btn.selected {
+  border-color: #2563eb;
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+/* Caja de resumen de importe */
+.tarjeta-preview {
+  margin-top: 8px;
+  padding: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #f9fafb;
+}
+
+.tarjeta-preview-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #374151;
+  margin-bottom: 6px;
+}
+
+.tarjeta-preview-row.total {
+  font-weight: 700;
+  color: #111827;
+  border-top: 1px solid #e5e7eb;
+  padding-top: 8px;
+  margin-top: 6px;
+}
+
+/* Botón pagar tarjeta */
+.tarjeta-pagar-btn {
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 4px;
+}
+
+.tarjeta-pagar-btn:disabled {
+  background: #93c5fd;
+  cursor: not-allowed;
+}
+
+.tarjeta-pagar-btn:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+/* Banner de confirmación con acceso directo a Factura C */
+.pago-confirmado-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  margin-bottom: 16px;
+}
+
+.pago-confirmado-banner strong {
+  color: #1e40af;
+}
+
+.pago-confirmado-banner .banner-acciones {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.banner-btn-factura {
+  padding: 8px 14px;
+  border: 1px solid #2563eb;
+  border-radius: 6px;
+  background: #fff;
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.banner-btn-factura:hover {
+  background: #eff6ff;
+}
+
+.banner-btn-cerrar {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 6px;
+  background: #6b7280;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.banner-btn-cerrar:hover {
+  background: #4b5563;
+}
+
+/* Utilidad: ocultar visualmente pero mantener accesible */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+  .tarjeta-modal {
+    padding: 20px;
+    max-width: 100%;
+    width: 90%;
+  }
+  .tarjeta-cuotas-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .tarjeta-row-dos-columnas {
+    grid-template-columns: 1fr;
+  }
+}

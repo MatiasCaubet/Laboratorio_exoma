@@ -1,5 +1,5 @@
 from ninja import Schema
-from pydantic import Field
+from pydantic import Field, field_validator
 from decimal import Decimal
 from datetime import datetime
 from typing import Optional, List
@@ -148,6 +148,14 @@ class PagoIn(Schema):
     id_estudio: int
     origen: str = "particular_simulado"
     cupon_codigo: Optional[str] = None
+    cuotas_totales: int = Field(default=1, le=12)
+
+    @field_validator('cuotas_totales')
+    @classmethod
+    def validar_cuotas_totales(cls, v: int) -> int:
+        if v not in (1, 3, 6, 12):
+            raise ValueError('cuotas_totales debe ser 1, 3, 6 o 12')
+        return v
 
 
 class PagoConCuponIn(Schema):

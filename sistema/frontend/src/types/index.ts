@@ -551,6 +551,7 @@ export interface PagoPayload {
   id_estudio: number;
   origen?: string;
   cupon_codigo?: string;
+  cuotas_totales?: 1 | 3 | 6 | 12;
 }
 
 export interface PagoConCuponPayload {

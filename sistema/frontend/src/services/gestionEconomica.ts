@@ -90,8 +90,8 @@ export async function obtenerCuponPaciente(): Promise<CuponAsignadoOut | null> {
 // Pagos
 // ============================================================
 
-export async function registrarPago(payload: { id_estudio: number; cupon_codigo?: string; origen?: string }): Promise<{ id_pago: number; importe: number; origen: string; id_estudio: number; id_cupon: number | null; fecha_creacion: string; fecha_actualizacion: string; importe_neto: number | null; porcentaje_descuento_aplicado: number | null }> {
-  return api.post(`${BASE}/pagos`, { id_estudio: payload.id_estudio, cupon_codigo: payload.cupon_codigo, origen: payload.origen });
+export async function registrarPago(payload: { id_estudio: number; cupon_codigo?: string; origen?: string; cuotas_totales?: 1 | 3 | 6 | 12 }): Promise<{ id_pago: number; importe: number; origen: string; id_estudio: number; id_cupon: number | null; fecha_creacion: string; fecha_actualizacion: string; importe_neto: number | null; porcentaje_descuento_aplicado: number | null; cuotas_totales: number; cuota_actual: number; monto_por_cuota: number }> {
+  return api.post(`${BASE}/pagos`, { id_estudio: payload.id_estudio, cupon_codigo: payload.cupon_codigo, origen: payload.origen, cuotas_totales: payload.cuotas_totales });
 }
 
 export async function aplicarCuponAPago(pagoId: number, cupon_codigo: string): Promise<{ id_pago: number; importe: number; origen: string; id_estudio: number; id_cupon: number | null; fecha_creacion: string; fecha_actualizacion: string; importe_neto: number | null; porcentaje_descuento_aplicado: number | null }> {
