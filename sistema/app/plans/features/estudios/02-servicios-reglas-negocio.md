@@ -26,15 +26,21 @@
   - [x] Comentarios de trazabilidad con ESC-xx, símbolo LEL o D-xx.
 - [x] `asociar_patologias(*, actor, id_estudio, patologias: list[int])`: solo si estudio en `Creado`; re-sincroniza genes obligatorios.
 - [x] `agregar_genes_adicionales(*, actor, id_estudio, genes: list[int])`: rechaza si el gen es obligatorio para una patología del estudio (CT-02).
-- [x] `set_hallazgos_secundarios(*, actor, id_estudio, solicita: bool)`.
+- [x] `set_hallazgos_secundarios(*, actor, id_estudio, solicita: bool)` — ESC-67: desactivar conserva genes obligatorios.
 - [x] Endpoint `POST /patologias/{id}/sintomas` y `GET /patologias/{id}/sintomas` para el catálogo del Gerente médico (usa `configurar_sintomas_patologia` / `configurar_sintomas_patologia_leer`).
+
+### Modelo — Campo hallazgos secundarios (divergencia 2 fase 07)
+- [x] `Incluye.es_hallazgo_secundario` (BooleanField, default=False) — CT para que ESC-67 pueda retirar genes de hallazgos secundarios con seguridad. Migración `0008_incluye_es_hallazgo_secundario`.
 
 ## Archivos que toca
 - `sistema/app/estudios/services.py` (modificar)
 - `sistema/app/estudios/schemas.py` (usar schemas del plan 01)
+- `sistema/app/estudios/models.py` (campo `es_hallazgo_secundario`)
+- `sistema/app/estudios/migrations/0008_incluye_es_hallazgo_secundario.py` (nuevo)
 
 ## Cómo se verifica
 - Tests `test_dar_alta_estudio_medico_tratante_solo`, `test_genes_obligatorios_sincronizados_D12`, `test_gen_adicional_no_obligatorio`, `test_paciente_no_puede_dar_alta_403`.
+- Test `test_esc67_desactivar_hallazgos_secundarios` (ESC-67).
 - `revisor-backend` → `revisor-calidad`.
 - Criterios: `sistema/app/docs/guias/revision.md`.
 
@@ -42,6 +48,7 @@
 - `dar_alta_estudio` no existe hoy (verificado en services.py líneas 1-159).
 - V01 no se valida aquí (pendiente P-01, no asumir).
 - P-21 (retiro de patología) no se resuelve: no eliminar genes automáticamente.
+- Campo `es_hallazgo_secundario` en `Incluye` permite a futuro distinguir genes de hallazgos secundarios (población pendiente en fase 11/Apigen).
 
 ## Cierre de seguimiento
 - [x] Documentación e índice global actualizados con evidencia (`informe_revisor-backend_iteracion5.md`, `checklist_endpoint_gerente_catalogo.md`).

@@ -122,6 +122,7 @@ class Incluye(models.Model):
     id_estudio = models.ForeignKey(Estudio, db_column='id_estudio', on_delete=models.CASCADE)
     id_gen = models.ForeignKey(Gen, db_column='id_gen', on_delete=models.CASCADE)
     agregado_por_medico = models.BooleanField(default=False)
+    es_hallazgo_secundario = models.BooleanField(default=False)  # CT: divergencia 2 fase 07
 
     class Meta:
         db_table = 'incluye'

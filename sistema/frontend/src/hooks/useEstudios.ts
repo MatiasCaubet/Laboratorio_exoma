@@ -11,6 +11,17 @@ import {
   obtenerEstudio,
   listarSintomas,
   listarPatologias,
+  asociarPatologias,
+  agregarGenesAdicionales,
+  setHallazgosSecundarios,
+  configurarSintomasPatologia,
+  consultarCDSS,
+  type AsociarPatologiasPayload,
+  type AgregarGenesAdicionalesPayload,
+  type SetHallazgosSecundariosPayload,
+  type ConfigurarSintomasPatologiaPayload,
+  type CDSSConsultaPayload,
+  type CDSSConsultaResponse,
 } from '@/services/estudios';
 import { ApiError } from '@/services/api';
 
@@ -35,6 +46,11 @@ interface UseEstudiosReturn {
     simulado: boolean;
   } | null>;
   listarPatologias: () => Promise<PatologiaOut[] | null>;
+  asociarPatologias: (payload: AsociarPatologiasPayload) => Promise<EstudioOut | null>;
+  agregarGenesAdicionales: (payload: AgregarGenesAdicionalesPayload) => Promise<EstudioOut | null>;
+  setHallazgosSecundarios: (payload: SetHallazgosSecundariosPayload) => Promise<EstudioOut | null>;
+  configurarSintomasPatologia: (idPatologia: number, payload: ConfigurarSintomasPatologiaPayload) => Promise<Array<{ sctid: string; termino_preferido: string; tipo: string }> | null>;
+  consultarCDSS: (payload: CDSSConsultaPayload) => Promise<CDSSConsultaResponse | null>;
   loading: boolean;
   error: string | null;
   clearError: () => void;
@@ -96,12 +112,43 @@ export function useEstudios(): UseEstudiosReturn {
     [handleRequest]
   );
 
+  const asociarPatologiasFn = useCallback(
+    (payload: AsociarPatologiasPayload) => handleRequest(() => asociarPatologias(payload)),
+    [handleRequest]
+  );
+
+  const agregarGenesAdicionalesFn = useCallback(
+    (payload: AgregarGenesAdicionalesPayload) => handleRequest(() => agregarGenesAdicionales(payload)),
+    [handleRequest]
+  );
+
+  const setHallazgosSecundariosFn = useCallback(
+    (payload: SetHallazgosSecundariosPayload) => handleRequest(() => setHallazgosSecundarios(payload)),
+    [handleRequest]
+  );
+
+  const configurarSintomasPatologiaFn = useCallback(
+    (idPatologia: number, payload: ConfigurarSintomasPatologiaPayload) =>
+      handleRequest(() => configurarSintomasPatologia(idPatologia, payload)),
+    [handleRequest]
+  );
+
+  const consultarCDSSFn = useCallback(
+    (payload: CDSSConsultaPayload) => handleRequest(() => consultarCDSS(payload)),
+    [handleRequest]
+  );
+
   return {
     darAltaEstudio: darAltaEstudioFn,
     listarEstudios: listarEstudiosFn,
     obtenerEstudio: obtenerEstudioFn,
     listarSintomas: listarSintomasFn,
     listarPatologias: listarPatologiasFn,
+    asociarPatologias: asociarPatologiasFn,
+    agregarGenesAdicionales: agregarGenesAdicionalesFn,
+    setHallazgosSecundarios: setHallazgosSecundariosFn,
+    configurarSintomasPatologia: configurarSintomasPatologiaFn,
+    consultarCDSS: consultarCDSSFn,
     loading,
     error,
     clearError,

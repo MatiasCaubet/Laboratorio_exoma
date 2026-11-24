@@ -75,6 +75,9 @@ def _obtener(queryset, **filtros):
 
 
 # O01, E01-E03, V09, V15-V16. No inferir P-13/P-14/P-03.
+# Transiciones de fase 07 (estudios).
+# Las transiciones PROCESANDO→DATOS_RECIBIDOS→EN_ANALISIS pertenecen a fase 11 (resultados)
+# pero se definen aquí porque _transicionar_estudio es infraestructura compartida.
 _TRANSICIONES = {
     EstadoEstudio.CREADO: {EstadoEstudio.POR_PAGAR, EstadoEstudio.PENDIENTE_AUTORIZACION},
     # D-28: la reserva del turno con habilitación vigente pasa directo a Turno sacado (sin estado P-13).
@@ -84,6 +87,7 @@ _TRANSICIONES = {
                                  EstadoEstudio.POR_PAGAR},            # D-16: más de 5 inasistencias
     EstadoEstudio.LISTO_PARA_RETIRAR: {EstadoEstudio.EN_VIAJE,       # D-24: retiro informado por FedEx
                                        EstadoEstudio.TURNO_SACADO},  # ESC-43: remuestreo sin nuevo cobro
+    # Fase 11 (resultados) - definidas aquí por infraestructura compartida _transicionar_estudio
     EstadoEstudio.PROCESANDO: {EstadoEstudio.DATOS_RECIBIDOS},
     EstadoEstudio.DATOS_RECIBIDOS: {EstadoEstudio.EN_ANALISIS},
     EstadoEstudio.EN_ANALISIS: {EstadoEstudio.INFORMADO},
@@ -151,22 +155,24 @@ def validar_catalogo_clinico(id_patologia):
 
 
 @transaction.atomic
-def _sincronizar_genes_obligatorios(id_estudio):
+def _sincronizar_genes_obligatorios(*, actor, id_estudio):
     """CT-02/D-12. Primitiva a invocar dentro de la edición de patologías.
     No elimina genes: la política de retiro de patologías sigue P-21.
     """
+    requiere_rol(actor, MEDICO_TRATANTE)
     estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
     patologias = list(Investiga.objects.filter(id_estudio=estudio).values_list('id_patologia_id', flat=True))
     for patologia in Patologia.objects.select_for_update().filter(pk__in=patologias).order_by('pk'):
         validar_catalogo_clinico(patologia.pk)
     genes = SeAsocia.objects.filter(id_patologia_id__in=patologias).values_list('id_gen_id', flat=True).distinct()
     for gen in genes:
-        Incluye.objects.get_or_create(id_estudio=estudio, id_gen_id=gen, defaults={'agregado_por_medico': False})
+        Incluye.objects.get_or_create(id_estudio=estudio, id_gen_id=gen, defaults={'agregado_por_medico': False, 'es_hallazgo_secundario': False})
 
 
 @transaction.atomic
-def _quitar_gen_adicional(*, id_estudio, id_gen):
+def _quitar_gen_adicional(*, actor, id_estudio, id_gen):
     """CT-02: no quitar un gen todavía requerido; no resuelve P-21."""
+    requiere_rol(actor, MEDICO_TRATANTE)
     estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
     patologias = Investiga.objects.filter(id_estudio=estudio).values_list('id_patologia_id', flat=True)
     if SeAsocia.objects.filter(id_patologia_id__in=patologias, id_gen_id=id_gen).exists():
@@ -264,7 +270,7 @@ def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
         Investiga.objects.create(id_estudio=estudio, id_patologia_id=id_patologia)
 
     # Sincronizar genes obligatorios de las patologías (D-12, CT-02)
-    _sincronizar_genes_obligatorios(estudio.pk)
+    _sincronizar_genes_obligatorios(actor=actor, id_estudio=estudio.pk)
 
     # Agregar genes adicionales solo si no son obligatorios ya (CT-02)
     for id_gen in genes_adicionales:
@@ -316,7 +322,7 @@ def asociar_patologias(*, actor, id_estudio: int, patologias: list[int]) -> Estu
         Investiga.objects.create(id_estudio=estudio, id_patologia_id=id_patologia)
 
     # Re-sincronizar genes obligatorios (D-12, CT-02)
-    _sincronizar_genes_obligatorios(estudio.pk)
+    _sincronizar_genes_obligatorios(actor=actor, id_estudio=estudio.pk)
 
     return estudio
 
@@ -371,12 +377,27 @@ def set_hallazgos_secundarios(*, actor, id_estudio: int, solicita: bool) -> Estu
     - Solo Médico tratante (R-01, S02 I2).
     - Es una solicitud global del conjunto completo (D-13, O23), no selección individual.
     - Costo y versión del catálogo siguen pendientes (P-04, P-22).
+    - Al activar: marca genes de hallazgos secundarios con es_hallazgo_secundario=True (CT, divergencia 2 fase 07).
+    - Al desactivar: conserva genes obligatorios por patologías (ESC-67).
     """
     requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
 
     estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
     estudio.solicita_hallazgos_secundarios = solicita
     estudio.save(update_fields=['solicita_hallazgos_secundarios', 'fecha_actualizacion'])
+
+    if solicita:
+        # Marcar genes de hallazgos secundarios (los que no son obligatorios por patología)
+        patologias_del_estudio = Investiga.objects.filter(
+            id_estudio=estudio
+        ).values_list("id_patologia_id", flat=True)
+        genes_obligatorios = SeAsocia.objects.filter(
+            id_patologia_id__in=patologias_del_estudio
+        ).values_list('id_gen_id', flat=True).distinct()
+        # Genes que están en el estudio pero NO son obligatorios por patología = hallazgos secundarios
+        Incluye.objects.filter(id_estudio=estudio).exclude(
+            id_gen_id__in=genes_obligatorios
+        ).update(es_hallazgo_secundario=True)
 
     return estudio
 

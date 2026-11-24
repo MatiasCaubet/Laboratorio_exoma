@@ -9,6 +9,7 @@ import { CambiarContrasena } from '@/pages/CambiarContrasena';
 import { AltaPaciente } from '@/pages/medico/AltaPaciente';
 import { AltaEstudio } from '@/pages/medico/AltaEstudio';
 import { MisEstudios } from '@/pages/medico/MisEstudios';
+import { DetalleEstudio } from '@/pages/medico/DetalleEstudio';
 import { Cupones as MedicoCupones } from '@/pages/medico/Cupones';
 
 // Paciente pages
@@ -59,6 +60,7 @@ export const router = createBrowserRouter([
               { path: 'pacientes/alta', element: <AltaPaciente /> },
               { path: 'estudios/alta', element: <AltaEstudio /> },
               { path: 'estudios', element: <MisEstudios /> },
+              { path: 'estudios/:id', element: <DetalleEstudio /> },
               { path: 'cupones', element: <MedicoCupones /> },
             ],
           },

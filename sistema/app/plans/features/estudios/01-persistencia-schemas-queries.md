@@ -16,7 +16,7 @@
 - [x] `AltaEstudioIn`: `id_paciente`, `patologias: list[int]`, `genes_adicionales: list[int] = []`, `solicita_hallazgos_secundarios: bool = False` (sin mínimo de síntomas en el schema: depende de V01/P-01, se valida en servicio — django-ninja-api §4 regla 4).
 - [x] `EstudioOut`: `id_estudio`, `estado` (líneas 4-7) — existe y se verificó.
 - [x] `EstudioOut` (ampliar): `solicita_hallazgos_secundarios`, `modalidad_economica`, `fecha_creacion`, `fecha_actualizacion`, `id_paciente`, `id_usuario`, `patologias`, `genes_adicionales`, `cantidad_genes`.
-- [x] `EstudioListOut`: listado para "mis pacientes" (campos según rol; protección de info genética, Análisis §3).
+- [x] `EstudioListOut`: listado para "mis pacientes" (campos según rol; protección de info genética, Análisis §3). Campo `genes` representa genes obligatorios (`agregado_por_medico=False`).
 - [x] `SintomaCandidatoOut`, `BusquedaSintomasOut`: ya existen (líneas 9-23) — verificados.
 - [x] Estados de salida con etiqueta N-01 exacta, sin abreviar (django-ninja-api §4 regla 5).
 
@@ -27,10 +27,14 @@
 - [x] `estudios_con_estado(estado)`: filtra por estado vigente (O01).
 - [x] Ninguna mutación (queries.py solo lee, django-ninja-api capa 4).
 
+### Backend — Modelo (migración divergencia 2 fase 07)
+- [x] `Incluye.es_hallazgo_secundario`: `BooleanField(default=False)` — CT para distinguir genes de hallazgos secundarios (ESC-67). Migración `0008_incluye_es_hallazgo_secundario`.
+
 ## Archivos que toca
 - `sistema/app/estudios/schemas.py` (modificar)
 - `sistema/app/estudios/queries.py` (nuevo)
-- (No tocar `models.py` ni migraciones en este plan, salvo que surja un campo nuevo pendiente de decisión.)
+- `sistema/app/estudios/models.py` (campo `es_hallazgo_secundario`)
+- `sistema/app/estudios/migrations/0008_incluye_es_hallazgo_secundario.py` (nuevo)
 
 ## Cómo se verifica
 - `poetry run python manage.py test estudios --settings=config.test_settings` (tests existentes deben seguir pasando).
@@ -42,6 +46,7 @@
 - No añadir campos que requieran migración sin aviso del equipo (app/AGENTS.md).
 - `dar_alta_estudio` se especifica en el plan 02; acá solo los schemas/queries que consumirá.
 - P-15 (eventos temporales, métricas, granularidad) sigue abierto: no inventar campos de historial no decididos.
+- Campo `EstudioListOut.genes`: representa solo genes obligatorios; nombre mantenido por compatibilidad, documentado en schema.
 
 ## Cierre de seguimiento
 - [x] Documentación e índice global actualizados con evidencia (`informe_revisor-backend_iteracion5.md`, `checklist_endpoint_gerente_catalogo.md`).

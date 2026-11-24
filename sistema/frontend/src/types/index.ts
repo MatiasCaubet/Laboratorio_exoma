@@ -584,14 +584,12 @@ export interface EstudioOut {
 }
 
 export interface EstudioListOut {
-  id_estudio: number;
+  id: number;
+  paciente: string;
+  patologias: string;
+  genes: number;
+  hallazgos: string;
   estado: string;
-  fecha_creacion: string;
-  id_paciente: number;
-  patologias: string[];
-  cantidad_genes: number;
-  solicita_hallazgos_secundarios: boolean;
-  modalidad_economica: string | null;
 }
 
 export interface PatologiaOut {
@@ -602,4 +600,22 @@ export interface PatologiaOut {
 export interface GenOut {
   id_gen: number;
   nombre: string;
+}
+
+// ============================================================
+// Feature 07: Estudios — tipos adicionales para contrato backend
+// ============================================================
+
+export interface SintomaPatologiaOut {
+  sctid: string;
+  termino_preferido: string;
+  tipo: 'Cardinal' | 'Secundario';
+}
+
+export interface CDSSConsultaOut {
+  compatible: boolean;
+  estrategia: string | null;
+  patologias: Array<{ codigo: string; nombre: string }>;
+  mensaje: string | null;
+  simulado: boolean;
 }

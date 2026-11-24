@@ -65,11 +65,11 @@ Las funciones que dependen de un stub muestran claramente que el dato es simulad
 | 04 | Frontend React+Vite, tokens, shell prototipo, menús por rol; fix de la capa de integración (APIs reales, Grupo 4, 2026-11-19: `plans/features/integraciones/plan-fix-capa-integracion-apis-reales.md`) | aprobado | plans/fases/04-frontend.md | 22 pantallas (Login, 4 Médico, 4 Paciente, 4 Admin, 3 Transportista, 3 Bioinformático, 2 Gerente, 2 detalle) | Login, menús por rol, logout, rol/rol_nombre, guards, proxy /api |
 | 05 | usuarios t-3-3 | aprobado | plans/fases/05-usuarios.md | login, Paciente_Perfil, autorregistro Médico/Admin/Gerente | ESC-01/02/05/07; P-09 |
 | 06 | pacientes t-3-4 | pendiente | plans/fases/06-pacientes.md | Medico_AltaPaciente (SNOMED + CDSS + familiograma) | ESC-03/04/35–38/51/52/65/66 |
-| 07 | estudios t-3-5 | pendiente | plans/fases/07-estudios.md | Medico_AltaEstudio, Medico_MisEstudios, Gerente_Catalogo | ESC-06/08/09/29/53–56/67/68/73 |
+| 07 | estudios t-3-5 | pendiente | plans/fases/07-estudios.md | Medico_AltaEstudio, Medico_MisEstudios, Gerente_Catalogo | ESC-06/08/09/53–56/67/68/73 |
 | 08 | gestion_economica t-3-6 | aprobado | plans/fases/08-gestion-economica.md | Admin_Presupuestos, Paciente_Presupuesto, Gerente_Cupones, Medico_Cupones | ESC-10–14/30–33/39/40/46/49/57–60/63/74 |
 | 09 | extracciones t-3-7 | aprobado | plans/fases/09-extracciones.md | Paciente_Turno, Admin_Muestras (avisos) | ESC-15–18/41–43/50/61/69 |
 | 10 | logistica t-3-8 | en curso | plans/fases/10-logistica.md | Transportista_Ruta/Parada, Admin_Muestras (lotes), Admin_Envios | ESC-19–23/44/45/71/72; D-08, D-18 |
-| 11 | resultados t-3-9 | aprobado | plans/fases/11-resultados.md | Bio_Bandeja, Bio_Variantes, Bio_Informados, Paciente_Historial | ESC-24–28/47/62 |
+| 11 | resultados t-3-9 | aprobado | plans/fases/11-resultados.md | Bio_Bandeja, Bio_Variantes, Bio_Informados, Paciente_Historial | ESC-24–29/47/62 |
 | 12 | notificaciones t-3-10 y bandeja t-3-12-1 | pendiente | plans/fases/12-notificaciones.md | Admin_Bandeja, avisos | ESC-70/48; D-17 |
 
 Notas fases en curso

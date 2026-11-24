@@ -38,7 +38,7 @@ Tiene también estos servicios:
 - `buscar_sintomas`.
 - `dar_alta_estudio`, `asociar_patologias`, `agregar_genes_adicionales`, `set_hallazgos_secundarios`, `configurar_sintomas_patologia_leer`, `obtener_patologias_desde_cdss`.
 
-No hay servicio de alta del Estudio ni endpoints del Gerente. El historial del Paciente (ESC-29, Paciente_Historial) ya lo implementó la fase 11 y no se duplica.
+No hay servicio de alta del Estudio ni endpoints del Gerente. El historial del Paciente (ESC-29, Paciente_Historial) corresponde a la fase 11 (resultados) y no se duplica aquí.
 
 ## 1. Alcance
 | Operación | Actor | Regla | Referencias |
@@ -49,7 +49,7 @@ No hay servicio de alta del Estudio ni endpoints del Gerente. El historial del P
 | Integridad en el backend | El sistema | Rechaza el guardado sin los Genes obligatorios, también si la solicitud llega directo a la API | CT-02, ESC-68, CA-03 |
 | Genes adicionales | Médico tratante | Opcionales. Su origen no está documentado (§3) | O01 I11, ESC-53/55 |
 | Hallazgos secundarios | Médico tratante activa o desactiva; El sistema incorpora el conjunto | Ver detalle abajo | D-13, O23, ESC-54/55/67, CA-04 |
-| Estudios de mis pacientes | Médico tratante | Cambia la etiqueta, no los permisos. Muestra los estados con las etiquetas de N-01. La descarga del Informe queda limitada al Médico solicitante (D-26). El alcance exacto está en §3 | D-15, ESC-73, O40 I3, N-01 |
+| Estudios de mis pacientes | Médico tratante | Cambia la etiqueta, no los permisos. Muestra los estados con las etiquetas de N-01. La descarga del Informe: D-26 permite a Paciente dueño, Médico tratante solicitante y Bioinformático asignado. El acceso del médico se limita a sus estudios (D-15). El alcance exacto está en §3 | D-15, ESC-73, O40 I3, N-01 |
 | Catálogo de Patologías | Gerente médico | Define o modifica el Síntoma cardinal (uno solo, ajuste 19) y los secundarios. Ya existe el servicio `configurar_sintomas_patologia`; falta el endpoint | S08 I1–I4, O11, ESC-08/09/56 |
 | Retiro de una Patología | — | No se implementa sin decisión (P-21, §3). No se borran Genes automáticamente | P-21 |
 | Reanálisis | — | Es Firme como funcionalidad (V20), pero quién lo inicia, cómo se eligen los Genes, el costo y el estado están pendientes (P-05, P-14). **No se expone endpoint** | V20 |
@@ -108,13 +108,31 @@ Decisiones tomadas el 2026-11-22. Ya no bloquean la implementación.
    migración `0007_modalidad_economica_nullable`, y `dar_alta_estudio` la deja
    en `None` hasta la fase de Presupuesto (fase 08).
 
+## 3b. Preguntas pendientes para resolver con el equipo (bloquean decisiones de UX/reglas)
+Estas preguntas surgieron de la auditoría completa y deben resolverse antes de considerar el módulo 100% completo:
+1. **P-01 (Sospecha familiar asintomática)**: ¿Cómo se maneja alta de paciente/estudio sin síntomas? ¿Exime V01? ¿Queda como borrador? ¿Se rechaza?
+2. **P-04 (Costo hallazgos secundarios)**: ¿Tienen costo? ¿Se cobran al activar la opción? ¿Dónde se define el precio?
+3. **P-05 (Reanálisis)**: ¿Quién lo inicia (médico, paciente, bioinformático)? ¿Qué genes se analizan? ¿Tiene costo? ¿Crea nuevo Estudio o reusa el anterior?
+4. **P-10 (Inasistencias >5)**: ¿Contador por Paciente o por Estudio? ¿Actor que registra? ¿Reinicio tras nuevo pago? ¿Mismo importe o nuevo? ¿Obra social igual?
+5. **P-13 (Estado intermedio)**: D-28 dice "pasa directo a Turno sacado sin estado intermedio". ¿Está cerrado definitivamente o queda abierto para obra social?
+6. **P-14 (Transiciones faltantes)**: ¿Cuáles son los destinos tras cancelación, inasistencia ≤5, remuestreo, reanálisis? ¿Nuevos estados o reuso existentes?
+7. **P-19 (CDSS respuestas)**: Para cada caso (cero coincidencias, varias coincidencias, "no compatible"), ¿qué muestra la UI? ¿Bloquea alta? ¿Permite elegir? ¿Médico descarta manualmente?
+8. **P-21 (Retiro patología)**: ¿Se permite quitar una patología ya asociada? ¿Qué pasa con sus genes obligatorios (se quitan si no los requiere otra)? ¿Hay endpoint?
+9. **P-22 (Versión catálogo hallazgos)**: ¿Cómo se versiona el conjunto ACMG SF? ¿El core guarda versión usada por estudio?
+10. **P-28 (Estrategia CDSS)**: ¿Quién configura la estrategia (más síntomas, más cardinales, menor diferencia)? ¿Cuál es la por defecto? ¿Se expone en UI?
+11. **P-29 (Tutor)**: ¿Umbral edad (prototipo dice <18)? ¿Tutor tiene cuenta propia o solo email? ¿Accede a historial/informe del menor?
+12. **V02 Paso 2 (Autocompletado patologías)**: ¿El servicio `dar_alta_estudio` debe llamar CDSS internamente (recibir síntomas, devolver patologías) o es correcto que el frontend llame CDSS y envíe patologías en payload?
+13. **Historial paciente (ESC-29)**: ¿Vista = listado tabular (actual frontend) O detalle con timeline (prototipo)? ¿O ambas (listado + click → detalle)?
+14. **Incluye.es_hallazgo_secundario**: ¿Se popula retroactivamente para estudios existentes? ¿Migración de datos necesaria? (Migración 0009 creada y aplicada).
+15. **GenOut en types/index.ts**: ¿Backend necesita schema `GenOut` para `GET /patologias/{id}/sintomas` o `GET /patologias/` devuelve genes? ¿O es solo para UI?
+
 ## 4. Divergencias registradas (prevalece el nivel 0)
 1. `Estudio.modalidad_economica` es obligatorio en el modelo, en contra de O24 I4 (§3.6).
 2. `Incluye` no marca qué Genes vienen de los Hallazgos secundarios, así que ESC-67 no puede retirarlos con seguridad. Hace falta un campo nuevo (CT, con migración).
 3. `Reanalisis` no tiene campos ni reglas (P-05, P-14). No se le agregan campos por inferencia.
 4. Gerente_Catalogo muestra las cinco Patologías fijas y ofrece «Quitar» Síntoma. ESC-08 sí da de alta una Patología.
 5. Medico_AltaEstudio manda el Estudio a la bandeja del Administrativo. El catálogo de esa bandeja es P-23 (fase 12).
-6. Medico_MisEstudios descarga el Informe. D-26 lo limita al Médico solicitante.
+6. Medico_MisEstudios descarga el Informe. D-26 permite la descarga a tres actores: Paciente dueño, Médico tratante solicitante y Bioinformático que tomó el estudio. El acceso del médico se limita a los estudios que solicitó (D-15). El Tutor sigue en P-29.
 
 ## 5. Excepciones (escenarios independientes, D-04)
 - ESC-68: rechazo sin Genes obligatorios. Es la alternativa de ESC-06 y 53–55.

@@ -7,12 +7,18 @@ import type { PatologiaOut } from '@/types';
 export function Catalogo() {
   const {
     listarPatologias,
+    configurarSintomasPatologia,
     loading,
     error,
   } = useEstudios();
   const [patologias, setPatologias] = useState<PatologiaOut[]>([]);
   const [patologiaSeleccionada, setPatologiaSeleccionada] = useState<PatologiaOut | null>(null);
   const [sintomas, setSintomas] = useState<Array<{ codigo: string; nombre: string; tipo: string }>>([]);
+  const [nuevoSintomaCodigo, setNuevoSintomaCodigo] = useState('');
+  const [nuevoSintomaNombre, setNuevoSintomaNombre] = useState('');
+  const [nuevoSintomaTipo, setNuevoSintomaTipo] = useState<'Cardinal' | 'Secundario'>('Cardinal');
+  const [guardandoSintoma, setGuardandoSintoma] = useState(false);
+  const [editandoSintoma, setEditandoSintoma] = useState<{ codigo: string; nombre: string; tipo: string } | null>(null);
 
   useEffect(() => {
     listarPatologias().then((data) => {
@@ -36,6 +42,118 @@ export function Catalogo() {
   const seleccionarPatologia = (p: PatologiaOut) => {
     setPatologiaSeleccionada(p);
     cargarSintomas(p.id_patologia);
+    setEditandoSintoma(null);
+  };
+
+  const manejarAgregarSintoma = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!patologiaSeleccionada) return;
+    if (!nuevoSintomaCodigo.trim() || !nuevoSintomaNombre.trim()) return;
+
+    // Validar que el código SCTID sea numérico
+    if (!/^\d+$/.test(nuevoSintomaCodigo.trim())) {
+      alert('El código SCTID debe ser numérico');
+      return;
+    }
+
+    setGuardandoSintoma(true);
+    try {
+      const cardinal = nuevoSintomaTipo === 'Cardinal' ? nuevoSintomaCodigo : '';
+      const secundarios = nuevoSintomaTipo === 'Secundario' ? [nuevoSintomaCodigo] : [];
+
+      const resultado = await configurarSintomasPatologia(patologiaSeleccionada.id_patologia, {
+        cardinal,
+        secundarios,
+      });
+      if (resultado) {
+        setSintomas(resultado.map((s) => ({
+          codigo: s.sctid,
+          nombre: s.termino_preferido,
+          tipo: s.tipo,
+        })));
+        setNuevoSintomaCodigo('');
+        setNuevoSintomaNombre('');
+      }
+    } finally {
+      setGuardandoSintoma(false);
+    }
+  };
+
+  const iniciarEdicion = (sintoma: { codigo: string; nombre: string; tipo: string }) => {
+    setEditandoSintoma({ ...sintoma });
+    setNuevoSintomaCodigo(sintoma.codigo);
+    setNuevoSintomaNombre(sintoma.nombre);
+    setNuevoSintomaTipo(sintoma.tipo as 'Cardinal' | 'Secundario');
+  };
+
+  const manejarActualizarSintoma = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!patologiaSeleccionada || !editandoSintoma) return;
+    if (!nuevoSintomaCodigo.trim() || !nuevoSintomaNombre.trim()) return;
+
+    if (!/^\d+$/.test(nuevoSintomaCodigo.trim())) {
+      alert('El código SCTID debe ser numérico');
+      return;
+    }
+
+    setGuardandoSintoma(true);
+    try {
+      // Para editar, reconfiguramos toda la patología con el síntoma actualizado
+      const cardinal = nuevoSintomaTipo === 'Cardinal' ? nuevoSintomaCodigo : (editandoSintoma.tipo === 'Cardinal' ? '' : editandoSintoma.codigo);
+      const secundarios = nuevoSintomaTipo === 'Secundario' ? [nuevoSintomaCodigo] : (editandoSintoma.tipo === 'Secundario' ? [] : [editandoSintoma.codigo]);
+
+      // Obtener los otros síntomas actuales
+      const otrosSintomas = sintomas.filter(s => s.codigo !== editandoSintoma.codigo);
+      const otrosCardinales = otrosSintomas.filter(s => s.tipo === 'Cardinal').map(s => s.codigo);
+      const otrosSecundarios = otrosSintomas.filter(s => s.tipo === 'Secundario').map(s => s.codigo);
+
+      // Determinar el cardinal final
+      const finalCardinal = cardinal || otrosCardinales[0] || '';
+      const finalSecundarios = [...secundarios, ...otrosSecundarios].filter(Boolean);
+
+      const resultado = await configurarSintomasPatologia(patologiaSeleccionada!.id_patologia, {
+        cardinal: finalCardinal,
+        secundarios: finalSecundarios,
+      });
+      if (resultado) {
+        setSintomas(resultado.map((s) => ({
+          codigo: s.sctid,
+          nombre: s.termino_preferido,
+          tipo: s.tipo,
+        })));
+        setEditandoSintoma(null);
+        setNuevoSintomaCodigo('');
+        setNuevoSintomaNombre('');
+      }
+    } finally {
+      setGuardandoSintoma(false);
+    }
+  };
+
+  const manejarQuitarSintoma = async (codigo: string) => {
+    if (!patologiaSeleccionada) return;
+    if (!confirm(`¿Quitar el síntoma ${codigo}?`)) return;
+
+    try {
+      // Reconfigurar sin el síntoma a quitar
+      const otrosSintomas = sintomas.filter(s => s.codigo !== codigo);
+      const cardinales = otrosSintomas.filter(s => s.tipo === 'Cardinal').map(s => s.codigo);
+      const secundarios = otrosSintomas.filter(s => s.tipo === 'Secundario').map(s => s.codigo);
+
+      const resultado = await configurarSintomasPatologia(patologiaSeleccionada!.id_patologia, {
+        cardinal: cardinales[0] || '',
+        secundarios,
+      });
+      if (resultado) {
+        setSintomas(resultado.map((s) => ({
+          codigo: s.sctid,
+          nombre: s.termino_preferido,
+          tipo: s.tipo,
+        })));
+      }
+    } catch (e) {
+      alert('Error al quitar el síntoma');
+    }
   };
 
   return (
@@ -115,9 +233,27 @@ export function Catalogo() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '8px' }}>
-                        <a href="#" style={{ color: '#0F5F63', fontSize: '13px' }}>Editar</a>
+                        <a
+                          href="#"
+                          style={{ color: '#0F5F63', fontSize: '13px' }}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            iniciarEdicion(item);
+                          }}
+                        >
+                          Editar
+                        </a>
                         <span style={{ color: '#4A5563' }}>{' · '}</span>
-                        <a href="#" style={{ color: '#8F3E07', fontSize: '13px' }}>Quitar</a>
+                        <a
+                          href="#"
+                          style={{ color: '#8F3E07', fontSize: '13px' }}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            manejarQuitarSintoma(item.codigo);
+                          }}
+                        >
+                          Quitar
+                        </a>
                       </div>
                     </td>
                   </tr>
@@ -132,24 +268,78 @@ export function Catalogo() {
               </tbody>
             </table>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', alignItems: 'end', paddingTop: '6px', borderTop: '1px solid var(--color-divider)' }}>
-            <div>
-              <Label>Código SNOMED</Label>
-              <Input label="Código SNOMED" placeholder="[código]" />
-            </div>
-            <div>
-              <Label>Síntoma</Label>
-              <Input label="Síntoma" placeholder="[Descripción]" />
-            </div>
-            <div>
-              <Label>Tipo</Label>
-              <select className="in">
-                <option>Cardinal</option>
-                <option>Secundario</option>
-              </select>
-            </div>
-            <Button variant="primary" type="button">Agregar síntoma</Button>
-          </div>
+          {editandoSintoma ? (
+            <form onSubmit={manejarActualizarSintoma} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', alignItems: 'end', paddingTop: '6px', borderTop: '1px solid var(--color-divider)' }}>
+              <div>
+                <Label>Código SNOMED</Label>
+                <Input
+                  label="Código SNOMED"
+                  placeholder="[código]"
+                  value={nuevoSintomaCodigo}
+                  onChange={(e) => setNuevoSintomaCodigo(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Síntoma</Label>
+                <Input
+                  label="Síntoma"
+                  placeholder="[Descripción]"
+                  value={nuevoSintomaNombre}
+                  onChange={(e) => setNuevoSintomaNombre(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Tipo</Label>
+                <select
+                  className="in"
+                  value={nuevoSintomaTipo}
+                  onChange={(e) => setNuevoSintomaTipo(e.target.value as 'Cardinal' | 'Secundario')}
+                >
+                  <option value="Cardinal">Cardinal</option>
+                  <option value="Secundario">Secundario</option>
+                </select>
+              </div>
+              <Button variant="primary" type="submit" disabled={guardandoSintoma || !nuevoSintomaCodigo.trim() || !nuevoSintomaNombre.trim()}>
+                {guardandoSintoma ? 'Guardando…' : 'Actualizar síntoma'}
+              </Button>
+              <Button variant="secondary" type="button" onClick={() => setEditandoSintoma(null)}>Cancelar</Button>
+            </form>
+          ) : (
+            <form onSubmit={manejarAgregarSintoma} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', alignItems: 'end', paddingTop: '6px', borderTop: '1px solid var(--color-divider)' }}>
+              <div>
+                <Label>Código SNOMED</Label>
+                <Input
+                  label="Código SNOMED"
+                  placeholder="[código]"
+                  value={nuevoSintomaCodigo}
+                  onChange={(e) => setNuevoSintomaCodigo(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Síntoma</Label>
+                <Input
+                  label="Síntoma"
+                  placeholder="[Descripción]"
+                  value={nuevoSintomaNombre}
+                  onChange={(e) => setNuevoSintomaNombre(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Tipo</Label>
+                <select
+                  className="in"
+                  value={nuevoSintomaTipo}
+                  onChange={(e) => setNuevoSintomaTipo(e.target.value as 'Cardinal' | 'Secundario')}
+                >
+                  <option value="Cardinal">Cardinal</option>
+                  <option value="Secundario">Secundario</option>
+                </select>
+              </div>
+              <Button variant="primary" type="submit" disabled={guardandoSintoma || !nuevoSintomaCodigo.trim() || !nuevoSintomaNombre.trim()}>
+                {guardandoSintoma ? 'Guardando…' : 'Agregar síntoma'}
+              </Button>
+            </form>
+          )}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '12px' }}>
             <Tag variant="src">3 · FUENTE: gerente médico</Tag>
             <Tag variant="bd">4 · BD: guarda síntoma</Tag>

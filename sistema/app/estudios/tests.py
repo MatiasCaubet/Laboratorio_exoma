@@ -45,6 +45,7 @@ class DominioTests(TestCase):
     def test_d12_cardinal_genes_y_variantes(self):
         e=estudio(EstadoEstudio.DATOS_RECIBIDOS)
         bio=usuario('bio',BIOINFORMATICO); gerente=usuario('gerente',GERENTE_MEDICO)
+        medico=usuario('medico-d12',MEDICO_TRATANTE)
         p=Patologia.objects.create(nombre='Pompe')
         s=Sintoma.objects.create(sctid='123',termino_preferido='Ejemplo')
         configurar_sintomas_patologia(actor=gerente,id_patologia=p.pk,cardinal=s.pk,secundarios=[])
@@ -54,9 +55,9 @@ class DominioTests(TestCase):
         g=Gen.objects.create(nombre='GAA'); otro=Gen.objects.create(nombre='Otro')
         SeAsocia.objects.create(id_patologia=p,id_gen=g)
         Investiga.objects.create(id_estudio=e,id_patologia=p)
-        _sincronizar_genes_obligatorios(e.pk)
+        _sincronizar_genes_obligatorios(actor=medico, id_estudio=e.pk)
         with self.assertRaises(ErrorDeDominio):
-            _quitar_gen_adicional(id_estudio=e.pk,id_gen=g.pk)
+            _quitar_gen_adicional(actor=medico, id_estudio=e.pk, id_gen=g.pk)
         tomar_estudio(actor=bio,id_estudio=e.pk)
         with self.assertRaises(TransicionInvalida):
             tomar_estudio(actor=bio,id_estudio=e.pk)
@@ -748,3 +749,88 @@ class ListarPatologiasApiTests(TestCase):
         otro_usr = usuario('otro-patologias', PACIENTE)
         with self.assertRaises(PermisoDenegado):
             self.client.get("/patologias/", user=otro_usr)
+
+
+# ---------------------------------------------------------------- Fase 07: test D-28 transición POR_PAGAR → TURNO_SACADO
+class TransicionD28Tests(TestCase):
+    """Test de transición D-28: con habilitación vigente, reserva pasa a Turno sacado."""
+
+    def setUp(self):
+        self.medico = usuario('medico-d28')
+        self.paciente_usr = usuario('paciente-d28', PACIENTE)
+        self.paciente = Paciente.objects.create(
+            id_usuario=self.paciente_usr,
+            fecha_nacimiento=date(2000, 1, 1),
+            resumen_historia_clinica='',
+            tipo_sospecha='Clínica',
+        )
+        self.pat1 = Patologia.objects.create(nombre='Pompe')
+        self.gen1 = Gen.objects.create(nombre='GAA')
+        SeAsocia.objects.create(id_patologia=self.pat1, id_gen=self.gen1)
+        sintoma_card = Sintoma.objects.create(sctid='777', termino_preferido='Cardinal test')
+        SeCaracteriza.objects.create(id_patologia=self.pat1, id_sintoma=sintoma_card, tipo=TipoSintoma.CARDINAL)
+
+        self.estudio = services.dar_alta_estudio(
+            actor=self.medico,
+            id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk],
+        )
+        # Mover a Por pagar (simulando presupuesto emitido)
+        self.estudio.estado = EstadoEstudio.POR_PAGAR
+        self.estudio.modalidad_economica = 'particular'
+        self.estudio.save()
+
+    def test_transicion_por_pagar_a_turno_sacado_D28(self):
+        """D-28: con habilitación vigente, la reserva pasa a Turno sacado."""
+        # La transición POR_PAGAR → TURNO_SACADO está permitida en _TRANSICIONES
+        e = services._transicionar_estudio(
+            id_estudio=self.estudio.pk,
+            estado_esperado=EstadoEstudio.POR_PAGAR,
+            destino=EstadoEstudio.TURNO_SACADO,
+        )
+        self.assertEqual(e.estado, EstadoEstudio.TURNO_SACADO)
+        # Verificar que se creó CambioDeEstado
+        self.assertTrue(CambioDeEstado.objects.filter(id_estudio=e, estado=EstadoEstudio.TURNO_SACADO).exists())
+
+
+# ---------------------------------------------------------------- Fase 07: test ESC-67 desactivar hallazgos secundarios
+class Esc67Tests(TestCase):
+    """ESC-67: exclusión de los Hallazgos secundarios (alternativa de ESC-54/55)."""
+
+    def setUp(self):
+        self.medico = usuario('medico-esc67')
+        self.paciente_usr = usuario('paciente-esc67', PACIENTE)
+        self.paciente = Paciente.objects.create(
+            id_usuario=self.paciente_usr,
+            fecha_nacimiento=date(2000, 1, 1),
+            resumen_historia_clinica='',
+            tipo_sospecha='Clínica',
+        )
+        self.pat1 = Patologia.objects.create(nombre='Pompe')
+        self.gen1 = Gen.objects.create(nombre='GAA')
+        SeAsocia.objects.create(id_patologia=self.pat1, id_gen=self.gen1)
+        sintoma_card = Sintoma.objects.create(sctid='888', termino_preferido='Cardinal test')
+        SeCaracteriza.objects.create(id_patologia=self.pat1, id_sintoma=sintoma_card, tipo=TipoSintoma.CARDINAL)
+
+    def test_esc67_desactivar_hallazgos_secundarios(self):
+        """ESC-67: desactivar hallazgos secundarios conserva genes obligatorios."""
+        # Alta con hallazgos secundarios activados
+        estudio = services.dar_alta_estudio(
+            actor=self.medico,
+            id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk],
+            solicita_hallazgos_secundarios=True,
+        )
+        self.assertTrue(estudio.solicita_hallazgos_secundarios)
+
+        # Desactivar hallazgos secundarios (ESC-67)
+        e = services.set_hallazgos_secundarios(
+            actor=self.medico,
+            id_estudio=estudio.pk,
+            solicita=False,
+        )
+        self.assertFalse(e.solicita_hallazgos_secundarios)
+        # Genes obligatorios se conservan
+        self.assertTrue(
+            Incluye.objects.filter(id_estudio=e, id_gen=self.gen1, agregado_por_medico=False).exists()
+        )

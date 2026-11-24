@@ -76,3 +76,61 @@ export async function obtenerSintomasPatologia(idPatologia: number): Promise<Arr
 }>> {
   return api.get(`/patologias/${idPatologia}/sintomas`);
 }
+
+// ============================================================
+// Endpoints faltantes (Plan 03, Fase 07)
+// ============================================================
+
+export interface AsociarPatologiasPayload {
+  id_estudio: number;
+  patologias: number[];
+}
+
+export async function asociarPatologias(payload: AsociarPatologiasPayload): Promise<EstudioOut> {
+  return api.post<EstudioOut>(`/estudios/${payload.id_estudio}/patologias`, payload);
+}
+
+export interface AgregarGenesAdicionalesPayload {
+  id_estudio: number;
+  genes: number[];
+}
+
+export async function agregarGenesAdicionales(payload: AgregarGenesAdicionalesPayload): Promise<EstudioOut> {
+  return api.post<EstudioOut>(`/estudios/${payload.id_estudio}/genes-adicionales`, payload);
+}
+
+export interface SetHallazgosSecundariosPayload {
+  id_estudio: number;
+  solicita_hallazgos_secundarios: boolean;
+}
+
+export async function setHallazgosSecundarios(payload: SetHallazgosSecundariosPayload): Promise<EstudioOut> {
+  return api.patch<EstudioOut>(`/estudios/${payload.id_estudio}/hallazgos-secundarios`, payload);
+}
+
+export interface ConfigurarSintomasPatologiaPayload {
+  cardinal: string;
+  secundarios: string[];
+}
+
+export async function configurarSintomasPatologia(
+  idPatologia: number,
+  payload: ConfigurarSintomasPatologiaPayload
+): Promise<Array<{ sctid: string; termino_preferido: string; tipo: string }>> {
+  return api.post(`/patologias/${idPatologia}/sintomas`, payload);
+}
+
+export interface CDSSConsultaPayload {
+  sctids: string[];
+}
+
+export interface CDSSConsultaResponse {
+  compatible: boolean;
+  estrategia: string | null;
+  patologias: Array<{ codigo: string; nombre: string }>;
+  mensaje: string | null;
+}
+
+export async function consultarCDSS(payload: CDSSConsultaPayload): Promise<CDSSConsultaResponse> {
+  return api.post<CDSSConsultaResponse>('/estudios/cdss/sintomas', payload);
+}

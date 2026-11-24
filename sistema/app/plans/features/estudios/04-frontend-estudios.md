@@ -17,7 +17,7 @@
 
 ### Frontend — Services (nuevo `sistema/frontend/src/services/estudios.ts`)
 - [x] `darAltaEstudio(payload)`, `listarEstudios(params)`, `obtenerEstudio(id)`, `listarSintomas(q, límite)` (reusar proxy `/api/sintomas/` existente).
-- [ ] `listarPatologias()` — no implementado en Fase 07 (no hay endpoint `/patologias/` en el alcance de esta fase; pendiente visible).
+- [x] `listarPatologias()` — implementado: endpoint `GET /patologias/` existe y se usa en `Catalogo.tsx`.
 
 ### Frontend — Hook (nuevo `sistema/frontend/src/hooks/useEstudios.ts`)
 - [x] Wrappers con `useAuth` + loading/error/toast, patrón `useGestionEconomica`.
