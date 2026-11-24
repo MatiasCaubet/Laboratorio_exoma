@@ -9,9 +9,13 @@ import logging
 
 from django.utils import timezone
 
-from config.errores import ErrorDeDominio, ErrorDeIntegracion
+from config.errores import ErrorDeDominio, ErrorDeIntegracion, PermisoDenegado, RecursoNoEncontrado
 from integraciones import obtener_cliente
 
+from usuarios.roles import ADMINISTRATIVO
+from usuarios.services import requiere_rol
+
+from . import queries
 from .models import Aviso
 
 logger = logging.getLogger("notificaciones")
@@ -36,3 +40,28 @@ def avisar(*, evento, usuarios, asunto, mensaje, clave, estudio):
         Aviso(evento=evento, canal=CANAL_CORREO, fecha_envio=ahora, id_usuario=u, id_estudio=estudio)
         for u in destinatarios
     ])
+
+
+# ---------------------------------------------------------------- Bandeja del Administrativo (t-3-12-1)
+def resumen_bandeja(*, actor):
+    """D-17 / O47 I1, I3 / ESC-70 ep. 1–2: grupos de actividades pendientes con su cantidad. Bandeja compartida
+    (criterio provisorio de P-23): todos los Administrativos ven lo mismo. No transiciona estados."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    return queries.resumen_bandeja()
+
+
+def elementos_bandeja(*, actor, grupo: str):
+    """O47 I2 / ESC-70 ep. 3–4: elementos de un grupo, para acceder al detalle desde la pantalla de su acción."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    if grupo not in queries.GRUPOS:
+        raise RecursoNoEncontrado("Grupo de la bandeja inexistente.")
+    return queries.elementos_del_grupo(grupo)
+
+
+# ---------------------------------------------------------------- Avisos internos (t-3-12-3, Deseable)
+def mis_avisos(*, actor):
+    """ESC-48 / O41 I3: cualquier usuario autenticado ve sus propios Avisos. Contenido de la lista: P-12."""
+    if not getattr(actor, "is_authenticated", False):
+        raise PermisoDenegado("Operación no permitida para el rol del usuario.")
+    return queries.avisos_de(actor)
+

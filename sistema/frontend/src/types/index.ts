@@ -619,3 +619,37 @@ export interface CDSSConsultaOut {
   mensaje: string | null;
   simulado: boolean;
 }
+
+// ============================================================
+// Fase 12: bandeja del Administrativo y Avisos internos (espejo de notificaciones/schemas.py)
+// ============================================================
+
+export type TipoElementoBandeja = 'estudio' | 'sample_set';
+
+export interface GrupoBandeja {
+  clave: string;
+  nombre: string;
+  tipo: TipoElementoBandeja;
+  cantidad: number;
+  /** true para el grupo del Ministerio: informativo, sin acción del Administrativo (P-23). */
+  solo_lectura: boolean;
+  ruta: string;
+}
+
+export interface ElementoBandeja {
+  tipo: TipoElementoBandeja;
+  id: number;
+  codigo: string;
+  detalle: string;
+  estado: string;
+  fecha: string;
+}
+
+export interface AvisoInterno {
+  id: number;
+  evento: string;
+  canal: string;
+  fecha_envio: string;
+  id_estudio: number | null;
+  codigo_estudio: string | null;
+}

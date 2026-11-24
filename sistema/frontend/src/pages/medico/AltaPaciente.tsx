@@ -1,6 +1,16 @@
-import { Card, SectionHeader, Input, Button, Tag, Chip, Label } from '@/components/ui';
+import { useCallback, useState } from 'react';
+import { Alert, Card, SectionHeader, Input, Button, Tag, Chip, Label } from '@/components/ui';
+import { useDictado } from '@/hooks/useDictado';
 
 export function AltaPaciente() {
+  // Dictado por voz del resumen (t-3-12-4, Deseable): agrega al texto actual, que sigue editable.
+  const [resumen, setResumen] = useState('');
+  const agregarDictado = useCallback(
+    (fragmento: string) => setResumen((actual) => (actual.trim() ? `${actual.trimEnd()} ${fragmento}` : fragmento)),
+    [],
+  );
+  const dictado = useDictado(agregarDictado);
+
   return (
     <div>
       <div className="page-header">
@@ -30,8 +40,24 @@ export function AltaPaciente() {
       <Card>
         <SectionHeader title="Datos clínicos" tag={<Tag variant="src">1 · FUENTE: médico</Tag>} />
         <div className="form-group">
-          <Label>Resumen de historia clínica</Label>
-          <textarea className="in" rows={3} placeholder="[Resumen clínico]" />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+            <Label htmlFor="resumen-historia" style={{ margin: 0 }}>Resumen de historia clínica</Label>
+            {dictado.soportado && (
+              <Button size="sm" type="button" aria-pressed={dictado.dictando}
+                onClick={dictado.dictando ? dictado.detener : dictado.iniciar}>
+                {dictado.dictando ? 'Detener dictado' : 'Dictar'}
+              </Button>
+            )}
+          </div>
+          <textarea id="resumen-historia" className="in" rows={3} placeholder="[Resumen clínico]"
+            value={resumen} onChange={(e) => setResumen(e.target.value)} />
+          {dictado.soportado && (
+            <p style={{ fontSize: '12px', color: '#4A5563', marginTop: '6px' }} aria-live="polite">
+              {dictado.dictando ? 'Escuchando… ' : ''}El dictado usa el reconocimiento de voz del navegador: el audio
+              lo procesa el proveedor del navegador. Revisá el texto antes de guardar.
+            </p>
+          )}
+          {dictado.error && <Alert variant="warn">{dictado.error}</Alert>}
         </div>
         <div className="form-group">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>

@@ -43,7 +43,8 @@ export function Sidebar({ isOpen, onClose, isMobile }: { isOpen: boolean; onClos
     return <nav className="sidebar" aria-label="Menú principal" style={{ display: 'none' }} />;
   }
 
-  const menuItems = MENU_ITEMS[user.rol] || [];
+  // Avisos internos (ESC-48, Deseable): disponible para cualquier rol.
+  const menuItems = [...(MENU_ITEMS[user.rol] || []), { label: 'Mis avisos', path: '/avisos' }];
 
   const navContent = (
     <nav
