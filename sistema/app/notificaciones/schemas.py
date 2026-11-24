@@ -4,7 +4,7 @@ from typing import Literal
 
 from ninja import Schema
 
-from .queries import TIPO_ESTUDIO
+from estudios.models import Estudio
 
 class GrupoBandejaOut(Schema):
     clave: str
@@ -27,7 +27,7 @@ class ElementoBandejaOut(Schema):
 
     @staticmethod
     def _es_estudio(obj):
-        return obj._meta.model_name == TIPO_ESTUDIO
+        return isinstance(obj, Estudio)
 
     @staticmethod
     def resolve_tipo(obj):

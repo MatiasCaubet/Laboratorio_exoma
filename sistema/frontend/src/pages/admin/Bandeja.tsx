@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Card, Label, Paginador, SectionHeader, StatePill, Table, Tag } from '@/components/ui';
 import { notificacionesService } from '@/services/notificaciones';
@@ -6,18 +6,18 @@ import { formatearFechaHora } from '@/services/logistica';
 import { TAMANIO_PAGINA } from '@/services/resultados';
 import type { ElementoBandeja, GrupoBandeja } from '@/types';
 
-// Circuito del Estudio (N-01). Los estados de la Muestra y del Sample set se registran aparte.
-const CIRCUITO = [
-  'Creado',
-  'Por pagar',
-  'Pendiente de autorización',
-  'Turno sacado',
-  'Listo para retirar',
-  'En viaje a la Facility de secuenciación',
-  'Siendo procesado en la Facility de secuenciación',
-  'Datos crudos recibidos desde la Facility de secuenciación',
-  'En análisis de un bioinformático',
-  'Informado',
+// Circuito del Estudio (N-01). Cada paso agrupa estados alternativos: Por pagar (particular) o Pendiente de
+// autorización (obra social), ambos llevan a Turno sacado (D-28). Como la maqueta Admin_Bandeja, no es lineal.
+const CIRCUITO: string[][] = [
+  ['Creado'],
+  ['Por pagar', 'Pendiente de autorización'],
+  ['Turno sacado'],
+  ['Listo para retirar'],
+  ['En viaje a la Facility de secuenciación'],
+  ['Siendo procesado en la Facility de secuenciación'],
+  ['Datos crudos recibidos desde la Facility de secuenciación'],
+  ['En análisis de un bioinformático'],
+  ['Informado'],
 ];
 
 /** Bandeja inicial del Administrativo (D-17, O47, ESC-70). Compartida y de solo lectura: no transiciona estados. */
@@ -30,6 +30,8 @@ export function Bandeja() {
   const [cargando, setCargando] = useState(false);
   const [seleccionado, setSeleccionado] = useState<ElementoBandeja | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Solo se aplica la respuesta del último pedido: si se cambia de grupo mientras carga, la anterior se descarta.
+  const ultimoPedido = useRef(0);
 
   useEffect(() => {
     notificacionesService.bandeja()
@@ -38,17 +40,24 @@ export function Bandeja() {
   }, []);
 
   const abrir = useCallback((g: GrupoBandeja, numero = 1) => {
+    const pedido = ++ultimoPedido.current;
     setGrupo(g);
     setCargando(true);
+    setError(null);
     notificacionesService.elementosBandeja(g.clave, numero)
       .then((p) => {
+        if (pedido !== ultimoPedido.current) return;
         setElementos(p.items);
         setTotal(p.count);
         setPagina(numero);
         setSeleccionado(null);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar los elementos.'))
-      .finally(() => setCargando(false));
+      .catch((e) => {
+        if (pedido === ultimoPedido.current) setError(e instanceof Error ? e.message : 'No se pudieron cargar los elementos.');
+      })
+      .finally(() => {
+        if (pedido === ultimoPedido.current) setCargando(false);
+      });
   }, []);
 
   return (
@@ -91,7 +100,9 @@ export function Bandeja() {
               columns={[
                 { key: 'codigo', header: grupo.tipo === 'estudio' ? 'Estudio' : 'Sample set', render: (e) => e.codigo },
                 { key: 'detalle', header: grupo.tipo === 'estudio' ? 'Paciente' : 'Muestras', render: (e) => e.detalle },
-                { key: 'estado', header: 'Estado', render: (e) => <StatePill variant="default">{e.estado}</StatePill> },
+                // Para los lotes es la etapa del envío (CT de la fase 10), no un estado del LEL.
+                { key: 'estado', header: grupo.tipo === 'estudio' ? 'Estado' : 'Etapa',
+                  render: (e) => <StatePill variant="default">{e.estado}</StatePill> },
                 { key: 'fecha', header: 'Creado', render: (e) => formatearFechaHora(e.fecha) },
               ]}
               data={elementos}
@@ -110,21 +121,31 @@ export function Bandeja() {
           <SectionHeader title={`Detalle · ${seleccionado.codigo}`} />
           <div className="grid-3" style={{ marginBottom: '16px', fontSize: '14px' }}>
             <div><Label>{seleccionado.tipo === 'estudio' ? 'Paciente' : 'Muestras'}</Label> {seleccionado.detalle}</div>
-            <div><Label>Estado actual</Label><StatePill variant="default">{seleccionado.estado}</StatePill></div>
+            <div><Label>{seleccionado.tipo === 'estudio' ? 'Estado actual' : 'Etapa'}</Label><StatePill variant="default">{seleccionado.estado}</StatePill></div>
             <div><Label>Creado</Label> {formatearFechaHora(seleccionado.fecha)}</div>
           </div>
           {seleccionado.tipo === 'estudio' && (
             <div style={{ paddingTop: '12px', borderTop: '1px solid var(--color-divider)' }}>
               <Label style={{ marginBottom: '8px' }}>Circuito del estudio</Label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', fontSize: '12px' }}>
-                {CIRCUITO.map((estado, i) => (
-                  <span key={estado} style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
+                {CIRCUITO.map((paso, i) => (
+                  <span key={paso.join('/')} style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
                     {i > 0 && <span aria-hidden="true">→</span>}
-                    <StatePill variant={estado === seleccionado.estado ? 'default' : 'muted'}
-                      aria-current={estado === seleccionado.estado ? 'step' : undefined}>{estado}</StatePill>
+                    {paso.map((estado, j) => (
+                      <span key={estado} style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
+                        {j > 0 && <span aria-hidden="true">/</span>}
+                        <StatePill variant={estado === seleccionado.estado ? 'default' : 'muted'}
+                          aria-current={estado === seleccionado.estado ? 'step' : undefined}>{estado}</StatePill>
+                      </span>
+                    ))}
                   </span>
                 ))}
               </div>
+              <p style={{ fontSize: '13px', color: '#4A5563', marginTop: '8px' }}>
+                Los estados de la Muestra y del Sample set se registran aparte.{' '}
+                <Tag variant="pend">P-14</Tag> Destinos tras cancelación, inasistencia, logística, remuestreo y
+                reanálisis: a definir.
+              </p>
             </div>
           )}
           <p style={{ marginTop: '16px' }}>

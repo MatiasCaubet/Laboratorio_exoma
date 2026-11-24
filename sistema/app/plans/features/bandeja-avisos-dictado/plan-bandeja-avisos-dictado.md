@@ -17,7 +17,7 @@ El resto de t-3-12 queda fuera: Chatbot, segundo factor y recordatorio necesitan
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` (backend), `react-feature-ui` y `ninja-react-contract` (frontend).
 
-**Estado:** en curso (implementado; pendiente de revisión).
+**Estado:** código aprobado el 2026-11-24 (`revisor-backend` iteración 1 y `revisor-calidad` iteración 2). Falta el recorrido manual en Chrome.
 
 ## Checklist de pasos
 - [x] Consulta a `analista-requerimientos` (2026-11-24).
@@ -27,7 +27,7 @@ El resto de t-3-12 queda fuera: Chatbot, segundo factor y recordatorio necesitan
 - [x] Pantallas: Bandeja del Administrativo conectada (grupos, elementos, detalle con circuito del Estudio y enlace a la pantalla que resuelve), «Mis avisos» para todos los roles y botón «Dictar» en el resumen de AltaPaciente.
 - [x] Tests: conteo de cada grupo, solo lectura del grupo del Ministerio, no transiciona estados, 404, paginación, 401/403 y Avisos propios.
 - [x] DECISIONES v1.10 (P-23 y P-12 provisorios, P-42) y `app/AGENTS.md` v1.6 (CT).
-- [ ] `revisor-backend` y luego `revisor-calidad` en APROBADO.
+- [x] `revisor-backend` (iteración 1) y `revisor-calidad` (iteración 2) en APROBADO. En la iteración 1 de calidad se corrigió el circuito del Estudio (alternativa Por pagar / Pendiente de autorización, D-28), se mostró P-14 y se arreglaron las filas P-12 y P-23 de DECISIONES.
 - [ ] Recorrido manual en Chrome.
 
 ## Archivos que toca
@@ -56,8 +56,11 @@ El resto de t-3-12 queda fuera: Chatbot, segundo factor y recordatorio necesitan
 ## Notas
 - La fase 12 y la pantalla AltaPaciente (fase 06) son de otros colegas; el usuario eligió estas tareas sabiendo eso. Hay que avisarles.
 - AltaPaciente sigue siendo la maqueta de la fase 04: el resumen dictado queda en el estado local hasta que la fase 06 conecte el alta.
+- Caso borde heredado de la fase 08 (revisor-backend, iteración 1): `registrar_decision_autorizacion` admite una decisión Autorizada sobre un Estudio en Creado sin cambiar su estado. Si ese Estudio no tiene Presupuesto, sigue contando en «Generación de presupuesto». Es un defecto de la fase 08, no de la bandeja; queda informado a su responsable.
 - El grupo de decisión de obra social incluye los Estudios rechazados, porque después de un rechazo se puede registrar una decisión favorable (ESC-39).
 
 ## Cierre de seguimiento
-- [ ] Plan global y plan de la fase 12 actualizados.
-- [ ] WBS compartido sincronizado (t-3-12-1, t-3-12-3 y t-3-12-4).
+- [x] Plan global y plan de la fase 12 actualizados.
+- [x] WBS compartido sincronizado (t-3-12-1, t-3-12-3 y t-3-12-4), en curso hasta el recorrido manual.
+- [ ] Avisar a los responsables: fase 12 (bandeja), fase 06 (dictado en AltaPaciente; ESC-64 ep. 5 depende del alta conectada) y fase 08 (caso borde de la decisión Autorizada sobre un Estudio Creado).
+- [ ] Maquetas desalineadas con decisiones posteriores: Admin_Bandeja.dc.html línea 66 (Ministerio) frente al criterio provisorio de P-23, y README del Prototipo línea 12 (sellado) frente a D-27.

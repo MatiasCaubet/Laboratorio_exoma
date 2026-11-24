@@ -87,7 +87,13 @@ export function useDictado(alAgregar: (fragmento: string) => void) {
     reconocedor.current = r;
     setError(null);
     setDictando(true);
-    r.start();
+    try {
+      r.start();
+    } catch {
+      reconocedor.current = null;
+      setDictando(false);
+      setError('No se pudo iniciar el dictado.');
+    }
   }, []);
 
   const detener = useCallback(() => reconocedor.current?.stop(), []);

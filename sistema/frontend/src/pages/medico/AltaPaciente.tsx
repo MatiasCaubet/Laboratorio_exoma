@@ -54,7 +54,8 @@ export function AltaPaciente() {
           {dictado.soportado && (
             <p style={{ fontSize: '12px', color: '#4A5563', marginTop: '6px' }} aria-live="polite">
               {dictado.dictando ? 'Escuchando… ' : ''}El dictado usa el reconocimiento de voz del navegador: el audio
-              lo procesa el proveedor del navegador. Revisá el texto antes de guardar.
+              lo procesa el proveedor del navegador. Revisá el texto antes de guardar.{' '}
+              <Tag variant="pend">P-42</Tag> Si es aceptable para datos de salud: a definir.
             </p>
           )}
           {dictado.error && <Alert variant="warn">{dictado.error}</Alert>}

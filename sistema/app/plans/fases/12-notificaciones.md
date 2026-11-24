@@ -19,7 +19,7 @@ No se puede certificar la conformidad metodológica, porque faltan `download.pdf
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` (backend), `react-feature-ui` y `ninja-react-contract` (frontend).
 
-**Estado:** pendiente. El plan está redactado y fue aprobado por `revisor-calidad` (iteración 3, 2026-11-21). La bandeja queda **bloqueada por P-23 (§3)**. No se inventan avisos nuevos. Lo dice la copia estática `PROD/WBS.html` t-3-10, que puede estar desactualizada; falta verificarlo en el WBS compartido.
+**Estado:** pendiente; la bandeja (t-3-12-1) se implementó el 2026-11-24 en `plans/features/bandeja-avisos-dictado/plan-bandeja-avisos-dictado.md` con el criterio provisorio de P-23 elegido por el usuario (§3.1 opción a, compartida, lotes del Ministerio en solo lectura), junto con los Avisos internos y el dictado (Deseables de §5). Código aprobado; falta el recorrido manual. Siguen abiertos §3.3 a §3.7. El plan está redactado y fue aprobado por `revisor-calidad` (iteración 3, 2026-11-21). La bandeja queda **bloqueada por P-23 (§3)**. No se inventan avisos nuevos. Lo dice la copia estática `PROD/WBS.html` t-3-10, que puede estar desactualizada; falta verificarlo en el WBS compartido.
 
 ## Contexto
 `notificaciones` tiene:

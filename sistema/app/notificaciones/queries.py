@@ -81,5 +81,4 @@ def resumen_bandeja():
 
 def avisos_de(usuario):
     """ESC-48 / O41 I3: cada usuario ve solo sus Avisos. Sin estado leído/no leído (no documentado; P-12)."""
-    return (Aviso.objects.filter(id_usuario=usuario).select_related("id_estudio")
-            .order_by("-fecha_envio", "-id_aviso"))
+    return Aviso.objects.filter(id_usuario=usuario).order_by("-fecha_envio", "-id_aviso")
