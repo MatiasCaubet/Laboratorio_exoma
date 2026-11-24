@@ -72,6 +72,7 @@ export const router = createBrowserRouter([
               { path: 'presupuesto', element: <Presupuesto /> },
               { path: 'turno', element: <Turno /> },
               { path: 'historial', element: <Historial /> },
+              { path: 'historial/:id', element: <Historial /> },
               { path: 'perfil', element: <PacientePerfil /> },
             ],
           },

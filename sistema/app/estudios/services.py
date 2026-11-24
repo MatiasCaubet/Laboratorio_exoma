@@ -94,6 +94,13 @@ _TRANSICIONES = {
 }
 
 
+def _estudio_del_medico_para_editar(*, actor, id_estudio):
+    """D-15 («Estudios de mis pacientes»): el Médico tratante solo modifica los Estudios que solicitó.
+    Un Estudio ajeno se informa como inexistente (404), igual que en queries.estudio_visible_o_404.
+    """
+    return _obtener(Estudio.objects.select_for_update(), pk=id_estudio, id_usuario=actor)
+
+
 @transaction.atomic
 def _transicionar_estudio(*, id_estudio, estado_esperado, destino):
     """Infraestructura interna: el servicio de operación valida actor y evento.
@@ -160,7 +167,7 @@ def _sincronizar_genes_obligatorios(*, actor, id_estudio):
     No elimina genes: la política de retiro de patologías sigue P-21.
     """
     requiere_rol(actor, MEDICO_TRATANTE)
-    estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
+    estudio = _estudio_del_medico_para_editar(actor=actor, id_estudio=id_estudio)
     patologias = list(Investiga.objects.filter(id_estudio=estudio).values_list('id_patologia_id', flat=True))
     for patologia in Patologia.objects.select_for_update().filter(pk__in=patologias).order_by('pk'):
         validar_catalogo_clinico(patologia.pk)
@@ -173,7 +180,7 @@ def _sincronizar_genes_obligatorios(*, actor, id_estudio):
 def _quitar_gen_adicional(*, actor, id_estudio, id_gen):
     """CT-02: no quitar un gen todavía requerido; no resuelve P-21."""
     requiere_rol(actor, MEDICO_TRATANTE)
-    estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
+    estudio = _estudio_del_medico_para_editar(actor=actor, id_estudio=id_estudio)
     patologias = Investiga.objects.filter(id_estudio=estudio).values_list('id_patologia_id', flat=True)
     if SeAsocia.objects.filter(id_patologia_id__in=patologias, id_gen_id=id_gen).exists():
         raise ErrorDeDominio("El gen es obligatorio para una patología del estudio.")
@@ -304,7 +311,7 @@ def asociar_patologias(*, actor, id_estudio: int, patologias: list[int]) -> Estu
     """
     requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
 
-    estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
+    estudio = _estudio_del_medico_para_editar(actor=actor, id_estudio=id_estudio)
     if estudio.estado != EstadoEstudio.CREADO:
         raise ErrorDeDominio("Solo se pueden asociar patologías a un estudio en estado Creado.")
 
@@ -337,7 +344,7 @@ def agregar_genes_adicionales(*, actor, id_estudio: int, genes: list[int]) -> Es
     """
     requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
 
-    estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
+    estudio = _estudio_del_medico_para_editar(actor=actor, id_estudio=id_estudio)
     if estudio.estado != EstadoEstudio.CREADO:
         raise ErrorDeDominio("Solo se pueden agregar genes adicionales a un estudio en estado Creado.")
 
@@ -382,22 +389,29 @@ def set_hallazgos_secundarios(*, actor, id_estudio: int, solicita: bool) -> Estu
     """
     requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
 
-    estudio = _obtener(Estudio.objects.select_for_update(), pk=id_estudio)
+    estudio = _estudio_del_medico_para_editar(actor=actor, id_estudio=id_estudio)
     estudio.solicita_hallazgos_secundarios = solicita
     estudio.save(update_fields=['solicita_hallazgos_secundarios', 'fecha_actualizacion'])
 
     if solicita:
-        # Marcar genes de hallazgos secundarios (los que no son obligatorios por patología)
+        # Marcar genes de hallazgos secundarios: ni obligatorios por patología (D-12)
+        # ni Genes adicionales elegidos por el Médico tratante (agregado_por_medico),
+        # para que ESC-67 no los confunda con el conjunto de hallazgos secundarios.
         patologias_del_estudio = Investiga.objects.filter(
             id_estudio=estudio
         ).values_list("id_patologia_id", flat=True)
         genes_obligatorios = SeAsocia.objects.filter(
             id_patologia_id__in=patologias_del_estudio
         ).values_list('id_gen_id', flat=True).distinct()
-        # Genes que están en el estudio pero NO son obligatorios por patología = hallazgos secundarios
-        Incluye.objects.filter(id_estudio=estudio).exclude(
+        Incluye.objects.filter(id_estudio=estudio, agregado_por_medico=False).exclude(
             id_gen_id__in=genes_obligatorios
         ).update(es_hallazgo_secundario=True)
+    else:
+        # ESC-67: al desactivar, ningún gen queda marcado como hallazgo secundario.
+        # No se eliminan genes: la política de retiro sigue pendiente (P-21).
+        Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True).update(
+            es_hallazgo_secundario=False
+        )
 
     return estudio
 

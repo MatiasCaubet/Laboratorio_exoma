@@ -8,37 +8,21 @@ import { codigoEstudio, formatearFecha } from '@/services/resultados';
 export function Historial() {
   const { id } = useParams<{ id: string }>();
   const idEstudio = id ? parseInt(id, 10) : null;
-  const [estudio, setEstudio] = useState<EstudioHistorial | null>(null);
   const [estudios, setEstudios] = useState<EstudioHistorial[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [descargando, setDescargando] = useState<number | null>(null);
 
+  // El historial trae todos los estudios del Paciente: el detalle se deriva de la lista,
+  // así que cambiar de :id no requiere recargar ni reiniciar estado dentro del efecto.
   useEffect(() => {
-    if (idEstudio) {
-      // Cargar detalle del estudio específico
-      resultadosService.historial()
-        .then((data) => {
-          if (data) {
-            setEstudios(data);
-            const encontrado = data.find(e => e.id_estudio === idEstudio);
-            if (encontrado) {
-              setEstudio(encontrado);
-            } else {
-              setError('Estudio no encontrado');
-            }
-          }
-        })
-        .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar el historial.'))
-        .finally(() => setCargando(false));
-    } else {
-      // Cargar lista general si no hay ID
-      resultadosService.historial()
-        .then(setEstudios)
-        .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar el historial.'))
-        .finally(() => setCargando(false));
-    }
-  }, [idEstudio]);
+    resultadosService.historial()
+      .then(setEstudios)
+      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar el historial.'))
+      .finally(() => setCargando(false));
+  }, []);
+
+  const estudio = idEstudio ? estudios.find((e) => e.id_estudio === idEstudio) ?? null : null;
 
   const descargar = async (id: number) => {
     setDescargando(id);
@@ -114,7 +98,11 @@ export function Historial() {
     );
   }
 
-  if (!estudio && !cargando) {
+  if (cargando) {
+    return <p style={{ padding: '20px' }} aria-live="polite">Cargando…</p>;
+  }
+
+  if (!estudio) {
     return (
       <div>
         <div className="page-header">
@@ -148,6 +136,7 @@ export function Historial() {
         <p style={{ padding: '20px' }} aria-live="polite">Cargando…</p>
       ) : (
         <>
+          {estudio.informe_disponible ? (
           <Card style={{ borderColor: '#0F5F63' }}>
             <SectionHeader title="Informe disponible" tag={<Tag variant="out">2 · SALIDA: informe PDF</Tag>} />
             <div style={{ fontSize: '15px', lineHeight: 1.5, marginBottom: '16px' }}>
@@ -160,6 +149,12 @@ export function Historial() {
               <Tag variant="bd">{formatearFecha(estudio.fecha_publicacion)}</Tag>
             </div>
           </Card>
+          ) : (
+          <Card>
+            <SectionHeader title="Informe" />
+            <div style={{ fontSize: '14px', color: '#4A5563' }}>El informe individual todavía no está disponible.</div>
+          </Card>
+          )}
 
           <Card>
             <SectionHeader title="Recorrido del estudio" />
@@ -209,7 +204,7 @@ export function Historial() {
               {estudios.filter(e => e.id_estudio !== estudio.id_estudio).map((e) => (
                 <div key={e.id_estudio} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '14px', padding: '8px 0', borderBottom: '1px solid #ECEFEE' }}>
                   <span>{codigoEstudio(e.id_estudio)} · {e.patologias.join(', ')}</span>
-                  <span style={{ color: '#4A5563' }}>{e.estado} · <a href={`/paciente/historial/${e.id_estudio}`} style={{ color: '#0F5F63' }}>Ver detalle</a></span>
+                  <span style={{ color: '#4A5563' }}>{e.estado} · <Link to={`/paciente/historial/${e.id_estudio}`} style={{ color: '#0F5F63' }}>Ver detalle</Link></span>
                 </div>
               ))}
               {estudios.length <= 1 && <p style={{ fontSize: '14px', color: '#4A5563', padding: '16px 0', textAlign: 'center' }}>No hay otros estudios registrados.</p>}

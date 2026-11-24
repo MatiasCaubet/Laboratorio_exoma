@@ -43,9 +43,9 @@ class DominioTests(TestCase):
             Estudio.objects.filter(pk=e.pk).update(estado='Inventado')
 
     def test_d12_cardinal_genes_y_variantes(self):
-        e=estudio(EstadoEstudio.DATOS_RECIBIDOS)
-        bio=usuario('bio',BIOINFORMATICO); gerente=usuario('gerente',GERENTE_MEDICO)
         medico=usuario('medico-d12',MEDICO_TRATANTE)
+        e=estudio(EstadoEstudio.DATOS_RECIBIDOS, medico=medico)
+        bio=usuario('bio',BIOINFORMATICO); gerente=usuario('gerente',GERENTE_MEDICO)
         p=Patologia.objects.create(nombre='Pompe')
         s=Sintoma.objects.create(sctid='123',termino_preferido='Ejemplo')
         configurar_sintomas_patologia(actor=gerente,id_patologia=p.pk,cardinal=s.pk,secundarios=[])
@@ -508,6 +508,24 @@ class ServiciosOpcionalesEstudioTests(TestCase):
         )
         self.assertFalse(e.solicita_hallazgos_secundarios)
 
+    def test_medico_no_modifica_estudio_de_otro_medico_d15(self):
+        """D-15: un Médico tratante no modifica patologías, genes ni hallazgos de un Estudio que no solicitó."""
+        otro_medico = usuario('medico-ajeno')
+        intentos = (
+            lambda: services.asociar_patologias(actor=otro_medico, id_estudio=self.estudio.pk, patologias=[self.pat2.pk]),
+            lambda: services.agregar_genes_adicionales(actor=otro_medico, id_estudio=self.estudio.pk, genes=[self.gen_ad.pk]),
+            lambda: services.set_hallazgos_secundarios(actor=otro_medico, id_estudio=self.estudio.pk, solicita=True),
+            lambda: services._quitar_gen_adicional(actor=otro_medico, id_estudio=self.estudio.pk, id_gen=self.gen_ad.pk),
+            lambda: services._sincronizar_genes_obligatorios(actor=otro_medico, id_estudio=self.estudio.pk),
+        )
+        for intento in intentos:
+            with self.assertRaises(RecursoNoEncontrado):
+                intento()
+        self.estudio.refresh_from_db()
+        self.assertFalse(self.estudio.solicita_hallazgos_secundarios)
+        self.assertFalse(Investiga.objects.filter(id_estudio=self.estudio, id_patologia=self.pat2).exists())
+        self.assertFalse(Incluye.objects.filter(id_estudio=self.estudio, id_gen=self.gen_ad).exists())
+
     def test_servicios_opcionales_rol_no_medico_rechazado(self):
         otro_usr = usuario('otro-opcional', PACIENTE)
         with self.assertRaises(PermisoDenegado):
@@ -834,3 +852,19 @@ class Esc67Tests(TestCase):
         self.assertTrue(
             Incluye.objects.filter(id_estudio=e, id_gen=self.gen1, agregado_por_medico=False).exists()
         )
+
+    def test_esc67_genes_adicionales_no_se_marcan_como_hallazgo_y_desactivar_limpia(self):
+        """Los Genes adicionales del médico no son hallazgos secundarios; desactivar quita la marca."""
+        adicional = Gen.objects.create(nombre='ADIC')
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk], genes_adicionales=[adicional.pk],
+        )
+        otro = Gen.objects.create(nombre='HS1')
+        Incluye.objects.create(id_estudio=estudio, id_gen=otro, agregado_por_medico=False)
+        services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=True)
+        self.assertFalse(Incluye.objects.get(id_estudio=estudio, id_gen=adicional).es_hallazgo_secundario)
+        self.assertFalse(Incluye.objects.get(id_estudio=estudio, id_gen=self.gen1).es_hallazgo_secundario)
+        self.assertTrue(Incluye.objects.get(id_estudio=estudio, id_gen=otro).es_hallazgo_secundario)
+        services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=False)
+        self.assertFalse(Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True).exists())

@@ -66,7 +66,7 @@ export async function listarSintomas(q: string, limite: number = 10): Promise<{
 }
 
 export async function listarPatologias(): Promise<PatologiaOut[]> {
-  return api.get<PatologiaOut[]>('/patologias/');
+  return api.get<PatologiaOut[]>('/estudios/patologias/');
 }
 
 export async function obtenerSintomasPatologia(idPatologia: number): Promise<Array<{
@@ -74,7 +74,7 @@ export async function obtenerSintomasPatologia(idPatologia: number): Promise<Arr
   termino_preferido: string;
   tipo: string;
 }>> {
-  return api.get(`/patologias/${idPatologia}/sintomas`);
+  return api.get(`/estudios/patologias/${idPatologia}/sintomas`);
 }
 
 // ============================================================
@@ -117,7 +117,7 @@ export async function configurarSintomasPatologia(
   idPatologia: number,
   payload: ConfigurarSintomasPatologiaPayload
 ): Promise<Array<{ sctid: string; termino_preferido: string; tipo: string }>> {
-  return api.post(`/patologias/${idPatologia}/sintomas`, payload);
+  return api.post(`/estudios/patologias/${idPatologia}/sintomas`, payload);
 }
 
 export interface CDSSConsultaPayload {

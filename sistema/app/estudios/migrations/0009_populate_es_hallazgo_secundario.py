@@ -19,7 +19,7 @@ def populate_es_hallazgo_secundario(apps, schema_editor):
         genes_obligatorios = set(SeAsocia.objects.filter(id_patologia_id__in=patologias_ids).values_list('id_gen_id', flat=True))
 
         # Genes en el estudio que NO son obligatorios = hallazgos secundarios
-        Incluye.objects.filter(id_estudio=estudio).exclude(id_gen_id__in=genes_obligatorios).update(es_hallazgo_secundario=True)
+        Incluye.objects.filter(id_estudio=estudio, agregado_por_medico=False).exclude(id_gen_id__in=genes_obligatorios).update(es_hallazgo_secundario=True)
 
 
 class Migration(migrations.Migration):
