@@ -4,6 +4,7 @@ import { RequireAuth, PublicOnly } from './guards';
 import { Login } from '@/pages/Login';
 import { RegistroMedico } from '@/pages/RegistroMedico';
 import { CambiarContrasena } from '@/pages/CambiarContrasena';
+import { Avisos } from '@/pages/Avisos';
 
 // Médico pages
 import { AltaPaciente } from '@/pages/medico/AltaPaciente';
@@ -52,6 +53,8 @@ export const router = createBrowserRouter([
         element: <RequireAuth />,
         children: [
           { path: 'cambiar-contrasena', element: <CambiarContrasena /> },
+          // Avisos internos de cualquier rol (ESC-48, Deseable)
+          { path: 'avisos', element: <Avisos /> },
           // Médico
           {
             path: 'medico',
