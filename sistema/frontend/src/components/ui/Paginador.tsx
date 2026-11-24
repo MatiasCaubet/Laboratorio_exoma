@@ -14,7 +14,7 @@ export function Paginador({ pagina, total, tamanio, cargando = false, unidad, on
   if (total <= tamanio) return null;
   const paginas = Math.max(1, Math.ceil(total / tamanio));
   return (
-    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '13px', padding: '10px 20px' }}>
+    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-sm)', padding: '10px 20px' }}>
       <Button size="sm" type="button" disabled={pagina <= 1 || cargando} onClick={() => onCambiar(pagina - 1)}>
         Anterior
       </Button>

@@ -72,11 +72,11 @@ export function CambiarContrasena() {
           <div style={{ 
             marginBottom: '16px', 
             padding: '12px', 
-            background: '#FFF4CC', 
-            border: '1px solid #D9B84A', 
+            background: 'var(--color-warn-bg)', 
+            border: '1px solid var(--color-warn-border)', 
             borderRadius: '4px',
-            color: '#6B4F00',
-            fontSize: '13px'
+            color: 'var(--color-warn-text)',
+            fontSize: 'var(--text-sm)'
           }}>
             <strong>Acceso restringido:</strong> Su cuenta requiere cambio de contraseña obligatorio. 
             No podrá acceder a otras secciones hasta completar este paso.

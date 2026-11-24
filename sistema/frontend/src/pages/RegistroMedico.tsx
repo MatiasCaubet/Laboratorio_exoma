@@ -115,7 +115,7 @@ export function RegistroMedico() {
         <SectionHeader title="Registro de Médico tratante" subtitle="Laboratorio Central · Exoma Clínico" />
         <form onSubmit={handleSubmit}>
           <Input
-            label="Matrícula *"
+            label="Matrícula"
             maxLength={50}
             type="text"
             value={matricula}
@@ -136,13 +136,13 @@ export function RegistroMedico() {
               maxHeight="200px"
             />
             {loadingEspecialidades && (
-              <p style={{ color: '#666', fontSize: '12px', marginTop: '4px' }}>Cargando especialidades...</p>
+              <p style={{ color: 'var(--color-text-muted)', fontSize: 'var(--text-xs)', marginTop: '4px' }}>Cargando especialidades...</p>
             )}
           </div>
 
           <div className="grid-2">
             <Input
-              label="Nombre *"
+              label="Nombre"
               maxLength={150}
               type="text"
               value={nombre}
@@ -152,7 +152,7 @@ export function RegistroMedico() {
               disabled={submitting}
             />
             <Input
-              label="Apellido *"
+              label="Apellido"
               maxLength={150}
               type="text"
               value={apellido}
@@ -162,7 +162,7 @@ export function RegistroMedico() {
               disabled={submitting}
             />
             <Input
-              label="Teléfono *"
+              label="Teléfono"
               maxLength={30}
               type="tel"
               value={telefono}
@@ -172,7 +172,7 @@ export function RegistroMedico() {
               disabled={submitting}
             />
             <Input
-              label="Email *"
+              label="Email"
               maxLength={254}
               type="email"
               value={email}
@@ -184,7 +184,7 @@ export function RegistroMedico() {
           </div>
 
           <Input
-            label="Login (usuario) *"
+            label="Login (usuario)"
             maxLength={150}
             type="text"
             value={login}
@@ -224,8 +224,8 @@ export function RegistroMedico() {
             {loadingEspecialidades ? 'Cargando...' : 'Registrarse'}
           </Button>
         </form>
-        <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--color-divider)', textAlign: 'center', fontSize: '13px', color: '#666' }}>
-          <p>¿Ya tienes cuenta? <Link to="/login" style={{ color: '#0F5F63', textDecoration: 'underline' }}>Inicia sesión</Link></p>
+        <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--color-divider)', textAlign: 'center', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
+          <p>¿Ya tienes cuenta? <Link to="/login" style={{ color: 'var(--color-primary)', textDecoration: 'underline' }}>Inicia sesión</Link></p>
         </div>
       </Card>
     </div>

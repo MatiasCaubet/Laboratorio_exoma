@@ -88,7 +88,7 @@ export const SelectChips = forwardRef<SelectChipsRef, SelectChipsProps>(
         {label && (
           <label id={labelId} className="lbl" htmlFor={listboxId}>
             {label}
-            {required && <span style={{ color: '#8F3E07', marginLeft: '4px' }}>*</span>}
+            {required && <span style={{ color: 'var(--color-danger-text)', marginLeft: '4px' }}>*</span>}
           </label>
         )}
         <div
@@ -182,9 +182,9 @@ export const SelectChips = forwardRef<SelectChipsRef, SelectChipsProps>(
                   height: '16px',
                   marginLeft: '6px',
                   borderRadius: '50%',
-                  background: 'white',
+                  background: 'var(--color-card-bg)',
                   color: 'var(--color-primary)',
-                  fontSize: '12px',
+                  fontSize: 'var(--text-xs)',
                   fontWeight: 'bold',
                   lineHeight: 1,
                 }}>
@@ -194,18 +194,18 @@ export const SelectChips = forwardRef<SelectChipsRef, SelectChipsProps>(
             </Chip>
           ))}
           {options.length === 0 && (
-            <span style={{ color: 'var(--color-text-muted)', fontSize: '13px', padding: '4px 8px' }}>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: 'var(--text-sm)', padding: '4px 8px' }}>
               Sin opciones disponibles
             </span>
           )}
         </div>
         {error && (
-          <p id={errorId} style={{ color: '#8F3E07', fontSize: '12px', marginTop: '4px' }}>
+          <p id={errorId} style={{ color: 'var(--color-danger-text)', fontSize: 'var(--text-xs)', marginTop: '4px' }}>
             {error}
           </p>
         )}
         {helperText && !error && (
-          <p id={helperId} style={{ color: '#666', fontSize: '12px', marginTop: '4px' }}>
+          <p id={helperId} style={{ color: 'var(--color-text-muted)', fontSize: 'var(--text-xs)', marginTop: '4px' }}>
             {helperText}
           </p>
         )}

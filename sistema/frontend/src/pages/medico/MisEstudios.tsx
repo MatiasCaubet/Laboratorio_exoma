@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, SectionHeader, Table, Tag, StatePill, Button, Input } from '@/components/ui';
+import { Card, SectionHeader, Table, Tag, StatePill, Button, Input, Skeleton } from '@/components/ui';
 import { useEstudios } from '@/hooks/useEstudios';
 import type { EstudioListOut } from '@/types';
 
@@ -33,7 +33,7 @@ export function MisEstudios() {
         <p className="page-subtitle">Estado de trazabilidad de cada estudio solicitado, con su informe cuando está disponible. D-15: acceso a estudios propios.</p>
       </div>
 
-      {error && <div style={{ color: '#8F3E07', padding: '0 20px 12px' }}>{error}</div>}
+      {error && <div style={{ color: 'var(--color-danger-text)', padding: '0 20px 12px' }}>{error}</div>}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', alignItems: 'flex-start' }}>
         <main style={{ flex: '999 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -66,7 +66,7 @@ export function MisEstudios() {
               }
             />
             {loading ? (
-              <p style={{ padding: '0 20px 20px' }} aria-live="polite">Cargando…</p>
+              <Skeleton etiqueta="Cargando" />
             ) : (
               <Table<EstudioListOut>
                 columns={[
@@ -97,7 +97,7 @@ export function MisEstudios() {
 
           <Card>
             <SectionHeader title="Reanálisis" tag={<Tag variant="pend">P-05</Tag>} />
-            <p style={{ fontSize: '13px', color: '#4A5563', marginBottom: '12px' }}>
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginBottom: '12px' }}>
               Reanálisis del exoma sin nueva extracción. Actor que lo solicita, cómo se eligen los genes y su precio pendientes.
             </p>
             <Button variant="secondary" type="button" disabled>Solicitar reanálisis</Button>

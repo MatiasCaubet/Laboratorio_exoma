@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Paginador, SectionHeader, StatePill, Table, Tag } from '@/components/ui';
+import { Alert, Button, Card, Paginador, SectionHeader, StatePill, Table, Tag, Skeleton } from '@/components/ui';
 import { extraccionesService } from '@/services/extracciones';
 import { TAMANIO_PAGINA } from '@/services/resultados';
 import { codigoLote, codigoMuestra, formatearFechaHora, logisticaService } from '@/services/logistica';
@@ -18,7 +18,7 @@ function envioDelLote(l: SampleSetLote) {
 }
 
 function volumen(m: MuestraRecibida) {
-  if (m.volumen_ml === null) return <span style={{ color: '#4A5563' }}>Sin dato <Tag variant="pend">P-02</Tag></span>;
+  if (m.volumen_ml === null) return <span style={{ color: 'var(--color-text-muted)' }}>Sin dato <Tag variant="pend">P-02</Tag></span>;
   return m.insuficiente ? <StatePill variant="urgent">{m.volumen_ml} ml · Muestra insuficiente</StatePill> : `${m.volumen_ml} ml`;
 }
 
@@ -122,7 +122,7 @@ export function Muestras() {
               { key: 'estudio', header: 'Estudio', render: (a) => a.estudio },
               {
                 key: 'volumen', header: 'Volumen', render: (a) => a.volumen_ml === null
-                  ? <span style={{ color: '#4A5563' }}>Sin dato <Tag variant="pend">P-02</Tag></span>
+                  ? <span style={{ color: 'var(--color-text-muted)' }}>Sin dato <Tag variant="pend">P-02</Tag></span>
                   : a.insuficiente ? <StatePill variant="urgent">{a.volumen_ml} ml · Muestra insuficiente</StatePill> : `${a.volumen_ml} ml`,
               },
               { key: 'estado', header: 'Estado', render: (a) => <StatePill>{a.estado_logistico}</StatePill> },
@@ -134,7 +134,7 @@ export function Muestras() {
           />
         )}
         {totalAvisos > TAMANIO_PAGINA && (
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '13px', padding: '10px 20px' }}>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-sm)', padding: '10px 20px' }}>
             <Button size="sm" type="button" disabled={paginaAvisos <= 1 || cargandoAvisos}
               onClick={() => irAPaginaAvisos(paginaAvisos - 1)}>Anterior</Button>
             <span>Página {paginaAvisos} de {paginasAvisos} · {totalAvisos} avisos</span>
@@ -142,14 +142,14 @@ export function Muestras() {
               onClick={() => irAPaginaAvisos(paginaAvisos + 1)}>Siguiente</Button>
           </div>
         )}
-        <div style={{ padding: '10px 20px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ padding: '10px 20px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
           <Tag variant="pend">P-16</Tag> Formato e identificación del aviso. <Tag variant="pend">P-23</Tag> Vista del Administrativo: criterio técnico.
         </div>
       </Card>
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '16px 20px' }}><SectionHeader title="Muestras recibidas en laboratorio central" /></div>
-        {cargando ? <p style={{ padding: '0 20px 20px' }} aria-live="polite">Cargando…</p> : (
+        {cargando ? <Skeleton etiqueta="Cargando" /> : (
           <Table<MuestraRecibida>
             columns={[
               { key: 'muestra', header: 'Muestra', render: (m) => codigoMuestra(m.id_muestra) },
@@ -203,7 +203,7 @@ export function Muestras() {
           unidad="sample sets" onCambiar={irAPaginaLotes} />
       </Card>
 
-      <div style={{ marginTop: '12px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
         <Tag variant="pend">P-24</Tag> Orden de llenado entre lotes incompletos: criterio provisorio, el más antiguo primero.
         <Tag variant="pend">P-37</Tag> La muestra insuficiente no entra en un lote (remuestreo).
         <Tag variant="pend">P-17</Tag> Muestra inutilizable: pendiente.

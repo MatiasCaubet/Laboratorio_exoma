@@ -38,10 +38,10 @@ export function RequireAuth({ allowedRoles }: RequireAuthProps) {
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '300px' }}>
         <div className="card" style={{ textAlign: 'center', maxWidth: '400px' }}>
           <div className="sec" style={{ marginBottom: '16px' }}>Sin permiso</div>
-          <p style={{ margin: '0 0 16px', color: '#4A5563' }}>
+          <p style={{ margin: '0 0 16px', color: 'var(--color-text-muted)' }}>
             No tienes permiso para acceder a esta sección.
           </p>
-          <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#666' }}>
+          <p style={{ margin: '0 0 16px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
             Tu rol actual: <strong>{user.rol_nombre}</strong>
           </p>
         </div>

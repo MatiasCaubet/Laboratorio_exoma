@@ -1,4 +1,4 @@
-import { Card, SectionHeader, Input, PasswordInput, Button, Tag } from '@/components/ui';
+import { Card, SectionHeader, Input, PasswordInput, Button, Tag, Skeleton } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useState, useEffect } from 'react';
 import { validarContrasenaCliente, AYUDA_CONTRASENA } from '@/services/password';
@@ -117,12 +117,12 @@ export function Perfil() {
     return (
       <div>
         <div className="page-header">
-          <h1 className="page-title">Mi perfil</h1>
-          <p className="page-subtitle">Cargando...</p>
+          <h1 className="page-title">Mis datos de contacto</h1>
+          <Skeleton etiqueta="Cargando" />
         </div>
         <div style={{ display: 'flex', justifyContent: 'center', padding: '48px' }}>
           <div className="card" style={{ textAlign: 'center' }}>
-            <div className="sec">Cargando perfil...</div>
+            <Skeleton etiqueta="Cargando perfil" />
           </div>
         </div>
       </div>
@@ -132,7 +132,7 @@ export function Perfil() {
   return (
     <div>
       <div className="page-header">
-        <h1 className="page-title">Mi perfil</h1>
+        <h1 className="page-title">Mis datos de contacto</h1>
         <p className="page-subtitle">Datos personales y seguridad de la cuenta.</p>
       </div>
 
@@ -215,7 +215,7 @@ export function Perfil() {
             Cambiar contraseña
           </Button>
         </form>
-        <p style={{ fontSize: '13px', color: '#4A5563', marginTop: '12px' }}>
+        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '12px' }}>
           Requiere sesión activa.
         </p>
       </Card>

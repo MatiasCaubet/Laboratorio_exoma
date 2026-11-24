@@ -1,5 +1,6 @@
-import type { InputHTMLAttributes } from 'react';
+import type { InputHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { forwardRef } from 'react';
+import { Field } from './Field';
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -8,33 +9,48 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, helperText, className = '', id, ...props }, ref) => {
-    const inputId = id || label?.toLowerCase().replace(/\s+/g, '-');
-
-    return (
-      <div className="form-group" style={{ width: '100%' }}>
-        {label && <label htmlFor={inputId} className="lbl">{label}</label>}
+  ({ label, error, helperText, className = '', id, required, ...props }, ref) => (
+    <Field label={label} hint={helperText} error={error} required={required} id={id}>
+      {({ id: controlId, describedBy, invalid }) => (
         <input
           ref={ref}
-          id={inputId}
+          id={controlId}
           className={`in ${className}`.trim()}
-          aria-invalid={error ? 'true' : 'false'}
-          aria-describedby={error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined}
+          required={required}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
           {...props}
         />
-        {error && (
-          <p id={`${inputId}-error`} style={{ color: '#8F3E07', fontSize: '12px', marginTop: '4px' }}>
-            {error}
-          </p>
-        )}
-        {helperText && !error && (
-          <p id={`${inputId}-helper`} style={{ color: '#666', fontSize: '12px', marginTop: '4px' }}>
-            {helperText}
-          </p>
-        )}
-      </div>
-    );
-  }
+      )}
+    </Field>
+  ),
 );
 
 Input.displayName = 'Input';
+
+interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  label?: string;
+  error?: string;
+  helperText?: string;
+}
+
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
+  ({ label, error, helperText, className = '', id, required, rows = 3, ...props }, ref) => (
+    <Field label={label} hint={helperText} error={error} required={required} id={id}>
+      {({ id: controlId, describedBy, invalid }) => (
+        <textarea
+          ref={ref}
+          id={controlId}
+          rows={rows}
+          className={`in ${className}`.trim()}
+          required={required}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          {...props}
+        />
+      )}
+    </Field>
+  ),
+);
+
+Textarea.displayName = 'Textarea';

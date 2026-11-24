@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Card, SectionHeader, Tag, StatePill, Button, Input, Label } from '@/components/ui';
+import { Card, SectionHeader, Tag, StatePill, Button, Input, Label, Skeleton } from '@/components/ui';
 import { useEstudios } from '@/hooks/useEstudios';
 import { obtenerSintomasPatologia } from '@/services/estudios';
 import type { PatologiaOut } from '@/types';
@@ -34,7 +34,7 @@ export function Catalogo() {
         nombre: s.termino_preferido,
         tipo: s.tipo,
       })));
-    } catch (e) {
+    } catch {
       setSintomas([]);
     }
   };
@@ -156,7 +156,7 @@ export function Catalogo() {
           tipo: s.tipo,
         })));
       }
-    } catch (e) {
+    } catch {
       alert('Error al quitar el síntoma');
     }
   };
@@ -168,13 +168,13 @@ export function Catalogo() {
         <p className="page-subtitle">Catálogo de síntomas cardinales y secundarios que El sistema usa para validar el alta del paciente. La patología sospechada la informa otra API (P-19), no este catálogo.</p>
       </div>
 
-      {error && <div style={{ color: '#8F3E07', padding: '0 20px 12px' }}>{error}</div>}
+      {error && <div style={{ color: 'var(--color-danger-text)', padding: '0 20px 12px' }}>{error}</div>}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', alignItems: 'flex-start' }}>
         <Card style={{ flex: '1 1 260px' }}>
           <SectionHeader title="Patologías" tag={<Tag variant="bd">1 · BD: patologías</Tag>} />
           {loading ? (
-            <p style={{ padding: '12px' }} aria-live="polite">Cargando…</p>
+            <Skeleton etiqueta="Cargando" />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {patologias.map((p) => (
@@ -194,20 +194,20 @@ export function Catalogo() {
                     padding: '12px',
                     borderRadius: '6px',
                     border: '1px solid var(--color-border)',
-                    fontSize: '14px',
+                    fontSize: 'var(--text-md)',
                     textDecoration: 'none',
-                    color: '#1B2430',
+                    color: 'var(--color-text)',
                     minHeight: '44px',
                     boxSizing: 'border-box',
-                    background: (patologiaSeleccionada?.id_patologia ?? -1) === p.id_patologia ? '#F2F8F7' : '#FFFFFF',
-                    borderColor: (patologiaSeleccionada?.id_patologia ?? -1) === p.id_patologia ? '#0F5F63' : 'var(--color-border)',
+                    background: (patologiaSeleccionada?.id_patologia ?? -1) === p.id_patologia ? 'var(--color-success-bg)' : 'var(--color-card-bg)',
+                    borderColor: (patologiaSeleccionada?.id_patologia ?? -1) === p.id_patologia ? 'var(--color-primary)' : 'var(--color-border)',
                   }}
                 >
                   <span style={{ fontWeight: 600 }}>{p.nombre}</span>
-                  <span style={{ fontSize: '12px', color: '#4A5563' }}>{p.id_patologia} síntomas</span>
+                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>{p.id_patologia} síntomas</span>
                 </a>
               ))}
-              {patologias.length === 0 && <p style={{ padding: '12px', color: '#4A5563' }}>No hay patologías registradas.</p>}
+              {patologias.length === 0 && <p style={{ padding: '12px', color: 'var(--color-text-muted)' }}>No hay patologías registradas.</p>}
             </div>
           )}
         </Card>
@@ -240,7 +240,7 @@ export function Catalogo() {
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <a
                           href="#"
-                          style={{ color: '#0F5F63', fontSize: '13px' }}
+                          style={{ color: 'var(--color-primary)', fontSize: 'var(--text-sm)' }}
                           onClick={(e) => {
                             e.preventDefault();
                             iniciarEdicion(item);
@@ -248,10 +248,10 @@ export function Catalogo() {
                         >
                           Editar
                         </a>
-                        <span style={{ color: '#4A5563' }}>{' · '}</span>
+                        <span style={{ color: 'var(--color-text-muted)' }}>{' · '}</span>
                         <a
                           href="#"
-                          style={{ color: '#8F3E07', fontSize: '13px' }}
+                          style={{ color: 'var(--color-danger-text)', fontSize: 'var(--text-sm)' }}
                           onClick={(e) => {
                             e.preventDefault();
                             manejarQuitarSintoma(item.codigo);
@@ -265,7 +265,7 @@ export function Catalogo() {
                 ))}
                 {sintomas.length === 0 && patologiaSeleccionada && (
                   <tr>
-                    <td colSpan={4} style={{ padding: '12px', color: '#4A5563', textAlign: 'center' }}>
+                    <td colSpan={4} style={{ padding: '12px', color: 'var(--color-text-muted)', textAlign: 'center' }}>
                       No hay síntomas asociados a esta patología.
                     </td>
                   </tr>
@@ -353,8 +353,8 @@ export function Catalogo() {
         </Card>
       </div>
 
-      <div style={{ padding: '12px', borderRadius: '8px', background: '#FFFFFF', border: '1px solid var(--color-border)', fontSize: '12px', lineHeight: 1.5, color: '#2B3440', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <span style={{ fontWeight: 600, fontSize: '11px', letterSpacing: '.06em', textTransform: 'uppercase', color: '#4A5563' }}>Flujo de datos</span>
+      <div style={{ padding: '12px', borderRadius: '8px', background: 'var(--color-card-bg)', border: '1px solid var(--color-border)', fontSize: 'var(--text-xs)', lineHeight: 1.5, color: 'var(--color-text)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <span style={{ fontWeight: 600, fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>Flujo de datos</span>
         <span><Tag variant="bd">1</Tag> Lectura de las cinco patologías del alcance.</span>
         <span><Tag variant="bd">2</Tag> Lectura de los síntomas SNOMED de la patología elegida, con tipo cardinal o secundario. Códigos y denominaciones desde la API SNOMED del equipo (D-09), contrato a definir.</span>
         <span><Tag variant="src">3</Tag> El gerente médico carga o edita los síntomas.</span>

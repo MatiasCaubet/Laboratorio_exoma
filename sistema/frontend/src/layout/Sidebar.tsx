@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 
 const MENU_ITEMS: Record<string, { label: string; path: string }[]> = {
@@ -12,7 +12,7 @@ const MENU_ITEMS: Record<string, { label: string; path: string }[]> = {
     { label: 'Presupuesto y pago', path: '/paciente/presupuesto' },
     { label: 'Turno de extracción', path: '/paciente/turno' },
     { label: 'Historial e informe', path: '/paciente/historial' },
-    { label: 'Mi perfil', path: '/paciente/perfil' },
+    { label: 'Mis datos de contacto', path: '/paciente/perfil' },
   ],
   administrativo: [
     { label: 'Bandeja de actividades pendientes', path: '/admin/bandeja' },
@@ -23,7 +23,7 @@ const MENU_ITEMS: Record<string, { label: string; path: string }[]> = {
   transportista: [
     { label: 'Recorrido', path: '/transportista/recorrido' },
     { label: 'Historial', path: '/transportista/historial' },
-    { label: 'Perfil', path: '/transportista/perfil' },
+    { label: 'Mis datos', path: '/transportista/perfil' },
   ],
   bioinformatico: [
     { label: 'Estudios disponibles', path: '/bioinformatico/bandeja' },
@@ -38,43 +38,35 @@ const MENU_ITEMS: Record<string, { label: string; path: string }[]> = {
 
 export function Sidebar({ isOpen, onClose, isMobile }: { isOpen: boolean; onClose: () => void; isMobile: boolean }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading || !user || user.debe_cambiar_contrasena) {
-    return <nav className="sidebar" aria-label="Menú principal" style={{ display: 'none' }} />;
+    return null;
   }
 
   // Avisos internos (ESC-48, Deseable): disponible para cualquier rol.
   const menuItems = [...(MENU_ITEMS[user.rol] || []), { label: 'Mis avisos', path: '/avisos' }];
 
-  const navContent = (
+  const nav = (
     <nav
-      className="sidebar"
+      id={isMobile ? 'mobile-menu' : undefined}
+      className={`sidebar sidebar-panel ${isMobile && isOpen ? 'open' : ''}`.trim()}
       aria-label="Menú principal"
-      role="navigation"
-      style={{
-        background: 'var(--color-card-bg)',
-        borderRight: '1px solid var(--color-border)',
-        boxShadow: 'var(--shadow-card)',
-      }}
     >
-      <div style={{ padding: '16px 12px 8px', fontWeight: 600, fontSize: '13px', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', borderBottom: '1px solid var(--color-divider)', marginBottom: '8px' }}>
-        Menú {user.rol_nombre}
-      </div>
-      <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+      <div className="sidebar-titulo">{user.rol_nombre}</div>
+      <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
         {menuItems.map((item) => (
-          <li key={item.path} style={{ marginBottom: '2px' }}>
+          <li key={item.path}>
             <NavLink
               to={item.path}
-              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-              onClick={onClose}
-              style={{
-                display: 'block',
-                padding: '12px 16px',
-                fontSize: '14px',
-                borderRadius: 'var(--radius-md)',
-                margin: '0 8px',
-                transition: 'background var(--transition-fast), color var(--transition-fast)',
+              end
+              // Dos ítems pueden compartir ruta y diferir solo en la query (?tab=): se compara también la query.
+              className={({ isActive }) => {
+                const [, query = ''] = item.path.split('?');
+                const activo = isActive && location.search.replace(/^\?/, '') === query;
+                return `nav-link ${activo ? 'active' : ''}`.trim();
               }}
+              onClick={onClose}
             >
               {item.label}
             </NavLink>
@@ -87,46 +79,11 @@ export function Sidebar({ isOpen, onClose, isMobile }: { isOpen: boolean; onClos
   if (isMobile) {
     return (
       <>
-        <div className={`sidebar-overlay ${isOpen ? 'open' : ''}`} onClick={onClose} />
-        <nav
-          id="mobile-menu"
-          className={`sidebar ${isOpen ? 'open' : ''}`}
-          aria-label="Menú principal"
-          role="navigation"
-          style={{
-            background: 'var(--color-card-bg)',
-            borderRight: '1px solid var(--color-border)',
-            boxShadow: 'var(--shadow-card)',
-          }}
-        >
-          <div style={{ padding: '16px 12px 8px', fontWeight: 600, fontSize: '16px', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', borderBottom: '1px solid var(--color-divider)', marginBottom: '8px' }}>
-            Menú {user.rol_nombre}
-          </div>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-            {menuItems.map((item) => (
-              <li key={item.path} style={{ marginBottom: '2px' }}>
-                <NavLink
-                  to={item.path}
-                  className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-                  onClick={onClose}
-                  style={{
-                    display: 'block',
-                    padding: '14px 16px',
-                    fontSize: '16px',
-                    borderRadius: 'var(--radius-md)',
-                    margin: '0 8px',
-                  }}
-                >
-                  {item.label}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div className={`sidebar-overlay ${isOpen ? 'open' : ''}`} onClick={onClose} />
+        <div className={`sidebar-overlay ${isOpen ? 'open' : ''}`.trim()} onClick={onClose} aria-hidden="true" />
+        {nav}
       </>
     );
   }
 
-  return navContent;
+  return nav;
 }

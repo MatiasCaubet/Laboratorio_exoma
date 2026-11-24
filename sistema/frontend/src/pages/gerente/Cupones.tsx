@@ -159,7 +159,7 @@ export function Cupones() {
             />
             <Input label="Cantidad por medico" type="number" value={crearForm.cantidad_por_medico} onChange={e => setCrearForm({ ...crearForm, cantidad_por_medico: parseInt(e.target.value) || 0 })} min={1} />
           </div>
-          <p style={{ fontSize: '13px', color: '#4A5563', marginBottom: '12px' }}>
+          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginBottom: '12px' }}>
             <Tag variant="api">2 · Modulo de cupones</Tag> Validacion de vigencia y uso previo al pagar.
             <Tag variant="pend">P-07</Tag> Limites, fijo adicional, obra social y vigencias pendientes.
           </p>
@@ -191,7 +191,7 @@ export function Cupones() {
                 />
                 <Input label="Cantidad por medico" type="number" value={crearForm.cantidad_por_medico} onChange={e => setCrearForm({ ...crearForm, cantidad_por_medico: parseInt(e.target.value) || 0 })} min={1} />
               </div>
-              <p style={{ fontSize: '13px', color: '#4A5563', marginBottom: '12px' }}>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginBottom: '12px' }}>
                 <Tag variant="api">2 · Modulo de cupones</Tag> Validacion de vigencia y uso previo al pagar.
                 <Tag variant="pend">P-07</Tag> Limites, fijo adicional, obra social y vigencias pendientes.
               </p>
@@ -221,7 +221,7 @@ export function Cupones() {
               key: 'vigencia',
               header: 'Vigencia',
               render: (item: Cupon) => (
-                <span style={{ color: estaVencido(item.fecha_vencimiento) ? '#A02828' : '#2B3440' }}>
+                <span style={{ color: estaVencido(item.fecha_vencimiento) ? 'var(--color-error)' : 'var(--color-text)' }}>
                   {formatearFecha(item.fecha_vencimiento)}
                   {estaVencido(item.fecha_vencimiento) && ' <Tag variant="pend">Vencido</Tag>'}
                 </span>
@@ -269,8 +269,8 @@ export function Cupones() {
         </div>
       )}
 
-      <div style={{ padding: '12px', borderRadius: '8px', background: '#FFFFFF', border: '1px solid var(--color-border)', fontSize: '12px', lineHeight: 1.5, color: '#2B3440', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <span style={{ fontWeight: 600, fontSize: '11px', letterSpacing: '.06em', textTransform: 'uppercase', color: '#4A5563' }}>Flujo de datos</span>
+      <div style={{ padding: '12px', borderRadius: '8px', background: 'var(--color-card-bg)', border: '1px solid var(--color-border)', fontSize: 'var(--text-xs)', lineHeight: 1.5, color: 'var(--color-text)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <span style={{ fontWeight: 600, fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>Flujo de datos</span>
         <span><Tag variant="src">1</Tag> El gerente médico crea conjuntamente cantidad con porcentaje.</span>
         <span><Tag variant="bd">2</Tag> Asigna por grupo/cantidad a médico registrado interno sin Ministerio.</span>
         <span><Tag variant="bd">3</Tag> Médico asigna digitalmente una unidad al paciente y reduce disponibilidad.</span>

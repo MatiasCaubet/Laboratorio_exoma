@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Card, Label, Paginador, SectionHeader, StatePill, Table, Tag } from '@/components/ui';
+import { Alert, Card, Label, Paginador, SectionHeader, StatePill, Table, Tag, Skeleton } from '@/components/ui';
 import { notificacionesService } from '@/services/notificaciones';
 import { formatearFechaHora } from '@/services/logistica';
 import { TAMANIO_PAGINA } from '@/services/resultados';
@@ -70,20 +70,20 @@ export function Bandeja() {
       {error && <Alert variant="danger" role="alert">{error}</Alert>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '16px' }}>
-        {grupos === null && !error && <p>Cargando…</p>}
+        {grupos === null && !error && <Skeleton etiqueta="Cargando" />}
         {grupos?.map((g) => (
           <Card key={g.clave}>
             <button type="button" onClick={() => abrir(g)} aria-pressed={grupo?.clave === g.clave}
               style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}>
               <span className="sec">{g.nombre}</span>
-              <div style={{ fontSize: '32px', fontWeight: 700, margin: '8px 0' }}>{g.cantidad}</div>
+              <div style={{ fontSize: '2.0rem', fontWeight: 600, margin: '8px 0' }}>{g.cantidad}</div>
               {g.solo_lectura && <Tag variant="pend">Solo lectura · integración automática</Tag>}
             </button>
           </Card>
         ))}
       </div>
 
-      <p style={{ fontSize: '13px', color: '#4A5563' }}>
+      <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
         <Tag variant="pend">P-23</Tag> Catálogo de actividades provisorio del proyecto, a confirmar con el PO.
       </p>
 
@@ -95,7 +95,7 @@ export function Bandeja() {
               La Autorización del Ministerio se recibe automáticamente: este grupo es informativo y no requiere acción.
             </Alert>
           )}
-          {cargando ? <p>Cargando…</p> : (
+          {cargando ? <Skeleton etiqueta="Cargando" /> : (
             <Table<ElementoBandeja>
               columns={[
                 { key: 'codigo', header: grupo.tipo === 'estudio' ? 'Estudio' : 'Sample set', render: (e) => e.codigo },
@@ -119,7 +119,7 @@ export function Bandeja() {
       {grupo && seleccionado && (
         <Card>
           <SectionHeader title={`Detalle · ${seleccionado.codigo}`} />
-          <div className="grid-3" style={{ marginBottom: '16px', fontSize: '14px' }}>
+          <div className="grid-3" style={{ marginBottom: '16px', fontSize: 'var(--text-md)' }}>
             <div><Label>{seleccionado.tipo === 'estudio' ? 'Paciente' : 'Muestras'}</Label> {seleccionado.detalle}</div>
             <div><Label>{seleccionado.tipo === 'estudio' ? 'Estado actual' : 'Etapa'}</Label><StatePill variant="default">{seleccionado.estado}</StatePill></div>
             <div><Label>Creado</Label> {formatearFechaHora(seleccionado.fecha)}</div>
@@ -127,7 +127,7 @@ export function Bandeja() {
           {seleccionado.tipo === 'estudio' && (
             <div style={{ paddingTop: '12px', borderTop: '1px solid var(--color-divider)' }}>
               <Label style={{ marginBottom: '8px' }}>Circuito del estudio</Label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', fontSize: '12px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', fontSize: 'var(--text-xs)' }}>
                 {CIRCUITO.map((paso, i) => (
                   <span key={paso.join('/')} style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
                     {i > 0 && <span aria-hidden="true">→</span>}
@@ -141,7 +141,7 @@ export function Bandeja() {
                   </span>
                 ))}
               </div>
-              <p style={{ fontSize: '13px', color: '#4A5563', marginTop: '8px' }}>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '8px' }}>
                 Los estados de la Muestra y del Sample set se registran aparte.{' '}
                 <Tag variant="pend">P-14</Tag> Destinos tras cancelación, inasistencia, logística, remuestreo y
                 reanálisis: a definir.

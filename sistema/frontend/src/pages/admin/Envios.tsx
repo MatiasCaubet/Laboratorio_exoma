@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Paginador, SectionHeader, StatePill, Table, Tag } from '@/components/ui';
+import { Alert, Button, Card, Paginador, SectionHeader, StatePill, Table, Tag, Skeleton } from '@/components/ui';
 import { codigoLote, esUrlSegura, formatearFechaHora, logisticaService } from '@/services/logistica';
 import { TAMANIO_PAGINA } from '@/services/resultados';
 import type { EtapaLote, ResumenSampleSets, SampleSetLote } from '@/types';
@@ -91,7 +91,7 @@ export function Envios() {
 
       <div className="grid-3" style={{ marginBottom: '16px' }}>
         {CONTADORES.map(({ nombre, clave }) => (
-          <Card key={nombre}><span className="sec">{nombre}</span><div style={{ fontSize: '28px', fontWeight: 700 }}>{resumen ? resumen[clave] : '—'}</div></Card>
+          <Card key={nombre}><span className="sec">{nombre}</span><div style={{ fontSize: 'var(--text-2xl)', fontWeight: 600 }}>{resumen ? resumen[clave] : '—'}</div></Card>
         ))}
       </div>
 
@@ -100,7 +100,7 @@ export function Envios() {
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '16px 20px' }}><SectionHeader title="Sample sets para envío" /></div>
-        {cargando ? <p style={{ padding: '0 20px 20px' }} aria-live="polite">Cargando…</p> : (
+        {cargando ? <Skeleton etiqueta="Cargando" /> : (
           <Table<SampleSetLote>
             columns={[
               { key: 'lote', header: 'Sample set', render: (l) => `${codigoLote(l.id_sample_set)} · ${l.cantidad} muestras` },
@@ -144,7 +144,7 @@ export function Envios() {
                     );
                   }
                   return (
-                    <span style={{ fontSize: '13px' }}>
+                    <span style={{ fontSize: 'var(--text-sm)' }}>
                       Retiro {formatearFechaHora(l.fecha_hora_retiro_fedex)} ·{' '}
                       {esUrlSegura(l.url_retiro_fedex)
                         ? <a href={l.url_retiro_fedex} target="_blank" rel="noreferrer">URL de estado (FedEx)</a>
@@ -164,7 +164,7 @@ export function Envios() {
           unidad="sample sets" onCambiar={(n) => { setCargando(true); void cargar(n); }} />
       </Card>
 
-      <div style={{ marginTop: '12px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
         <Tag variant="pend">P-23</Tag> Intervención del Administrativo en la autorización ministerial.
         <Tag variant="pend">Zona 17</Tag> Rechazo o falla del Ministerio o de FedEx.
         <Tag variant="pend">P-03</Tag> Señal de recepción e inicio del procesamiento en la Facility.

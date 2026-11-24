@@ -18,7 +18,7 @@ export function Chip({ children, className = '', onRemove, removable = false, st
             border: 'none',
             cursor: 'pointer',
             padding: '0 4px',
-            fontSize: '16px',
+            fontSize: 'var(--text-lg)',
             lineHeight: 1,
             color: 'inherit',
             opacity: 0.7,

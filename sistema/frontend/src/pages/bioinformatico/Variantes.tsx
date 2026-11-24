@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Alert, Button, Card, Label, SectionHeader, Table, Tag } from '@/components/ui';
+import { Alert, Button, Card, Label, SectionHeader, Table, Tag, Skeleton } from '@/components/ui';
 import { ApiError } from '@/services/api';
 import {
   ESTADO_EN_ANALISIS, RESULTADOS_ESTUDIO, codigoEstudio, formatearFecha, resultadosService, type ResultadoEstudio,
@@ -99,7 +99,7 @@ export function Variantes() {
   };
 
   if (!Number.isFinite(id)) return <Alert variant="danger">Estudio inválido.</Alert>;
-  if (cargando) return <Card><p aria-live="polite">Cargando estudio…</p></Card>;
+  if (cargando) return <Card><Skeleton etiqueta="Cargando estudio" /></Card>;
   if (!detalle) return <Alert variant="danger" role="alert">{error ?? 'Estudio no disponible.'}</Alert>;
 
   const enAnalisis = detalle.estado === ESTADO_EN_ANALISIS;
@@ -116,7 +116,7 @@ export function Variantes() {
 
       <Card>
         <SectionHeader title="Datos del estudio" />
-        <div className="grid-3" style={{ fontSize: '14px' }}>
+        <div className="grid-3" style={{ fontSize: 'var(--text-md)' }}>
           <div><Label>Paciente</Label> {detalle.paciente}</div>
           <div><Label>Médico tratante</Label> {detalle.medico_tratante ?? '—'}</div>
           <div><Label>Patologías incluidas</Label> {detalle.patologias.join(', ')}</div>
@@ -131,7 +131,7 @@ export function Variantes() {
             )}
           </div>
         </div>
-        <p style={{ fontSize: '13px', color: '#4A5563', marginTop: '12px' }}>
+        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '12px' }}>
           El procesamiento bioinformático se hace fuera del sistema; acá se registran las variantes encontradas.
         </p>
       </Card>
@@ -171,7 +171,7 @@ export function Variantes() {
             />
           )}
           {pagina && (pagina.total ?? 0) > TAMANIO && (
-            <div style={{ display: 'flex', gap: '8px', marginTop: '8px', alignItems: 'center', fontSize: '13px' }}>
+            <div style={{ display: 'flex', gap: '8px', marginTop: '8px', alignItems: 'center', fontSize: 'var(--text-sm)' }}>
               <Button size="sm" type="button" disabled={pagina.desplazamiento === 0}
                 onClick={() => void buscarVariantes(Math.max(0, pagina.desplazamiento - TAMANIO))}>Anterior</Button>
               <span>{pagina.desplazamiento + 1}–{pagina.desplazamiento + pagina.variantes.length} de {pagina.total}</span>
@@ -205,7 +205,7 @@ export function Variantes() {
             <option value="">Seleccioná el resultado</option>
             {RESULTADOS_ESTUDIO.map((valor) => <option key={valor} value={valor}>{valor}</option>)}
           </select>
-          <p style={{ fontSize: '13px', color: '#4A5563' }}>
+          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
             El sistema no infiere diagnóstico: el resultado lo consigna el bioinformático.
           </p>
           <Button variant="primary" type="button" isLoading={emitiendo} disabled={!resultado}
@@ -215,7 +215,7 @@ export function Variantes() {
         </Card>
       )}
 
-      <div style={{ marginTop: '12px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
         <Tag variant="pend">P-31</Tag> Hallazgos secundarios encontrados.
         <Tag variant="pend">P-35</Tag> Clasificación no informada por la API.
         <Tag variant="pend">Zona 20</Tag> Firma y corrección del informe.

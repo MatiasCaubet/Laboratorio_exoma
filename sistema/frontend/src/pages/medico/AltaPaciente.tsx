@@ -32,7 +32,7 @@ export function AltaPaciente() {
           <Input label="Padre, madre o tutor (menor de 18 años)" placeholder="Apellido, Nombre del tutor" />
           <Input label="Email del tutor" type="email" placeholder="email del tutor" />
         </div>
-        <p style={{ fontSize: '13px', color: '#4A5563', marginTop: '8px' }}>
+        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '8px' }}>
           <Tag variant="bd">2 · BD: busca paciente por DNI</Tag> Si el DNI ya existe se muestran sus datos para no duplicar el alta.
         </p>
       </Card>
@@ -52,7 +52,7 @@ export function AltaPaciente() {
           <textarea id="resumen-historia" className="in" rows={3} placeholder="[Resumen clínico]"
             value={resumen} onChange={(e) => setResumen(e.target.value)} />
           {dictado.soportado && (
-            <p style={{ fontSize: '12px', color: '#4A5563', marginTop: '6px' }} aria-live="polite">
+            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '6px' }} aria-live="polite">
               {dictado.dictando ? 'Escuchando… ' : ''}El dictado usa el reconocimiento de voz del navegador: el audio
               lo procesa el proveedor del navegador. Revisá el texto antes de guardar.{' '}
               <Tag variant="pend">P-42</Tag> Si es aceptable para datos de salud: a definir.
@@ -68,37 +68,37 @@ export function AltaPaciente() {
           <Input placeholder="Buscar síntoma…" />
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
             <Chip><Tag variant="bd">cardinal</Tag> [Síntoma cardinal] · cardinal</Chip>
-            <Chip><Tag variant="bd" style={{ background: '#ECEFEE', color: '#4A5563' }}>secundario</Tag> [Síntoma] · secundario</Chip>
-            <Chip><Tag variant="bd" style={{ background: '#ECEFEE', color: '#4A5563' }}>secundario</Tag> [Síntoma] · secundario</Chip>
+            <Chip><Tag variant="bd" style={{ background: 'var(--color-divider)', color: 'var(--color-text-muted)' }}>secundario</Tag> [Síntoma] · secundario</Chip>
+            <Chip><Tag variant="bd" style={{ background: 'var(--color-divider)', color: 'var(--color-text-muted)' }}>secundario</Tag> [Síntoma] · secundario</Chip>
           </div>
-          <p style={{ fontSize: '13px', color: '#4A5563', marginTop: '8px' }}>
+          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '8px' }}>
             <Tag variant="bd">4 · BD: catálogo cardinal / secundario</Tag> Validación: un síntoma cardinal o al menos dos secundarios.
             <Tag variant="pend">P-01</Tag> Caso asintomático con sospecha familiar sin resolver.
           </p>
         </div>
-        <div style={{ background: '#F6F9FE', border: '1px solid #8FAAE0', borderRadius: '6px', padding: '14px' }}>
+        <div style={{ background: 'var(--color-info-bg)', border: '1px solid var(--color-info-border)', borderRadius: '6px', padding: '14px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
             <Label style={{ margin: 0 }}>Diagnóstico presuntivo · Patología sospechada</Label>
             <Tag variant="api">5 · API EXTERNA: patologías a partir de síntomas</Tag>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
-            <Chip style={{ background: '#EAF0FB', color: '#1B2A4A' }}>
+            <Chip style={{ background: 'var(--color-info-bg)', color: 'var(--color-text)' }}>
               <Tag variant="api">autocompletada</Tag> [Patología sospechada] · autocompletada
             </Chip>
           </div>
-          <p style={{ fontSize: '13px', color: '#4A5563', marginBottom: '8px' }}>
+          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginBottom: '8px' }}>
             El sistema consulta la API con los síntomas ingresados y autocompleta la patología sospechada; el médico no la escribe. Es presuntiva: no es un diagnóstico definitivo.
           </p>
-          <p style={{ fontSize: '13px', color: '#4A5563' }}>
+          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
             <Tag variant="pend">P-19</Tag> Identidad y contrato de la API; respuesta sin coincidencias o con varias, y confirmación o descarte por el médico: a definir.
           </p>
         </div>
         <fieldset style={{ border: 0, padding: 0, margin: '12px 0 0' }}>
           <legend className="lbl">Tipo de sospecha</legend>
-          <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '14px', marginBottom: '8px' }}>
+          <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-md)', marginBottom: '8px' }}>
             <input type="checkbox" defaultChecked /> Sospecha clínica
           </label>
-          <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '14px' }}>
+          <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-md)' }}>
             <input type="checkbox" /> Sospecha familiar (antecedentes)
           </label>
         </fieldset>
@@ -134,13 +134,13 @@ export function AltaPaciente() {
 
       <Card>
         <SectionHeader title="Familiograma" tag={<Tag variant="api">7 · API EXTERNA: Módulo de familiograma</Tag>} />
-        <div style={{ background: '#FFF4CC', border: '1px solid #D9B84A', borderRadius: '6px', padding: '10px 12px', marginBottom: '8px', display: 'flex', gap: '10px', alignItems: 'center' }}>
+        <div style={{ background: 'var(--color-warn-bg)', border: '1px solid var(--color-warn-border)', borderRadius: '6px', padding: '10px 12px', marginBottom: '8px', display: 'flex', gap: '10px', alignItems: 'center' }}>
           <strong>Desactualizado:</strong> la información familiar cambió después de generar este PDF. No se presenta como actual hasta obtener uno nuevo del módulo.
         </div>
-        <div style={{ height: '140px', border: '1px dashed #8FAAE0', borderRadius: '6px', background: '#F6F9FE', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', color: '#1B4AA6', textAlign: 'center', padding: '12px' }}>
+        <div style={{ height: '140px', border: '1px dashed var(--color-info-border)', borderRadius: '6px', background: 'var(--color-info-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--text-sm)', color: 'var(--color-info-text)', textAlign: 'center', padding: '12px' }}>
           [Familiograma PDF generado por el módulo a partir de la información familiar]
         </div>
-        <p style={{ fontSize: '13px', color: '#4A5563' }}>
+        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
           <Tag variant="pend">P-20</Tag> Momento de la nueva consulta al módulo (al guardar o al visualizar): a definir.
         </p>
       </Card>

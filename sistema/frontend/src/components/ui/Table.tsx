@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
+import { EmptyState } from './Estados';
 
 interface Column<T> {
   key: string;
@@ -14,6 +15,8 @@ interface TableProps<T> {
   emptyMessage?: string;
   className?: string;
   onRowClick?: (item: T) => void;
+  /** Clave de la fila elegida, para marcarla (aria-selected). */
+  selectedKey?: string | null;
   striped?: boolean;
 }
 
@@ -24,32 +27,45 @@ export function Table<T>({
   emptyMessage = 'No hay datos disponibles',
   className = '',
   onRowClick,
-  striped = true,
+  selectedKey,
 }: TableProps<T>) {
+  if (data.length === 0) {
+    return <EmptyState titulo={emptyMessage} />;
+  }
+
+  // Las filas con acción también se operan con teclado (Enter o espacio).
+  const alTeclear = (item: T) => (e: KeyboardEvent<HTMLTableRowElement>) => {
+    if (e.target !== e.currentTarget) return; // un botón o enlace dentro de la celda maneja su propia tecla
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onRowClick?.(item);
+    }
+  };
+
   return (
-    <div className={`table-container ${className}`}>
-      {data.length === 0 ? (
-        <div className="card" style={{ textAlign: 'center', padding: '40px', color: '#666' }}>
-          {emptyMessage}
-        </div>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              {columns.map((col) => (
-                <th key={col.key} className={col.className}>
-                  {col.header}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((item, index) => (
+    <div className={`table-container ${className}`.trim()}>
+      <table>
+        <thead>
+          <tr>
+            {columns.map((col) => (
+              <th key={col.key} scope="col" className={col.className}>
+                {col.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((item, index) => {
+            const clave = keyExtractor(item);
+            const elegida = selectedKey != null && clave === selectedKey;
+            const clases = [onRowClick ? 'fila-accion' : '', elegida ? 'fila-seleccionada' : ''].filter(Boolean).join(' ');
+            return (
               <tr
-                key={keyExtractor(item)}
-                onClick={() => onRowClick?.(item)}
-                style={onRowClick ? { cursor: 'pointer' } : undefined}
-                className={striped && index % 2 === 0 ? 'bg-light' : ''}
+                key={clave}
+                className={clases || undefined}
+                onClick={onRowClick ? () => onRowClick(item) : undefined}
+                onKeyDown={onRowClick ? alTeclear(item) : undefined}
+                tabIndex={onRowClick ? 0 : undefined}
               >
                 {columns.map((col) => (
                   <td key={col.key} className={col.className}>
@@ -57,10 +73,10 @@ export function Table<T>({
                   </td>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

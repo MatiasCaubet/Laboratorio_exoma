@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, SectionHeader, StatePill, Tag } from '@/components/ui';
+import { Alert, Button, Card, SectionHeader, StatePill, Tag, Skeleton } from '@/components/ui';
 import { extraccionesService, horaLocal } from '@/services/extracciones';
 import { formatearFechaHora } from '@/services/logistica';
 import { codigoEstudio } from '@/services/resultados';
@@ -72,9 +72,9 @@ function ReservaForm({ estudio, centros, alReservar }: {
       </div>
       <div>
         <span className="lbl">Franjas libres (15 minutos)</span>
-        {centros.length === 0 ? <p style={{ color: '#4A5563' }}>No hay centros de extracción cargados (P-27).</p>
+        {centros.length === 0 ? <p style={{ color: 'var(--color-text-muted)' }}>No hay centros de extracción cargados (P-27).</p>
           : franjas === null ? <p aria-live="polite">Consultando…</p> : franjas.length === 0 ? (
-          <p style={{ color: '#4A5563' }}>No hay franjas libres ese día (fin de semana, feriado o agenda completa).</p>
+          <p style={{ color: 'var(--color-text-muted)' }}>No hay franjas libres ese día (fin de semana, feriado o agenda completa).</p>
         ) : (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }} role="radiogroup" aria-label="Franjas libres">
             {franjas.map((f) => (
@@ -137,7 +137,7 @@ export function Turno() {
       {error && <Alert variant="danger" role="alert">{error}</Alert>}
       {aviso && <Alert variant="info" role="status">{aviso}</Alert>}
 
-      {cargando ? <Card><p aria-live="polite">Cargando…</p></Card> : estudios.length === 0 ? (
+      {cargando ? <Card><Skeleton etiqueta="Cargando" /></Card> : estudios.length === 0 ? (
         <Card><p>No tenés estudios registrados.</p></Card>
       ) : estudios.map((estudio) => (
         <Card key={estudio.id_estudio}>
@@ -155,7 +155,7 @@ export function Turno() {
 
           {estudio.turno_activo ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <p style={{ margin: 0, fontSize: '15px' }}>
+              <p style={{ margin: 0, fontSize: '0.9375rem' }}>
                 <strong>Turno:</strong> {formatearFechaHora(estudio.turno_activo.fecha_hora)} · {estudio.turno_activo.centro}
               </p>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -169,7 +169,7 @@ export function Turno() {
                   Cancelar turno (sin penalidad)
                 </Button>
               </div>
-              <p style={{ fontSize: '13px', color: '#4A5563', margin: 0 }}>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', margin: 0 }}>
                 El consentimiento se imprime, se completa y se firma en papel. No hace falta preparación especial.
               </p>
             </div>
@@ -179,12 +179,12 @@ export function Turno() {
               await cargar();
             }} />
           ) : (
-            <p style={{ color: '#4A5563', margin: 0 }}>{estudio.motivo}</p>
+            <p style={{ color: 'var(--color-text-muted)', margin: 0 }}>{estudio.motivo}</p>
           )}
         </Card>
       ))}
 
-      <div style={{ marginTop: '12px', fontSize: '12px', color: '#4A5563', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
         <Tag variant="pend">P-27</Tag> Mapa de centros: pendiente de las direcciones de los centros.
         <Tag variant="pend">P-10</Tag> Inasistencias: contador y reinicio a definir.
         <Tag variant="pend">P-29</Tag> Reserva por el tutor: pendiente.
