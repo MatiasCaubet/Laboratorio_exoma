@@ -2,10 +2,15 @@
 
 Uso: poetry run python manage.py cargar_usuarios_prueba
 
-Crea tres usuarios de prueba idempotentes con sus Personas asociadas:
+Crea usuarios de prueba idempotentes, uno por rol, con sus Personas asociadas:
 - médico_test (Médico tratante)
 - paciente_test (Paciente, con ficha Paciente vinculada)
 - admin_test (Administrativo)
+- gerente_test (Gerente médico)
+- transportista_test (Transportista)
+- bio_test (Bioinformático)
+
+Solo para la base local: las contraseñas son valores de prueba conocidos.
 
 No modifica usuarios existentes; actualiza contraseña y flags si ya existen.
 """
@@ -13,7 +18,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.contrib.auth.hashers import make_password
 from usuarios.models import Rol, Persona, Usuario, Especialidad
-from usuarios.roles import ROLES
+from usuarios.roles import BIOINFORMATICO, GERENTE_MEDICO, ROLES, TRANSPORTISTA
 from pacientes.models import Paciente
 
 
@@ -131,4 +136,31 @@ class Command(BaseCommand):
                 usuario_admin.save(update_fields=["password", "debe_cambiar_contrasena", "id_rol", "id_persona"])
             self.stdout.write(self.style.SUCCESS(f"Administrativo: {usuario_admin.login} ({'creado' if created else 'actualizado'})"))
 
+            # --- 4 a 6. GERENTE MÉDICO, TRANSPORTISTA Y BIOINFORMÁTICO ---
+            for dni, nombre, login, clave, rol in (
+                ("12345682", "Gerente", "gerente_test", "gerente1234", GERENTE_MEDICO),
+                ("12345683", "Transportista", "transportista_test", "transportista1234", TRANSPORTISTA),
+                ("12345684", "Bio", "bio_test", "bio1234", BIOINFORMATICO),
+            ):
+                self._usuario_de_rol(dni=dni, nombre=nombre, login=login, clave=clave,
+                                     rol=Rol.objects.get(nombre=rol))
+
         self.stdout.write(self.style.SUCCESS("Usuarios de prueba cargados correctamente."))
+
+    def _usuario_de_rol(self, *, dni, nombre, login, clave, rol):
+        persona, _ = Persona.objects.get_or_create(
+            dni=dni,
+            defaults={"nombre": nombre, "apellido": "Test", "correo": f"{login}@test.com", "telefono": dni},
+        )
+        usuario, created = Usuario.objects.get_or_create(
+            login=login,
+            defaults={"password": make_password(clave), "id_rol": rol, "id_persona": persona,
+                      "debe_cambiar_contrasena": False},
+        )
+        if not created:
+            usuario.set_password(clave)
+            usuario.debe_cambiar_contrasena = False
+            usuario.id_rol = rol
+            usuario.id_persona = persona
+            usuario.save(update_fields=["password", "debe_cambiar_contrasena", "id_rol", "id_persona"])
+        self.stdout.write(self.style.SUCCESS(f"{rol.nombre}: {usuario.login} ({'creado' if created else 'actualizado'})"))
