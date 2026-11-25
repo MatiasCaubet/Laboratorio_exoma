@@ -79,7 +79,6 @@ export function Cupones() {
     setBuscarPaciente('');
     setMostrarOpciones(false);
     setErrorAsignar(null);
-    setErrorGeneral(null);
     setShowAsignarModal(true);
   };
 
@@ -89,7 +88,6 @@ export function Cupones() {
 
     setEnviando(true);
     setErrorAsignar(null);
-    setErrorGeneral(null);
     try {
       await asignarCuponAPaciente(selectedCupon.codigo, {
         medico_id: String(user?.id_usuario),
@@ -111,7 +109,6 @@ export function Cupones() {
         || e?.message
         || (err instanceof Error ? err.message : 'No se pudo asignar el cupón');
       setErrorAsignar(msg);
-      setErrorGeneral(msg);
     } finally {
       setEnviando(false);
     }
@@ -238,7 +235,7 @@ export function Cupones() {
       </Card>
 
       {showAsignarModal && selectedCupon && (
-        <div className="modal-overlay" onClick={() => { setShowAsignarModal(false); setErrorGeneral(null); }}>
+        <div className="modal-overlay" onClick={() => { setShowAsignarModal(false); }}>
           <div className="modal-content" onClick={e => e.stopPropagation()}>
             <h3>Asignar cupón {selectedCupon.codigo} a paciente</h3>
             <form onSubmit={handleAsignarSubmit}>
@@ -313,7 +310,6 @@ export function Cupones() {
                   setPacienteSeleccionado(null);
                   setBuscarPaciente('');
                   setMostrarOpciones(false);
-                  setErrorGeneral(null);
                 }} disabled={enviando}>Cancelar</Button>
               </div>
             </form>
