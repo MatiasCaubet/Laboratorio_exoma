@@ -12,7 +12,7 @@ from django.utils import timezone
 from config.errores import ErrorDeDominio, ErrorDeIntegracion, PermisoDenegado, RecursoNoEncontrado
 from integraciones import obtener_cliente
 
-from usuarios.roles import ADMINISTRATIVO
+from usuarios.roles import ADMINISTRATIVO, PACIENTE
 from usuarios.services import requiere_rol
 
 from . import queries
@@ -65,3 +65,17 @@ def mis_avisos(*, actor):
         raise PermisoDenegado("Operación no permitida para el rol del usuario.")
     return queries.avisos_de(actor)
 
+
+# ---------------------------------------------------------------- Chatbot de pacientes (ESC-34, S20)
+def consultar_chatbot(*, actor, mensaje: str, conversacion_id: str | None = None) -> dict:
+    """ESC-34 ep. 1–4: el Paciente pregunta, El sistema reenvía al Chatbot y muestra la respuesta.
+
+    Solo el Paciente (Análisis v1.1 §2.9). No se guarda la conversación en el core (zona 23) y no se deriva
+    a una persona (zona 29). Se envía únicamente el texto escrito por el Paciente (contrato §7.2).
+    """
+    from integraciones.chatbot.protocolo import validar_mensaje
+
+    requiere_rol(actor, PACIENTE)
+    validar_mensaje(mensaje)
+    r = obtener_cliente("chatbot").consultar(mensaje, conversacion_id or None)
+    return {"respuesta": r.respuesta, "conversacion_id": r.conversacion_id, "tipo": r.tipo, "simulado": r.simulado}

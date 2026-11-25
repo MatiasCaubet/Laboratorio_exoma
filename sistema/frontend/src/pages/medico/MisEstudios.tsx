@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, SectionHeader, Table, Tag, StatePill, Button, Input, Skeleton } from '@/components/ui';
+import { Card, SectionHeader, Table, StatePill, Button, Input, Skeleton } from '@/components/ui';
 import { useEstudios } from '@/hooks/useEstudios';
 import type { EstudioListOut } from '@/types';
 
@@ -30,7 +30,7 @@ export function MisEstudios() {
     <div>
       <div className="page-header">
         <h1 className="page-title">Estudios de mis pacientes</h1>
-        <p className="page-subtitle">Estado de trazabilidad de cada estudio solicitado, con su informe cuando está disponible. D-15: acceso a estudios propios.</p>
+        <p className="page-subtitle">Estado de cada estudio que solicitaste, con su informe cuando está disponible.</p>
       </div>
 
       {error && <div style={{ color: 'var(--color-danger-text)', padding: '0 20px 12px' }}>{error}</div>}
@@ -70,7 +70,7 @@ export function MisEstudios() {
             ) : (
               <Table<EstudioListOut>
                 columns={[
-                  { key: 'id', header: 'Estudio', render: (e) => `[EST-${String(e.id).padStart(4, '0')}]` },
+                  { key: 'id', header: 'Estudio', render: (e) => `EST-${String(e.id).padStart(4, '0')}` },
                   { key: 'paciente', header: 'Paciente', render: (e) => e.paciente },
                   { key: 'patologias', header: 'Patologías', render: (e) => e.patologias || '—' },
                   {
@@ -96,22 +96,14 @@ export function MisEstudios() {
           </Card>
 
           <Card>
-            <SectionHeader title="Reanálisis" tag={<Tag variant="pend">P-05</Tag>} />
+            <SectionHeader title="Reanálisis" />
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginBottom: '12px' }}>
-              Reanálisis del exoma sin nueva extracción. Actor que lo solicita, cómo se eligen los genes y su precio pendientes.
+              Reanálisis del exoma sin nueva extracción. Todavía no está disponible.
             </p>
             <Button variant="secondary" type="button" disabled>Solicitar reanálisis</Button>
           </Card>
         </main>
 
-        <aside className="card" style={{ flex: '1 1 300px', maxWidth: '380px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <h2 className="sec" style={{ marginBottom: '8px' }}>Flujo de datos de esta pantalla</h2>
-          <div className="fl"><Tag variant="bd" style={{ alignSelf: 'flex-start' }}>1 · BD ⇄ Estudios / Historial</Tag> Lectura de los estudios de los pacientes del médico y del estado vigente de cada uno. Rótulo de acceso: Estudios de mis pacientes (D-15), sin cambio de permisos.</div>
-          <div className="fl"><Tag variant="bd" style={{ alignSelf: 'flex-start' }}>2 · BD ⇄ Informes / Variantes</Tag> Lectura del resultado y de las variantes registradas por el bioinformático.</div>
-          <div className="fl"><Tag variant="out" style={{ alignSelf: 'flex-start' }}>3 · SALIDA → PDF</Tag> Descarga del informe individual en PDF.</div>
-          <div className="fl"><Tag variant="out" style={{ alignSelf: 'flex-start' }}>4 · SALIDA → aviso</Tag> Aviso de informe disponible al médico y al paciente. Canal no definido.</div>
-          <div className="fl"><Tag variant="pend" style={{ alignSelf: 'flex-start' }}>P-03 · P-05 · P-12</Tag> Señal de recepción e inicio en la Facility de secuenciación; iniciador y precio del reanálisis; lista de avisos internos: pendientes.</div>
-        </aside>
       </div>
     </div>
   );

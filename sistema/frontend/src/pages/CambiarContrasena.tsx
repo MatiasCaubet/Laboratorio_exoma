@@ -66,7 +66,7 @@ export function CambiarContrasena() {
           title={isForced ? 'Primer acceso: Cambiar contraseña' : 'Cambiar contraseña'} 
           subtitle={isForced 
             ? 'Debe actualizar su contraseña inicial para continuar. Use una contraseña segura.' 
-            : 'Laboratorio Central · Exoma Clínico'} 
+            : 'GenomIT · Exoma clínico'} 
         />
         {isForced && (
           <div style={{ 

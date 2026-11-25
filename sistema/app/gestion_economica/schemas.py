@@ -136,6 +136,11 @@ class CuponOut(Schema):
     id_paciente: Optional[int] = None
     fecha_creacion: datetime
     fecha_actualizacion: datetime
+    # Detalle para «Ver detalle»: nombre del médico; el del paciente solo para el Médico tratante.
+    medico_nombre: Optional[str] = None
+    paciente_nombre: Optional[str] = None
+    # Estudio del Pago donde se aplicó el cupón (estado «usado»).
+    id_estudio_uso: Optional[int] = None
 
 
 class CuponPageOut(Schema):
@@ -203,9 +208,11 @@ class MPPreferenciaIn(Schema):
 
 
 class MPPreferenciaOut(Schema):
+    """`simulado`: checkout simulado (sin credenciales de Mercado Pago)."""
     preference_id: str
     init_point: str
     sandbox_init_point: str
+    simulado: bool = False
 
 
 class MPWebhookIn(Schema):

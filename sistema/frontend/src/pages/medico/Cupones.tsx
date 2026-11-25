@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Card, SectionHeader, Table, Tag, StatePill, Button } from '@/components/ui';
+import { Card, SectionHeader, Table, Tag, Button } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { useAuth } from '@/hooks/useAuth';
 import { asignarCuponAPaciente } from '@/services/gestionEconomica';
 import type { Cupon } from '@/types';
+import { DetalleCupon, EstadoCupon, VigenciaCupon } from '@/components/cupones/DetalleCupon';
 
 interface Paciente {
   id_paciente: number;
@@ -28,6 +29,7 @@ export function Cupones() {
   const [pacientesCargados, setPacientesCargados] = useState(false);
   const [showAsignarModal, setShowAsignarModal] = useState(false);
   const [selectedCupon, setSelectedCupon] = useState<Cupon | null>(null);
+  const [detalle, setDetalle] = useState<Cupon | null>(null);
   const [pacienteSeleccionado, setPacienteSeleccionado] = useState<PacienteSeleccionado | null>(null);
   const [buscarPaciente, setBuscarPaciente] = useState('');
   const [mostrarOpciones, setMostrarOpciones] = useState(false);
@@ -40,17 +42,20 @@ export function Cupones() {
     if (result) setCupones(result.items);
   }, [listarCuponesMedicoHook]);
 
-  // Precargar todos los pacientes una vez (para dropdown y para mostrar en tabla)
+  // Pacientes de los Estudios del médico (alcance de GET /api/pacientes, P-43), para el buscador y la tabla.
   const cargarTodosPacientes = useCallback(async () => {
     try {
-      const res = await fetch('/api/pacientes', { credentials: 'include' });
+      const res = await fetch('/api/pacientes/', { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
         setTodosPacientes(data.items || data);
-        setPacientesCargados(true);
+      } else {
+        setErrorGeneral(`No se pudieron cargar tus pacientes (${res.status}).`);
       }
     } catch {
-      // Silencioso: el dropdown seguirá funcionando con búsqueda por query si falla
+      setErrorGeneral('No se pudieron cargar tus pacientes.');
+    } finally {
+      setPacientesCargados(true);
     }
   }, []);
 
@@ -133,20 +138,12 @@ export function Cupones() {
     setMostrarOpciones(false);
   };
 
-  const formatearFecha = (fecha: string) => {
-    const d = new Date(fecha);
-    return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  };
-
-  const estaVencido = (fecha: string) => new Date(fecha) < new Date();
-
   // Resolver nombre del paciente para la tabla
   const getPacienteNombre = (cupon: Cupon) => {
-    // El backend devuelve id_paciente en la respuesta del listado
-    const idPaciente = (cupon as Cupon & { id_paciente?: number }).id_paciente;
+    const idPaciente = cupon.id_paciente;
     if (!idPaciente) return '—';
     const p = todosPacientes.find(p => p.id_paciente === idPaciente);
-    if (!p) return `ID: ${idPaciente}`;
+    if (!p) return cupon.paciente_nombre || `Paciente ${idPaciente}`;
     return `${p.nombre ?? ''} ${p.apellido ?? ''}`.trim() + (p.dni ? ` (DNI: ${p.dni})` : '');
   };
 
@@ -158,7 +155,7 @@ export function Cupones() {
     <div>
       <div className="page-header">
         <h1 className="page-title">Cupones</h1>
-        <p className="page-subtitle">Asignación digital de unidades de cupón a pacientes. D-19: reduce disponibilidad del médico.</p>
+        <p className="page-subtitle">Asigná a tus pacientes los cupones de descuento que te entregó el gerente médico. Cada paciente puede recibir un solo cupón.</p>
       </div>
 
       {errorGeneral && (
@@ -188,43 +185,27 @@ export function Cupones() {
       )}
 
       <Card>
-        <SectionHeader title="Cupones asignados por gerente" tag={<Tag variant="bd">1 · BD: cupones del médico</Tag>} />
+        <SectionHeader title="Cupones asignados por gerente" />
         <Table
           columns={[
             { key: 'codigo', header: 'Cupón' },
             { key: 'porcentaje', header: 'Descuento', render: (item) => `${item.porcentaje_descuento}%` },
             { key: 'paciente', header: 'Paciente', render: (item) => getPacienteNombre(item) },
-            { key: 'estudio', header: 'Estudio' },
+            { key: 'estudio', header: 'Aplicado en', render: (item: Cupon) => (item.id_estudio_uso ? <span className="codigo">EST-{item.id_estudio_uso}</span> : '—') },
             {
               key: 'estado',
               header: 'Estado',
-              render: (item: Cupon) => {
-                const variants: Record<string, 'success' | 'default' | 'urgent' | 'muted'> = {
-                  Disponible: 'success',
-                  Medico: 'default',
-                  Paciente: 'urgent',
-                  Usado: 'muted',
-                };
-                const estadoLabel = item.estado.charAt(0).toUpperCase() + item.estado.slice(1);
-                return <StatePill variant={variants[estadoLabel] || 'default'}>{estadoLabel}</StatePill>;
-              },
+              render: (item: Cupon) => <EstadoCupon estado={item.estado} />,
             },
-            { key: 'fecha_vencimiento', header: 'Vigencia', render: (item: Cupon) => (
-              <span style={{ color: estaVencido(item.fecha_vencimiento) ? 'var(--color-error)' : 'var(--color-text)' }}>
-                {formatearFecha(item.fecha_vencimiento)}
-                {estaVencido(item.fecha_vencimiento) && ' <Tag variant="pend">Vencido</Tag>'}
-              </span>
-            )},
+            { key: 'fecha_vencimiento', header: 'Vigencia', render: (item: Cupon) => <VigenciaCupon cupon={item} /> },
             {
               key: 'actions',
               header: 'Acciones',
               render: (item: Cupon) =>
                 item.estado === 'disponible' || item.estado === 'medico' ? (
                   <Button size="sm" variant="primary" onClick={() => handleAsignarClick(item)}>Asignar a paciente</Button>
-                ) : item.estado === 'paciente' ? (
-                  <Button size="sm" variant="secondary">Ver detalle</Button>
                 ) : (
-                  <Tag variant="bd">Usado</Tag>
+                  <Button size="sm" variant="secondary" onClick={() => setDetalle(item)}>Ver detalle</Button>
                 ),
             },
           ]}
@@ -233,6 +214,12 @@ export function Cupones() {
           emptyMessage="No hay cupones asignados"
         />
       </Card>
+
+      <DetalleCupon
+        cupon={detalle}
+        onClose={() => setDetalle(null)}
+        paciente={detalle && detalle.id_paciente ? getPacienteNombre(detalle) : undefined}
+      />
 
       {showAsignarModal && selectedCupon && (
         <div className="modal-overlay" onClick={() => { setShowAsignarModal(false); }}>

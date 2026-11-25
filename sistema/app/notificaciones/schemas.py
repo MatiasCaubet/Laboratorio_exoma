@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Literal
 
-from ninja import Schema
+from ninja import Field, Schema
 
 from estudios.models import Estudio
 
@@ -83,3 +83,17 @@ class AvisoOut(Schema):
     @staticmethod
     def resolve_codigo_estudio(obj):
         return f"EST-{obj.id_estudio_id:04d}" if obj.id_estudio_id else None
+
+
+# ---------------------------------------------------------------- Chatbot de pacientes (ESC-34)
+class ConsultaChatbotIn(Schema):
+    """Solo el texto del Paciente y la conversación en curso: sin datos personales (contrato §7.2)."""
+    mensaje: str = Field(..., min_length=1, max_length=1000)
+    conversacion_id: str | None = Field(None, max_length=200)
+
+
+class RespuestaChatbotOut(Schema):
+    respuesta: str
+    conversacion_id: str | None = None
+    tipo: str  # respuesta | fuera_de_alcance | derivar_medico | sin_informacion (contrato §3)
+    simulado: bool = False

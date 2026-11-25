@@ -12,8 +12,9 @@ description: Guía UX/UI unificada para el frontend del Sistema Core del Laborat
 ## 1. Principios de Diseño Exoma
 
 ### 1.1 Identidad visual (desde tokens.css + prototipos .dc.html)
-- **Paleta base:** Header `#12313A`, Primary `#0F5F63`, BG `#F4F6F5`, Card `#FFFFFF`, Text `#1B2430`, Muted `#4A5563`, Border `#D9DEDC`
-- **Estados:** Info `#EAF0FB`/`#1B4AA6`, Warn `#FFF4CC`/`#6B4F00`, Danger `#FCEEE2`/`#8F3E07`, Success `#F2F8F7`/`#0F5F63`
+- **Marca (DECISIONES D-29, instrucción del usuario del 2026-11-25):** el producto se llama «GenomIT · Exoma clínico». El logo oficial es blanco (`src/assets/logo-genomit-blanco.png`, `alt="GenomIT"`) y solo se usa sobre fondos oscuros (header y panel del login). La doble hélice queda en el favicon y en el encabezado del formulario de login. «Laboratorio central» es término del dominio, no la marca.
+- **Paleta base:** Header `#1B224A`, Primary `#5A3EF8` (hover `#3F25D1`, acento suave `#EEEBFF`), BG `#F4F6F5`, Card `#FFFFFF`, Text `#1B2430`, Muted `#4A5563`, Border `#D9DEDC`. Oscuro: Header `#10142C`, Primary `#A193FF`.
+- **Estados:** Info `#EAF0FB`/`#1B4AA6`, Warn `#FFF4CC`/`#6B4F00`, Danger `#FCEEE2`/`#8F3E07`, Success `#F5F3FF`/`#3F25D1`
 - **Tipografía:** IBM Plex Sans (UI), IBM Plex Mono (datos técnicos, tags, chips)
 - **Espaciado:** Escala 4/8/12/16/20/24/32px (`--space-*`)
 - **Radio:** 4/6/8/999px (`--radius-*`)

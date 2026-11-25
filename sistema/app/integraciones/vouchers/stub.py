@@ -134,6 +134,15 @@ class StubVouchers:
             page_size=por_pagina,
         )
 
+    def listar_asignados_a_pacientes(self) -> List[CuponExterno]:
+        with _lock:
+            return [
+                CuponExterno(codigo=c, porcentaje=d["porcentaje"], estado=d["estado"],
+                             fecha_vencimiento=d["fecha_vencimiento"], gerente_id=d["gerente_id"],
+                             medico_id=d["medico_id"], paciente_id=d["paciente_id"], simulado=True)
+                for c, d in _cupones.items() if d["estado"] == "paciente"
+            ]
+
     def listar_por_medico(self, medico_id: str, pagina: int = 1, por_pagina: int = 20) -> Page:
         with _lock:
             items = [

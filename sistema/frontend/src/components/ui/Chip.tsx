@@ -3,9 +3,11 @@ import type { HTMLAttributes } from 'react';
 interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
   onRemove?: () => void;
   removable?: boolean;
+  /** Texto del botón de quitar para lectores de pantalla (p. ej. «Quitar hepatomegalia»). */
+  etiquetaQuitar?: string;
 }
 
-export function Chip({ children, className = '', onRemove, removable = false, style, ...props }: ChipProps) {
+export function Chip({ children, className = '', onRemove, removable = false, etiquetaQuitar, style, ...props }: ChipProps) {
   return (
     <span className={`chip ${className}`.trim()} style={style} {...props}>
       {children}
@@ -23,7 +25,7 @@ export function Chip({ children, className = '', onRemove, removable = false, st
             color: 'inherit',
             opacity: 0.7,
           }}
-          aria-label="Eliminar"
+          aria-label={etiquetaQuitar ?? 'Eliminar'}
         >
           ×
         </button>

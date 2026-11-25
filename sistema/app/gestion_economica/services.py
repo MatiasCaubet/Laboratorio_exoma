@@ -244,6 +244,13 @@ def crear_cupones_gerencia(actor, payload) -> list:
     if str(actor.id_usuario) != payload.gerente_id:
         raise PermisoDenegado("El gerente solo puede crear cupones para sí mismo.")
 
+    medico_pk = None
+    if getattr(payload, 'medico_id', None):
+        from usuarios.models import Usuario
+        medico_pk = _id_numerico(payload.medico_id)
+        if not medico_pk or not Usuario.objects.filter(pk=medico_pk, id_rol__nombre=MEDICO_TRATANTE).exists():
+            raise RecursoNoEncontrado("El médico tratante indicado no existe.")
+
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
     cupones_externos = cliente.generar_lote(payload.gerente_id, payload.cantidad, payload.porcentaje_descuento)
@@ -264,14 +271,12 @@ def crear_cupones_gerencia(actor, payload) -> list:
             fecha_vencimiento=fecha_venc,
         )
         # Si se indicó médico, asignar el cupón a ese médico (local + API externa)
-        if getattr(payload, 'medico_id', None):
-            from integraciones import obtener_cliente
-            cliente = obtener_cliente("vouchers")
-            resultado = cliente.asignar_a_medico(payload.gerente_id, payload.medico_id, ce.codigo)
+        if medico_pk:
+            resultado = cliente.asignar_a_medico(payload.gerente_id, str(medico_pk), ce.codigo)
             if not resultado.valido:
                 raise ErrorDeDominio(resultado.motivo or "Error al asignar cupón a médico en API externa.")
             cupon.estado = "medico"
-            cupon.id_medico_id = int(payload.medico_id)
+            cupon.id_medico_id = medico_pk
             cupon.save(update_fields=["estado", "id_medico", "fecha_actualizacion"])
         cupones_creados.append(cupon)
 
@@ -294,8 +299,13 @@ def asignar_cupon_a_medico(actor, codigo: str, payload) -> dict:
     # Validar estado y pertenencia
     if cupon.estado != "disponible":
         raise ErrorDeDominio(f"El cupón no está disponible (estado: {cupon.estado}).")
-    if cupon.id_usuario_id != int(payload.gerente_id):
+    if cupon.id_usuario_id != actor.id_usuario:
         raise PermisoDenegado("El cupón no pertenece a este gerente.")
+    # D-19: se asigna a un Médico tratante registrado.
+    from usuarios.models import Usuario
+    medico_pk = _id_numerico(payload.medico_id)
+    if not medico_pk or not Usuario.objects.filter(pk=medico_pk, id_rol__nombre=MEDICO_TRATANTE).exists():
+        raise RecursoNoEncontrado("El médico tratante indicado no existe.")
 
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
@@ -306,10 +316,10 @@ def asignar_cupon_a_medico(actor, codigo: str, payload) -> dict:
 
     # Actualizar local
     cupon.estado = "medico"
-    cupon.id_medico_id = int(payload.medico_id)
+    cupon.id_medico_id = medico_pk
     cupon.save(update_fields=["estado", "id_medico", "fecha_actualizacion"])
 
-    return {"valido": True, "estado_nuevo": "medico"}
+    return {"codigo": codigo, "valido": True, "estado_nuevo": "medico"}
 
 
 @transaction.atomic
@@ -328,25 +338,27 @@ def asignar_cupon_a_paciente(actor, codigo: str, payload) -> dict:
     # Validar estado y pertenencia
     if cupon.estado != "medico":
         raise ErrorDeDominio(f"El cupón no está asignado a médico (estado: {cupon.estado}).")
-    if cupon.id_medico_id != int(payload.medico_id):
+    if cupon.id_medico_id != actor.id_usuario:
         raise PermisoDenegado("El cupón no está asignado a este médico.")
+    # Mismo alcance que GET /api/pacientes: el Médico elige entre los Pacientes de sus Estudios (CT provisorio).
+    from pacientes.services import pacientes_visibles
+    paciente_pk = _id_numerico(payload.paciente_id)
+    if not paciente_pk or not pacientes_visibles(actor).filter(pk=paciente_pk).exists():
+        raise RecursoNoEncontrado("El paciente indicado no existe.")
 
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
     resultado = cliente.asignar_a_paciente(payload.medico_id, payload.paciente_id, codigo)
 
-    if not resultado.valido:
-        # Supabase devuelve 409 cuando el paciente ya tiene cupón en el grupo (incluso usado)
-        if "grupo" in (resultado.motivo or "").lower() or "ya tiene" in (resultado.motivo or "").lower():
-            raise ErrorDeDominio("Este paciente ya tuvo un cupón asignado en el grupo (incluso usado) y no puede recibir otro")
+    if not resultado.valido:  # stub; el cliente HTTP levanta el 409/404 de la API con su mensaje
         raise ErrorDeDominio(resultado.motivo or "Error al asignar cupón a paciente.")
 
     # Actualizar local
     cupon.estado = "paciente"
-    cupon.id_paciente_id = int(payload.paciente_id)
+    cupon.id_paciente_id = paciente_pk
     cupon.save(update_fields=["estado", "id_paciente", "fecha_actualizacion"])
 
-    return {"valido": True, "estado_nuevo": "paciente"}
+    return {"codigo": codigo, "valido": True, "estado_nuevo": "paciente"}
 
 
 def validar_cupon_para_canje(actor, codigo: str, paciente_id: int = None) -> dict:
@@ -384,6 +396,7 @@ def validar_cupon_para_canje(actor, codigo: str, paciente_id: int = None) -> dic
         raise ErrorDeDominio("El cupón ha vencido.")
 
     return {
+        "codigo": codigo,
         "valido": True,
         "porcentaje": cupon.porcentaje_descuento,
         "fecha_vencimiento": cupon.fecha_vencimiento,
@@ -430,7 +443,7 @@ def canjear_cupon(actor, paciente_id: int, codigo: str) -> dict:
     cupon.estado = "usado"
     cupon.save(update_fields=["estado", "fecha_actualizacion"])
 
-    return {"valido": True, "estado_nuevo": "usado"}
+    return {"codigo": codigo, "valido": True, "estado_nuevo": "usado"}
 
 
 def listar_cupones_medico(actor, pagina: int = 1, por_pagina: int = 20):
@@ -466,8 +479,20 @@ def obtener_cupon_asignado_paciente(actor) -> dict:
     except Paciente.DoesNotExist as exc:
         raise PermisoDenegado("Usuario sin perfil de paciente.") from exc
 
+    # La API es la fuente del estado: se sincronizan los cupones asignados a este paciente antes de leer.
+    # Si el módulo no responde, se muestra lo último sincronizado (no bloquea el presupuesto).
+    from integraciones import obtener_cliente
+    from config.errores import ErrorDeIntegracion
+    try:
+        asignados = obtener_cliente("vouchers").listar_asignados_a_pacientes()
+        with transaction.atomic():
+            for ce in asignados:
+                if _id_numerico(ce.paciente_id) == paciente.id_paciente:
+                    _sincronizar_cupon(ce)
+    except ErrorDeIntegracion:
+        pass
+
     # Buscar cupón asignado al paciente en estado 'paciente' y vigente
-    from django.utils import timezone
     cupon = Cupon.objects.filter(
         id_paciente=paciente,
         estado="paciente",
@@ -490,29 +515,63 @@ def obtener_cupon_asignado_paciente(actor) -> dict:
     }
 
 
-def _sincronizar_y_paginar_cupones(page, pagina: int, por_pagina: int, actor) -> schemas.CuponPageOut:
-    """Sincroniza CuponExterno de Supabase con la tabla local Cupon y devuelve CuponPageOut."""
-    cupones_locales = []
-    for ce in page.items:
-        # Supabase puede no devolver fecha_vencimiento o porcentaje; defaults seguros si faltan.
-        porcentaje = ce.porcentaje if ce.porcentaje is not None else Decimal("0")
-        fecha_venc = ce.fecha_vencimiento or (timezone.now() + timedelta(days=30))
-        if timezone.is_naive(fecha_venc):
-            fecha_venc = timezone.make_aware(fecha_venc)
-        cupon, _ = Cupon.objects.update_or_create(
-            codigo=ce.codigo,
-            defaults={
-                "porcentaje_descuento": porcentaje,
-                "estado": ce.estado,
-                "fecha_vencimiento": fecha_venc,
-                "id_usuario": actor,
-            },
-        )
-        cupones_locales.append(cupon)
+def _id_numerico(valor) -> Optional[int]:
+    texto = "" if valor is None else str(valor).strip()
+    return int(texto) if texto.isdigit() else None
 
-    inicio = (pagina - 1) * por_pagina
-    fin = inicio + por_pagina
-    items_paginados = cupones_locales[inicio:fin]
+
+def _sincronizar_cupon(ce, *, gerente_por_defecto=None) -> Optional[Cupon]:
+    """Refleja localmente un cupón del Módulo de cupones (contrato Grupo 4), que es la fuente del estado.
+
+    Los IDs de la API son los IDs internos del core (CT de la fase 08): gerente y médico = id_usuario,
+    paciente = id_paciente. Si el gerente dueño no existe en esta base y no hay uno por defecto, el cupón no se
+    guarda localmente (no se puede satisfacer la FK de quien lo creó).
+    """
+    from usuarios.models import Usuario
+
+    existente = Cupon.objects.select_for_update().filter(codigo=ce.codigo).first()
+    gerente_pk = _id_numerico(ce.gerente_id)
+    gerente = Usuario.objects.filter(pk=gerente_pk).first() if gerente_pk else None
+    gerente = gerente or gerente_por_defecto
+    if existente is None and gerente is None:
+        return None
+    medico_pk = _id_numerico(ce.medico_id)
+    paciente_pk = _id_numerico(ce.paciente_id)
+    valores = {
+        "porcentaje_descuento": ce.porcentaje if ce.porcentaje is not None else Decimal("0"),
+        "estado": ce.estado if ce.estado in dict(Cupon.ESTADO_CHOICES) else (existente.estado if existente else "disponible"),
+        "id_medico": Usuario.objects.filter(pk=medico_pk).first() if medico_pk else None,
+        "id_paciente": Paciente.objects.filter(pk=paciente_pk).first() if paciente_pk else None,
+    }
+    if ce.fecha_vencimiento is not None:
+        valores["fecha_vencimiento"] = ce.fecha_vencimiento
+    if existente is None:
+        return Cupon.objects.create(codigo=ce.codigo, id_usuario=gerente, **valores)
+    if gerente is not None:
+        valores["id_usuario"] = gerente
+    for campo, valor in valores.items():
+        setattr(existente, campo, valor)
+    existente.save()
+    return existente
+
+
+@transaction.atomic
+def _sincronizar_y_paginar_cupones(page, pagina: int, por_pagina: int, actor) -> schemas.CuponPageOut:
+    """La página ya viene paginada por la API (limit/offset): solo se sincroniza y se devuelve tal cual."""
+    gerente_por_defecto = actor if actor.rol == "gerente" else None
+    cupones = [c for c in (_sincronizar_cupon(ce, gerente_por_defecto=gerente_por_defecto) for ce in page.items) if c]
+    ids = [c.pk for c in cupones]
+    # Se recargan con sus relaciones en una sola consulta, conservando el orden de la API.
+    por_id = Cupon.objects.select_related(
+        "id_medico__id_persona", "id_paciente__id_usuario__id_persona", "pago",
+    ).in_bulk(ids)
+    cupones = [por_id[i] for i in ids]
+    # El nombre del Paciente solo se muestra al Médico tratante que le asignó el cupón (sus pacientes).
+    ver_paciente = actor.rol != "gerente"
+
+    def _estudio_uso(c):
+        pago = getattr(c, "pago", None)
+        return pago.id_estudio_id if pago else None
 
     return schemas.CuponPageOut(
         items=[
@@ -527,8 +586,14 @@ def _sincronizar_y_paginar_cupones(page, pagina: int, por_pagina: int, actor) ->
                 "id_paciente": c.id_paciente_id,
                 "fecha_creacion": c.fecha_creacion,
                 "fecha_actualizacion": c.fecha_actualizacion,
+                "medico_nombre": c.id_medico.nombre_completo if c.id_medico_id else None,
+                "paciente_nombre": (
+                    c.id_paciente.id_usuario.nombre_completo
+                    if ver_paciente and c.id_medico_id == actor.pk and c.id_paciente_id else None
+                ),
+                "id_estudio_uso": _estudio_uso(c),
             }
-            for c in items_paginados
+            for c in cupones
         ],
         count=page.count,
         page=pagina,
@@ -602,23 +667,13 @@ def registrar_pago_particular(actor, payload) -> dict:
         if cupon.fecha_vencimiento < timezone.now():
             raise ErrorDeDominio("El cupón ha vencido.")
 
-        # Canjear en integración (paciente_id como string para el stub)
-        cliente_vouchers = obtener_cliente("vouchers")
-        resultado = cliente_vouchers.canjear(str(paciente.id_paciente), payload.cupon_codigo)
-        if not resultado.valido:
-            raise ErrorDeDominio(resultado.motivo or "Error al canjear cupón.")
-
-        # Actualizar cupón local
-        cupon.estado = "usado"
-        cupon.save(update_fields=["estado", "fecha_actualizacion"])
-
         # Calcular descuento
         porcentaje_descuento_aplicado = cupon.porcentaje_descuento
         importe_neto = importe_bruto * (Decimal("1") - porcentaje_descuento_aplicado / Decimal("100"))
 
     # Calcular cuotas y monto por cuota (formato consistente con Mercado Pago)
     cuotas_totales = int(getattr(payload, 'cuotas_totales', 1)) if getattr(payload, 'cuotas_totales', 1) else 1
-    importe_dec = Decimal(importe_bruto)
+    importe_dec = Decimal(importe_neto)
     monto_por_cuota = float((importe_dec / Decimal(cuotas_totales)).quantize(Decimal('0.01'))) if cuotas_totales > 0 else float(importe_dec)
 
     # Crear Pago
@@ -633,6 +688,14 @@ def registrar_pago_particular(actor, payload) -> dict:
     # Invocar primitiva de integridad para RegistroFinanciero (O26)
     from .integridad import _registrar_pago
     _registrar_pago(pago.id_pago)
+
+    if cupon is not None:
+        # Canje en el Módulo de cupones al final: si falla, la transacción revierte el pago local (ESC-60).
+        resultado = cliente_vouchers.canjear(str(paciente.id_paciente), payload.cupon_codigo)
+        if not resultado.valido:
+            raise ErrorDeDominio(resultado.motivo or "Error al canjear cupón.")
+        cupon.estado = "usado"
+        cupon.save(update_fields=["estado", "fecha_actualizacion"])
 
     # Emitir comprobante ARCA de forma idempotente y no bloqueante
     try:

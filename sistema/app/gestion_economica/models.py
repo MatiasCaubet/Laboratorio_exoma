@@ -144,6 +144,9 @@ class MPPreference(Auditable):
         ('rechazado', 'Rechazado'),
     ], default='pendiente')
     mp_payment_id = models.CharField(max_length=100, null=True, blank=True)
+    # external_reference único por preferencia («<id_estudio>:<token>»): el pago identifica sin ambigüedad la
+    # preferencia que se pagó, aunque el Estudio tenga varias (p. ej. con y sin cupón).
+    external_reference = models.CharField(max_length=100, unique=True, null=True, blank=True)
 
     class Meta:
         db_table = 'mp_preference'

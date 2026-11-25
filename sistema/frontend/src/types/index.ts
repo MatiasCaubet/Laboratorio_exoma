@@ -299,6 +299,12 @@ export interface Cupon {
   id_paciente: number | null;
   fecha_creacion: string;
   fecha_actualizacion: string;
+  /** Nombre del médico asignado. */
+  medico_nombre?: string | null;
+  /** Nombre del paciente; solo llega al Médico tratante. */
+  paciente_nombre?: string | null;
+  /** Estudio del Pago donde se aplicó el cupón (estado «usado»). */
+  id_estudio_uso?: number | null;
 }
 
 export interface CuponAsignadoOut {
@@ -643,6 +649,14 @@ export interface ElementoBandeja {
   detalle: string;
   estado: string;
   fecha: string;
+}
+
+/** Respuesta del Chatbot de pacientes (ESC-34; contrato del módulo 8 §3). */
+export interface RespuestaChatbot {
+  respuesta: string;
+  conversacion_id: string | null;
+  tipo: 'respuesta' | 'fuera_de_alcance' | 'derivar_medico' | 'sin_informacion' | string;
+  simulado: boolean;
 }
 
 export interface AvisoInterno {

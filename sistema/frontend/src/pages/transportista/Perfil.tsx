@@ -1,4 +1,4 @@
-import { Card, SectionHeader, Input, PasswordInput, Button, Tag } from '@/components/ui';
+import { Card, SectionHeader, Input, PasswordInput, Button } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useState } from 'react';
 import { validarContrasenaCliente, AYUDA_CONTRASENA } from '@/services/password';
@@ -47,23 +47,22 @@ export function Perfil() {
       <header style={{ padding: '16px', background: 'var(--color-header)', color: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
           <span style={{ fontWeight: 600, fontSize: '0.9375rem' }}>Mis datos</span>
-          <Tag variant="pend">MAQUETA</Tag>
         </div>
-        <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-light)' }}>Transportista · [Provincia]</span>
+        <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-light)' }}>Transportista</span>
       </header>
 
       <Card>
-        <SectionHeader title="Datos personales" tag={<Tag variant="bd">1 · BD: transportista</Tag>} />
+        <SectionHeader title="Datos personales" />
         <div className="grid-2">
-          <Input label="Usuario" defaultValue={user?.login || '[usuario]'} readOnly />
-          <Input label="Nombre completo" defaultValue={user?.nombre_completo || '[Nombre Apellido]'} readOnly />
-          <Input label="Email" type="email" defaultValue={user?.email || '[email]'} readOnly />
-          <Input label="Provincia" defaultValue="[Provincia]" readOnly />
+          <Input label="Usuario" defaultValue={user?.login || '—'} readOnly />
+          <Input label="Nombre completo" defaultValue={user?.nombre_completo || '—'} readOnly />
+          <Input label="Email" type="email" defaultValue={user?.email || '—'} readOnly />
+          <Input label="Provincia" defaultValue="—" readOnly />
         </div>
       </Card>
 
       <Card>
-        <SectionHeader title="Cambiar contraseña" tag={<Tag variant="bd">2 · BD: usuario</Tag>} />
+        <SectionHeader title="Cambiar contraseña" />
         <form onSubmit={handleChangePassword}>
           <PasswordInput
             label="Contraseña actual"
@@ -96,9 +95,6 @@ export function Perfil() {
             Cambiar contraseña
           </Button>
         </form>
-        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '12px' }}>
-          <Tag variant="bd">3 · POST /api/usuarios/cambiar-contrasena</Tag> Requiere sesión activa.
-        </p>
       </Card>
     </div>
   );

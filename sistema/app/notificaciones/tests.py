@@ -114,3 +114,53 @@ class MisAvisosTests(BaseNotificaciones):
 
     def test_sin_sesion_401(self):
         self.assertEqual(self.cliente().get("/api/notificaciones/mis-avisos").status_code, 401)
+
+
+class ChatbotPacientesTests(TestCase):
+    """POST /api/chatbot/ (ESC-34): solo el Paciente; el cliente usa el stub en los tests."""
+
+    def _cliente(self, rol, login):
+        from django.test import Client
+        from config.factories import usuario
+        c = Client()
+        c.force_login(usuario(login, rol))
+        return c
+
+    def test_paciente_consulta_y_recibe_respuesta(self):
+        from usuarios.roles import PACIENTE
+        r = self._cliente(PACIENTE, 'pac-chat').post('/api/chatbot/', {'mensaje': '¿Qué es un exoma?'},
+                                                     content_type='application/json')
+        self.assertEqual(r.status_code, 200)
+        datos = r.json()
+        self.assertTrue(datos['conversacion_id'])
+        self.assertTrue(datos['simulado'])
+        self.assertIn(datos['tipo'], ('respuesta', 'fuera_de_alcance', 'derivar_medico', 'sin_informacion'))
+
+    def test_otros_roles_403(self):
+        from usuarios.roles import ADMINISTRATIVO, GERENTE_MEDICO, MEDICO_TRATANTE
+        for i, rol in enumerate((MEDICO_TRATANTE, ADMINISTRATIVO, GERENTE_MEDICO)):
+            r = self._cliente(rol, f'rol-chat-{i}').post('/api/chatbot/', {'mensaje': 'hola'},
+                                                         content_type='application/json')
+            self.assertEqual(r.status_code, 403, rol)
+
+    def test_sin_sesion_401(self):
+        from django.test import Client
+        r = Client().post('/api/chatbot/', {'mensaje': 'hola'}, content_type='application/json')
+        self.assertEqual(r.status_code, 401)
+
+    def test_mensaje_invalido(self):
+        from usuarios.roles import PACIENTE
+        c = self._cliente(PACIENTE, 'pac-chat-2')
+        self.assertEqual(c.post('/api/chatbot/', {'mensaje': ''}, content_type='application/json').status_code, 422)
+        self.assertEqual(c.post('/api/chatbot/', {'mensaje': 'x' * 1001}, content_type='application/json').status_code, 422)
+        self.assertEqual(c.post('/api/chatbot/', {'mensaje': '   '}, content_type='application/json').status_code, 400)
+
+    def test_chatbot_apagado_devuelve_503_con_detail(self):
+        from unittest.mock import patch
+        from integraciones.chatbot.protocolo import ChatbotApagado
+        from usuarios.roles import PACIENTE
+        with patch('notificaciones.services.obtener_cliente') as fabrica:
+            fabrica.return_value.consultar.side_effect = ChatbotApagado('Apagado por mantenimiento.')
+            r = self._cliente(PACIENTE, 'pac-chat-3').post('/api/chatbot/', {'mensaje': 'hola'},
+                                                           content_type='application/json')
+        self.assertEqual((r.status_code, r.json()['detail']), (503, 'Apagado por mantenimiento.'))

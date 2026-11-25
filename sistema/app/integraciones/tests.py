@@ -14,7 +14,7 @@ import httpx
 from django.test import SimpleTestCase
 from django.utils import timezone
 
-from config.errores import ErrorDeDominio, IntegracionNoDisponible, IntegracionRechazada
+from config.errores import ErrorDeDominio, IntegracionNoDisponible, IntegracionRechazada, RecursoNoEncontrado, TransicionInvalida
 from integraciones import INTEGRACIONES, obtener_cliente
 from integraciones.avisos import stub as avisos_stub
 from integraciones.familiograma.protocolo import PersonaFamiliograma
@@ -392,12 +392,11 @@ class VouchersTests(SimpleTestCase):
         self.assertEqual(resultado.estado_nuevo, "paciente")
 
     def test_http_asignar_a_paciente_409(self):
-        """409 si paciente ya tiene cupón en grupo."""
-        registro = Registro(httpx.Response(409, json={"message": "Paciente ya tiene cupón en el grupo"}))
+        """409 si el paciente ya tuvo cupón en el grupo: error de dominio con el mensaje de la API."""
+        registro = Registro(httpx.Response(409, json={"code": "conflict", "message": "Paciente ya tiene cupón en el grupo"}))
         with entorno("vouchers", modo="http"):
-            resultado = obtener_cliente("vouchers", transport=registro.transport).asignar_a_paciente("medico-1", "paciente-1", "CPN-001")
-        self.assertFalse(resultado.valido)
-        self.assertIn("grupo", resultado.motivo.lower())
+            with self.assertRaisesMessage(TransicionInvalida, "Paciente ya tiene cupón en el grupo"):
+                obtener_cliente("vouchers", transport=registro.transport).asignar_a_paciente("medico-1", "paciente-1", "CPN-001")
 
     def test_http_canjear(self):
         registro = Registro(httpx.Response(200, json=True))
@@ -409,14 +408,31 @@ class VouchersTests(SimpleTestCase):
     def test_http_canjear_409(self):
         registro = Registro(httpx.Response(409, json={"message": "Cupón ya usado"}))
         with entorno("vouchers", modo="http"):
-            resultado = obtener_cliente("vouchers", transport=registro.transport).canjear("paciente-1", "CPN-001")
-        self.assertFalse(resultado.valido)
+            with self.assertRaisesMessage(TransicionInvalida, "Cupón ya usado"):
+                obtener_cliente("vouchers", transport=registro.transport).canjear("paciente-1", "CPN-001")
 
-    def test_http_canjear_409(self):
-        registro = Registro(httpx.Response(409, json={"message": "Cupón ya usado"}))
+    def test_http_errores_de_negocio_con_mensaje_de_la_api(self):
+        """CUPONES-API «Errores de negocio»: 400, 403 (otro gerente) y 404 llegan como errores de dominio."""
+        casos = [(400, ErrorDeDominio, "Cupón vencido"), (403, ErrorDeDominio, "El grupo ya tiene otro gerente"),
+                 (404, RecursoNoEncontrado, "Código inexistente")]
+        for status, exc, mensaje in casos:
+            registro = Registro(httpx.Response(status, json={"code": "x", "message": mensaje}))
+            with entorno("vouchers", modo="http"):
+                with self.assertRaisesMessage(exc, mensaje):
+                    obtener_cliente("vouchers", transport=registro.transport).asignar_a_medico("5", "1", "CPN-001")
+
+    def test_http_listado_lee_campos_reales_y_vencimiento_por_dia(self):
+        """Forma real de GET /cupones: codigo, porcentaje_descuento e IDs; la fecha vence al final del día."""
+        registro = Registro(httpx.Response(200, json={"items": [{
+            "id": "uuid", "codigo": "a551f62e", "estado": "medico", "medico_id": "1", "gerente_id": "5",
+            "paciente_id": None, "fecha_vencimiento": "2026-12-24", "porcentaje_descuento": 10}],
+            "total": 1, "limit": 20, "offset": 0}))
         with entorno("vouchers", modo="http"):
-            resultado = obtener_cliente("vouchers", transport=registro.transport).canjear("paciente-1", "CPN-001")
-        self.assertFalse(resultado.valido)
+            pagina = obtener_cliente("vouchers", transport=registro.transport).listar_por_gerente("5")
+        cupon = pagina.items[0]
+        self.assertEqual((cupon.codigo, cupon.porcentaje, cupon.medico_id, cupon.paciente_id), ("a551f62e", Decimal("10"), "1", None))
+        self.assertEqual((cupon.fecha_vencimiento.hour, cupon.fecha_vencimiento.minute), (23, 59))
+        self.assertEqual(registro.pedidos[0].url.params["gerente_id"], "5")
 
     def test_http_validar_para_canje_fecha_aware(self):
         """validar_para_canje maneja fecha_vencimiento aware (ISO 8601 con Z) y filtra por paciente/código localmente."""
@@ -465,7 +481,7 @@ class VouchersTests(SimpleTestCase):
             self.assertEqual(registro.pedidos[0].url.params.get("limit"), "100")
 
     def test_http_errores_401_404_503(self):
-        for status, exc in [(401, IntegracionNoDisponible), (404, IntegracionRechazada), (503, IntegracionNoDisponible)]:
+        for status, exc in [(401, IntegracionNoDisponible), (404, RecursoNoEncontrado), (503, IntegracionNoDisponible)]:
             registro = Registro(httpx.Response(status, json={"error": "fail"}))
             with entorno("vouchers", modo="http"):
                 with self.assertRaises(exc):
@@ -547,6 +563,46 @@ class ChatbotTests(SimpleTestCase):
         for mensaje in ("   ", "x" * 1001):
             with self.assertRaises(ErrorDeDominio):
                 cliente.consultar(mensaje)
+
+    def test_429_reintenta_una_vez_con_retry_after(self):
+        registro = Registro(httpx.Response(429, headers={"Retry-After": "2"}, json={"detail": "Límite"}),
+                            httpx.Response(200, json={"respuesta": "ok", "conversacion_id": "c1", "tipo": "respuesta"}))
+        with entorno("chatbot", TOKEN="t"), mock.patch("integraciones.chatbot.cliente_http.time.sleep") as dormir:
+            respuesta = obtener_cliente("chatbot", transport=registro.transport).consultar("hola")
+        self.assertEqual(len(registro.pedidos), 2)
+        dormir.assert_called_once_with(2.0)
+        self.assertEqual(respuesta.respuesta, "ok")
+
+    def test_429_repetido_no_reintenta_en_bucle(self):
+        from integraciones.chatbot.protocolo import ChatbotSaturado
+        registro = Registro(httpx.Response(429, headers={"Retry-After": "60"}, json={"detail": "Límite"}))
+        with entorno("chatbot", TOKEN="t"), mock.patch("integraciones.chatbot.cliente_http.time.sleep") as dormir:
+            with self.assertRaises(ChatbotSaturado) as ctx:
+                obtener_cliente("chatbot", transport=registro.transport).consultar("hola")
+        self.assertEqual(len(registro.pedidos), 2)              # pedido original + un único reintento
+        dormir.assert_called_once_with(10.0)                    # espera acotada
+        self.assertEqual(ctx.exception.status_code, 429)
+
+    def test_503_devuelve_el_detail_tal_cual(self):
+        from integraciones.chatbot.protocolo import ChatbotApagado
+        registro = Registro(httpx.Response(503, json={"detail": "El chatbot está apagado por mantenimiento."}))
+        with entorno("chatbot", TOKEN="t"):
+            with self.assertRaises(ChatbotApagado) as ctx:
+                obtener_cliente("chatbot", transport=registro.transport).consultar("hola")
+        self.assertEqual(str(ctx.exception), "El chatbot está apagado por mantenimiento.")
+        self.assertEqual(len(registro.pedidos), 1)
+
+    def test_401_es_error_de_configuracion_generico(self):
+        registro = Registro(httpx.Response(401, json={"detail": "Token inválido"}))
+        with entorno("chatbot", TOKEN="t"):
+            with self.assertRaises(IntegracionNoDisponible):
+                obtener_cliente("chatbot", transport=registro.transport).consultar("hola")
+
+    def test_envia_solo_mensaje_y_conversacion(self):
+        registro = Registro(httpx.Response(200, json={"respuesta": "ok", "conversacion_id": "c9", "tipo": "respuesta"}))
+        with entorno("chatbot", TOKEN="t"):
+            obtener_cliente("chatbot", transport=registro.transport).consultar("¿Y cómo se hereda?", "c9")
+        self.assertEqual(json.loads(registro.pedidos[0].content), {"mensaje": "¿Y cómo se hereda?", "conversacion_id": "c9"})
 
 
 class RecorridosTests(SimpleTestCase):

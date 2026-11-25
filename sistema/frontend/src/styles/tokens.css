@@ -1,5 +1,5 @@
 /* Tokens de diseño del Sistema core (derivados del prototipo .dc.html).
- * Dirección: laboratorio clínico de precisión. Neutros apenas teñidos de petróleo, un acento (petróleo),
+ * Dirección: laboratorio clínico de precisión. Neutros apenas teñidos; marca GenomIT (DECISIONES D-29): header azul marino #1B224A y un acento violeta #5A3EF8,
  * IBM Plex Sans para la interfaz y IBM Plex Mono para códigos y cifras.
  * Temas: claro (por defecto), oscuro ([data-theme="dark"] o sistema), contraste alto, escala de texto,
  * densidad y movimiento reducido. Las preferencias las escribe hooks/usePreferencias en <html>.
@@ -10,23 +10,23 @@
   color-scheme: light;
 
   /* Superficies y texto */
-  --color-header: #12313A;
-  --color-primary: #0F5F63;
-  --color-primary-hover: #0A4245;
+  --color-header: #1B224A;
+  --color-primary: #5A3EF8;
+  --color-primary-hover: #3F25D1;
   --color-bg: #F4F6F5;
   --color-text: #1B2430;
   --color-text-muted: #4A5563;
-  --color-text-light: #C9DEDC;
+  --color-text-light: #CDD0EA;
   --color-border: #D9DEDC;
   --color-border-dark: #7E8897;
-  --color-logo-stroke: #9FD6D2;
+  --color-logo-stroke: #CBC3FF;
   --color-card-bg: #FFFFFF;
   --color-surface-raised: #F7F9F8;
   --color-divider: #ECEFEE;
   --color-table-header-bg: #F7F9F8;
   --color-overlay: rgba(10, 20, 22, 0.42);
-  --color-focus-ring: rgba(15, 95, 99, 0.32);
-  --color-accent-soft: #E1EEED;
+  --color-focus-ring: rgba(90, 62, 248, 0.32);
+  --color-accent-soft: #EEEBFF;
 
   /* Mensajes */
   --color-info-bg: #EAF0FB;
@@ -40,26 +40,26 @@
   --color-danger-text: #8F3E07;
   --color-danger-text-dark: #7A3306;
   --color-error: #B42318;
-  --color-success-bg: #F2F8F7;
-  --color-success-border: #0F5F63;
-  --color-success-text: #0A4245;
+  --color-success-bg: #F5F3FF;
+  --color-success-border: #5A3EF8;
+  --color-success-text: #3F25D1;
 
   /* Estados, controles y navegación */
-  --color-state-pill-bg: #DCEBEA;
-  --color-state-pill-text: #0A4245;
+  --color-state-pill-bg: #E5E0FF;
+  --color-state-pill-text: #3F25D1;
   --color-state-pill-muted-bg: #ECEFEE;
   --color-state-pill-muted-text: #4A5563;
   --color-input-bg: #FFFFFF;
   --color-input-border: #7E8897;  /* 3,6:1 sobre blanco */
   --color-btn-bg: #FFFFFF;
   --color-btn-border: #7E8897;
-  --color-btn-primary-bg: #0F5F63;
-  --color-btn-primary-border: #0F5F63;
+  --color-btn-primary-bg: #5A3EF8;
+  --color-btn-primary-border: #5A3EF8;
   --color-btn-primary-text: #FFFFFF;
   --color-nav-bg: #FFFFFF;
-  --color-nav-hover: #E1EEED;
-  --color-nav-active: #E1EEED;
-  --color-nav-active-text: #0A4245;
+  --color-nav-hover: #EEEBFF;
+  --color-nav-active: #EEEBFF;
+  --color-nav-active-text: #3F25D1;
 
   /* Etiquetas de procedencia del dato (prototipo) */
   --color-tag-api-bg: #EAF0FB;
@@ -83,7 +83,7 @@
   --color-tag-urgent-border: #E3A877;
   --color-tag-urgent-text: #7A3306;
   --color-chip-bg: #E6ECEB;
-  --color-chip-text: #23403F;
+  --color-chip-text: #272B4F;
   --color-urgent-bg: #FCE4D2;
   --color-urgent-text: #7A3306;
   --color-chip-card: #FDF5EE;
@@ -133,23 +133,23 @@
 /* ---------------------------------------------------------------- Tema oscuro */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-header: #0C1517;
-  --color-primary: #5FBDB7;
-  --color-primary-hover: #7FD0CA;
+  --color-header: #10142C;
+  --color-primary: #A193FF;
+  --color-primary-hover: #BCB2FF;
   --color-bg: #111516;
   --color-text: #E8EEED;
   --color-text-muted: #A3B0AE;
-  --color-text-light: #A9C7C4;
+  --color-text-light: #B3B6D6;
   --color-border: #2A3335;
   --color-border-dark: #5C6A6D;
-  --color-logo-stroke: #7FD0CA;
+  --color-logo-stroke: #BCB2FF;
   --color-card-bg: #171C1D;
   --color-surface-raised: #1E2526;
   --color-divider: #232B2C;
   --color-table-header-bg: #1B2122;
   --color-overlay: rgba(0, 0, 0, 0.6);
-  --color-focus-ring: rgba(95, 189, 183, 0.45);
-  --color-accent-soft: #1D3133;
+  --color-focus-ring: rgba(161, 147, 255, 0.45);
+  --color-accent-soft: #25214A;
 
   --color-info-bg: #16223A;
   --color-info-border: #3A5A99;
@@ -162,25 +162,25 @@
   --color-danger-text: #F2B48A;
   --color-danger-text-dark: #F2B48A;
   --color-error: #F97066;
-  --color-success-bg: #152523;
-  --color-success-border: #5FBDB7;
-  --color-success-text: #9FD6D2;
+  --color-success-bg: #1A1836;
+  --color-success-border: #A193FF;
+  --color-success-text: #CBC3FF;
 
-  --color-state-pill-bg: #1D3133;
-  --color-state-pill-text: #9FD6D2;
+  --color-state-pill-bg: #25214A;
+  --color-state-pill-text: #CBC3FF;
   --color-state-pill-muted-bg: #232B2C;
   --color-state-pill-muted-text: #A3B0AE;
   --color-input-bg: #12181A;
   --color-input-border: #6B7A7C;  /* 4:1 sobre --color-input-bg oscuro */
   --color-btn-bg: #1E2526;
   --color-btn-border: #6B7A7C;
-  --color-btn-primary-bg: #5FBDB7;
-  --color-btn-primary-border: #5FBDB7;
-  --color-btn-primary-text: #0B1F21;
+  --color-btn-primary-bg: #A193FF;
+  --color-btn-primary-border: #A193FF;
+  --color-btn-primary-text: #140E3A;
   --color-nav-bg: #171C1D;
   --color-nav-hover: #1E2A2B;
-  --color-nav-active: #1D3133;
-  --color-nav-active-text: #9FD6D2;
+  --color-nav-active: #25214A;
+  --color-nav-active-text: #CBC3FF;
 
   --color-tag-api-bg: #16223A;
   --color-tag-api-border: #3A5A99;
@@ -203,7 +203,7 @@
   --color-tag-urgent-border: #87502A;
   --color-tag-urgent-text: #F2B48A;
   --color-chip-bg: #1E2A2B;
-  --color-chip-text: #CFE3E1;
+  --color-chip-text: #D6D3F0;
   --color-urgent-bg: #33200F;
   --color-urgent-text: #F2B48A;
   --color-chip-card: #221B14;
@@ -219,7 +219,7 @@
   --color-divider: #B9C1BF;
   --color-input-border: #4A5563;
   --color-btn-border: #4A5563;
-  --color-focus-ring: rgba(15, 95, 99, 0.6);
+  --color-focus-ring: rgba(90, 62, 248, 0.6);
 }
 
 :root[data-theme="dark"][data-contraste="alto"] {
@@ -229,7 +229,7 @@
   --color-divider: #4A5759;
   --color-input-border: #8A9A9D;
   --color-btn-border: #8A9A9D;
-  --color-focus-ring: rgba(127, 208, 202, 0.75);
+  --color-focus-ring: rgba(188, 178, 255, 0.75);
 }
 
 /* ---------------------------------------------------------------- Escala, densidad y movimiento */
@@ -308,6 +308,165 @@ code {
 .text-sm { font-size: var(--text-sm); }
 .text-xs { font-size: var(--text-xs); }
 .text-error { color: var(--color-error); }
+
+/* Buscador de síntomas SNOMED (combobox con sugerencias) */
+.buscador-sintomas { display: flex; flex-direction: column; gap: 6px; }
+.buscador-elegidos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.buscador-campo { position: relative; }
+.buscador-lista {
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  margin: 0;
+  list-style: none;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.buscador-opcion { justify-content: space-between; gap: 12px; cursor: pointer; }
+.buscador-opcion.activo { background: var(--color-nav-hover); }
+.buscador-vacio { padding: 10px 12px; font-size: var(--text-sm); color: var(--color-text-muted); }
+.buscador-ayuda { margin: 0; font-size: var(--text-xs); color: var(--color-text-muted); }
+.buscador-ayuda.text-error { color: var(--color-error); }
+.sugerencia-cdss {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-info-border);
+  background: var(--color-info-bg);
+}
+.sugerencia-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sugerencia-lista li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* Chatbot de pacientes (Asistente) */
+.chat-mensaje {
+  max-width: min(680px, 85%);
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-card-bg);
+}
+.chat-mensaje p { margin: 4px 0 0; white-space: pre-wrap; }
+.chat-paciente {
+  align-self: flex-end;
+  background: var(--color-accent-soft);
+  border-color: transparent;
+}
+.chat-asistente { align-self: flex-start; }
+.chat-autor { font-size: var(--text-xs); color: var(--color-text-muted); font-weight: 500; }
+
+/* Burbuja flotante y ventana del chatbot: no modal, se conserva al navegar */
+.chatbot {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+.chatbot-burbuja {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  border: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: var(--color-btn-primary-bg);
+  color: var(--color-btn-primary-text);
+  box-shadow: 0 4px 14px rgba(16, 20, 44, 0.24);
+  transition: transform var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.chatbot-burbuja:hover { background: var(--color-primary-hover); }
+.chatbot-burbuja:active { transform: scale(0.96); }
+.chatbot-punto {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--color-danger-text, #B42318);
+  border: 2px solid var(--color-card-bg);
+}
+.chatbot-panel {
+  width: min(380px, calc(100vw - 32px));
+  height: min(560px, calc(100vh - 120px));
+  display: flex;
+  flex-direction: column;
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(16, 20, 44, 0.18);
+  overflow: hidden;
+  transform-origin: bottom right;
+  animation: chatbot-entrada var(--dur-menu) var(--ease);
+}
+@keyframes chatbot-entrada {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .chatbot-panel { animation: none; } .chatbot-burbuja { transition: none; } }
+.chatbot-encabezado {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 12px 16px;
+  background: var(--color-header);
+  color: #FFFFFF;
+}
+.chatbot-titulo { margin: 0; font-size: var(--text-md); font-weight: 600; }
+.chatbot-subtitulo { margin: 2px 0 0; font-size: var(--text-xs); color: var(--color-text-light); }
+.chatbot-acciones { display: flex; align-items: center; gap: 4px; }
+.chatbot-boton-texto,
+.chatbot-icono {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+  min-height: 36px;
+}
+.chatbot-boton-texto { padding: 0 10px; font-size: var(--text-xs); white-space: nowrap; }
+.chatbot-icono { width: 36px; display: grid; place-items: center; }
+.chatbot-boton-texto:hover,
+.chatbot-icono:hover { background: rgba(255, 255, 255, 0.12); }
+.chatbot-boton-texto:focus-visible,
+.chatbot-icono:focus-visible { outline: 2px solid #FFFFFF; outline-offset: -2px; }
+.chatbot-mensajes {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: var(--color-bg);
+}
+.chatbot-mensajes .chat-mensaje { max-width: 88%; font-size: var(--text-sm); }
+.chatbot-bienvenida { font-size: var(--text-sm); display: flex; flex-direction: column; gap: 8px; }
+.chatbot-bienvenida p { margin: 0; }
+.chatbot-error,
+.chatbot-nota { margin: 0; padding: 8px 16px; font-size: var(--text-xs); }
+.chatbot-error { color: var(--color-error); }
+.chatbot-nota { color: var(--color-text-muted); }
+.chatbot-form { padding: 12px 16px; border-top: 1px solid var(--color-divider); display: flex; flex-direction: column; gap: 8px; }
+.chatbot-entrada { resize: none; min-height: 44px; }
+.chatbot-pie { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.chatbot-contador { font-size: var(--text-xs); color: var(--color-text-muted); }
+.chatbot-aviso { margin: 0; font-size: var(--text-xs); color: var(--color-text-muted); }
+@media (max-width: 480px) {
+  .chatbot { right: 16px; bottom: 16px; }
+  .chatbot-panel { width: calc(100vw - 32px); height: calc(100vh - 104px); }
+}
+
+/* Lista de pares etiqueta–valor para detalles en modales */
+.detalle-lista { display: grid; gap: 8px; margin: 0 0 16px; }
+.detalle-lista > div { display: grid; grid-template-columns: 140px 1fr; gap: 12px; align-items: baseline; }
+.detalle-lista dt { color: var(--color-text-muted); font-size: var(--text-sm); }
+.detalle-lista dd { margin: 0; }
 .text-strong { font-weight: 600; }
 
 .sr-only {
@@ -371,6 +530,17 @@ code {
   display: flex;
   align-items: center;
   gap: var(--space-md);
+}
+
+.header-logo {
+  display: block;
+  height: 32px;
+  width: auto;
+}
+
+.header-producto {
+  padding-left: var(--space-md);
+  border-left: 1px solid rgba(255, 255, 255, 0.24);
 }
 
 .header-title {
@@ -1527,8 +1697,8 @@ tr.fila-seleccionada td {
   display: flex;
   align-items: flex-end;
   padding: 48px;
-  background: #0E2A31;
-  color: #E6F1F0;
+  background: #1B224A;
+  color: #ECEAFB;
 }
 
 .login-secuencias {
@@ -1540,7 +1710,7 @@ tr.fila-seleccionada td {
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 22px;
-  color: rgba(201, 222, 220, 0.16);
+  color: rgba(214, 209, 245, 0.16);
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 70%, transparent);
   mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 70%, transparent);
 }
@@ -1557,7 +1727,7 @@ tr.fila-seleccionada td {
 }
 
 .login-variante {
-  color: #7FD0CA;
+  color: #BCB2FF;
   font-weight: 600;
 }
 
@@ -1576,7 +1746,7 @@ tr.fila-seleccionada td {
 }
 
 .login-trazo {
-  stroke: #7FD0CA;
+  stroke: #BCB2FF;
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-dasharray: 900;
@@ -1585,12 +1755,12 @@ tr.fila-seleccionada td {
 }
 
 .login-trazo-2 {
-  stroke: rgba(127, 208, 202, 0.55);
+  stroke: rgba(188, 178, 255, 0.55);
   animation-delay: 300ms;
 }
 
 .login-peldano {
-  stroke: rgba(201, 222, 220, 0.35);
+  stroke: rgba(214, 209, 245, 0.35);
   stroke-width: 1;
   opacity: 0;
   animation: aparecer 400ms var(--ease) forwards;
@@ -1609,10 +1779,24 @@ tr.fila-seleccionada td {
   max-width: 30rem;
 }
 
+.login-logo {
+  display: block;
+  height: 60px;
+  width: auto;
+  margin-bottom: 20px;
+}
+
+.login-producto {
+  margin: 8px 0 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-primary);
+}
+
 .login-marca {
   margin: 0 0 12px;
   font-size: var(--text-sm);
-  color: #9FD6D2;
+  color: #CBC3FF;
 }
 
 .login-texto h1 {
@@ -1621,13 +1805,13 @@ tr.fila-seleccionada td {
   font-weight: 500;
   line-height: 1.12;
   letter-spacing: -0.02em;
-  color: #F2F7F6;
+  color: #F5F4FF;
 }
 
 .login-patologias {
   margin: 16px 0 0;
   font-size: var(--text-xs);
-  color: rgba(201, 222, 220, 0.7);
+  color: rgba(214, 209, 245, 0.7);
 }
 
 .login-panel {

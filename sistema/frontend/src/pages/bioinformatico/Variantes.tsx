@@ -138,8 +138,8 @@ export function Variantes() {
 
       {enAnalisis && (
         <Card>
-          <SectionHeader title="Variantes informadas por la API bioinformática"
-            tag={pagina?.simulado ? <Tag variant="pend">Datos simulados</Tag> : <Tag variant="api">Apigen</Tag>} />
+          <SectionHeader title="Variantes informadas por gen"
+            tag={pagina?.simulado ? <Tag variant="pend">Datos simulados</Tag> : undefined} />
           <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', marginBottom: '12px', flexWrap: 'wrap' }}>
             <div>
               <label className="lbl" htmlFor="gen">Gen</label>
@@ -155,7 +155,7 @@ export function Variantes() {
               columns={[
                 { key: 'identificador', header: 'Variante' },
                 { key: 'proteina', header: 'Proteína', render: (v) => v.proteina ?? '—' },
-                { key: 'clasificacion', header: 'Clasificación informada', render: (v) => v.clasificacion ?? <Tag variant="pend">Sin clasificación · P-35</Tag> },
+                { key: 'clasificacion', header: 'Clasificación informada', render: (v) => v.clasificacion ?? <Tag variant="pend">Sin clasificación</Tag> },
                 {
                   key: 'accion', header: 'Acción', render: (v) => registradas.has(v.identificador) ? 'Registrada' : (
                     <Button size="sm" variant="primary" type="button" isLoading={registrando === v.identificador}
@@ -167,7 +167,7 @@ export function Variantes() {
               ]}
               data={pagina?.variantes ?? []}
               keyExtractor={(v) => v.identificador}
-              emptyMessage="La API no informa variantes para este gen."
+              emptyMessage="No hay variantes informadas para este gen."
             />
           )}
           {pagina && (pagina.total ?? 0) > TAMANIO && (
@@ -188,11 +188,11 @@ export function Variantes() {
           columns={[
             { key: 'gen', header: 'Gen' },
             { key: 'identificador', header: 'Variante' },
-            { key: 'clasificacion', header: 'Clasificación informada por la API' },
+            { key: 'clasificacion', header: 'Clasificación informada' },
           ]}
           data={detalle.variantes}
           keyExtractor={(v) => String(v.id_variante)}
-          emptyMessage="Sin variantes registradas. El informe puede emitirse igual (ESC-27)."
+          emptyMessage="Sin variantes registradas. Podés emitir el informe igual."
         />
       </Card>
 
@@ -214,12 +214,6 @@ export function Variantes() {
           </Button>
         </Card>
       )}
-
-      <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <Tag variant="pend">P-31</Tag> Hallazgos secundarios encontrados.
-        <Tag variant="pend">P-35</Tag> Clasificación no informada por la API.
-        <Tag variant="pend">Zona 20</Tag> Firma y corrección del informe.
-      </div>
     </div>
   );
 }

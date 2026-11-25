@@ -159,11 +159,6 @@ export function Bandeja() {
           )}
         </Card>
       )}
-
-      <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <Tag variant="pend">P-12</Tag> Lista de avisos internos pendiente; el aviso de datos crudos llega por correo.
-        <Tag variant="pend">Zona 10</Tag> La edad para Pompe urgente se evalúa a la fecha de la consulta.
-      </div>
     </div>
   );
 }

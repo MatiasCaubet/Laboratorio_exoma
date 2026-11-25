@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, StatePill, Tag, Skeleton } from '@/components/ui';
+import { Alert, Button, StatePill, Skeleton } from '@/components/ui';
 import { ApiError } from '@/services/api';
 import { logisticaService } from '@/services/logistica';
 import type { Llegada, OrdenDelDia } from '@/types';
@@ -124,11 +124,6 @@ export function Recorrido() {
           </div>
         </>
       )}
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', alignItems: 'center' }}>
-        <Tag variant="pend">P-26</Tag> Quién arma la Orden del día: pendiente.
-        <Tag variant="pend">P-11</Tag> Optimización del recorrido y mapa: deseable.
-      </div>
     </div>
   );
 }

@@ -123,13 +123,12 @@ export function Presupuestos() {
     <div>
       <div className="page-header">
         <h1 className="page-title">Presupuestos y obras sociales</h1>
-        <p className="page-subtitle">Emisión de presupuestos (USD 500 base + USD 30/gen adicional) y registro de decisión de obra social.</p>
+        <p className="page-subtitle">Emisión de presupuestos (USD 500 hasta cinco genes y USD 30 por cada gen que exceda los cinco) y registro de la decisión de la obra social.</p>
       </div>
 
       <Card>
         <SectionHeader
           title="Pendientes de presupuesto"
-          tag={<Tag variant="bd">1 · BD: estudios en estado Creado</Tag>}
         />
         <Table
           columns={[
@@ -171,7 +170,7 @@ export function Presupuestos() {
               <div className="row"><span>Estudio base (hasta 5 genes)</span><span>USD 500</span></div>
               <div className="row"><span>Genes adicionales: <Input type="number" min={0} value={emitirForm.genes_adicionales} onChange={e => setEmitirForm({ ...emitirForm, genes_adicionales: parseInt(e.target.value) || 0 })} style={{ width: '80px' }} /> × USD 30</span><span>USD {emitirForm.genes_adicionales * 30}</span></div>
               <div className="row">
-                <span>Hallazgos secundarios <Tag variant="pend">P-04</Tag></span>
+                <span>Hallazgos secundarios</span>
                 <span>
                   <label className="checkbox-label">
                     <input type="checkbox" checked={emitirForm.hallazgos_secundarios} onChange={e => setEmitirForm({ ...emitirForm, hallazgos_secundarios: e.target.checked })} />
@@ -189,7 +188,7 @@ export function Presupuestos() {
       ) : null}
 
       <Card>
-        <SectionHeader title="Registro de decisión de obra social" tag={<Tag variant="bd">4 · BD: autorizaciones</Tag>} />
+        <SectionHeader title="Registro de decisión de obra social" />
         <Table
           columns={[
             { key: 'id', header: 'Estudio' },
@@ -241,17 +240,11 @@ export function Presupuestos() {
             </select>
           </div>
         </div>
-        <Input label="Número de afiliado" placeholder="[Nº afiliado]" style={{ maxWidth: '300px', marginBottom: '12px' }} value={autorizacionForm.numero_afiliado} onChange={e => setAutorizacionForm({ ...autorizacionForm, numero_afiliado: e.target.value })} />
+        <Input label="Número de afiliado" placeholder="Número de la credencial" style={{ maxWidth: '300px', marginBottom: '12px' }} value={autorizacionForm.numero_afiliado} onChange={e => setAutorizacionForm({ ...autorizacionForm, numero_afiliado: e.target.value })} />
         <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
           <Button variant="primary" type="button" onClick={() => { setAutorizacionForm({ ...autorizacionForm, resultado: 'Autorizada' }); handleAutorizacionSubmit(); }}>Registrar Autorizada</Button>
           <Button variant="secondary" type="button" onClick={() => { setAutorizacionForm({ ...autorizacionForm, resultado: 'Rechazada' }); handleAutorizacionSubmit(); }}>Registrar Rechazada</Button>
         </div>
-        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-          <Tag variant="api">5 · API ← Módulo de obras sociales</Tag> Catálogo con % de cobertura.
-          <Tag variant="pend">P-06</Tag> Cobertura parcial sin política.
-          <Tag variant="pend">P-07</Tag> Límites/reglas cupones.
-          <Tag variant="pend">P-32</Tag> Alta estudio en módulo OS pendiente.
-        </p>
       </Card>
     </div>
   );

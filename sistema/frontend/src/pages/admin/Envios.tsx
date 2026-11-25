@@ -163,12 +163,6 @@ export function Envios() {
         <Paginador pagina={pagina} total={total} tamanio={TAMANIO_PAGINA} cargando={cargando}
           unidad="sample sets" onCambiar={(n) => { setCargando(true); void cargar(n); }} />
       </Card>
-
-      <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <Tag variant="pend">P-23</Tag> Intervención del Administrativo en la autorización ministerial.
-        <Tag variant="pend">Zona 17</Tag> Rechazo o falla del Ministerio o de FedEx.
-        <Tag variant="pend">P-03</Tag> Señal de recepción e inicio del procesamiento en la Facility.
-      </div>
     </div>
   );
 }

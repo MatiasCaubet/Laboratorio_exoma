@@ -357,6 +357,15 @@ class HttpFacturacionARCA:
         )
 
 
+def importe_cobrado_usd(pago: Pago) -> Decimal:
+    """Importe efectivamente cobrado: el bruto del Pago menos el descuento del Cupón aplicado (ESC-60)."""
+    importe = Decimal(pago.importe)
+    if pago.id_cupon_id:
+        porcentaje = Decimal(pago.id_cupon.porcentaje_descuento)
+        importe = (importe * (Decimal("1") - porcentaje / Decimal("100"))).quantize(Decimal("0.01"))
+    return importe
+
+
 def obtener_facturador_arca():
     modo = os.getenv('ARCA_MODO', 'stub')
     if modo == 'homologacion':
@@ -381,7 +390,8 @@ def emitir_comprobante_pago(pago: Pago) -> ComprobanteARCA:
             tasa = Decimal('1000')
         if tasa <= 0:
             tasa = Decimal('1000')
-        importe_ars = (pago_locked.importe * tasa).quantize(Decimal('0.01'))
+        importe_cobrado = importe_cobrado_usd(pago_locked)
+        importe_ars = (importe_cobrado * tasa).quantize(Decimal('0.01'))
 
         paciente = None
         try:
@@ -436,7 +446,7 @@ def emitir_comprobante_pago(pago: Pago) -> ComprobanteARCA:
 
         if existing:
             existing.estado = estado
-            existing.importe_usd = pago_locked.importe
+            existing.importe_usd = importe_cobrado
             existing.cotizacion_usd = tasa
             existing.importe_ars = importe_ars
             existing.intento_enviado = timezone.now()
@@ -457,7 +467,7 @@ def emitir_comprobante_pago(pago: Pago) -> ComprobanteARCA:
                 'numero_comprobante': numero_comprobante,
                 'cae': cae,
                 'vencimiento_cae': vencimiento_cae,
-                'importe_usd': pago_locked.importe,
+                'importe_usd': importe_cobrado,
                 'cotizacion_usd': tasa,
                 'importe_ars': importe_ars,
                 'estado': estado,

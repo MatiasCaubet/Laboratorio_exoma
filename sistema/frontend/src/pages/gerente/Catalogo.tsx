@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Card, SectionHeader, Tag, StatePill, Button, Input, Label, Skeleton } from '@/components/ui';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Card, SectionHeader, Tag, StatePill, Button, Input, Label, Skeleton } from '@/components/ui';
 import { useEstudios } from '@/hooks/useEstudios';
 import { obtenerSintomasPatologia } from '@/services/estudios';
 import type { PatologiaOut } from '@/types';
@@ -7,6 +7,7 @@ import type { PatologiaOut } from '@/types';
 export function Catalogo() {
   const {
     listarPatologias,
+    listarSintomas,
     configurarSintomasPatologia,
     loading,
     error,
@@ -14,11 +15,16 @@ export function Catalogo() {
   const [patologias, setPatologias] = useState<PatologiaOut[]>([]);
   const [patologiaSeleccionada, setPatologiaSeleccionada] = useState<PatologiaOut | null>(null);
   const [sintomas, setSintomas] = useState<Array<{ codigo: string; nombre: string; tipo: string }>>([]);
-  const [nuevoSintomaCodigo, setNuevoSintomaCodigo] = useState('');
-  const [nuevoSintomaNombre, setNuevoSintomaNombre] = useState('');
+  const [busqueda, setBusqueda] = useState('');
+  const [candidatos, setCandidatos] = useState<Array<{ sctid: string; termino_preferido: string }>>([]);
+  const [buscando, setBuscando] = useState(false);
+  const [busquedaSimulada, setBusquedaSimulada] = useState(false);
+  const [elegido, setElegido] = useState<{ sctid: string; termino_preferido: string } | null>(null);
   const [nuevoSintomaTipo, setNuevoSintomaTipo] = useState<'Cardinal' | 'Secundario'>('Cardinal');
   const [guardandoSintoma, setGuardandoSintoma] = useState(false);
   const [editandoSintoma, setEditandoSintoma] = useState<{ codigo: string; nombre: string; tipo: string } | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const ultimaBusqueda = useRef(0);
 
   useEffect(() => {
     listarPatologias().then((data) => {
@@ -45,43 +51,70 @@ export function Catalogo() {
     setEditandoSintoma(null);
   };
 
+  // Buscador SNOMED (P-33): espera 300 ms tras el último tecleo y descarta respuestas viejas.
+  useEffect(() => {
+    const texto = busqueda.trim();
+    const pedido = ++ultimaBusqueda.current;
+    if (texto.length < 3 || (elegido && elegido.termino_preferido === texto)) {
+      return undefined;
+    }
+    const espera = window.setTimeout(() => {
+      setBuscando(true);
+      listarSintomas(texto, 8)
+        .then((r) => {
+          if (pedido !== ultimaBusqueda.current) return;
+          setCandidatos(r ? r.resultados.map((c) => ({ sctid: c.sctid, termino_preferido: c.termino_preferido })) : []);
+          setBusquedaSimulada(Boolean(r?.simulado));
+        })
+        .finally(() => {
+          if (pedido === ultimaBusqueda.current) setBuscando(false);
+        });
+    }, 300);
+    return () => window.clearTimeout(espera);
+  }, [busqueda, elegido, listarSintomas]);
+
+  const elegirCandidato = (c: { sctid: string; termino_preferido: string }) => {
+    setElegido(c);
+    setBusqueda(c.termino_preferido);
+    setCandidatos([]);
+  };
+
+  const aplicarResultado = (resultado: Array<{ sctid: string; termino_preferido: string; tipo: string }> | null) => {
+    if (!resultado) return false;
+    setSintomas(resultado.map((s) => ({ codigo: s.sctid, nombre: s.termino_preferido, tipo: s.tipo })));
+    return true;
+  };
+
   const manejarAgregarSintoma = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!patologiaSeleccionada) return;
-    if (!nuevoSintomaCodigo.trim() || !nuevoSintomaNombre.trim()) return;
-
-    // Validar que el código SCTID sea numérico
-    if (!/^\d+$/.test(nuevoSintomaCodigo.trim())) {
-      alert('El código SCTID debe ser numérico');
+    if (!patologiaSeleccionada || !elegido) return;
+    setAviso(null);
+    const codigo = elegido.sctid;
+    if (sintomas.some((s) => s.codigo === codigo)) {
+      setAviso(`El síntoma ${elegido.termino_preferido} ya está en el catálogo de esta patología.`);
       return;
     }
+    // El backend reemplaza la configuración completa (un cardinal + secundarios): se arma con los actuales.
+    const cardinalActual = sintomas.find((s) => s.tipo === 'Cardinal')?.codigo ?? '';
+    const secundariosActuales = sintomas.filter((s) => s.tipo === 'Secundario').map((s) => s.codigo);
+    if (nuevoSintomaTipo === 'Secundario' && !cardinalActual) {
+      setAviso('Primero definí el síntoma cardinal de la patología.');
+      return;
+    }
+    const cardinal = nuevoSintomaTipo === 'Cardinal' ? codigo : cardinalActual;
+    // ESC-08/09: el Gerente define o modifica el cardinal; el nuevo reemplaza al anterior (no se reclasifica).
+    const secundarios = nuevoSintomaTipo === 'Secundario' ? [...secundariosActuales, codigo] : secundariosActuales;
 
     setGuardandoSintoma(true);
     try {
-      // El backend reemplaza la configuración completa (un cardinal + secundarios):
-      // se arma a partir de los síntomas actuales para no borrar los existentes.
-      const codigo = nuevoSintomaCodigo.trim();
-      const otros = sintomas.filter((s) => s.codigo !== codigo);
-      const cardinalActual = otros.find((s) => s.tipo === 'Cardinal')?.codigo ?? '';
-      const secundariosActuales = otros.filter((s) => s.tipo === 'Secundario').map((s) => s.codigo);
-      const cardinal = nuevoSintomaTipo === 'Cardinal' ? codigo : cardinalActual;
-      const secundarios = nuevoSintomaTipo === 'Secundario'
-        ? [...secundariosActuales, codigo]
-        // Un nuevo cardinal reemplaza al anterior, que pasa a secundario para no perderlo.
-        : [...secundariosActuales, ...(cardinalActual ? [cardinalActual] : [])];
-
       const resultado = await configurarSintomasPatologia(patologiaSeleccionada.id_patologia, {
         cardinal,
         secundarios,
+        nuevos: [elegido],
       });
-      if (resultado) {
-        setSintomas(resultado.map((s) => ({
-          codigo: s.sctid,
-          nombre: s.termino_preferido,
-          tipo: s.tipo,
-        })));
-        setNuevoSintomaCodigo('');
-        setNuevoSintomaNombre('');
+      if (aplicarResultado(resultado)) {
+        setElegido(null);
+        setBusqueda('');
       }
     } finally {
       setGuardandoSintoma(false);
@@ -90,46 +123,29 @@ export function Catalogo() {
 
   const iniciarEdicion = (sintoma: { codigo: string; nombre: string; tipo: string }) => {
     setEditandoSintoma({ ...sintoma });
-    setNuevoSintomaCodigo(sintoma.codigo);
-    setNuevoSintomaNombre(sintoma.nombre);
     setNuevoSintomaTipo(sintoma.tipo as 'Cardinal' | 'Secundario');
+    setAviso(null);
   };
 
+  // Editar cambia el tipo del síntoma; para reemplazarlo por otro, se quita y se agrega desde SNOMED.
   const manejarActualizarSintoma = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!patologiaSeleccionada || !editandoSintoma) return;
-    if (!nuevoSintomaCodigo.trim() || !nuevoSintomaNombre.trim()) return;
-
-    if (!/^\d+$/.test(nuevoSintomaCodigo.trim())) {
-      alert('El código SCTID debe ser numérico');
+    const codigo = editandoSintoma.codigo;
+    const otros = sintomas.filter((s) => s.codigo !== codigo);
+    const cardinalOtro = otros.find((s) => s.tipo === 'Cardinal')?.codigo ?? '';
+    const secundariosOtros = otros.filter((s) => s.tipo === 'Secundario').map((s) => s.codigo);
+    const cardinal = nuevoSintomaTipo === 'Cardinal' ? codigo : cardinalOtro;
+    // Pasar un secundario a cardinal reemplaza al cardinal anterior, que deja de estar asociado.
+    const secundarios = nuevoSintomaTipo === 'Cardinal' ? secundariosOtros : [...secundariosOtros, codigo];
+    if (!cardinal) {
+      setAviso('La patología necesita un síntoma cardinal.');
       return;
     }
-
     setGuardandoSintoma(true);
     try {
-      // Para editar, se reconfigura la patología reemplazando el síntoma editado por el nuevo valor.
-      const codigo = nuevoSintomaCodigo.trim();
-      const otrosSintomas = sintomas.filter((s) => s.codigo !== editandoSintoma.codigo && s.codigo !== codigo);
-      const otrosCardinales = otrosSintomas.filter((s) => s.tipo === 'Cardinal').map((s) => s.codigo);
-      const otrosSecundarios = otrosSintomas.filter((s) => s.tipo === 'Secundario').map((s) => s.codigo);
-
-      const finalCardinal = nuevoSintomaTipo === 'Cardinal' ? codigo : (otrosCardinales[0] ?? '');
-      const finalSecundarios = nuevoSintomaTipo === 'Secundario' ? [...otrosSecundarios, codigo] : otrosSecundarios;
-
-      const resultado = await configurarSintomasPatologia(patologiaSeleccionada!.id_patologia, {
-        cardinal: finalCardinal,
-        secundarios: finalSecundarios,
-      });
-      if (resultado) {
-        setSintomas(resultado.map((s) => ({
-          codigo: s.sctid,
-          nombre: s.termino_preferido,
-          tipo: s.tipo,
-        })));
-        setEditandoSintoma(null);
-        setNuevoSintomaCodigo('');
-        setNuevoSintomaNombre('');
-      }
+      const resultado = await configurarSintomasPatologia(patologiaSeleccionada.id_patologia, { cardinal, secundarios });
+      if (aplicarResultado(resultado)) setEditandoSintoma(null);
     } finally {
       setGuardandoSintoma(false);
     }
@@ -137,6 +153,11 @@ export function Catalogo() {
 
   const manejarQuitarSintoma = async (codigo: string) => {
     if (!patologiaSeleccionada) return;
+    setAviso(null);
+    if (sintomas.find((s) => s.codigo === codigo)?.tipo === 'Cardinal') {
+      setAviso('La patología necesita un síntoma cardinal: agregá otro como cardinal para reemplazarlo.');
+      return;
+    }
     if (!confirm(`¿Quitar el síntoma ${codigo}?`)) return;
 
     try {
@@ -157,7 +178,7 @@ export function Catalogo() {
         })));
       }
     } catch {
-      alert('Error al quitar el síntoma');
+      setAviso('No se pudo quitar el síntoma.');
     }
   };
 
@@ -165,14 +186,14 @@ export function Catalogo() {
     <div>
       <div className="page-header">
         <h1 className="page-title">Patologías y síntomas</h1>
-        <p className="page-subtitle">Catálogo de síntomas cardinales y secundarios que El sistema usa para validar el alta del paciente. La patología sospechada la informa otra API (P-19), no este catálogo.</p>
+        <p className="page-subtitle">Definí el síntoma cardinal y los síntomas secundarios de cada patología. Con este catálogo se valida el alta del paciente: hace falta un síntoma cardinal o al menos dos secundarios.</p>
       </div>
 
       {error && <div style={{ color: 'var(--color-danger-text)', padding: '0 20px 12px' }}>{error}</div>}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', alignItems: 'flex-start' }}>
         <Card style={{ flex: '1 1 260px' }}>
-          <SectionHeader title="Patologías" tag={<Tag variant="bd">1 · BD: patologías</Tag>} />
+          <SectionHeader title="Patologías" />
           {loading ? (
             <Skeleton etiqueta="Cargando" />
           ) : (
@@ -204,7 +225,6 @@ export function Catalogo() {
                   }}
                 >
                   <span style={{ fontWeight: 600 }}>{p.nombre}</span>
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>{p.id_patologia} síntomas</span>
                 </a>
               ))}
               {patologias.length === 0 && <p style={{ padding: '12px', color: 'var(--color-text-muted)' }}>No hay patologías registradas.</p>}
@@ -213,7 +233,7 @@ export function Catalogo() {
         </Card>
 
         <Card style={{ flex: '3 1 420px', minWidth: 0 }}>
-          <SectionHeader title={patologiaSeleccionada ? `Síntomas asociados a ${patologiaSeleccionada.nombre}` : 'Seleccione una patología'} tag={<Tag variant="bd">2 · BD: síntomas SNOMED por patología</Tag>} />
+          <SectionHeader title={patologiaSeleccionada ? `Síntomas asociados a ${patologiaSeleccionada.nombre}` : 'Seleccione una patología'} />
           <div style={{ overflowX: 'auto' }}>
             <table>
               <thead>
@@ -273,96 +293,69 @@ export function Catalogo() {
               </tbody>
             </table>
           </div>
-          {editandoSintoma ? (
-            <form onSubmit={manejarActualizarSintoma} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', alignItems: 'end', paddingTop: '6px', borderTop: '1px solid var(--color-divider)' }}>
-              <div>
-                <Label>Código SNOMED</Label>
-                <Input
-                  label="Código SNOMED"
-                  placeholder="[código]"
-                  value={nuevoSintomaCodigo}
-                  onChange={(e) => setNuevoSintomaCodigo(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label>Síntoma</Label>
-                <Input
-                  label="Síntoma"
-                  placeholder="[Descripción]"
-                  value={nuevoSintomaNombre}
-                  onChange={(e) => setNuevoSintomaNombre(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label>Tipo</Label>
-                <select
-                  className="in"
-                  value={nuevoSintomaTipo}
-                  onChange={(e) => setNuevoSintomaTipo(e.target.value as 'Cardinal' | 'Secundario')}
-                >
+          {aviso && <Alert variant="warn">{aviso}</Alert>}
+          {patologiaSeleccionada && (editandoSintoma ? (
+            <form onSubmit={manejarActualizarSintoma} className="form-acciones" style={{ paddingTop: 12, borderTop: '1px solid var(--color-divider)' }}>
+              <span>
+                <span className="codigo">{editandoSintoma.codigo}</span> · {editandoSintoma.nombre}
+              </span>
+              <div style={{ minWidth: 160 }}>
+                <Label htmlFor="tipo-edicion">Tipo</Label>
+                <select id="tipo-edicion" className="in" value={nuevoSintomaTipo}
+                  onChange={(e) => setNuevoSintomaTipo(e.target.value as 'Cardinal' | 'Secundario')}>
                   <option value="Cardinal">Cardinal</option>
                   <option value="Secundario">Secundario</option>
                 </select>
               </div>
-              <Button variant="primary" type="submit" disabled={guardandoSintoma || !nuevoSintomaCodigo.trim() || !nuevoSintomaNombre.trim()}>
-                {guardandoSintoma ? 'Guardando…' : 'Actualizar síntoma'}
-              </Button>
-              <Button variant="secondary" type="button" onClick={() => setEditandoSintoma(null)}>Cancelar</Button>
+              <Button variant="primary" type="submit" isLoading={guardandoSintoma}>Guardar tipo</Button>
+              <Button variant="ghost" type="button" onClick={() => setEditandoSintoma(null)}>Cancelar</Button>
             </form>
           ) : (
-            <form onSubmit={manejarAgregarSintoma} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', alignItems: 'end', paddingTop: '6px', borderTop: '1px solid var(--color-divider)' }}>
-              <div>
-                <Label>Código SNOMED</Label>
+            <form onSubmit={manejarAgregarSintoma} style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 2fr) minmax(140px, 1fr) auto', gap: '12px', alignItems: 'end', paddingTop: 12, borderTop: '1px solid var(--color-divider)' }}>
+              <div style={{ position: 'relative' }}>
                 <Input
-                  label="Código SNOMED"
-                  placeholder="[código]"
-                  value={nuevoSintomaCodigo}
-                  onChange={(e) => setNuevoSintomaCodigo(e.target.value)}
+                  label="Buscar síntoma en SNOMED"
+                  placeholder="Escribí al menos 3 letras, p. ej. fiebre"
+                  value={busqueda}
+                  onChange={(e) => {
+                    setBusqueda(e.target.value);
+                    setElegido(null);
+                    if (e.target.value.trim().length < 3) setCandidatos([]);
+                  }}
+                  autoComplete="off"
+                  role="combobox"
+                  aria-expanded={candidatos.length > 0}
+                  aria-controls="candidatos-snomed"
+                  helperText={elegido ? `SCTID ${elegido.sctid}` : buscando ? 'Buscando en SNOMED…' : undefined}
                 />
+                {busquedaSimulada && <Tag variant="api">Resultados de prueba</Tag>}
+                {candidatos.length > 0 && !elegido && (
+                  <ul id="candidatos-snomed" role="listbox" className="menu-panel" style={{ left: 0, right: 0, top: 'calc(100% - 4px)', listStyle: 'none', margin: 0, maxHeight: 280, overflowY: 'auto' }}>
+                    {candidatos.map((c) => (
+                      <li key={c.sctid} role="option" aria-selected={false}>
+                        <button type="button" className="menu-item" onClick={() => elegirCandidato(c)}>
+                          <span style={{ flex: 1 }}>{c.termino_preferido}</span>
+                          <span className="codigo text-muted">{c.sctid}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
               <div>
-                <Label>Síntoma</Label>
-                <Input
-                  label="Síntoma"
-                  placeholder="[Descripción]"
-                  value={nuevoSintomaNombre}
-                  onChange={(e) => setNuevoSintomaNombre(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label>Tipo</Label>
-                <select
-                  className="in"
-                  value={nuevoSintomaTipo}
-                  onChange={(e) => setNuevoSintomaTipo(e.target.value as 'Cardinal' | 'Secundario')}
-                >
+                <Label htmlFor="tipo-nuevo">Tipo</Label>
+                <select id="tipo-nuevo" className="in" value={nuevoSintomaTipo}
+                  onChange={(e) => setNuevoSintomaTipo(e.target.value as 'Cardinal' | 'Secundario')}>
                   <option value="Cardinal">Cardinal</option>
                   <option value="Secundario">Secundario</option>
                 </select>
               </div>
-              <Button variant="primary" type="submit" disabled={guardandoSintoma || !nuevoSintomaCodigo.trim() || !nuevoSintomaNombre.trim()}>
-                {guardandoSintoma ? 'Guardando…' : 'Agregar síntoma'}
+              <Button variant="primary" type="submit" disabled={!elegido} isLoading={guardandoSintoma}>
+                Agregar síntoma
               </Button>
             </form>
-          )}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '12px' }}>
-            <Tag variant="src">3 · FUENTE: gerente médico</Tag>
-            <Tag variant="bd">4 · BD: guarda síntoma</Tag>
-            <Tag variant="out">5 · SALIDA: catálogo para el médico</Tag>
-          </div>
+          ))}
         </Card>
-      </div>
-
-      <div style={{ padding: '12px', borderRadius: '8px', background: 'var(--color-card-bg)', border: '1px solid var(--color-border)', fontSize: 'var(--text-xs)', lineHeight: 1.5, color: 'var(--color-text)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <span style={{ fontWeight: 600, fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>Flujo de datos</span>
-        <span><Tag variant="bd">1</Tag> Lectura de las cinco patologías del alcance.</span>
-        <span><Tag variant="bd">2</Tag> Lectura de los síntomas SNOMED de la patología elegida, con tipo cardinal o secundario. Códigos y denominaciones desde la API SNOMED del equipo (D-09), contrato a definir.</span>
-        <span><Tag variant="src">3</Tag> El gerente médico carga o edita los síntomas.</span>
-        <span><Tag variant="bd">4</Tag> Escritura del catálogo actualizado.</span>
-        <span><Tag variant="out">5</Tag> El catálogo se usa en el alta de paciente para validar un síntoma cardinal o dos secundarios. No es la fuente de la patología sospechada.</span>
-        <span><Tag variant="pend">P-01 · P-09</Tag> Regla para asintomáticos y quién da de alta a los gerentes médicos: pendientes.</span>
-        <span><Tag variant="pend">P-28</Tag> Estrategia CDSS pendiente.</span>
-        <span><Tag variant="pend">P-33</Tag> El catálogo usa SCTID de SNOMED (decisión de fase 07).</span>
       </div>
     </div>
   );

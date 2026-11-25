@@ -111,6 +111,8 @@ export async function setHallazgosSecundarios(payload: SetHallazgosSecundariosPa
 export interface ConfigurarSintomasPatologiaPayload {
   cardinal: string;
   secundarios: string[];
+  /** Síntomas elegidos en SNOMED que todavía no están en el catálogo; el backend los verifica en SNOMED. */
+  nuevos?: Array<{ sctid: string; termino_preferido: string }>;
 }
 
 export async function configurarSintomasPatologia(

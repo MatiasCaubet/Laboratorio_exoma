@@ -623,6 +623,11 @@ class CuponesServicesTests(TestCase):
             resumen_historia_clinica='Test2',
             tipo_sospecha='Clínica',
         )
+        # El Médico asigna cupones a los Pacientes de sus Estudios (mismo alcance que GET /api/pacientes).
+        from estudios.models import Estudio
+        for p in (self.paciente, self.otro_paciente):
+            Estudio.objects.create(id_usuario=self.medico, id_paciente=p, estado=EstadoEstudio.CREADO,
+                                   modalidad_economica='Particular')
 
     def test_crear_cupones_gerencia_persiste_local(self):
         """Crear lote → N filas Cupon en BD con estado=disponible, fecha_vencimiento=now+30d."""
@@ -1394,3 +1399,137 @@ class FlujoAdministrativoPacienteTests(TestCase):
         pres = obtener_presupuesto(self.paciente_user, e.id_estudio)
         self.assertEqual(pres.importe, Decimal("500"))
 
+
+
+class CuponesApiRealTests(TestCase):
+    """Integración con el Módulo de cupones real (forma de GET /cupones de CUPONES-API v2), con un cliente falso."""
+
+    def setUp(self):
+        from unittest.mock import MagicMock
+        from integraciones.vouchers.protocolo import CuponExterno, Page
+        self.CuponExterno, self.Page = CuponExterno, Page
+        self.admin = usuario('admin-api', rol=ADMINISTRATIVO)
+        self.gerente = usuario('gerente-api', rol=GERENTE_MEDICO)
+        self.medico = usuario('medico-api', rol=MEDICO_TRATANTE)
+        self.paciente_user = usuario('paciente-api', rol=PACIENTE)
+        self.e = estudio(estado=EstadoEstudio.POR_PAGAR, medico=self.medico, paciente_usuario=self.paciente_user)
+        from pacientes.models import Paciente
+        self.paciente = Paciente.objects.get(id_usuario=self.paciente_user)
+        self.cliente = MagicMock()
+
+    def _cupon(self, codigo, estado, medico=None, paciente=None):
+        from django.utils import timezone
+        from datetime import timedelta
+        return self.CuponExterno(codigo=codigo, porcentaje=Decimal("10"), estado=estado,
+                                 fecha_vencimiento=timezone.now() + timedelta(days=20),
+                                 gerente_id=str(self.gerente.pk), medico_id=medico, paciente_id=paciente)
+
+    def test_listado_del_medico_no_repagina_ni_cambia_al_gerente(self):
+        from unittest.mock import patch
+        from .services import listar_cupones_medico
+        items = [self._cupon(f"C{i}", "medico", medico=str(self.medico.pk)) for i in range(3)]
+        self.cliente.listar_por_medico.return_value = self.Page(items=items, count=23, page=2, page_size=20)
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            pagina = listar_cupones_medico(self.medico, pagina=2, por_pagina=20)
+        self.assertEqual((len(pagina.items), pagina.count), (3, 23))
+        cupon = Cupon.objects.get(codigo="C0")
+        self.assertEqual((cupon.id_usuario_id, cupon.id_medico_id, cupon.estado), (self.gerente.pk, self.medico.pk, "medico"))
+
+    def test_listado_trae_el_detalle_y_oculta_el_paciente_al_gerente(self):
+        from unittest.mock import patch
+        from .services import listar_cupones_gerente, listar_cupones_medico
+        externo = self._cupon("DET1", "usado", medico=str(self.medico.pk), paciente=str(self.paciente.pk))
+        self.cliente.listar_por_medico.return_value = self.Page(items=[externo], count=1, page=1, page_size=20)
+        self.cliente.listar_por_gerente.return_value = self.Page(items=[externo], count=1, page=1, page_size=20)
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            listar_cupones_medico(self.medico)
+            Pago.objects.create(importe=Decimal('500'), origen='particular_simulado', id_estudio=self.e,
+                                id_cupon=Cupon.objects.get(codigo="DET1"))
+            del_medico = listar_cupones_medico(self.medico).items[0]
+            del_gerente = listar_cupones_gerente(self.gerente).items[0]
+        self.assertEqual(del_medico.medico_nombre, self.medico.nombre_completo)
+        self.assertEqual(del_medico.paciente_nombre, self.paciente_user.nombre_completo)
+        self.assertEqual(del_medico.id_estudio_uso, self.e.id_estudio)
+        self.assertEqual(del_gerente.medico_nombre, self.medico.nombre_completo)
+        self.assertIsNone(del_gerente.paciente_nombre)
+        self.assertEqual(del_gerente.id_estudio_uso, self.e.id_estudio)
+
+    def test_paciente_ve_el_cupon_asignado_en_la_api(self):
+        from unittest.mock import patch
+        from .services import obtener_cupon_asignado_paciente
+        self.cliente.listar_asignados_a_pacientes.return_value = [
+            self._cupon("PAC1", "paciente", medico=str(self.medico.pk), paciente=str(self.paciente.pk)),
+            self._cupon("OTRO", "paciente", medico=str(self.medico.pk), paciente="999"),
+        ]
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            cupon = obtener_cupon_asignado_paciente(self.paciente_user)
+        self.assertEqual(cupon["codigo"], "PAC1")
+        self.assertFalse(Cupon.objects.filter(codigo="OTRO").exists())
+
+    def test_canje_rechazado_revierte_el_pago(self):
+        from unittest.mock import patch
+        from config.errores import TransicionInvalida
+        emitir_presupuesto(self.admin, type('o', (object,), {'id_estudio': self.e.id_estudio,
+                                                             'cantidad_genes_adicionales': 0,
+                                                             'hallazgos_secundarios': False})())
+        Cupon.objects.create(codigo="USADO", porcentaje_descuento=Decimal("20"), id_usuario=self.gerente,
+                             estado="paciente", id_medico=self.medico, id_paciente=self.paciente)
+        self.cliente.canjear.side_effect = TransicionInvalida("Cupón ya usado")
+        payload = type('o', (object,), {'id_estudio': self.e.id_estudio, 'cupon_codigo': "USADO",
+                                        'origen': "particular_simulado", 'cuotas_totales': 2})()
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            with self.assertRaises(TransicionInvalida):
+                registrar_pago_particular(self.paciente_user, payload)
+        self.assertFalse(Pago.objects.filter(id_estudio=self.e).exists())
+        self.assertEqual(Cupon.objects.get(codigo="USADO").estado, "paciente")
+
+    def test_monto_por_cuota_sobre_el_importe_con_descuento(self):
+        from unittest.mock import patch
+        from integraciones.vouchers.protocolo import ValidacionCupon
+        emitir_presupuesto(self.admin, type('o', (object,), {'id_estudio': self.e.id_estudio,
+                                                             'cantidad_genes_adicionales': 0,
+                                                             'hallazgos_secundarios': False})())
+        Cupon.objects.create(codigo="BUENO", porcentaje_descuento=Decimal("20"), id_usuario=self.gerente,
+                             estado="paciente", id_medico=self.medico, id_paciente=self.paciente)
+        self.cliente.canjear.return_value = ValidacionCupon(codigo="BUENO", valido=True, estado_nuevo="usado")
+        payload = type('o', (object,), {'id_estudio': self.e.id_estudio, 'cupon_codigo': "BUENO",
+                                        'origen': "particular_simulado", 'cuotas_totales': 2})()
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            resultado = registrar_pago_particular(self.paciente_user, payload)
+        self.assertEqual(resultado["importe_neto"], Decimal("400"))
+        self.assertEqual(resultado["monto_por_cuota"], 200.0)
+        self.assertEqual(Cupon.objects.get(codigo="BUENO").estado, "usado")
+
+
+class LoteConMedicoValidadoTests(TestCase):
+    """Revisión del 2026-11-25: el médico del lote se valida antes de escribir en el Módulo de cupones."""
+
+    def setUp(self):
+        from unittest.mock import MagicMock
+        self.gerente = usuario('gerente-lote', rol=GERENTE_MEDICO)
+        self.admin = usuario('admin-lote', rol=ADMINISTRATIVO)
+        self.cliente = MagicMock()
+
+    def _payload(self, medico_id):
+        return type('o', (object,), {'gerente_id': str(self.gerente.pk), 'cantidad': 1,
+                                     'porcentaje_descuento': Decimal("10"), 'medico_id': medico_id})()
+
+    def test_medico_invalido_no_llega_a_la_api(self):
+        from unittest.mock import patch
+        from .services import crear_cupones_gerencia
+        for medico_id in ("abc", "99999", str(self.admin.pk)):
+            with patch('integraciones.obtener_cliente', return_value=self.cliente):
+                with self.assertRaises(RecursoNoEncontrado):
+                    crear_cupones_gerencia(self.gerente, self._payload(medico_id))
+        self.cliente.generar_lote.assert_not_called()
+
+
+class FacturaConCuponTests(TestCase):
+    def test_importe_cobrado_descuenta_el_cupon(self):
+        from .services_facturacion import importe_cobrado_usd
+        gerente = usuario('gerente-fac', rol=GERENTE_MEDICO)
+        e = estudio(estado=EstadoEstudio.POR_PAGAR, medico=usuario('medico-fac', rol=MEDICO_TRATANTE),
+                    paciente_usuario=usuario('paciente-fac', rol=PACIENTE))
+        cupon = Cupon.objects.create(codigo="FAC15", porcentaje_descuento=Decimal("15"), id_usuario=gerente, estado="usado")
+        pago = Pago.objects.create(id_estudio=e, importe=Decimal("500"), origen="particular_simulado", id_cupon=cupon)
+        self.assertEqual(importe_cobrado_usd(pago), Decimal("425.00"))

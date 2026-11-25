@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { Alert, Button, Input, PasswordInput } from '@/components/ui';
+import logoGenomit from '@/assets/logo-genomit-blanco.png';
 
 const BASES = 'ACGT';
 const COLUMNAS = 9;
@@ -87,6 +88,7 @@ export function Login() {
         </div>
         <Helice />
         <div className="login-texto">
+          <img className="login-logo" src={logoGenomit} alt="GenomIT" width={124} height={60} />
           <p className="login-marca">Laboratorio central · La Plata</p>
           <h1>Soluciones científicas para desafíos médicos complejos</h1>
         </div>
@@ -100,6 +102,7 @@ export function Login() {
               <path d="M17 3c0 6-10 6-10 12s10 0 10 6" />
               <path d="M9 7h6M9 17h6" />
             </svg>
+            <p className="login-producto">GenomIT · Exoma clínico</p>
             <h2>Iniciar sesión</h2>
             <p className="text-muted">Ingresá con tu usuario del laboratorio</p>
           </div>

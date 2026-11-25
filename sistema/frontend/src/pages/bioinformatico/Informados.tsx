@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, SectionHeader, Table, Tag, Skeleton } from '@/components/ui';
+import { Alert, Button, Card, SectionHeader, Table, Skeleton } from '@/components/ui';
 import { TAMANIO_PAGINA, codigoEstudio, formatearFecha, resultadosService, type FiltrosInformados } from '@/services/resultados';
 import type { EstudioInformado } from '@/types';
 
@@ -108,11 +108,6 @@ export function Informados() {
           <Button variant="primary" type="button" onClick={() => descargar(seleccionado.id_estudio)}>Descargar informe</Button>
         </Card>
       )}
-
-      <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <Tag variant="pend">P-05</Tag> Reanálisis sin nueva extracción: iniciador y costo pendientes.
-        <Tag variant="pend">Zona 20</Tag> Corrección de un informe ya emitido.
-      </div>
     </div>
   );
 }

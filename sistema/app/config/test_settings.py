@@ -10,6 +10,9 @@ for _api in ("SNOMED", "CDSS", "APIGEN", "FAMILIOGRAMA", "VOUCHERS", "OBRAS_SOCI
     os.environ[f"INTEGRACION_{_api}_MODO"] = "stub"
 
 os.environ["MERCADOPAGO_SANDBOX"] = "true"
+# Sin token, Mercado Pago usa el stub aunque el .env local tenga credenciales (se cargan antes de los tests).
+for _var in ("MERCADOPAGO_ACCESS_TOKEN", "MERCADOPAGO_PUBLIC_KEY", "MERCADOPAGO_WEBHOOK_SECRET"):
+    os.environ[_var] = ""
 os.environ["ARCA_MODO"] = "stub"
 
 DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}

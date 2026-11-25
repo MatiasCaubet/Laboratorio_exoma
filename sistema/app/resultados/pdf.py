@@ -11,7 +11,7 @@ def generar_informe_pdf(*, estudio, genes, variantes, resultado: str) -> bytes:
     medico = estudio.id_usuario.id_persona
     patologias = ", ".join(i.id_patologia.nombre for i in estudio.investiga_set.all()) or "-"
     lineas = [
-        "LABORATORIO CENTRAL - EXOMA CLINICO",
+        "GENOMIT - LABORATORIO CENTRAL DE EXOMA CLINICO",
         "Informe individual del estudio de exoma clinico",
         "",
         f"Estudio: EST-{estudio.id_estudio:04d}",

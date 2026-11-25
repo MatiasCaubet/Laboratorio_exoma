@@ -1,4 +1,4 @@
-from ninja import Router
+from ninja import Query, Router
 from ninja.security import django_auth
 from django.http import HttpRequest
 from typing import List, Optional
@@ -73,7 +73,7 @@ def canjear_cupon(request: HttpRequest, codigo: str, payload: schemas.CuponCanje
 
 
 @router.get("/cupones/medico", response=schemas.CuponPageOut)
-def listar_cupones_medico(request: HttpRequest, pagina: int = 1, por_pagina: int = 20):
+def listar_cupones_medico(request: HttpRequest, pagina: int = Query(1, ge=1), por_pagina: int = Query(20, ge=1, le=100)):
     """Lista cupones asignados al médico. Solo MEDICO_TRATANTE."""
     try:
         return services.listar_cupones_medico(request.user, pagina, por_pagina)
@@ -82,7 +82,7 @@ def listar_cupones_medico(request: HttpRequest, pagina: int = 1, por_pagina: int
 
 
 @router.get("/cupones/gerente", response=schemas.CuponPageOut)
-def listar_cupones_gerente(request: HttpRequest, pagina: int = 1, por_pagina: int = 20):
+def listar_cupones_gerente(request: HttpRequest, pagina: int = Query(1, ge=1), por_pagina: int = Query(20, ge=1, le=100)):
     """Lista cupones creados por el gerente. Solo GERENTE_MEDICO."""
     try:
         return services.listar_cupones_gerente(request.user, pagina, por_pagina)
@@ -278,51 +278,28 @@ def webhook_mp(request: HttpRequest):
             raw_body = json.dumps(payload_dict).encode('utf-8')
     signature = request.headers.get('x-signature', '')
     try:
-        procesar_webhook_mp(raw_body, signature)
+        procesar_webhook_mp(raw_body, signature, request.headers.get('x-request-id', ''),
+                            request.GET.get('data.id', ''))
     except ErrorDeDominio:
         # Firma inválida - retornar 200 para que MP no reintente (según especificación)
         pass
     except Exception:
-        pass
+        import logging
+        logging.getLogger('gestion_economica.mp').exception('Error procesando webhook de Mercado Pago')
     return {"received": True}
 
 
 @webhook_router.get("/pagos/mercadopago/retorno")
 def retorno_mp(request: HttpRequest):
-    # Puente público de retorno de Mercado Pago → frontend local
+    """Puente público de retorno de Mercado Pago (cuando las back_urls son https públicas): solo redirige al
+    frontend con los mismos parámetros. No confirma pagos: lo hace el Paciente autenticado con
+    POST /pagos/mercadopago/confirmar-retorno al llegar a la pantalla."""
     from django.conf import settings
     from django.http import HttpResponseRedirect
-    from estudios.models import Estudio
-    # Opcional: confirmar retorno si viene payment_id aprobado
-    payment_id = request.GET.get('payment_id') or request.GET.get('collection_id') or request.GET.get('id')
-    status = request.GET.get('status') or request.GET.get('collection_status') or request.GET.get('mp_status')
-    if payment_id and status and str(status).lower() == 'approved':
-        estudio_id = request.GET.get('estudio')
-        try:
-            if estudio_id:
-                # Usar actor mock para evitar dependencia de sesión/rol en puente público
-                class MockActor:
-                    is_authenticated = True
-                    id_rol = type('obj', (object,), {'nombre': 'Paciente'})()
-                actor = MockActor()
-                payload = {
-                    'payment_id': payment_id,
-                    'status': status,
-                    'external_reference': request.GET.get('external_reference') or estudio_id,
-                    'id_estudio': estudio_id,
-                }
-                from .services_mercadopago import confirmar_retorno_mp
-                try:
-                    confirmar_retorno_mp(actor, payload)
-                except Exception:
-                    pass
-        except Exception:
-            pass
     frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
     base = f'{frontend_url.rstrip("/")}/paciente/presupuesto'
     query_string = request.META.get('QUERY_STRING', '')
-    target_url = f'{base}?{query_string}' if query_string else base
-    return HttpResponseRedirect(target_url)
+    return HttpResponseRedirect(f'{base}?{query_string}' if query_string else base)
 
 
 @router.post("/pagos/mercadopago/confirmar-retorno", response={200: dict})

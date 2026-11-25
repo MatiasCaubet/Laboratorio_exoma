@@ -28,6 +28,7 @@ export function Presupuesto() {
     obtenerPagos,
     crearPreferenciaMP,
     error,
+    clearError,
   } = useGestionEconomica();
 
   const [estudios, setEstudios] = useState<EstudioTurno[]>([]);
@@ -56,6 +57,8 @@ export function Presupuesto() {
   const [tarjetaVencimiento, setTarjetaVencimiento] = useState('');
   const [tarjetaCVV, setTarjetaCVV] = useState('');
   const confirmadoRef = useRef(false);
+  // Resultado de verificar el pago de Mercado Pago al volver del checkout: se informa recién después de verificarlo.
+  const [resultadoMP, setResultadoMP] = useState<{ ok: boolean; mensaje: string } | null>(null);
   const [erroresTarjeta, setErroresTarjeta] = useState<Record<string, string>>({});
   const [cuotasSeleccionadas, setCuotasSeleccionadas] = useState<1 | 3 | 6 | 12>(1);
   const [procesandoTarjeta, setProcesandoTarjeta] = useState(false);
@@ -121,68 +124,69 @@ export function Presupuesto() {
   }, [cargarDatos, estudio.id_estudio]);
 
   useEffect(() => {
-    // Confirmar retorno de Mercado Pago si volvemos con mp_status
-    if (mpStatus === 'success' || mpStatus === 'approved') {
-      // Confirmar retorno de Mercado Pago una sola vez (useRef evita bucles infinitos)
-      if (confirmadoRef.current) return;
+    // Al volver del checkout de Mercado Pago se verifica el pago en el backend (que consulta la API de MP) y se
+    // informa el resultado real. Reintenta solo mientras MP no pueda responder; los rechazos se informan enseguida.
+    if (!(mpStatus === 'success' || mpStatus === 'approved') || confirmadoRef.current) return undefined;
+    confirmadoRef.current = true;
+    let cancelado = false;
+    const MENSAJES: Record<string, string> = {
+      no_aprobado: 'Mercado Pago todavía no aprobó el pago. Si lo completaste, recargá la página en unos minutos.',
+      estudio_ya_pagado: 'Este estudio ya tenía un pago registrado. Comunicate con el laboratorio por el cobro de Mercado Pago.',
+      monto_no_coincide: 'No pudimos asociar el cobro de Mercado Pago a este estudio. Comunicate con el laboratorio.',
+      pago_de_otro_estudio: 'No pudimos asociar el cobro de Mercado Pago a este estudio. Comunicate con el laboratorio.',
+      preferencia_no_encontrada: 'No pudimos asociar el cobro de Mercado Pago a este estudio. Comunicate con el laboratorio.',
+      estado_no_permite_pago: 'El estudio no está en un estado que permita pagar. Comunicate con el laboratorio.',
+    };
+    const sinVerificar = 'No se pudo verificar el pago con Mercado Pago. Recargá la página en unos minutos.';
+    const cuerpo = JSON.stringify({
+      payment_id: searchParams.get('payment_id'),
+      collection_id: searchParams.get('collection_id'),
+      status: mpStatus,
+      external_reference: searchParams.get('external_reference') || String(estudio.id_estudio),
+      id_estudio: estudio.id_estudio,
+    });
 
-      const paymentId = searchParams.get('payment_id');
-      const collectionId = searchParams.get('collection_id');
-      const externalRef = String(estudio.id_estudio);
-      let attempts = 0;
-      const maxAttempts = 8;
-      const intervalMs = 2000;
-
+    const verificar = async () => {
       setConfirmandoPago(true);
-
-      const tryConfirm = async () => {
-        if (pagos.length > 0) {
-          setConfirmandoPago(false);
-          confirmadoRef.current = true;
-          // Limpiar query params de Mercado Pago para no re-procesar al recargar
-          setSearchParams({ estudio: String(estudio.id_estudio) }, { replace: true });
-          return;
-        }
-        if (attempts >= maxAttempts) {
-          setConfirmandoPago(false);
-          confirmadoRef.current = true;
-          setSearchParams({ estudio: String(estudio.id_estudio) }, { replace: true });
-          return;
-        }
-        attempts += 1;
+      let resultado: { ok: boolean; mensaje: string } = { ok: false, mensaje: sinVerificar };
+      for (let intento = 0; intento < 5 && !cancelado; intento += 1) {
         try {
-          await fetch('/api/gestion-economica/pagos/mercadopago/confirmar-retorno', {
+          const res = await fetch('/api/gestion-economica/pagos/mercadopago/confirmar-retorno', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'X-CSRFToken': (document.cookie.match(/csrftoken=([^;]+)/)?.[1] || ''),
             },
             credentials: 'include',
-            body: JSON.stringify({
-              payment_id: paymentId,
-              collection_id: collectionId,
-              status: mpStatus,
-              external_reference: externalRef,
-              id_estudio: estudio.id_estudio,
-            }),
+            body: cuerpo,
           });
+          const datos = await res.json().catch(() => ({}));
+          if (res.ok && datos.ok) {
+            resultado = { ok: true, mensaje: 'Pago confirmado. Ya podés reservar el turno de extracción.' };
+            break;
+          }
+          const detalle = typeof datos.detail === 'string' ? datos.detail : '';
+          if (!res.ok || MENSAJES[detalle]) {
+            resultado = { ok: false, mensaje: MENSAJES[detalle] || detalle || sinVerificar };
+            break;
+          }
         } catch {
-          // Sin red o sin pagos: la lista queda como estaba.
+          // Sin red: se reintenta.
         }
-        await cargarDatos();
-      };
-
-      tryConfirm();
-      const interval = setInterval(() => {
-        tryConfirm();
-      }, intervalMs);
-
-      return () => {
-        clearInterval(interval);
-        setConfirmandoPago(false);
-      };
-    }
-  }, [mpStatus, estudio.id_estudio, cargarDatos, searchParams, setSearchParams, pagos.length]);
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      if (cancelado) return;
+      setResultadoMP(resultado);
+      setConfirmandoPago(false);
+      // Limpiar los parámetros de Mercado Pago para no volver a procesarlos al recargar.
+      setSearchParams({ estudio: String(estudio.id_estudio) }, { replace: true });
+      await cargarDatos();
+    };
+    void verificar();
+    return () => { cancelado = true; };
+    // Se ejecuta una sola vez por retorno (confirmadoRef).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mpStatus]);
 
   useEffect(() => {
     if (mostrarTodosPagos) {
@@ -427,13 +431,12 @@ export function Presupuesto() {
   };
 
   const handleChangeEstudio = (id: number) => {
+    clearError();
+    setResultadoMP(null);
     setEstudio(prev => ({ ...prev, id_estudio: id }));
     setSearchParams({ estudio: String(id) });
   };
 
-  if (error) {
-    return <Alert variant="danger">{error}</Alert>;
-  }
 
 
   return (
@@ -724,6 +727,14 @@ export function Presupuesto() {
         </p>
       </div>
 
+      {/* Un error de una acción se muestra arriba sin reemplazar la pantalla: se puede reintentar o cambiar de estudio. */}
+      {error && (
+        <Alert variant="danger" style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
+          <span>{error}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={clearError}>Cerrar</button>
+        </Alert>
+      )}
+
       {/* Selector de estudios del paciente */}
       {estudios.length > 0 && (
         <div style={{ marginBottom: '24px' }}>
@@ -848,11 +859,12 @@ export function Presupuesto() {
         </div>
       )}
 
-      {mpStatus === 'success' && (
-        <Alert variant="info" style={{ marginBottom: '16px' }}>
-          <strong>Pago recibido</strong>
-          <br />
-          Mercado Pago confirmó el pago. El estudio quedará habilitado una vez se procese la autorización.
+      {confirmandoPago && (mpStatus === 'success' || mpStatus === 'approved') && (
+        <Alert variant="info" style={{ marginBottom: '16px' }}>Verificando el pago con Mercado Pago…</Alert>
+      )}
+      {resultadoMP && (
+        <Alert variant={resultadoMP.ok ? 'success' : 'danger'} style={{ marginBottom: '16px' }}>
+          {resultadoMP.mensaje}
         </Alert>
       )}
       {mpStatus === 'failure' && (

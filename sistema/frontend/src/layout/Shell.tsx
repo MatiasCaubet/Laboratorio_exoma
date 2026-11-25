@@ -2,6 +2,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { BottomNavTransportista } from './BottomNavTransportista';
+import { ChatbotFlotante } from '@/components/chatbot/ChatbotFlotante';
 import { useAuth } from '@/hooks/useAuth';
 import { useState, useEffect } from 'react';
 
@@ -62,6 +63,8 @@ export function Shell() {
         </div>
       )}
       {isTransportista && <BottomNavTransportista />}
+      {/* Chatbot de pacientes (ESC-34): fuera del Outlet, así la conversación sigue al navegar. */}
+      {user?.rol === 'paciente' && !isPublicRoute && <ChatbotFlotante key={user.id_usuario} />}
     </div>
   );
 }

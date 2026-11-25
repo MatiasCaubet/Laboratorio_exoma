@@ -1,4 +1,4 @@
-from ninja import Schema
+from ninja import Field, Schema
 from typing import Optional
 from datetime import date
 
@@ -88,10 +88,18 @@ class SintomaPatologiaOut(Schema):
     tipo: str
 
 
+class SintomaElegidoIn(Schema):
+    """Síntoma elegido en el buscador SNOMED; el backend lo vuelve a verificar en SNOMED (no confía en el término)."""
+    sctid: str = Field(..., min_length=1, max_length=50)
+    termino_preferido: str = Field(..., min_length=3, max_length=255)
+
+
 class ConfigurarSintomasPatologiaIn(Schema):
     """Entrada para configurar síntomas de una Patología (Gerente médico)."""
     cardinal: str
     secundarios: list[str] = []
+    # Síntomas que todavía no están en el catálogo local: se registran tras verificarlos en SNOMED (P-33).
+    nuevos: list[SintomaElegidoIn] = []
 
 
 class CDSSConsultaIn(Schema):

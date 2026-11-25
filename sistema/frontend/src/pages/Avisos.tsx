@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Card, Paginador, SectionHeader, Table, Tag, Skeleton } from '@/components/ui';
+import { Alert, Card, Paginador, SectionHeader, Table, Skeleton } from '@/components/ui';
 import { notificacionesService } from '@/services/notificaciones';
 import { formatearFechaHora } from '@/services/logistica';
 import { TAMANIO_PAGINA } from '@/services/resultados';
@@ -35,7 +35,7 @@ export function Avisos() {
       </div>
       {error && <Alert variant="danger" role="alert">{error}</Alert>}
       <Card>
-        <SectionHeader title={`Avisos recibidos · ${total}`} tag={<Tag variant="pend">P-12</Tag>} />
+        <SectionHeader title={`Avisos recibidos · ${total}`} />
         {cargando ? <Skeleton etiqueta="Cargando" /> : (
           <Table<AvisoInterno>
             columns={[

@@ -164,6 +164,7 @@ def configurar_sintomas_patologia_endpoint(request, id_patologia: int,
         id_patologia=id_patologia,
         cardinal=payload.cardinal,
         secundarios=payload.secundarios,
+        nuevos=payload.nuevos,
     )
     return [
         schemas.SintomaPatologiaOut(

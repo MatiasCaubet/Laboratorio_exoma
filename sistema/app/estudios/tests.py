@@ -100,7 +100,37 @@ class ProxySintomasApiTests(TestCase):
         self.assertEqual(self.get(None, q='fiebre').status_code, 401)
 
     def test_otro_rol_403(self):
-        self.assertEqual(self.get(self.gerente, q='fiebre').status_code, 403)
+        from usuarios.roles import ADMINISTRATIVO
+        self.assertEqual(self.get(usuario('admin-sintomas', ADMINISTRATIVO), q='fiebre').status_code, 403)
+
+    def test_gerente_busca_en_snomed_para_el_catalogo(self):
+        """P-33 (decisión del usuario del 2026-11-25): el Gerente elige los Síntomas del catálogo en SNOMED."""
+        r = self.get(self.gerente, q='fiebre', limite=2)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()['resultados'][0]['sctid'], '386661006')
+
+    def test_gerente_registra_sintoma_confirmado_por_snomed(self):
+        from types import SimpleNamespace
+        from estudios.services import configurar_sintomas_patologia
+        patologia = Patologia.objects.create(nombre='Fabry')
+        existente = Sintoma.objects.create(sctid='777', termino_preferido='Ya catalogado')
+        nuevo = SimpleNamespace(sctid='386661006', termino_preferido='FIEBRE')
+        configurar_sintomas_patologia(actor=self.gerente, id_patologia=patologia.pk, cardinal='386661006',
+                                      secundarios=[existente.pk], nuevos=[nuevo])
+        sintoma = Sintoma.objects.get(pk='386661006')
+        self.assertEqual(sintoma.termino_preferido, 'fiebre')  # se guarda el término de SNOMED, no el del cliente
+        self.assertEqual(SeCaracteriza.objects.filter(id_patologia=patologia).count(), 2)
+
+    def test_sintoma_que_snomed_no_confirma_no_se_guarda(self):
+        from types import SimpleNamespace
+        from estudios.services import configurar_sintomas_patologia
+        patologia = Patologia.objects.create(nombre='Gaucher')
+        falso = SimpleNamespace(sctid='999999999', termino_preferido='fiebre')
+        with self.assertRaises(ErrorDeDominio):
+            configurar_sintomas_patologia(actor=self.gerente, id_patologia=patologia.pk, cardinal='999999999',
+                                          secundarios=[], nuevos=[falso])
+        self.assertFalse(Sintoma.objects.filter(pk='999999999').exists())
+        self.assertFalse(SeCaracteriza.objects.filter(id_patologia=patologia).exists())
 
     def test_consulta_corta_o_limite_invalido_422(self):
         self.assertEqual(self.get(self.medico, q='fi').status_code, 422)

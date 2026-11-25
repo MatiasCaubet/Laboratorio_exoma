@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, SectionHeader, StatePill, Tag, Skeleton } from '@/components/ui';
+import { Alert, Button, Card, SectionHeader, StatePill, Skeleton } from '@/components/ui';
 import { extraccionesService, horaLocal } from '@/services/extracciones';
 import { formatearFechaHora } from '@/services/logistica';
 import { codigoEstudio } from '@/services/resultados';
@@ -72,7 +72,7 @@ function ReservaForm({ estudio, centros, alReservar }: {
       </div>
       <div>
         <span className="lbl">Franjas libres (15 minutos)</span>
-        {centros.length === 0 ? <p style={{ color: 'var(--color-text-muted)' }}>No hay centros de extracción cargados (P-27).</p>
+        {centros.length === 0 ? <p style={{ color: 'var(--color-text-muted)' }}>Todavía no hay centros de extracción disponibles.</p>
           : franjas === null ? <p aria-live="polite">Consultando…</p> : franjas.length === 0 ? (
           <p style={{ color: 'var(--color-text-muted)' }}>No hay franjas libres ese día (fin de semana, feriado o agenda completa).</p>
         ) : (
@@ -183,12 +183,6 @@ export function Turno() {
           )}
         </Card>
       ))}
-
-      <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <Tag variant="pend">P-27</Tag> Mapa de centros: pendiente de las direcciones de los centros.
-        <Tag variant="pend">P-10</Tag> Inasistencias: contador y reinicio a definir.
-        <Tag variant="pend">P-29</Tag> Reserva por el tutor: pendiente.
-      </div>
     </div>
   );
 }

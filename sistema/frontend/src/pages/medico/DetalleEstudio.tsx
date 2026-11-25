@@ -36,7 +36,7 @@ export function DetalleEstudio() {
     <div>
       <div className="page-header">
         <h1 className="page-title">Detalle de estudio</h1>
-        <p className="page-subtitle">Información completa del estudio <strong>[EST-{String(idEstudio).padStart(4, '0')}]</strong>.</p>
+        <p className="page-subtitle">Información completa del estudio <strong>EST-{String(idEstudio).padStart(4, '0')}</strong>.</p>
       </div>
 
       {error && <div style={{ color: 'var(--color-danger-text)', padding: '0 20px 12px' }}>{error}</div>}
@@ -46,7 +46,7 @@ export function DetalleEstudio() {
       ) : estudio ? (
         <>
           <Card>
-            <SectionHeader title="Información general" tag={<Tag variant="bd">1 · BD: estudio</Tag>} />
+            <SectionHeader title="Información general" />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginBottom: '4px' }}>Estado</label>
@@ -76,7 +76,7 @@ export function DetalleEstudio() {
           </Card>
 
           <Card>
-            <SectionHeader title="Patologías incluidas" tag={<Tag variant="bd">2 · BD: patologías del estudio</Tag>} />
+            <SectionHeader title="Patologías incluidas" />
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {estudio.patologias.length > 0 ? (
                 estudio.patologias.map((p, idx) => (
@@ -92,7 +92,7 @@ export function DetalleEstudio() {
           </Card>
 
           <Card>
-            <SectionHeader title="Genes" tag={<Tag variant="bd">3 · BD: genes (obligatorios + adicionales)</Tag>} />
+            <SectionHeader title="Genes" />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginBottom: '4px' }}>Total genes</label>
@@ -114,7 +114,7 @@ export function DetalleEstudio() {
           </Card>
 
           <Card>
-            <SectionHeader title="Hallazgos secundarios" tag={<Tag variant="api">4 · API Bioinformática: hallazgos secundarios</Tag>} />
+            <SectionHeader title="Hallazgos secundarios" />
             <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-md)' }}>
               <input
                 type="checkbox"
@@ -123,10 +123,6 @@ export function DetalleEstudio() {
               />
               {estudio.solicita_hallazgos_secundarios ? 'Solicitado (conjunto completo)' : 'No solicitado'}
             </label>
-            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '8px' }}>
-              <Tag variant="pend">P-04</Tag> Costo pendiente.
-              <Tag variant="pend">P-22</Tag> Versión del catálogo pendiente.
-            </p>
           </Card>
 
           <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>

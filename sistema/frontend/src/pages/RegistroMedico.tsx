@@ -112,7 +112,7 @@ export function RegistroMedico() {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
       <Card style={{ width: '100%', maxWidth: '600px' }}>
-        <SectionHeader title="Registro de Médico tratante" subtitle="Laboratorio Central · Exoma Clínico" />
+        <SectionHeader title="Registro de Médico tratante" subtitle="GenomIT · Exoma clínico" />
         <form onSubmit={handleSubmit}>
           <Input
             label="Matrícula"

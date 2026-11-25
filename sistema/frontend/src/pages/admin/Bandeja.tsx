@@ -77,15 +77,11 @@ export function Bandeja() {
               style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}>
               <span className="sec">{g.nombre}</span>
               <div style={{ fontSize: '2.0rem', fontWeight: 600, margin: '8px 0' }}>{g.cantidad}</div>
-              {g.solo_lectura && <Tag variant="pend">Solo lectura · integración automática</Tag>}
+              {g.solo_lectura && <Tag variant="pend">Solo lectura · se actualiza automáticamente</Tag>}
             </button>
           </Card>
         ))}
       </div>
-
-      <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-        <Tag variant="pend">P-23</Tag> Catálogo de actividades provisorio del proyecto, a confirmar con el PO.
-      </p>
 
       {grupo && (
         <Card>
@@ -142,9 +138,7 @@ export function Bandeja() {
                 ))}
               </div>
               <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '8px' }}>
-                Los estados de la Muestra y del Sample set se registran aparte.{' '}
-                <Tag variant="pend">P-14</Tag> Destinos tras cancelación, inasistencia, logística, remuestreo y
-                reanálisis: a definir.
+                Los estados de la Muestra y del Sample set se registran aparte.
               </p>
             </div>
           )}

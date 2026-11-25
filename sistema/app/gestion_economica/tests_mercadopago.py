@@ -65,7 +65,11 @@ class MercadoPagoPreferenciaTests(TestCase):
         result = crear_preferencia_mp(self.usuario, payload)
 
         self.assertTrue(result.preference_id.startswith('SIM-'))
-        self.assertIn('sandbox.mercadopago', result.init_point)
+        # Checkout simulado (sin credenciales): vuelve a la app como pago aprobado de este estudio.
+        self.assertTrue(result.simulado)
+        self.assertIn('/paciente/presupuesto?estudio=', result.init_point)
+        self.assertIn('mp_status=success', result.init_point)
+        self.assertIn('status=approved', result.init_point)
 
         pref = MPPreference.objects.get(preference_id=result.preference_id)
         self.assertEqual(pref.importe_neto_usd, Decimal('500'))
@@ -103,7 +107,7 @@ class MercadoPagoPreferenciaTests(TestCase):
         finally:
             mp_svc.MP_CUOTAS_MAX = original_max
 
-    def test_obtener_cliente_mp_devuelve_stub_en_sandbox(self):
+    def test_obtener_cliente_mp_devuelve_stub_en_sandbox(self):  # el stub depende de que no haya token
         """obtener_cliente_mp() devuelve StubMercadoPago cuando MERCADOPAGO_SANDBOX=true."""
         cliente = obtener_cliente_mp()
         self.assertIsInstance(cliente, StubMercadoPago)
@@ -114,6 +118,82 @@ class MercadoPagoPreferenciaTests(TestCase):
         """obtener_cliente_mp() devuelve HttpMercadoPago cuando no sandbox y hay token."""
         cliente = obtener_cliente_mp()
         self.assertIsInstance(cliente, HttpMercadoPago)
+
+
+class MercadoPagoValidacionesTests(TestCase):
+    """Reglas del pago con MP: mismas que el pago particular (V04, ESC-12) y pertenencia del Estudio."""
+
+    def setUp(self):
+        self.medico = _crear_usuario_medico('medico_val')
+        self.usuario, self.paciente = _crear_usuario_paciente('paciente_val')
+        self.estudio = Estudio.objects.create(id_usuario=self.medico, id_paciente=self.paciente,
+                                              estado=EstadoEstudio.POR_PAGAR, modalidad_economica='Particular')
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
+
+    def _payload(self, id_estudio):
+        from .schemas import MPPreferenciaIn
+        return MPPreferenciaIn(id_estudio=id_estudio, cuotas=1)
+
+    def test_estudio_ajeno_o_inexistente_404(self):
+        from config.errores import RecursoNoEncontrado
+        from .services_mercadopago import crear_preferencia_mp
+        persona = Persona.objects.create(nombre='otro', apellido='Test', dni='99887766', correo='otro@test.com')
+        otro = Usuario.objects.create_user(login='otro_pac', password='pass', id_persona=persona,
+                                           id_rol=Rol.objects.get_or_create(nombre=ROL_PACIENTE)[0])
+        Paciente.objects.create(id_usuario=otro, fecha_nacimiento=date(1990, 1, 1), resumen_historia_clinica='',
+                                tipo_sospecha='Clínica')
+        with self.assertRaises(RecursoNoEncontrado):
+            crear_preferencia_mp(otro, self._payload(self.estudio.id_estudio))
+        with self.assertRaises(RecursoNoEncontrado):
+            crear_preferencia_mp(self.usuario, self._payload(999999))
+        self.assertFalse(MPPreference.objects.exists())
+
+    def test_sin_presupuesto_no_crea_preferencia(self):
+        from config.errores import RecursoNoEncontrado
+        from .services_mercadopago import crear_preferencia_mp
+        Presupuesto.objects.filter(id_estudio=self.estudio).delete()
+        with self.assertRaises(RecursoNoEncontrado):
+            crear_preferencia_mp(self.usuario, self._payload(self.estudio.id_estudio))
+
+    def test_estudio_ya_pagado(self):
+        from config.errores import TransicionInvalida
+        from .services_mercadopago import crear_preferencia_mp
+        Pago.objects.create(importe=Decimal('500'), origen='particular_simulado', id_estudio=self.estudio)
+        with self.assertRaises(TransicionInvalida):
+            crear_preferencia_mp(self.usuario, self._payload(self.estudio.id_estudio))
+
+    def test_retorno_de_un_estudio_ajeno_404(self):
+        from config.errores import RecursoNoEncontrado
+        from .services_mercadopago import confirmar_retorno_mp
+        persona = Persona.objects.create(nombre='otro2', apellido='Test', dni='11223344', correo='otro2@test.com')
+        otro = Usuario.objects.create_user(login='otro_pac2', password='pass', id_persona=persona,
+                                           id_rol=Rol.objects.get_or_create(nombre=ROL_PACIENTE)[0])
+        Paciente.objects.create(id_usuario=otro, fecha_nacimiento=date(1990, 1, 1), resumen_historia_clinica='',
+                                tipo_sospecha='Clínica')
+        with self.assertRaises(RecursoNoEncontrado):
+            confirmar_retorno_mp(otro, {'payment_id': 'SIM-1', 'id_estudio': self.estudio.id_estudio,
+                                        'external_reference': str(self.estudio.id_estudio)})
+        self.assertFalse(Pago.objects.filter(id_estudio=self.estudio).exists())
+
+    def test_checkout_simulado_de_punta_a_punta(self):
+        from urllib.parse import parse_qs, urlparse
+        from .services_mercadopago import confirmar_retorno_mp, crear_preferencia_mp
+        pref = crear_preferencia_mp(self.usuario, self._payload(self.estudio.id_estudio))
+        q = {k: v[0] for k, v in parse_qs(urlparse(pref.init_point).query).items()}
+        r = confirmar_retorno_mp(self.usuario, {**q, 'id_estudio': self.estudio.id_estudio})
+        self.assertTrue(r['ok'])
+        self.assertTrue(Pago.objects.filter(id_estudio=self.estudio, origen='mercadopago').exists())
+
+    def test_firma_webhook_con_manifiesto_de_mp(self):
+        import hashlib
+        import hmac
+        from unittest.mock import patch
+        from . import services_mercadopago as mp
+        manifiesto = 'id:123456;request-id:req-1;ts:1700000000;'
+        v1 = hmac.new(b'secreto', manifiesto.encode(), hashlib.sha256).hexdigest()
+        with patch.object(mp, 'MP_WEBHOOK_SECRET', 'secreto'), patch.object(mp, 'MERCADOPAGO_SANDBOX', False):
+            self.assertTrue(mp._validar_firma_webhook(b'{}', f'ts=1700000000,v1={v1}', 'req-1', '123456'))
+            self.assertFalse(mp._validar_firma_webhook(b'{}', f'ts=1700000000,v1={v1}', 'req-2', '123456'))
 
 
 class MercadoPagoWebhookTests(TestCase):
@@ -142,6 +222,16 @@ class MercadoPagoWebhookTests(TestCase):
             cotizacion_usd_ars=Decimal('1000'),
             estado='pendiente',
         )
+        self._cliente_mp_simulado()
+
+    def _cliente_mp_simulado(self, status='approved'):
+        """Como la API real: consultar_pago devuelve el external_reference (id del Estudio)."""
+        fake = MagicMock()
+        fake.consultar_pago.return_value = {'status': status, 'id': 'PAY', 'installments': 1,
+                                            'external_reference': str(self.estudio.id_estudio)}
+        parche = patch('gestion_economica.services_mercadopago.obtener_cliente_mp', return_value=fake)
+        parche.start()
+        self.addCleanup(parche.stop)
 
     def _webhook_payload(self, payment_id='PAY-456', status='approved'):
         return {
@@ -208,7 +298,8 @@ class MercadoPagoWebhookTests(TestCase):
         # Mock HttpMercadoPago.consultar_pago para devolver rejected
         with patch('gestion_economica.services_mercadopago.obtener_cliente_mp') as mock_cliente:
             mock = MagicMock()
-            mock.consultar_pago.return_value = {'status': 'rejected', 'id': 'PAY-REJ'}
+            mock.consultar_pago.return_value = {'status': 'rejected', 'id': 'PAY-REJ',
+                                                'external_reference': str(self.estudio.id_estudio)}
             mock_cliente.return_value = mock
 
             payload = self._webhook_payload_bytes(preference_id=self.pref.preference_id, payment_id='PAY-REJ')
@@ -247,6 +338,145 @@ class MercadoPagoWebhookTests(TestCase):
         self.assertEqual(cupon.estado, 'usado')
 
 
+class MercadoPagoSeguridadRetornoWebhookTests(TestCase):
+    """Revisión del 2026-11-25: pertenencia y pago único en retorno y webhook; firma exigida; puente sin efecto."""
+
+    def setUp(self):
+        self.medico = _crear_usuario_medico('medico_seg')
+        self.usuario, self.paciente = _crear_usuario_paciente('paciente_seg')
+        self.estudio = Estudio.objects.create(id_usuario=self.medico, id_paciente=self.paciente,
+                                              estado=EstadoEstudio.POR_PAGAR, modalidad_economica='Particular')
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
+        self.pref = MPPreference.objects.create(
+            id_estudio=self.estudio, preference_id='PREF-SEG', init_point='https://example.com', cuotas=1,
+            importe_neto_usd=Decimal('500'), importe_neto_ars=Decimal('500000'),
+            cotizacion_usd_ars=Decimal('1000'), estado='pendiente')
+        fake = MagicMock()
+        fake.consultar_pago.return_value = {'status': 'approved', 'id': 'PAY-SEG', 'installments': 1,
+                                            'external_reference': str(self.estudio.id_estudio)}
+        parche = patch('gestion_economica.services_mercadopago.obtener_cliente_mp', return_value=fake)
+        parche.start()
+        self.addCleanup(parche.stop)
+
+    def _otro_paciente(self):
+        persona = Persona.objects.create(nombre='ajeno', apellido='Test', dni='55667788', correo='ajeno@test.com')
+        otro = Usuario.objects.create_user(login='ajeno_seg', password='pass', id_persona=persona,
+                                           id_rol=Rol.objects.get_or_create(nombre=ROL_PACIENTE)[0])
+        Paciente.objects.create(id_usuario=otro, fecha_nacimiento=date(1990, 1, 1), resumen_historia_clinica='',
+                                tipo_sospecha='Clínica')
+        return otro
+
+    def _webhook(self, evento='EVT-SEG'):
+        import json
+        return json.dumps({'id': evento, 'type': 'payment', 'data': {'id': 'PAY-SEG'}}).encode('utf-8')
+
+    def test_retorno_sin_id_estudio_con_referencia_ajena_404(self):
+        from config.errores import RecursoNoEncontrado
+        from gestion_economica.services_mercadopago import confirmar_retorno_mp
+        with self.assertRaises(RecursoNoEncontrado):
+            confirmar_retorno_mp(self._otro_paciente(), {'payment_id': 'PAY-SEG',
+                                                         'external_reference': str(self.estudio.id_estudio)})
+        self.assertFalse(Pago.objects.filter(id_estudio=self.estudio).exists())
+
+    def test_retorno_con_pago_previo_de_otro_origen_no_duplica(self):
+        from gestion_economica.services_mercadopago import confirmar_retorno_mp
+        Pago.objects.create(importe=Decimal('500'), origen='particular_tarjeta', id_estudio=self.estudio)
+        r = confirmar_retorno_mp(self.usuario, {'payment_id': 'PAY-SEG', 'id_estudio': self.estudio.id_estudio,
+                                                'external_reference': str(self.estudio.id_estudio)})
+        self.assertEqual(r, {'ok': False, 'detail': 'estudio_ya_pagado'})
+        self.assertEqual(Pago.objects.filter(id_estudio=self.estudio).count(), 1)
+
+    def test_webhook_con_pago_previo_de_otro_origen_no_duplica(self):
+        Pago.objects.create(importe=Decimal('500'), origen='particular_simulado', id_estudio=self.estudio)
+        procesar_webhook_mp(self._webhook())
+        self.assertEqual(Pago.objects.filter(id_estudio=self.estudio).count(), 1)
+        self.pref.refresh_from_db()
+        self.assertEqual(self.pref.estado, 'rechazado')
+
+    def test_firma_invalida_con_secret_no_crea_pago_aunque_token_app_usr(self):
+        import hashlib
+        import hmac
+        from gestion_economica import services_mercadopago as mp
+        with patch.object(mp, 'MP_WEBHOOK_SECRET', 'secreto'), patch.object(mp, 'MP_ACCESS_TOKEN', 'APP_USR-x'),                 patch.object(mp, 'MERCADOPAGO_SANDBOX', True):
+            with self.assertRaises(ErrorDeDominio):
+                procesar_webhook_mp(self._webhook(), 'ts=1,v1=deadbeef', 'req-1', 'PAY-SEG')
+            self.assertFalse(Pago.objects.filter(id_estudio=self.estudio).exists())
+            v1 = hmac.new(b'secreto', b'id:PAY-SEG;request-id:req-1;ts:1;', hashlib.sha256).hexdigest()
+            procesar_webhook_mp(self._webhook('EVT-OK'), f'ts=1,v1={v1}', 'req-1', 'PAY-SEG')
+        self.assertTrue(Pago.objects.filter(id_estudio=self.estudio, origen='mercadopago').exists())
+
+    def test_webhook_no_toma_la_referencia_del_cuerpo(self):
+        import json
+        from gestion_economica import services_mercadopago as mp
+        sin_ref = MagicMock()
+        sin_ref.consultar_pago.return_value = {'status': 'approved', 'id': 'PAY-X'}
+        cuerpo = json.dumps({'id': 'EVT-X', 'data': {'id': 'PAY-X', 'external_reference': str(self.estudio.id_estudio)}})
+        with patch.object(mp, 'obtener_cliente_mp', return_value=sin_ref):
+            procesar_webhook_mp(cuerpo.encode('utf-8'))
+        self.assertFalse(Pago.objects.filter(id_estudio=self.estudio).exists())
+
+    def test_puente_publico_solo_redirige(self):
+        from django.test import Client
+        r = Client().get(f'/api/gestion-economica/pagos/mercadopago/retorno?estudio={self.estudio.id_estudio}'
+                         '&payment_id=PAY-SEG&status=approved')
+        self.assertEqual(r.status_code, 302)
+        self.assertIn('/paciente/presupuesto?', r['Location'])
+        self.assertFalse(Pago.objects.filter(id_estudio=self.estudio).exists())
+
+
+class MercadoPagoVariasPreferenciasTests(TestCase):
+    """Revisión de calidad del 2026-11-25: se registra la preferencia pagada (no la más reciente) y su monto."""
+
+    def setUp(self):
+        self.medico = _crear_usuario_medico('medico_vp')
+        self.usuario, self.paciente = _crear_usuario_paciente('paciente_vp')
+        self.estudio = Estudio.objects.create(id_usuario=self.medico, id_paciente=self.paciente,
+                                              estado=EstadoEstudio.POR_PAGAR, modalidad_economica='Particular')
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
+
+        def pref(sufijo, usd, cupon=None):
+            return MPPreference.objects.create(
+                id_estudio=self.estudio, preference_id=f'PREF-{sufijo}', init_point='https://example.com', cuotas=1,
+                importe_neto_usd=Decimal(usd), importe_neto_ars=Decimal(usd) * 1000, cotizacion_usd_ars=Decimal('1000'),
+                estado='pendiente', cupon_codigo=cupon, external_reference=f'{self.estudio.id_estudio}:{sufijo}')
+        self.con_cupon = pref('A', '400', cupon='CUP20')
+        self.sin_cupon = pref('B', '500')   # la más reciente
+
+    def _cliente(self, referencia, monto):
+        fake = MagicMock()
+        fake.consultar_pago.return_value = {'status': 'approved', 'id': 'PAY-VP', 'installments': 1,
+                                            'external_reference': referencia, 'transaction_amount': monto}
+        return patch('gestion_economica.services_mercadopago.obtener_cliente_mp', return_value=fake)
+
+    def test_retorno_registra_la_preferencia_pagada_no_la_mas_reciente(self):
+        from gestion_economica.services_mercadopago import confirmar_retorno_mp
+        with self._cliente(self.con_cupon.external_reference, 400000),                 patch('gestion_economica.services_mercadopago.canjear_cupon') as canje:
+            r = confirmar_retorno_mp(self.usuario, {'payment_id': 'PAY-VP', 'id_estudio': self.estudio.id_estudio,
+                                                    'external_reference': self.sin_cupon.external_reference})
+        self.assertTrue(r['ok'])
+        pago = Pago.objects.get(id_estudio=self.estudio)
+        self.assertEqual(pago.importe, Decimal('400'))
+        canje.assert_called_once()
+        self.con_cupon.refresh_from_db()
+        self.assertEqual(self.con_cupon.estado, 'aprobado')
+
+    def test_webhook_registra_la_preferencia_pagada(self):
+        import json
+        with self._cliente(self.con_cupon.external_reference, 400000),                 patch('gestion_economica.services_mercadopago.canjear_cupon'):
+            procesar_webhook_mp(json.dumps({'id': 'EVT-VP', 'data': {'id': 'PAY-VP'}}).encode('utf-8'))
+        self.assertEqual(Pago.objects.get(id_estudio=self.estudio).importe, Decimal('400'))
+
+    def test_monto_que_no_coincide_no_registra_pago(self):
+        import json
+        from gestion_economica.services_mercadopago import confirmar_retorno_mp
+        with self._cliente(self.sin_cupon.external_reference, 400000):
+            r = confirmar_retorno_mp(self.usuario, {'payment_id': 'PAY-VP', 'id_estudio': self.estudio.id_estudio,
+                                                    'external_reference': self.sin_cupon.external_reference})
+            procesar_webhook_mp(json.dumps({'id': 'EVT-VP2', 'data': {'id': 'PAY-VP'}}).encode('utf-8'))
+        self.assertEqual(r, {'ok': False, 'detail': 'monto_no_coincide'})
+        self.assertFalse(Pago.objects.filter(id_estudio=self.estudio).exists())
+
+
 class MercadoPagoARCAResilienceTests(TestCase):
     """Tests de resiliencia: fallo ARCA no revierte Pago ni RegistroFinanciero."""
 
@@ -272,6 +502,16 @@ class MercadoPagoARCAResilienceTests(TestCase):
             cotizacion_usd_ars=Decimal('1000'),
             estado='pendiente',
         )
+        self._cliente_mp_simulado()
+
+    def _cliente_mp_simulado(self, status='approved'):
+        """Como la API real: consultar_pago devuelve el external_reference (id del Estudio)."""
+        fake = MagicMock()
+        fake.consultar_pago.return_value = {'status': status, 'id': 'PAY', 'installments': 1,
+                                            'external_reference': str(self.estudio.id_estudio)}
+        parche = patch('gestion_economica.services_mercadopago.obtener_cliente_mp', return_value=fake)
+        parche.start()
+        self.addCleanup(parche.stop)
 
     def _webhook_payload_bytes(self, payment_id='PAY-789', preference_id='SIM-PREF-456'):
         payload = {

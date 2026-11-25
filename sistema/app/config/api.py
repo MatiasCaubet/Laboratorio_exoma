@@ -9,13 +9,13 @@ from gestion_economica.controller import webhook_router as gestion_economica_web
 from extracciones.controller import router as extracciones_router
 from logistica.controller import router as logistica_router
 from resultados.controller import router as resultados_router
-from notificaciones.controller import router as notificaciones_router
+from notificaciones.controller import router as notificaciones_router, chatbot_router
 from config.errores import PermisoDenegado, TransicionInvalida, ErrorDeDominio, ErrorDeIntegracion
 
 
 logger = logging.getLogger("integraciones")
 
-api = NinjaAPI(title="Sistema core Exoma Clínico", version="1.0.0")
+api = NinjaAPI(title="GenomIT · Sistema core Exoma Clínico", version="1.0.0")
 
 
 @api.exception_handler(PermisoDenegado)
@@ -35,14 +35,12 @@ def error_dominio_handler(request, exc):
 
 @api.exception_handler(ErrorDeIntegracion)
 def error_integracion_handler(request, exc):
-    # Skill §7 y GenLab §5.2/§14.5: texto fijo por clase. El detalle del proveedor (code/message)
-    # se incluye en la respuesta para depuración controlada, sin claves ni credenciales.
+    # Skill §7 y GenLab §5.2/§14.5: texto fijo por clase. El detalle del proveedor (code/message) queda solo en
+    # el log; no se devuelve al cliente (config/errores.py). Los errores de negocio de una API que el usuario debe
+    # ver (p. ej. cupones 400/403/404/409) se traducen a errores de dominio en su cliente y llegan como `detail`.
     logger.warning("Integración %s falló (HTTP proveedor %s): %s | detalle_proveedor=%s",
                    exc.servicio or "-", exc.http_status, exc, exc.detalle_proveedor)
-    cuerpo = {"detail": exc.mensaje_publico}
-    if exc.detalle_proveedor:
-        cuerpo["detalle_proveedor"] = exc.detalle_proveedor
-    return api.create_response(request, cuerpo, status=exc.status_code)
+    return api.create_response(request, {"detail": exc.mensaje_publico}, status=exc.status_code)
 
 
 api.add_router("/usuarios/", usuarios_router)
@@ -55,3 +53,4 @@ api.add_router("/logistica/", logistica_router)
 api.add_router("/resultados/", resultados_router)
 api.add_router("/notificaciones/", notificaciones_router)
 api.add_router("/sintomas/", sintomas_router)
+api.add_router("/chatbot/", chatbot_router)

@@ -1,4 +1,4 @@
-import { Card, SectionHeader, Input, PasswordInput, Button, Tag, Skeleton } from '@/components/ui';
+import { Card, SectionHeader, Input, PasswordInput, Button, Skeleton } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useState, useEffect } from 'react';
 import { validarContrasenaCliente, AYUDA_CONTRASENA } from '@/services/password';
@@ -138,7 +138,7 @@ export function Perfil() {
 
       {perfil && (
         <Card>
-          <SectionHeader title="Datos personales" tag={<Tag variant="bd">1 · BD: paciente</Tag>} />
+          <SectionHeader title="Datos personales" />
           <div className="grid-2">
             <Input label="DNI" defaultValue={perfil.dni || '[DNI]'} readOnly />
             <Input label="Nombre" defaultValue={perfil.nombre || '[Nombre]'} readOnly />
@@ -150,7 +150,7 @@ export function Perfil() {
       )}
 
       <Card>
-        <SectionHeader title="Datos de contacto" tag={<Tag variant="bd">2 · PATCH /api/usuarios/perfil</Tag>} />
+        <SectionHeader title="Datos de contacto" />
         <form onSubmit={handleSaveContact}>
           <div className="grid-2">
             <Input
@@ -182,7 +182,7 @@ export function Perfil() {
       </Card>
 
       <Card>
-        <SectionHeader title="Cambiar contraseña" tag={<Tag variant="bd">3 · POST /api/usuarios/cambiar-contrasena</Tag>} />
+        <SectionHeader title="Cambiar contraseña" />
         <form onSubmit={handleChangePassword}>
           <PasswordInput
             label="Contraseña actual"
@@ -215,9 +215,6 @@ export function Perfil() {
             Cambiar contraseña
           </Button>
         </form>
-        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '12px' }}>
-          Requiere sesión activa.
-        </p>
       </Card>
     </div>
   );

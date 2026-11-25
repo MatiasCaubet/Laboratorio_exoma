@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Alert, Button, Card, Tag, Skeleton } from '@/components/ui';
+import { Alert, Button, Card, Skeleton } from '@/components/ui';
 import { ApiError } from '@/services/api';
 import { codigoMuestra, logisticaService } from '@/services/logistica';
 import type { ParadaOrden } from '@/types';
@@ -87,10 +87,6 @@ export function Parada() {
           Las muestras no marcadas siguen listas para retirar.
         </p>
       </Card>
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', alignItems: 'center' }}>
-        <Tag variant="pend">P-02</Tag> Volumen de la muestra: lo registra un actor pendiente de definir.
-      </div>
     </div>
   );
 }

@@ -6,6 +6,8 @@ from ninja.security import django_auth
 from . import schemas, services
 
 router = Router(tags=["notificaciones"], auth=django_auth)
+# Chatbot de pacientes (fase 12 §3.6, ESC-34), montado en /api/chatbot/: el token nunca llega al frontend.
+chatbot_router = Router(tags=["chatbot"], auth=django_auth)
 TAMANIO_PAGINA = 20     # CT
 
 
@@ -27,3 +29,10 @@ def bandeja_grupo(request, grupo: str):
 def mis_avisos(request):
     # ESC-48, O41 I3 (Deseable); contenido: P-12
     return services.mis_avisos(actor=request.auth)
+
+
+@chatbot_router.post("/", response=schemas.RespuestaChatbotOut)
+def consultar_chatbot(request, payload: schemas.ConsultaChatbotIn):
+    # ESC-34 ep. 1–4; S20 I1; S01 I15
+    return services.consultar_chatbot(actor=request.auth, mensaje=payload.mensaje,
+                                      conversacion_id=payload.conversacion_id)

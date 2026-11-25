@@ -132,19 +132,45 @@ def tomar_estudio(*, actor, id_estudio):
     return estudio
 
 
+def _registrar_sintomas_snomed(nuevos, faltantes, cliente=None):
+    """P-33 (usuario, 2026-11-22 y 2026-11-25): el catálogo usa Síntomas estandarizados de SNOMED.
+
+    Cada sctid que falta en el catálogo local se vuelve a buscar en SNOMED por su término y solo se registra si
+    SNOMED devuelve ese mismo sctid; se guardan el término preferido y la publicación que informa SNOMED, no los
+    del cliente (CT). Si SNOMED no responde, la configuración entera falla (sin guardar a medias).
+    """
+    from integraciones import obtener_cliente
+    from integraciones.snomed.protocolo import LIMITE_MAXIMO
+    from .models import Sintoma
+    por_sctid = {n.sctid: n for n in nuevos}
+    snomed = cliente or obtener_cliente("snomed")
+    for sctid in faltantes:
+        elegido = por_sctid.get(sctid)
+        if elegido is None:
+            raise ErrorDeDominio(f"El síntoma {sctid} no está en el catálogo: elegilo desde el buscador de SNOMED.")
+        resultado = snomed.buscar_sintomas(elegido.termino_preferido, LIMITE_MAXIMO)
+        candidato = next((c for c in resultado.resultados if str(c.sctid) == sctid), None)
+        if candidato is None:
+            raise ErrorDeDominio(f"SNOMED no confirmó el síntoma {sctid} ({elegido.termino_preferido}).")
+        Sintoma.objects.update_or_create(sctid=sctid, defaults={
+            "termino_preferido": candidato.termino_preferido, "publicacion": resultado.publicacion})
+
+
 @transaction.atomic
-def configurar_sintomas_patologia(*, actor, id_patologia, cardinal, secundarios):
+def configurar_sintomas_patologia(*, actor, id_patologia, cardinal, secundarios, nuevos=(), cliente=None):
     """O11/O18, S08: exactamente un cardinal en una actualización atómica."""
     from usuarios.roles import GERENTE_MEDICO
     requiere_rol(actor, GERENTE_MEDICO)
     patologia = _obtener(Patologia.objects.select_for_update(), pk=id_patologia)
     secundarios = list(secundarios)
-    if cardinal is None or cardinal in secundarios or len(set(secundarios)) != len(secundarios):
+    if not cardinal or cardinal in secundarios or len(set(secundarios)) != len(secundarios):
         raise ErrorDeDominio("Debe indicar un cardinal y secundarios distintos.")
     from .models import Sintoma
     ids = [cardinal, *secundarios]
-    if Sintoma.objects.filter(pk__in=ids).count() != len(ids):
-        raise ErrorDeDominio("Síntomas inexistentes.")
+    existentes = set(Sintoma.objects.filter(pk__in=ids).values_list("pk", flat=True))
+    faltantes = [i for i in ids if i not in existentes]
+    if faltantes:
+        _registrar_sintomas_snomed(list(nuevos), faltantes, cliente=cliente)
     SeCaracteriza.objects.filter(id_patologia=patologia).delete()
     creados = SeCaracteriza.objects.bulk_create([
         SeCaracteriza(id_patologia=patologia, id_sintoma_id=valor,
@@ -212,13 +238,15 @@ def buscar_sintomas(*, actor, consulta: str, limite: int, cliente=None):
     """Síntomas estandarizados para el Médico tratante (S13 I1, ESC-03 ep. 3, D-09).
 
     Solo consulta: no persiste ni sugiere Patologías (D-09, S22) y no interpreta negaciones.
-    Otros roles (p. ej. Gerente médico en ESC-08) no están documentados como consumidores.
+    El Gerente médico también lo usa para elegir los Síntomas del catálogo (ESC-08/09; P-33, decisión del usuario
+    del 2026-11-25): el registro local del síntoma elegido lo hace configurar_sintomas_patologia.
     """
     from integraciones import obtener_cliente
     from integraciones.snomed.protocolo import LARGO_MINIMO_CONSULTA, LIMITE_MAXIMO, LIMITE_MINIMO
     from usuarios.roles import MEDICO_TRATANTE
 
-    requiere_rol(actor, MEDICO_TRATANTE)
+    from usuarios.roles import GERENTE_MEDICO
+    requiere_rol(actor, MEDICO_TRATANTE, GERENTE_MEDICO)
     consulta = (consulta or "").strip()
     if len(consulta) < LARGO_MINIMO_CONSULTA or not LIMITE_MINIMO <= limite <= LIMITE_MAXIMO:
         from config.errores import DatosInvalidos

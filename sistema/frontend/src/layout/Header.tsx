@@ -1,24 +1,19 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { DropdownMenu } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
+import logoGenomit from '@/assets/logo-genomit-blanco.png';
 
-/** Marca: doble hélice trazada, en el color del rótulo. */
+/** Logo de GenomIT (versión blanca, para el header oscuro). */
 function Logo() {
-  return (
-    <svg className="logo-icon" viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M7 3c0 6 10 6 10 12s-10 0-10 6" />
-      <path d="M17 3c0 6-10 6-10 12s10 0 10 6" />
-      <path d="M9 7h6M9 17h6" />
-    </svg>
-  );
+  return <img className="header-logo" src={logoGenomit} alt="GenomIT" width={66} height={32} />;
 }
 
 function Marca({ subtitulo }: { subtitulo: string }) {
   return (
     <div className="header-brand">
       <Logo />
-      <div>
-        <div className="header-title">Laboratorio central · Exoma clínico</div>
+      <div className="header-producto">
+        <div className="header-title">Exoma clínico</div>
         <div className="header-subtitle">{subtitulo}</div>
       </div>
     </div>
@@ -65,8 +60,8 @@ export function Header({ onMenuClick, isMobile = false, isMenuOpen = false }: { 
           </button>
         )}
         <Logo />
-        <div>
-          <div className="header-title">Laboratorio central · Exoma clínico</div>
+        <div className="header-producto">
+          <div className="header-title">Exoma clínico</div>
           <div className="header-subtitle">{user.rol_nombre}</div>
         </div>
       </div>

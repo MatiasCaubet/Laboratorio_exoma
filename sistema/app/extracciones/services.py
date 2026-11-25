@@ -154,7 +154,7 @@ def _documento(turno, titulo, lineas):
     centro = turno.id_centro_de_extraccion
     persona = turno.id_estudio.id_paciente.id_usuario.id_persona
     return generar_pdf([
-        "LABORATORIO CENTRAL - EXOMA CLINICO", titulo, "",
+        "GENOMIT - LABORATORIO CENTRAL DE EXOMA CLINICO", titulo, "",
         f"Estudio: EST-{turno.id_estudio_id:04d}",
         f"Paciente: {persona.apellido}, {persona.nombre} - DNI {persona.dni or '-'}",
         f"Centro de extraccion: {centro.ubicacion} ({centro.id_provincia.nombre})",

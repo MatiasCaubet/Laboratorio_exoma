@@ -91,9 +91,6 @@ export function Historial() {
           )}
         </Card>
 
-        <div style={{ marginTop: '12px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <Tag variant="pend">P-29</Tag> Acceso del Tutor al informe del paciente menor: pendiente.
-        </div>
       </div>
     );
   }
@@ -138,7 +135,7 @@ export function Historial() {
         <>
           {estudio.informe_disponible ? (
           <Card style={{ borderColor: 'var(--color-primary)' }}>
-            <SectionHeader title="Informe disponible" tag={<Tag variant="out">2 · SALIDA: informe PDF</Tag>} />
+            <SectionHeader title="Informe disponible" />
             <div style={{ fontSize: '0.9375rem', lineHeight: 1.5, marginBottom: '16px' }}>
               Su informe individual está listo. Consulte el resultado con su médico tratante.
             </div>
@@ -182,10 +179,6 @@ export function Historial() {
                         {esActual && <Tag variant="bd" style={{ marginLeft: '8px', fontSize: '0.625rem' }}>ACTUAL</Tag>}
                       </div>
                       <div className="dt" style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '2px' }}>
-                        {/* Aquí irían las fechas reales si las tuviéramos en el modelo */}
-                        <span style={{ color: 'var(--color-danger-text)' }}>[fecha del estado]</span>
-                        {estado === 'Por pagar' && <Tag variant="pend">P-13</Tag>}
-                        {estado === 'Siendo procesado en la Facility de secuenciación' && <Tag variant="pend">P-03</Tag>}
                       </div>
                     </div>
                   </div>
