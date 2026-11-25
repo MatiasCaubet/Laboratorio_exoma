@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card, SectionHeader, Table, Tag, StatePill, Button } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { useAuth } from '@/hooks/useAuth';
+import { asignarCuponAPaciente } from '@/services/gestionEconomica';
 import type { Cupon } from '@/types';
 
 interface Paciente {
@@ -18,8 +19,7 @@ interface PacienteSeleccionado extends Paciente {
 export function Cupones() {
   const { user } = useAuth();
   const {
-    listarCuponesMedico,
-    asignarCuponAPaciente,
+    listarCuponesMedico: listarCuponesMedicoHook,
     error,
   } = useGestionEconomica();
 
@@ -36,9 +36,9 @@ export function Cupones() {
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
 
   const cargarCupones = useCallback(async () => {
-    const result = await listarCuponesMedico(1, 50);
+    const result = await listarCuponesMedicoHook(1, 50);
     if (result) setCupones(result.items);
-  }, [listarCuponesMedico]);
+  }, [listarCuponesMedicoHook]);
 
   // Precargar todos los pacientes una vez (para dropdown y para mostrar en tabla)
   const cargarTodosPacientes = useCallback(async () => {
@@ -99,7 +99,7 @@ export function Cupones() {
       setPacienteSeleccionado(null);
       setBuscarPaciente('');
       setMostrarOpciones(false);
-      const result = await listarCuponesMedico(1, 50);
+      const result = await listarCuponesMedicoHook(1, 50);
       if (result) setCupones(result.items);
     } catch (err) {
       // Extracción defensiva del mensaje de error
