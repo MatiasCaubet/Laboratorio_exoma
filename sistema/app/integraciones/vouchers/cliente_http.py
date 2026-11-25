@@ -106,25 +106,34 @@ class ClienteHttpVouchers(ClienteHttpBase):
 
     def validar_para_canje(self, paciente_id: str, codigo: str) -> ValidacionCupon:
         self.configuracion.requerir("url", "clave")
-        # GET /cupones con filtro por código
-        params = {"codigo": codigo, "paciente_id": paciente_id, "limit": 1}
+        # CUPONES-API.md: GET /cupones solo soporta filtros estado, medico_id, gerente_id.
+        # Consultamos con estado=paciente y filtramos localmente por codigo y paciente_id.
+        params = {"estado": "paciente", "limit": 100}
         respuesta = self.solicitar("GET", f"{self.configuracion.url}/cupones", lectura=True,
                                    params=params, estados_validos=(200,))
         data = self.json(respuesta)
         items = data.get("items", []) if isinstance(data, dict) else []
-        if not items:
+        # Filtrar localmente por codigo (codigo o codigo_cupon) y paciente_id
+        item = next(
+            (it for it in items
+             if str(it.get("codigo") or it.get("codigo_cupon") or "") == codigo
+             and str(it.get("paciente_id") or "") == paciente_id),
+            None,
+        )
+        if not item:
             return ValidacionCupon(codigo=codigo, valido=False, motivo="Cupón no encontrado", simulado=False)
-        item = items[0]
         # Validar estado, vigencia, pertenencia
         estado = item.get("estado", "desconocido")
         if estado != "paciente":
             return ValidacionCupon(codigo=codigo, valido=False, motivo=f"Estado inválido para canje: {estado}", simulado=False)
         fecha_venc = _parse_datetime(item.get("fecha_vencimiento"))
-        if fecha_venc and fecha_venc < datetime.now():
+        if fecha_venc and fecha_venc < timezone.now():
             return ValidacionCupon(codigo=codigo, valido=False, motivo="Cupón vencido", simulado=False)
+        # Leer porcentaje de ambos campos posibles (porcentaje / porcentaje_descuento)
+        porcentaje = _to_decimal(item.get("porcentaje") if item.get("porcentaje") is not None else item.get("porcentaje_descuento"))
         return ValidacionCupon(
             codigo=codigo, valido=True, estado_nuevo=estado,
-            porcentaje=_to_decimal(item.get("porcentaje")),
+            porcentaje=porcentaje,
             fecha_vencimiento=fecha_venc,
             simulado=False,
         )
