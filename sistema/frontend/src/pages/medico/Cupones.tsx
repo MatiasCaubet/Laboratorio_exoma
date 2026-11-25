@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card, SectionHeader, Table, Tag, StatePill, Button } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { useAuth } from '@/hooks/useAuth';
-import { ApiError } from '@/services/api';
 import type { Cupon } from '@/types';
 
 interface Paciente {
@@ -34,6 +33,7 @@ export function Cupones() {
   const [mostrarOpciones, setMostrarOpciones] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [errorAsignar, setErrorAsignar] = useState<string | null>(null);
+  const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
 
   const cargarCupones = useCallback(async () => {
     const result = await listarCuponesMedico(1, 50);
@@ -79,6 +79,7 @@ export function Cupones() {
     setBuscarPaciente('');
     setMostrarOpciones(false);
     setErrorAsignar(null);
+    setErrorGeneral(null);
     setShowAsignarModal(true);
   };
 
@@ -88,6 +89,7 @@ export function Cupones() {
 
     setEnviando(true);
     setErrorAsignar(null);
+    setErrorGeneral(null);
     try {
       await asignarCuponAPaciente(selectedCupon.codigo, {
         medico_id: String(user?.id_usuario),
@@ -101,7 +103,7 @@ export function Cupones() {
       if (result) setCupones(result.items);
     } catch (err) {
       // Extracción defensiva del mensaje de error
-      const e = err as any;
+      const e = err as { detalleProveedor?: string; detail?: string; response?: { data?: { detail?: string; message?: string } }; message?: string };
       const msg = e?.detalleProveedor
         || e?.detail
         || e?.response?.data?.detail
@@ -109,6 +111,7 @@ export function Cupones() {
         || e?.message
         || (err instanceof Error ? err.message : 'No se pudo asignar el cupón');
       setErrorAsignar(msg);
+      setErrorGeneral(msg);
     } finally {
       setEnviando(false);
     }
@@ -161,6 +164,32 @@ export function Cupones() {
         <p className="page-subtitle">Asignación digital de unidades de cupón a pacientes. D-19: reduce disponibilidad del médico.</p>
       </div>
 
+      {errorGeneral && (
+        <div style={{ 
+          padding: '12px 16px', 
+          marginBottom: '16px', 
+          borderRadius: '6px', 
+          background: '#fdecea', 
+          border: '1px solid #e57373', 
+          color: '#c62828', 
+          fontSize: 'var(--text-sm)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px'
+        }}>
+          <span style={{ flex: 1 }}>{errorGeneral}</span>
+          <Button 
+            variant="secondary" 
+            size="sm" 
+            onClick={() => setErrorGeneral(null)}
+            style={{ padding: '4px 10px', fontSize: 'var(--text-xs)' }}
+          >
+            Cerrar
+          </Button>
+        </div>
+      )}
+
       <Card>
         <SectionHeader title="Cupones asignados por gerente" tag={<Tag variant="bd">1 · BD: cupones del médico</Tag>} />
         <Table
@@ -209,7 +238,7 @@ export function Cupones() {
       </Card>
 
       {showAsignarModal && selectedCupon && (
-        <div className="modal-overlay" onClick={() => setShowAsignarModal(false)}>
+        <div className="modal-overlay" onClick={() => { setShowAsignarModal(false); setErrorGeneral(null); }}>
           <div className="modal-content" onClick={e => e.stopPropagation()}>
             <h3>Asignar cupón {selectedCupon.codigo} a paciente</h3>
             <form onSubmit={handleAsignarSubmit}>
@@ -284,6 +313,7 @@ export function Cupones() {
                   setPacienteSeleccionado(null);
                   setBuscarPaciente('');
                   setMostrarOpciones(false);
+                  setErrorGeneral(null);
                 }} disabled={enviando}>Cancelar</Button>
               </div>
             </form>
