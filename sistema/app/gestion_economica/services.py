@@ -263,11 +263,16 @@ def crear_cupones_gerencia(actor, payload) -> list:
             estado="disponible",
             fecha_vencimiento=fecha_venc,
         )
-        # Si se indicó médico, asignar el cupón a ese médico
+        # Si se indicó médico, asignar el cupón a ese médico (local + API externa)
         if getattr(payload, 'medico_id', None):
-            cupon.id_medico_id = int(payload.medico_id)
+            from integraciones import obtener_cliente
+            cliente = obtener_cliente("vouchers")
+            resultado = cliente.asignar_a_medico(payload.gerente_id, payload.medico_id, ce.codigo)
+            if not resultado.valido:
+                raise ErrorDeDominio(resultado.motivo or "Error al asignar cupón a médico en API externa.")
             cupon.estado = "medico"
-            cupon.save(update_fields=["id_medico", "estado", "fecha_actualizacion"])
+            cupon.id_medico_id = int(payload.medico_id)
+            cupon.save(update_fields=["estado", "id_medico", "fecha_actualizacion"])
         cupones_creados.append(cupon)
 
     return cupones_creados

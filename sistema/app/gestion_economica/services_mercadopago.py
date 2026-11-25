@@ -386,6 +386,17 @@ def confirmar_retorno_mp(actor, payload: dict):
     pref.estado = 'aprobado'
     pref.mp_payment_id = payment_id
     pref.save()
+
+    # Canjear cupón si aplica (igual que en webhook)
+    if pref.cupon_codigo:
+        try:
+            from .services import canjear_cupon
+            paciente = pref.id_estudio.id_paciente
+            if paciente:
+                canjear_cupon(paciente.id_usuario, paciente.id_paciente, pref.cupon_codigo)
+        except Exception:
+            pass
+
     # Crear pago si no existe
     from gestion_economica.models import Pago
     pago_existente = Pago.objects.filter(id_estudio=pref.id_estudio, origen='mercadopago').first()
