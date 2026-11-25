@@ -16,7 +16,19 @@ webhook_router = Router(tags=["gestion_economica"], auth=None)
 def crear_cupones_gerencia(request: HttpRequest, payload: schemas.CuponLoteIn):
     """Crea un lote de cupones. Solo GERENTE_MEDICO."""
     try:
-        return services.crear_cupones_gerencia(request.user, payload)
+        cupones = services.crear_cupones_gerencia(request.user, payload)
+        return {
+            "cupones": [
+                {
+                    "codigo": c.codigo,
+                    "porcentaje": c.porcentaje_descuento,
+                    "estado": c.estado,
+                    "fecha_vencimiento": c.fecha_vencimiento,
+                    "gerente_id": str(c.id_usuario_id),
+                }
+                for c in cupones
+            ]
+        }
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
 
@@ -314,9 +326,9 @@ def retorno_mp(request: HttpRequest):
 
 
 @router.post("/pagos/mercadopago/confirmar-retorno", response={200: dict})
-def confirmar_retorno_mp(request: HttpRequest, payload: dict):
+def confirmar_retorno_mp(request: HttpRequest, payload: schemas.MPConfirmarRetornoIn):
     from .services_mercadopago import confirmar_retorno_mp as svc_confirm
     try:
-        return svc_confirm(request.user, payload)
+        return svc_confirm(request.user, payload.model_dump())
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e

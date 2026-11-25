@@ -10,24 +10,32 @@ function getCsrfToken(): string | null {
   return null;
 }
 
-/** Error de la API con el código HTTP y el `detail` de Ninja (skill react-feature-ui §3). */
+/** Error de la API con el código HTTP, el `detail` de Ninja y el detalle del proveedor externo. */
 export class ApiError extends Error {
   status: number;
   detail: string;
+  detalleProveedor?: string;
 
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, detalleProveedor?: string) {
     super(detail);
     this.name = 'ApiError';
     this.status = status;
     this.detail = detail;
+    this.detalleProveedor = detalleProveedor;
   }
 }
 
-function detalleDeError(cuerpo: unknown, status: number): string {
-  const detail = (cuerpo as { detail?: unknown } | null)?.detail;
-  if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail)) return 'Datos inválidos.';
-  return `Error ${status}`;
+function detalleDeError(cuerpo: unknown, status: number): { detail: string; detalleProveedor?: string } {
+  const cuerpoObj = cuerpo as { detail?: unknown; detalle_proveedor?: string } | null;
+  const detail = cuerpoObj?.detail;
+  const detalleProveedor = cuerpoObj?.detalle_proveedor;
+  if (typeof detail === 'string') {
+    return { detail, detalleProveedor };
+  }
+  if (Array.isArray(detail)) {
+    return { detail: 'Datos inválidos.', detalleProveedor };
+  }
+  return { detail: `Error ${status}`, detalleProveedor };
 }
 
 interface RequestOptions extends RequestInit {
@@ -71,7 +79,8 @@ async function request<T>(
 
   if (!response.ok) {
     const cuerpo = await response.json().catch(() => null);
-    throw new ApiError(response.status, detalleDeError(cuerpo, response.status));
+    const { detail, detalleProveedor } = detalleDeError(cuerpo, response.status);
+    throw new ApiError(response.status, detail, detalleProveedor);
   }
 
   if (response.status === 204) {
@@ -90,7 +99,8 @@ async function descargar(endpoint: string, nombreArchivo: string): Promise<void>
   }
   if (!response.ok) {
     const cuerpo = await response.json().catch(() => null);
-    throw new ApiError(response.status, detalleDeError(cuerpo, response.status));
+    const { detail, detalleProveedor } = detalleDeError(cuerpo, response.status);
+    throw new ApiError(response.status, detail, detalleProveedor);
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);

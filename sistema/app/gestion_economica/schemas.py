@@ -86,6 +86,7 @@ class CuponLoteIn(Schema):
     gerente_id: str
     cantidad: int
     porcentaje_descuento: Decimal
+    medico_id: Optional[str] = None  # Opcional: asignar los cupones creados a este médico
 
 
 class CuponResumen(Schema):
@@ -216,6 +217,15 @@ class MPWebhookIn(Schema):
     live_mode: bool
     type: str
     user_id: int
+
+
+class MPConfirmarRetornoIn(Schema):
+    payment_id: Optional[str] = None
+    collection_id: Optional[str] = None
+    status: Optional[str] = None
+    collection_status: Optional[str] = None
+    external_reference: Optional[str] = None
+    id_estudio: Optional[int] = None
 
 
 class PagoMPOut(Schema):

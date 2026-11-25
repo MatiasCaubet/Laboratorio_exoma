@@ -368,7 +368,10 @@ class VouchersTests(SimpleTestCase):
         body = json.loads(registro.pedidos[0].content)
         self.assertEqual(body["p_gerente_id"], "gerente-1")
         self.assertEqual(body["p_cantidad"], 2)
-        self.assertEqual(body["p_porcentaje_descuento"], "20")
+        # p_porcentaje_descuento debe ir como número JSON (int/float), nunca como str
+        self.assertIsInstance(body["p_porcentaje_descuento"], (int, float))
+        self.assertEqual(body["p_porcentaje_descuento"], 20)
+        self.assertNotIsInstance(body["p_porcentaje_descuento"], str)
         self.assertEqual(len(cupones), 2)
         self.assertEqual(cupones[0].codigo, "CPN-001")
         self.assertEqual(cupones[0].estado, "disponible")

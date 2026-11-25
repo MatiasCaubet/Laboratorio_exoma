@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { useSearchParams } from 'react-router-dom';
@@ -55,6 +55,7 @@ export function Presupuesto() {
   const [tarjetaTitular, setTarjetaTitular] = useState('');
   const [tarjetaVencimiento, setTarjetaVencimiento] = useState('');
   const [tarjetaCVV, setTarjetaCVV] = useState('');
+  const confirmadoRef = useRef(false);
   const [erroresTarjeta, setErroresTarjeta] = useState<Record<string, string>>({});
   const [cuotasSeleccionadas, setCuotasSeleccionadas] = useState<1 | 3 | 6 | 12>(1);
   const [procesandoTarjeta, setProcesandoTarjeta] = useState(false);
@@ -122,21 +123,29 @@ export function Presupuesto() {
   useEffect(() => {
     // Confirmar retorno de Mercado Pago si volvemos con mp_status
     if (mpStatus === 'success' || mpStatus === 'approved') {
+      // Confirmar retorno de Mercado Pago una sola vez (useRef evita bucles infinitos)
+      if (confirmadoRef.current) return;
+
       const paymentId = searchParams.get('payment_id');
+      const collectionId = searchParams.get('collection_id');
       const externalRef = String(estudio.id_estudio);
       let attempts = 0;
       const maxAttempts = 8;
       const intervalMs = 2000;
 
+      setConfirmandoPago(true);
+
       const tryConfirm = async () => {
         if (pagos.length > 0) {
           setConfirmandoPago(false);
+          confirmadoRef.current = true;
           // Limpiar query params de Mercado Pago para no re-procesar al recargar
           setSearchParams({ estudio: String(estudio.id_estudio) }, { replace: true });
           return;
         }
         if (attempts >= maxAttempts) {
           setConfirmandoPago(false);
+          confirmadoRef.current = true;
           setSearchParams({ estudio: String(estudio.id_estudio) }, { replace: true });
           return;
         }
@@ -151,6 +160,7 @@ export function Presupuesto() {
             credentials: 'include',
             body: JSON.stringify({
               payment_id: paymentId,
+              collection_id: collectionId,
               status: mpStatus,
               external_reference: externalRef,
               id_estudio: estudio.id_estudio,
@@ -905,10 +915,29 @@ export function Presupuesto() {
             )}
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>Aplicarla a este pago es una operación distinta de la asignación.</p>
           </div>
-          <div className="row" style={{ borderBottom: 'none', fontWeight: 600, marginTop: '12px' }}>
-            <span>A pagar</span>
-            <span>USD {presupuesto?.total_usd || 0} {aplicarCupon && cuponAsignado ? `(con descuento ${cuponAsignado.porcentaje}%)` : ''}</span>
-          </div>
+
+          {aplicarCupon && cuponAsignado && (() => {
+            const subtotal = Number(presupuesto?.total_usd) || 0;
+            const porcentajeDescuento = Number(cuponAsignado.porcentaje);
+            const montoDescuento = subtotal * (porcentajeDescuento / 100);
+            const montoFinal = subtotal - montoDescuento;
+            return (
+              <div style={{ marginTop: '12px', padding: '12px', background: 'var(--color-surface-raised)', borderRadius: '6px' }}>
+                <div className="row" style={{ marginBottom: '4px' }}>
+                  <span>Subtotal</span>
+                  <span>USD {subtotal.toFixed(2)}</span>
+                </div>
+                <div className="row" style={{ marginBottom: '4px', color: 'var(--color-primary)' }}>
+                  <span>Descuento cupón ({porcentajeDescuento.toFixed(2)}%)</span>
+                  <span>- USD {montoDescuento.toFixed(2)}</span>
+                </div>
+                <div className="row" style={{ borderBottom: 'none', fontWeight: 700, fontSize: 'var(--text-lg)', marginTop: '4px' }}>
+                  <span>A pagar</span>
+                  <span>USD {montoFinal.toFixed(2)}</span>
+                </div>
+              </div>
+            );
+          })()}
           <button
             type="button"
             onClick={() => setMostrarModalTarjeta(true)}

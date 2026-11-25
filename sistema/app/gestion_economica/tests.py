@@ -21,6 +21,8 @@ from .services import (
     asignar_cupon_a_paciente,
     canjear_cupon,
     obtener_cupon_asignado_paciente,
+    listar_cupones_gerente,
+    listar_cupones_medico,
 )
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
@@ -793,6 +795,120 @@ class CuponesServicesTests(TestCase):
         medico = usuario('medico_test2', rol=MEDICO_TRATANTE)
         with self.assertRaises(PermisoDenegado):
             obtener_cupon_asignado_paciente(medico)
+
+    def test_crear_cupones_gerencia_fecha_vencimiento_none_default(self):
+        """Cuando el proveedor devuelve fecha_vencimiento=None, se asigna +30 días por defecto."""
+        from unittest.mock import patch
+        from datetime import timedelta
+        from django.utils import timezone
+        from integraciones.vouchers.protocolo import CuponExterno
+
+        cupo_none = CuponExterno(
+            codigo="TEST-NONE-FECHA",
+            porcentaje=Decimal("10"),
+            estado="disponible",
+            fecha_vencimiento=None,
+            gerente_id=str(self.gerente.id_usuario),
+            simulado=True,
+        )
+        with patch('integraciones.obtener_cliente') as mock_obtener:
+            mock_cliente = mock_obtener.return_value
+            mock_cliente.generar_lote.return_value = [cupo_none]
+            cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+                'gerente_id': str(self.gerente.id_usuario),
+                'cantidad': 1,
+                'porcentaje_descuento': Decimal("10"),
+            })())
+
+        self.assertEqual(len(cupones), 1)
+        cupon = cupones[0]
+        self.assertIsNotNone(cupon.fecha_vencimiento)
+        # Debe ser aproximadamente ahora + 30 días
+        fecha_esperada = (timezone.now() + timedelta(days=30)).date()
+        self.assertAlmostEqual(
+            cupon.fecha_vencimiento.date(),
+            fecha_esperada,
+            delta=timedelta(days=1),
+        )
+
+    def test_listar_cupones_gerente_mapea_a_cupon_out(self):
+        """listar_cupones_gerente sincroniza con BD local y devuelve CuponPageOut con id_cupon y todos los campos."""
+        cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'cantidad': 1,
+            'porcentaje_descuento': Decimal("15"),
+        })())
+        codigo = cupones[0].codigo
+
+        resultado = listar_cupones_gerente(self.gerente, pagina=1, por_pagina=20)
+
+        self.assertIsNotNone(resultado)
+        self.assertEqual(resultado.page, 1)
+        self.assertEqual(resultado.page_size, 20)
+        self.assertGreaterEqual(resultado.count, 1)
+        self.assertEqual(len(resultado.items), 1)
+        item = resultado.items[0]
+        self.assertEqual(item.codigo, codigo)
+        self.assertIsNotNone(item.id_cupon)
+        self.assertEqual(item.id_usuario, self.gerente.id_usuario)
+        self.assertEqual(item.estado, "disponible")
+        self.assertIsNotNone(item.fecha_creacion)
+        self.assertIsNotNone(item.fecha_actualizacion)
+        self.assertIsNotNone(item.fecha_vencimiento)
+
+    def test_crear_cupones_gerencia_porcentaje_none_default(self):
+        """Cuando el proveedor devuelve porcentaje=None, se guarda Decimal('0') en BD."""
+        from unittest.mock import patch
+        from integraciones.vouchers.protocolo import CuponExterno
+
+        cupo_sin_porcentaje = CuponExterno(
+            codigo="TEST-NONE-PORC",
+            porcentaje=None,
+            estado="disponible",
+            fecha_vencimiento=None,
+            gerente_id=str(self.gerente.id_usuario),
+            simulado=True,
+        )
+        with patch('integraciones.obtener_cliente') as mock_obtener:
+            mock_cliente = mock_obtener.return_value
+            mock_cliente.generar_lote.return_value = [cupo_sin_porcentaje]
+            cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+                'gerente_id': str(self.gerente.id_usuario),
+                'cantidad': 1,
+                'porcentaje_descuento': Decimal("10"),
+            })())
+
+        self.assertEqual(len(cupones), 1)
+        cupon = cupones[0]
+        self.assertEqual(cupon.porcentaje_descuento, Decimal("0"))
+
+    def test_crear_cupones_gerencia_con_medico_id(self):
+        """Si se envía medico_id, los cupones creados se asignan a ese médico y quedan en estado 'medico'."""
+        from unittest.mock import patch
+        from integraciones.vouchers.protocolo import CuponExterno
+
+        cupo = CuponExterno(
+            codigo="TEST-CON-MEDICO",
+            porcentaje=Decimal("10"),
+            estado="disponible",
+            fecha_vencimiento=None,
+            gerente_id=str(self.gerente.id_usuario),
+            simulado=True,
+        )
+        with patch('integraciones.obtener_cliente') as mock_obtener:
+            mock_cliente = mock_obtener.return_value
+            mock_cliente.generar_lote.return_value = [cupo]
+            cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+                'gerente_id': str(self.gerente.id_usuario),
+                'cantidad': 1,
+                'porcentaje_descuento': Decimal("10"),
+                'medico_id': str(self.medico.id_usuario),
+            })())
+
+        self.assertEqual(len(cupones), 1)
+        cupon = cupones[0]
+        self.assertEqual(cupon.estado, "medico")
+        self.assertEqual(cupon.id_medico_id, self.medico.id_usuario)
 
 
 class MercadoPagoWebhookCSRFTests(TestCase):

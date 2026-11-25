@@ -17,6 +17,12 @@ def listar_especialidades(request):
     return services.listar_especialidades()
 
 
+@router.get("/medicos", response=List[schemas.UsuarioOut])
+def listar_medicos(request):
+    """Lista médicos tratantes para asignación de cupones. Requiere sesión autenticada."""
+    return services.listar_medicos()
+
+
 @router.post("/registro/medico", auth=None, response={201: schemas.UsuarioOut, 422: dict})
 def registrar_medico(request, payload: schemas.RegistroMedicoIn):
     """Autoregistro público de Médico tratante (ESC-01).

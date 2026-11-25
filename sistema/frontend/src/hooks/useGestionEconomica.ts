@@ -56,24 +56,31 @@ interface UseGestionEconomicaReturn {
   crearPreferenciaMP: (payload: { id_estudio: number, cupon_codigo?: string, cuotas?: number }) => Promise<MPPreferenciaOut | null>;
   loading: boolean;
   error: string | null;
+  errorDetalleProveedor: string | null;
   clearError: () => void;
 }
 
 export function useGestionEconomica(): UseGestionEconomicaReturn {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorDetalleProveedor, setErrorDetalleProveedor] = useState<string | null>(null);
 
-  const clearError = useCallback(() => setError(null), []);
+  const clearError = useCallback(() => {
+    setError(null);
+    setErrorDetalleProveedor(null);
+  }, []);
 
   const handleRequest = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | null> => {
     setLoading(true);
     setError(null);
+    setErrorDetalleProveedor(null);
     try {
       const result = await fn();
       return result;
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.detail);
+        setErrorDetalleProveedor(err.detalleProveedor ?? null);
       } else if (err instanceof Error) {
         setError(err.message);
       } else {
@@ -196,6 +203,7 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
     crearPreferenciaMP: crearPreferenciaMPFn,
     loading,
     error,
+    errorDetalleProveedor,
     clearError,
   };
 }

@@ -1,5 +1,6 @@
 """Servicios de gestión económica: presupuestos, obras sociales, autorizaciones, cupones."""
 import os
+from datetime import timedelta
 from decimal import Decimal
 from typing import Optional
 from django.conf import settings
@@ -13,6 +14,7 @@ from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_ME
 from estudios.models import Estudio
 from estudios.estados import EstadoEstudio
 from .models import Presupuesto, Autorizacion, ObraSocial, RegistroFinanciero, Cupon, Pago, ComprobanteARCA
+from . import schemas
 from .integridad import _registrar_cobertura
 from pacientes.models import Paciente
 
@@ -249,13 +251,23 @@ def crear_cupones_gerencia(actor, payload) -> list:
     # Persistir localmente
     cupones_creados = []
     for ce in cupones_externos:
+        # Supabase solo devuelve codigo_cupon y porcentaje; fecha_vencimiento puede venir None.
+        porcentaje = ce.porcentaje if ce.porcentaje is not None else Decimal("0")
+        fecha_venc = ce.fecha_vencimiento or (timezone.now() + timedelta(days=30))
+        if timezone.is_naive(fecha_venc):
+            fecha_venc = timezone.make_aware(fecha_venc)
         cupon = Cupon.objects.create(
             codigo=ce.codigo,
-            porcentaje_descuento=ce.porcentaje,
+            porcentaje_descuento=porcentaje,
             id_usuario=actor,
             estado="disponible",
-            fecha_vencimiento=ce.fecha_vencimiento,
+            fecha_vencimiento=fecha_venc,
         )
+        # Si se indicó médico, asignar el cupón a ese médico
+        if getattr(payload, 'medico_id', None):
+            cupon.id_medico_id = int(payload.medico_id)
+            cupon.estado = "medico"
+            cupon.save(update_fields=["id_medico", "estado", "fecha_actualizacion"])
         cupones_creados.append(cupon)
 
     return cupones_creados
@@ -419,7 +431,8 @@ def listar_cupones_medico(actor, pagina: int = 1, por_pagina: int = 20):
 
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
-    return cliente.listar_por_medico(str(actor.id_usuario), pagina, por_pagina)
+    page = cliente.listar_por_medico(str(actor.id_usuario), pagina, por_pagina)
+    return _sincronizar_y_paginar_cupones(page, pagina, por_pagina, actor)
 
 
 def listar_cupones_gerente(actor, pagina: int = 1, por_pagina: int = 20):
@@ -428,7 +441,8 @@ def listar_cupones_gerente(actor, pagina: int = 1, por_pagina: int = 20):
 
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
-    return cliente.listar_por_gerente(str(actor.id_usuario), pagina, por_pagina)
+    page = cliente.listar_por_gerente(str(actor.id_usuario), pagina, por_pagina)
+    return _sincronizar_y_paginar_cupones(page, pagina, por_pagina, actor)
 
 
 def obtener_cupon_asignado_paciente(actor) -> dict:
@@ -466,6 +480,52 @@ def obtener_cupon_asignado_paciente(actor) -> dict:
         "id_medico": id_medico,
         "fecha_asignacion": cupon.fecha_actualizacion,  # Usamos actualizacion como aproximación
     }
+
+
+def _sincronizar_y_paginar_cupones(page, pagina: int, por_pagina: int, actor) -> schemas.CuponPageOut:
+    """Sincroniza CuponExterno de Supabase con la tabla local Cupon y devuelve CuponPageOut."""
+    cupones_locales = []
+    for ce in page.items:
+        # Supabase puede no devolver fecha_vencimiento o porcentaje; defaults seguros si faltan.
+        porcentaje = ce.porcentaje if ce.porcentaje is not None else Decimal("0")
+        fecha_venc = ce.fecha_vencimiento or (timezone.now() + timedelta(days=30))
+        if timezone.is_naive(fecha_venc):
+            fecha_venc = timezone.make_aware(fecha_venc)
+        cupon, _ = Cupon.objects.update_or_create(
+            codigo=ce.codigo,
+            defaults={
+                "porcentaje_descuento": porcentaje,
+                "estado": ce.estado,
+                "fecha_vencimiento": fecha_venc,
+                "id_usuario": actor,
+            },
+        )
+        cupones_locales.append(cupon)
+
+    inicio = (pagina - 1) * por_pagina
+    fin = inicio + por_pagina
+    items_paginados = cupones_locales[inicio:fin]
+
+    return schemas.CuponPageOut(
+        items=[
+            {
+                "id_cupon": c.id_cupon,
+                "codigo": c.codigo,
+                "porcentaje_descuento": c.porcentaje_descuento,
+                "estado": c.estado,
+                "fecha_vencimiento": c.fecha_vencimiento,
+                "id_usuario": c.id_usuario_id,
+                "id_medico": c.id_medico_id,
+                "id_paciente": c.id_paciente_id,
+                "fecha_creacion": c.fecha_creacion,
+                "fecha_actualizacion": c.fecha_actualizacion,
+            }
+            for c in items_paginados
+        ],
+        count=page.count,
+        page=pagina,
+        page_size=por_pagina,
+    )
 
 
 # ==================== PAGOS ====================
