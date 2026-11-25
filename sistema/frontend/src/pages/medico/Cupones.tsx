@@ -100,7 +100,14 @@ export function Cupones() {
       const result = await listarCuponesMedico(1, 50);
       if (result) setCupones(result.items);
     } catch (err) {
-      const msg = err instanceof ApiError ? (err.detalleProveedor || err.detail || err.message) : (err instanceof Error ? err.message : 'Error asignando cupón');
+      // Extracción defensiva del mensaje de error
+      const e = err as any;
+      const msg = e?.detalleProveedor
+        || e?.detail
+        || e?.response?.data?.detail
+        || e?.response?.data?.message
+        || e?.message
+        || (err instanceof Error ? err.message : 'No se pudo asignar el cupón');
       setErrorAsignar(msg);
     } finally {
       setEnviando(false);
