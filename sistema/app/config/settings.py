@@ -18,6 +18,8 @@ import dj_database_url
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# .env.local (no versionado; p. ej. credenciales de Mercado Pago) se carga primero y tiene prioridad sobre .env.
+load_dotenv(BASE_DIR / ".env.local")
 load_dotenv(BASE_DIR / ".env")
 
 # Detect test mode
