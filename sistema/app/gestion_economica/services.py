@@ -336,6 +336,9 @@ def asignar_cupon_a_paciente(actor, codigo: str, payload) -> dict:
     resultado = cliente.asignar_a_paciente(payload.medico_id, payload.paciente_id, codigo)
 
     if not resultado.valido:
+        # Supabase devuelve 409 cuando el paciente ya tiene cupón en el grupo (incluso usado)
+        if "grupo" in (resultado.motivo or "").lower() or "ya tiene" in (resultado.motivo or "").lower():
+            raise ErrorDeDominio("Este paciente ya tuvo un cupón asignado en el grupo (incluso usado) y no puede recibir otro")
         raise ErrorDeDominio(resultado.motivo or "Error al asignar cupón a paciente.")
 
     # Actualizar local

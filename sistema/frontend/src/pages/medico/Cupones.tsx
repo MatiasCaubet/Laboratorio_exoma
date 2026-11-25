@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card, SectionHeader, Table, Tag, StatePill, Button } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { useAuth } from '@/hooks/useAuth';
+import { ApiError } from '@/services/api';
 import type { Cupon } from '@/types';
 
 interface Paciente {
@@ -32,6 +33,7 @@ export function Cupones() {
   const [buscarPaciente, setBuscarPaciente] = useState('');
   const [mostrarOpciones, setMostrarOpciones] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [errorAsignar, setErrorAsignar] = useState<string | null>(null);
 
   const cargarCupones = useCallback(async () => {
     const result = await listarCuponesMedico(1, 50);
@@ -76,6 +78,7 @@ export function Cupones() {
     setPacienteSeleccionado(null);
     setBuscarPaciente('');
     setMostrarOpciones(false);
+    setErrorAsignar(null);
     setShowAsignarModal(true);
   };
 
@@ -84,6 +87,7 @@ export function Cupones() {
     if (!selectedCupon || !pacienteSeleccionado || enviando) return;
 
     setEnviando(true);
+    setErrorAsignar(null);
     try {
       await asignarCuponAPaciente(selectedCupon.codigo, {
         medico_id: String(user?.id_usuario),
@@ -96,7 +100,8 @@ export function Cupones() {
       const result = await listarCuponesMedico(1, 50);
       if (result) setCupones(result.items);
     } catch (err) {
-      console.error('Error asignando cupón:', err);
+      const msg = err instanceof ApiError ? (err.detalleProveedor || err.detail || err.message) : (err instanceof Error ? err.message : 'Error asignando cupón');
+      setErrorAsignar(msg);
     } finally {
       setEnviando(false);
     }
@@ -258,7 +263,12 @@ export function Cupones() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
+              {errorAsignar && (
+                    <div style={{ padding: '8px 12px', marginTop: '8px', borderRadius: '6px', background: '#fdecea', border: '1px solid #e57373', color: '#c62828', fontSize: 'var(--text-sm)' }}>
+                      {errorAsignar}
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
                 <Button variant="primary" type="submit" disabled={!pacienteSeleccionado || enviando}>
                   {enviando ? 'Asignando...' : 'Asignar'}
                 </Button>
