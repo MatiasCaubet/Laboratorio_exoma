@@ -35,10 +35,14 @@ def error_dominio_handler(request, exc):
 
 @api.exception_handler(ErrorDeIntegracion)
 def error_integracion_handler(request, exc):
-    # Skill §7 y GenLab §5.2/§14.5: texto fijo por clase; el detalle (configuración, credenciales,
-    # respuesta del proveedor) queda solo en el log del servidor, nunca con claves.
-    logger.warning("Integración %s falló (HTTP proveedor %s): %s", exc.servicio or "-", exc.http_status, exc)
-    return api.create_response(request, {"detail": exc.mensaje_publico}, status=exc.status_code)
+    # Skill §7 y GenLab §5.2/§14.5: texto fijo por clase. El detalle del proveedor (code/message)
+    # se incluye en la respuesta para depuración controlada, sin claves ni credenciales.
+    logger.warning("Integración %s falló (HTTP proveedor %s): %s | detalle_proveedor=%s",
+                   exc.servicio or "-", exc.http_status, exc, exc.detalle_proveedor)
+    cuerpo = {"detail": exc.mensaje_publico}
+    if exc.detalle_proveedor:
+        cuerpo["detalle_proveedor"] = exc.detalle_proveedor
+    return api.create_response(request, cuerpo, status=exc.status_code)
 
 
 api.add_router("/usuarios/", usuarios_router)

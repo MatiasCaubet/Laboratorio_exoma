@@ -8,6 +8,8 @@ from decimal import Decimal
 from datetime import datetime
 from typing import List, Optional
 
+from django.utils import timezone
+
 from integraciones.base import ClienteHttpBase
 from config.errores import IntegracionNoDisponible, IntegracionRechazada
 
@@ -18,7 +20,11 @@ def _parse_datetime(valor: Optional[str]) -> Optional[datetime]:
     if not valor:
         return None
     try:
-        return datetime.fromisoformat(valor.replace('Z', '+00:00'))
+        dt = datetime.fromisoformat(valor.replace('Z', '+00:00'))
+        # Django con USE_TZ=True exige datetimes aware; si viene naive, hacerlo aware.
+        if timezone.is_naive(dt):
+            dt = timezone.make_aware(dt)
+        return dt
     except Exception:
         return None
 
@@ -46,7 +52,7 @@ class ClienteHttpVouchers(ClienteHttpBase):
         body = {
             "p_gerente_id": gerente_id,
             "p_cantidad": cantidad,
-            "p_porcentaje_descuento": str(porcentaje),
+            "p_porcentaje_descuento": float(porcentaje),
         }
         respuesta = self.solicitar("POST", f"{self.configuracion.url}/generar_cupones_gerencia", lectura=False,
                                    json=body, estados_validos=(200,))
@@ -100,25 +106,34 @@ class ClienteHttpVouchers(ClienteHttpBase):
 
     def validar_para_canje(self, paciente_id: str, codigo: str) -> ValidacionCupon:
         self.configuracion.requerir("url", "clave")
-        # GET /cupones con filtro por código
-        params = {"codigo": codigo, "paciente_id": paciente_id, "limit": 1}
+        # CUPONES-API.md: GET /cupones solo soporta filtros estado, medico_id, gerente_id.
+        # Consultamos con estado=paciente y filtramos localmente por codigo y paciente_id.
+        params = {"estado": "paciente", "limit": 100}
         respuesta = self.solicitar("GET", f"{self.configuracion.url}/cupones", lectura=True,
                                    params=params, estados_validos=(200,))
         data = self.json(respuesta)
         items = data.get("items", []) if isinstance(data, dict) else []
-        if not items:
+        # Filtrar localmente por codigo (codigo o codigo_cupon) y paciente_id
+        item = next(
+            (it for it in items
+             if str(it.get("codigo") or it.get("codigo_cupon") or "") == codigo
+             and str(it.get("paciente_id") or "") == paciente_id),
+            None,
+        )
+        if not item:
             return ValidacionCupon(codigo=codigo, valido=False, motivo="Cupón no encontrado", simulado=False)
-        item = items[0]
         # Validar estado, vigencia, pertenencia
         estado = item.get("estado", "desconocido")
         if estado != "paciente":
             return ValidacionCupon(codigo=codigo, valido=False, motivo=f"Estado inválido para canje: {estado}", simulado=False)
         fecha_venc = _parse_datetime(item.get("fecha_vencimiento"))
-        if fecha_venc and fecha_venc < datetime.now():
+        if fecha_venc and fecha_venc < timezone.now():
             return ValidacionCupon(codigo=codigo, valido=False, motivo="Cupón vencido", simulado=False)
+        # Leer porcentaje de ambos campos posibles (porcentaje / porcentaje_descuento)
+        porcentaje = _to_decimal(item.get("porcentaje") if item.get("porcentaje") is not None else item.get("porcentaje_descuento"))
         return ValidacionCupon(
             codigo=codigo, valido=True, estado_nuevo=estado,
-            porcentaje=_to_decimal(item.get("porcentaje")),
+            porcentaje=porcentaje,
             fecha_vencimiento=fecha_venc,
             simulado=False,
         )
@@ -142,17 +157,25 @@ class ClienteHttpVouchers(ClienteHttpBase):
 
     def _listar(self, endpoint: str, id_valor: str, pagina: int, por_pagina: int) -> Page:
         self.configuracion.requerir("url", "clave")
-        params = {endpoint: id_valor, "pagina": pagina, "por_pagina": por_pagina}
+        # CUPONES-API.md: GET /cupones?limit=20&offset=0 ; filtros: estado, medico_id, gerente_id
+        offset = (pagina - 1) * por_pagina
+        params = {endpoint: id_valor, "limit": por_pagina, "offset": offset}
         respuesta = self.solicitar("GET", f"{self.configuracion.url}/cupones", lectura=True,
                                    params=params, estados_validos=(200,))
         data = self.json(respuesta)
         items = []
         for item in data.get("items", []):
+            # Soportar variantes de nombre de campo del proveedor Supabase
+            codigo = str(item.get("codigo") or item.get("codigo_cupon") or "")
+            porcentaje = _to_decimal(item.get("porcentaje") if item.get("porcentaje") is not None else item.get("porcentaje_descuento"))
+            if porcentaje is None:
+                porcentaje = Decimal("0")
+            fecha_venc = _parse_datetime(item.get("fecha_vencimiento"))
             items.append(CuponExterno(
-                codigo=str(item.get("codigo", "")),
-                porcentaje=_to_decimal(item.get("porcentaje")),
+                codigo=codigo,
+                porcentaje=porcentaje,
                 estado=item.get("estado", "desconocido"),
-                fecha_vencimiento=_parse_datetime(item.get("fecha_vencimiento")),
+                fecha_vencimiento=fecha_venc,
                 gerente_id=item.get("gerente_id"),
                 medico_id=item.get("medico_id"),
                 paciente_id=item.get("paciente_id"),
@@ -161,8 +184,8 @@ class ClienteHttpVouchers(ClienteHttpBase):
         return Page(
             items=items,
             count=data.get("total", len(items)),
-            page=data.get("pagina", pagina),
-            page_size=data.get("por_pagina", por_pagina),
+            page=pagina,
+            page_size=por_pagina,
         )
 
     def listar_por_medico(self, medico_id: str, pagina: int = 1, por_pagina: int = 20) -> Page:

@@ -328,11 +328,12 @@ def procesar_webhook_mp(raw_body: bytes, signature_header: str = '') -> bool:
     return True
 
 
+@transaction.atomic
 def confirmar_retorno_mp(actor, payload: dict):
     logger = logging.getLogger('gestion_economica.mp')
     requiere_rol(actor, ROL_PACIENTE_STR)
-    payment_id = str(payload.get('payment_id') or payload.get('id') or '')
-    status = str(payload.get('status') or '').lower()
+    payment_id = str(payload.get('payment_id') or payload.get('collection_id') or payload.get('id') or '')
+    status = str(payload.get('status') or payload.get('collection_status') or '').lower()
     external_ref = str(payload.get('external_reference') or payload.get('external_reference') or '')
     if not payment_id or not external_ref:
         # Intentar buscar por estudio si viene id_estudio
@@ -385,6 +386,17 @@ def confirmar_retorno_mp(actor, payload: dict):
     pref.estado = 'aprobado'
     pref.mp_payment_id = payment_id
     pref.save()
+
+    # Canjear cupón si aplica (igual que en webhook)
+    if pref.cupon_codigo:
+        try:
+            from .services import canjear_cupon
+            paciente = pref.id_estudio.id_paciente
+            if paciente:
+                canjear_cupon(paciente.id_usuario, paciente.id_paciente, pref.cupon_codigo)
+        except Exception:
+            pass
+
     # Crear pago si no existe
     from gestion_economica.models import Pago
     pago_existente = Pago.objects.filter(id_estudio=pref.id_estudio, origen='mercadopago').first()

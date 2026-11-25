@@ -80,22 +80,33 @@ def leer_configuracion(nombre_api: str, *, timeout_defecto: float = 10.0,
 
 
 def _mensaje_proveedor(respuesta: httpx.Response) -> str:
-    """Extrae el mensaje documentado de cada proveedor sin fallar ante cuerpos no JSON (GenLab §5.2)."""
+    """Extrae code y message del JSON del proveedor para no ocultar la causa real (GenLab §5.2)."""
     try:
         cuerpo = respuesta.json()
     except ValueError:
-        return ""
+        return f"HTTP {respuesta.status_code} sin cuerpo JSON"
     if isinstance(cuerpo, dict):
-        for clave in ("detalle", "detail", "message", "mensaje"):
-            valor = cuerpo.get(clave)
-            if isinstance(valor, str):
-                return valor
+        codigo = cuerpo.get("code")
+        mensaje = (
+            cuerpo.get("detalle")
+            or cuerpo.get("detail")
+            or cuerpo.get("message")
+            or cuerpo.get("mensaje")
+        )
         error = cuerpo.get("error")
         if isinstance(error, str):
-            return error
-        if isinstance(error, dict) and isinstance(error.get("mensaje"), str):
-            return error["mensaje"]
-    return ""
+            mensaje = mensaje or error
+        elif isinstance(error, dict) and isinstance(error.get("mensaje"), str):
+            mensaje = mensaje or error["mensaje"]
+        partes = []
+        if isinstance(codigo, str) and codigo:
+            partes.append(f"code={codigo}")
+        if isinstance(mensaje, str) and mensaje:
+            partes.append(f"message={mensaje}")
+        if partes:
+            return "; ".join(partes)
+        return f"HTTP {respuesta.status_code} sin cuerpo interpretable"
+    return f"HTTP {respuesta.status_code} respuesta no es un objeto JSON"
 
 
 class ClienteHttpBase:

@@ -368,7 +368,10 @@ class VouchersTests(SimpleTestCase):
         body = json.loads(registro.pedidos[0].content)
         self.assertEqual(body["p_gerente_id"], "gerente-1")
         self.assertEqual(body["p_cantidad"], 2)
-        self.assertEqual(body["p_porcentaje_descuento"], "20")
+        # p_porcentaje_descuento debe ir como número JSON (int/float), nunca como str
+        self.assertIsInstance(body["p_porcentaje_descuento"], (int, float))
+        self.assertEqual(body["p_porcentaje_descuento"], 20)
+        self.assertNotIsInstance(body["p_porcentaje_descuento"], str)
         self.assertEqual(len(cupones), 2)
         self.assertEqual(cupones[0].codigo, "CPN-001")
         self.assertEqual(cupones[0].estado, "disponible")
@@ -408,6 +411,58 @@ class VouchersTests(SimpleTestCase):
         with entorno("vouchers", modo="http"):
             resultado = obtener_cliente("vouchers", transport=registro.transport).canjear("paciente-1", "CPN-001")
         self.assertFalse(resultado.valido)
+
+    def test_http_canjear_409(self):
+        registro = Registro(httpx.Response(409, json={"message": "Cupón ya usado"}))
+        with entorno("vouchers", modo="http"):
+            resultado = obtener_cliente("vouchers", transport=registro.transport).canjear("paciente-1", "CPN-001")
+        self.assertFalse(resultado.valido)
+
+    def test_http_validar_para_canje_fecha_aware(self):
+        """validar_para_canje maneja fecha_vencimiento aware (ISO 8601 con Z) y filtra por paciente/código localmente."""
+        # Simular respuesta de Supabase con fecha_vencimiento ISO 8601 aware (con Z)
+        from django.utils import timezone
+        from datetime import timedelta
+        fecha_venc = (timezone.now() + timedelta(days=10)).isoformat().replace('+00:00', 'Z')
+        registro = Registro(httpx.Response(200, json={
+            "items": [
+                {
+                    "codigo": "CPN-VALIDO",
+                    "codigo_cupon": "CPN-VALIDO",
+                    "porcentaje": 15,
+                    "estado": "paciente",
+                    "fecha_vencimiento": fecha_venc,
+                    "paciente_id": "paciente-1",
+                    "gerente_id": "gerente-1",
+                },
+                {
+                    "codigo": "CPN-OTRO",
+                    "porcentaje_descuento": 10,
+                    "estado": "paciente",
+                    "fecha_vencimiento": fecha_venc,
+                    "paciente_id": "paciente-99",
+                    "gerente_id": "gerente-1",
+                },
+            ],
+            "total": 2,
+            "pagina": 1,
+            "por_pagina": 100,
+        }))
+        with entorno("vouchers", modo="http"):
+            cliente = obtener_cliente("vouchers", transport=registro.transport)
+            # Debe encontrar el cupón del paciente-1
+            validacion = cliente.validar_para_canje("paciente-1", "CPN-VALIDO")
+            self.assertTrue(validacion.valido)
+            self.assertEqual(validacion.porcentaje, Decimal("15"))
+            self.assertEqual(validacion.estado_nuevo, "paciente")
+            # No debe encontrar el cupón del otro paciente
+            validacion2 = cliente.validar_para_canje("paciente-1", "CPN-OTRO")
+            self.assertFalse(validacion2.valido)
+            self.assertIn("no encontrado", validacion2.motivo.lower())
+            # Verificar que la petición fue con los parámetros correctos (estado=paciente, limit=100)
+            self.assertEqual(len(registro.pedidos), 2)
+            self.assertEqual(registro.pedidos[0].url.params.get("estado"), "paciente")
+            self.assertEqual(registro.pedidos[0].url.params.get("limit"), "100")
 
     def test_http_errores_401_404_503(self):
         for status, exc in [(401, IntegracionNoDisponible), (404, IntegracionRechazada), (503, IntegracionNoDisponible)]:

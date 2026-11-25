@@ -58,6 +58,13 @@ def listar_especialidades():
     return Especialidad.objects.all().order_by('nombre')
 
 
+def listar_medicos():
+    """Lista usuarios con rol 'Médico tratante' para asignación de cupones."""
+    return Usuario.objects.filter(id_rol__nombre="Médico tratante").select_related("id_persona").order_by(
+        "id_persona__apellido", "id_persona__nombre"
+    )
+
+
 @transaction.atomic
 def registrar_medico(data):
     """
