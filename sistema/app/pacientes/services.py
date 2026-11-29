@@ -1,5 +1,6 @@
 import secrets
 from collections import namedtuple
+from types import SimpleNamespace
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -24,6 +25,11 @@ MENSAJE_PACIENTE_EXISTENTE = "Ya existe un Paciente o una cuenta con esos datos 
 # Resultado del alta: `creado` es False cuando el Paciente ya existía y se lo seleccionó; en ese caso no hay
 # contraseña inicial (no se crea ni se toca ninguna cuenta).
 ResultadoAlta = namedtuple("ResultadoAlta", "paciente contrasena_inicial creado")
+
+# CT (feature 2): tope de Síntomas por alta, para acotar las consultas a SNOMED. No surge de ningún documento.
+MAX_SINTOMAS_ALTA = 50
+# Largo mínimo de consulta del contrato SNOMED (integraciones.md §4).
+_LARGO_MINIMO_TERMINO = 3
 
 # Límites de las columnas (usuarios.models.Persona): PostgreSQL los exige.
 _CAMPOS_TEXTO = (
@@ -112,30 +118,78 @@ def _valores_obligatorios(datos) -> dict:
     return valores
 
 
-def dar_alta_paciente(*, actor, datos):
-    """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36). Feature 1 de la fase 06.
+def _sintomas_validados(datos) -> list:
+    """Feature 2 (S02 I12, D-09, ESC-03 ep. 3): Síntomas que el Médico eligió en el buscador de SNOMED.
 
-    Crea Persona + Usuario (rol Paciente) + Paciente en una sola transacción.
+    Son opcionales: este servicio no exige un mínimo, porque V01 (un cardinal o dos secundarios) y P-01 son de la
+    feature 5. Se descartan los repetidos (gana el primero). Cada `sctid` es texto numérico (integraciones.md §4).
+    Devuelve una lista de objetos con `sctid` y `termino_preferido`.
+    """
+    vistos = {}
+    for sintoma in getattr(datos, "sintomas", None) or []:
+        sctid = (getattr(sintoma, "sctid", None) or "").strip()
+        termino = (getattr(sintoma, "termino_preferido", None) or "").strip()
+        if not sctid:
+            raise DatosInvalidos("Cada síntoma debe tener su código SNOMED.")
+        if not (sctid.isascii() and sctid.isdigit()) or len(sctid) > 50:
+            raise DatosInvalidos("El código SNOMED de un síntoma no es válido.")
+        if len(termino) > 255:
+            raise DatosInvalidos("El término de un síntoma admite hasta 255 caracteres.")
+        vistos.setdefault(sctid, SimpleNamespace(sctid=sctid, termino_preferido=termino))
+    if len(vistos) > MAX_SINTOMAS_ALTA:
+        raise DatosInvalidos(f"Se admiten hasta {MAX_SINTOMAS_ALTA} síntomas por alta.")
+    return list(vistos.values())
+
+
+def _asegurar_sintomas_en_catalogo(sintomas, cliente=None) -> None:
+    """P-33 (decisión del usuario, 2026-11-22 y 2026-11-25): el Síntoma usa el SCTID de SNOMED.
+
+    Los que ya están en el catálogo local no se consultan. Cada SCTID que falta se vuelve a buscar en SNOMED por su
+    término y solo se registra si SNOMED devuelve ese mismo SCTID; se guardan el término preferido y la publicación
+    que informa SNOMED, no los del cliente. Se reutiliza la regla del catálogo del Gerente (estudios.services).
+    Se llama antes de abrir la transacción del alta: si SNOMED no responde (503) no se crea nada.
+    """
+    if not sintomas:
+        return
+    from estudios.models import Sintoma
+    from estudios.services import _registrar_sintomas_snomed
+
+    existentes = set(Sintoma.objects.filter(pk__in=[s.sctid for s in sintomas]).values_list("pk", flat=True))
+    faltantes = [s for s in sintomas if s.sctid not in existentes]
+    for sintoma in faltantes:
+        if len(sintoma.termino_preferido) < _LARGO_MINIMO_TERMINO:
+            raise DatosInvalidos("Cada síntoma nuevo debe incluir su término de SNOMED.")
+    if faltantes:
+        _registrar_sintomas_snomed(sintomas, [s.sctid for s in faltantes], cliente=cliente)
+
+
+def dar_alta_paciente(*, actor, datos, cliente_snomed=None):
+    """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36). Fase 06, features 1 y 2.
+
+    Crea Persona + Usuario (rol Paciente) + Paciente + Síntomas presentados en una sola transacción.
     - Solo Médico tratante (403 para el resto).
     - Datos obligatorios faltantes o inválidos: 422 (DatosInvalidos), sin registrar nada (ESC-36).
     - Si el DNI ya corresponde a un Paciente, se lo selecciona sin duplicarlo (06-pacientes §1, maqueta, decisión
-      del usuario del 2026-11-28): no se crea nada y no se modifican sus datos ni su cuenta. Los datos enviados
-      (resumen, tipo de sospecha, etc.) se ignoran. El llamador devuelve solo su identificación. P-43 y la
-      privacidad (zona 25) siguen abiertas: el Paciente puede ser de otro Médico.
+      del usuario del 2026-11-28): no se crea nada y no se modifican sus datos ni su cuenta ni sus síntomas. Los
+      datos enviados (resumen, tipo de sospecha, síntomas, etc.) se ignoran. El llamador devuelve solo su
+      identificación. P-43 y la privacidad (zona 25) siguen abiertas: el Paciente puede ser de otro Médico.
     - Un DNI de una persona que no es Paciente, o un correo o login que ya usa otra persona o cuenta: 409
       (ConflictoDeDominio) con un mensaje único, sin datos del existente.
     - CT (decisión del usuario, 2026-11-28): el `login` del Paciente es su DNI.
     - La contraseña inicial es aleatoria y `debe_cambiar_contrasena=True` (ESC-05). Se devuelve solo al llamador
       para que la feature 9 la envíe por correo; no se guarda en claro, no se registra en el log y el controller no
       la expone. Hasta la feature 9 el Paciente no puede ingresar.
+    - Feature 2: los Síntomas (opcionales) se guardan como `Presentar`; los que faltan en el catálogo local se
+      confirman en SNOMED antes de la transacción (`_asegurar_sintomas_en_catalogo`). SNOMED caído: 503, sin alta.
 
-    Pendientes visibles, sin resolver acá: V01 y síntomas (features 2 y 5), CDSS y P-19 (feature 3), P-01
-    (feature 6), Información familiar y Familiograma (features 7 y 8), Tutor y P-29 (feature 10).
+    Pendientes visibles, sin resolver acá: V01 (feature 5), CDSS y P-19 (feature 3), P-01 (feature 6), Información
+    familiar y Familiograma (features 7 y 8), Tutor y P-29 (feature 10).
 
     Devuelve ResultadoAlta(paciente, contrasena_inicial, creado).
     """
     requiere_rol(actor, MEDICO_TRATANTE)
     valores = _valores_obligatorios(datos)
+    sintomas = _sintomas_validados(datos)
     dni = valores["dni"]
 
     persona_con_dni = Persona.objects.filter(dni=dni).first()
@@ -153,6 +207,11 @@ def dar_alta_paciente(*, actor, datos):
     if rol is None:
         raise ErrorDeDominio("El rol Paciente no está configurado.")
 
+    # Fuera de la transacción: la consulta HTTP a SNOMED no debe sostener una transacción abierta.
+    _asegurar_sintomas_en_catalogo(sintomas, cliente=cliente_snomed)
+
+    from estudios.models import Presentar
+
     password = secrets.token_urlsafe(12)
     try:
         with transaction.atomic():
@@ -167,6 +226,9 @@ def dar_alta_paciente(*, actor, datos):
                 id_usuario=usuario, fecha_nacimiento=valores["fecha_nacimiento"],
                 resumen_historia_clinica=valores["resumen_historia_clinica"], tipo_sospecha=valores["tipo_sospecha"],
             )
+            Presentar.objects.bulk_create([
+                Presentar(id_paciente=paciente, id_sintoma_id=s.sctid) for s in sintomas
+            ])
     except IntegrityError:
         # Carrera entre dos altas con el mismo DNI o correo: el rollback ya dejó la base intacta.
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
