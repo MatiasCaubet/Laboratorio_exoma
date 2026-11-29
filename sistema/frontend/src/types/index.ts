@@ -675,12 +675,6 @@ export interface AvisoInterno {
 /** O21, V01 p.7: valores que valida el backend (pacientes/services.py::TIPOS_SOSPECHA). */
 export type TipoSospecha = 'Clínica' | 'Familiar';
 
-/** Feature 2: síntoma elegido en el buscador de SNOMED (pacientes/schemas.py::SintomaAltaIn). */
-export interface SintomaAltaPayload {
-  sctid: string;
-  termino_preferido: string;
-}
-
 export interface AltaPacientePayload {
   dni: string;
   nombre: string;
@@ -691,8 +685,6 @@ export interface AltaPacientePayload {
   email: string;
   resumen_historia_clinica: string;
   tipo_sospecha: TipoSospecha;
-  /** Opcionales: V01 (un cardinal o dos secundarios) es de la feature 5. Se ignoran si el DNI ya existe. */
-  sintomas?: SintomaAltaPayload[];
 }
 
 /**
@@ -706,3 +698,4 @@ export interface AltaPacienteResultado {
   apellido: string | null;
   existente: boolean;
 }
+
