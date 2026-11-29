@@ -24,7 +24,7 @@ No se puede certificar la conformidad formal, porque faltan `download.pdf` y EBN
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` (backend), `react-feature-ui` y `ninja-react-contract` (frontend).
 
-**Estado:** pendiente. El plan está redactado y fue aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Queda **bloqueado por las decisiones de §3**. Lo más crítico es la combinación P-19/D-23.
+**Estado:** en curso. Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Decisiones de §3 tomadas el 2026-11-28 (provisorias, registradas en DECISIONES v1.12; no resuelven los P-xx). Feature 1 (alta, datos personales) implementada, con tests de backend y lint en verde; pendientes las revisiones. Features 2 a 10 sin empezar.
 
 ## Contexto
 Hoy `pacientes` tiene:
@@ -55,7 +55,8 @@ El cambio de contraseña en el primer acceso (ESC-05) ya existe desde la fase 05
 
 **Alta de Paciente**
 - Datos: DNI, nombre, apellido, fecha de nacimiento, teléfono, correo y resumen de historia clínica.
-- Si el Paciente ya existe, se selecciona sin duplicarlo.
+- Si el Paciente ya existe, se selecciona sin duplicarlo. Se lo reconoce por el DNI; se devuelven solo sus datos de identificación y no se modifica nada (decisión del usuario, 2026-11-28; P-43). Un DNI, correo o login que choca con una persona o cuenta que no es Paciente se rechaza con 409.
+- El `login` del Paciente es su DNI (decisión del usuario, 2026-11-28).
 
 **Familiograma desactualizado**
 - Todo cambio en la Información familiar, incluido agregar un pariente, lo marca desactualizado.
@@ -84,22 +85,30 @@ Las opciones las propuso `analista-requerimientos`. Ninguna está decidida.
    En ningún caso el ingreso manual es el origen.
 
    **Bloqueo crítico:** el CDSS exige un cardinal (D-23). En ESC-51/52, con dos secundarios y sin cardinal, puede responder «no compatible». Esos escenarios no son ejecutables hasta resolver P-19.
+   **Decisión provisoria (2026-11-28):** varias coincidencias → el médico elige una o más; ninguna o «no compatible» → no se puede dar el alta. ESC-51/52 quedan no ejecutables.
 2. **P-01, sospecha familiar asintomática:**
    - (a) eximirla de V01;
    - (b) dejarla como borrador sin alta;
    - (c) rechazarla.
+   - **Decisión provisoria (2026-11-28):** (a), y además se exime de la consulta al CDSS; el alta se hace sin Diagnóstico presuntivo.
 3. **P-20, cuándo se regenera el Familiograma:**
    - (a) al guardar;
    - (b) al visualizar.
+   - **Decisión provisoria (2026-11-28):** (a) al guardar.
 4. **P-29, Tutor:** el umbral de edad (el prototipo dice «menor de 18 años») y si el Tutor tiene cuenta. Opción provisoria: capturar solo el correo del Tutor, sin cuenta.
+   **Decisión (2026-11-28):** se adopta esa opción. No se implementa en la feature 1: no hay dónde guardar el correo sin migrar; se resuelve en la feature 10.
 5. **P-33:** si el catálogo de Síntomas del Gerente usa los mismos SCTID que SNOMED. V01 lo necesita.
+   **Decisión (2026-11-28):** mismos SCTID (ya anotado en DECISIONES P-33).
 6. **P-34, formato del Familiograma:** el módulo devuelve SVG y el LEL dice PDF.
    - (a) guardar el SVG y señalarlo para el LEL;
    - (b) convertirlo a PDF.
+   - **Decisión provisoria (2026-11-28):** (a) guardar el SVG.
 7. **P-28:** quién configura la estrategia del CDSS.
+   **Decisión provisoria (2026-11-28):** no se expone el cambio de estrategia.
 8. **Orden de las fases:** V01 necesita el catálogo de Patologías con su cardinal y sus secundarios (Gerente_Catalogo, fase 07).
    - (a) implementar primero el catálogo de la fase 07;
    - (b) usar semillas.
+   - **Decisión provisoria (2026-11-28):** (b) semillas.
 
 ## 4. Divergencias registradas (prevalece el nivel 0)
 - El campo del prototipo «Padre, madre o tutor (menor de 18 años)» choca con P-29 y D-22.
@@ -120,8 +129,9 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
 ## Checklist de pasos
 - [x] Consulta a `analista-requerimientos` (2026-11-21).
 - [x] Plan redactado.
-- [ ] Decisiones del usuario sobre §3.
+- [x] Decisiones del usuario sobre §3 (2026-11-28; provisorias, ver §3).
 - [x] Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21).
+- [~] Feature 1 — Alta de Paciente (datos personales): implementada; tests de backend y lint OK; pendientes `revisor-backend` y `revisor-calidad` (`plans/features/pacientes/plan-alta-paciente.md`).
 - [ ] Servicios en `pacientes/services.py`:
   - `requiere_rol(MEDICO_TRATANTE)`;
   - V01 con el catálogo propio;
@@ -144,6 +154,7 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
 
 ## Archivos que toca
 - sistema/app/pacientes/: services.py, controller.py, schemas.py, queries.py y tests.py
+- sistema/app/config/errores.py (`ConflictoDeDominio`, 409)
 - sistema/app/integraciones/cdss/ y sistema/app/integraciones/familiograma/, si hace falta ajustar el adaptador
 - sistema/app/notificaciones/services.py (evento `EVENTO_CREDENCIALES` y `avisar` con `estudio=None`)
 - sistema/frontend/src/pages/medico/AltaPaciente.tsx, services/ y types/
