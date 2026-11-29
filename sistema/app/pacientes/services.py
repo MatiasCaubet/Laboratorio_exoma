@@ -1,10 +1,38 @@
-from django.db.models import Q
+import secrets
+from collections import namedtuple
 
-from config.errores import RecursoNoEncontrado
-from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE
-from usuarios.services import requiere_rol
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from config.errores import ConflictoDeDominio, DatosInvalidos, ErrorDeDominio, RecursoNoEncontrado
+from usuarios.models import Persona, Rol, Usuario
+from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE
+from usuarios.services import normalizar_email, requiere_rol, validar_formato_email
 
 from .models import Paciente
+
+# O21, V01 p.7: el tipo de sospecha es clínica o familiar y es obligatorio. CT (decisión del usuario, 2026-11-28):
+# sigue siendo CharField en la base y se valida acá y no con TextChoices (sin migración).
+TIPOS_SOSPECHA = ("Clínica", "Familiar")
+
+# CT: el mensaje de conflicto no distingue qué dato choca ni muestra datos del existente (privacidad; zona 25 y
+# P-43 abiertas).
+MENSAJE_PACIENTE_EXISTENTE = "Ya existe un Paciente o una cuenta con esos datos de identificación."
+
+# Resultado del alta: `creado` es False cuando el Paciente ya existía y se lo seleccionó; en ese caso no hay
+# contraseña inicial (no se crea ni se toca ninguna cuenta).
+ResultadoAlta = namedtuple("ResultadoAlta", "paciente contrasena_inicial creado")
+
+# Límites de las columnas (usuarios.models.Persona): PostgreSQL los exige.
+_CAMPOS_TEXTO = (
+    ("dni", "El DNI", 20),
+    ("nombre", "El nombre", 150),
+    ("apellido", "El apellido", 150),
+    ("telefono", "El teléfono", 30),
+    ("resumen_historia_clinica", "El resumen de historia clínica", None),
+)
 
 
 def pacientes_visibles(actor):
@@ -40,3 +68,106 @@ def obtener_pacientes(actor, buscar: str = None):
             | Q(id_usuario__id_persona__apellido__icontains=buscar)
         )
     return queryset
+
+
+def _valores_obligatorios(datos) -> dict:
+    """ESC-36 / V01 p.8: sin los datos obligatorios no se registra al Paciente. Cada falta se nombra en el `detail`."""
+    valores = {}
+    for campo, etiqueta, maximo in _CAMPOS_TEXTO:
+        valor = (getattr(datos, campo, None) or "").strip()
+        if not valor:
+            raise DatosInvalidos(f"{etiqueta} es obligatorio.")
+        if maximo and len(valor) > maximo:
+            raise DatosInvalidos(f"{etiqueta} admite hasta {maximo} caracteres.")
+        valores[campo] = valor
+    # CT: formato del DNI no documentado; solo dígitos (queda como login, ver dar_alta_paciente).
+    if not valores["dni"].isdigit():
+        raise DatosInvalidos("El DNI debe contener solo números, sin puntos.")
+
+    # CT: Persona.correo admite nulo, pero para el Paciente es el canal de credenciales (ESC-03 ep. 13, P-30).
+    email = normalizar_email(getattr(datos, "email", None))
+    if not email:
+        raise DatosInvalidos("El email es obligatorio.")
+    try:
+        validar_formato_email(email)
+    except ValidationError:
+        raise DatosInvalidos("Formato de email inválido.")
+    if len(email) > 254:
+        raise DatosInvalidos("El email admite hasta 254 caracteres.")
+    valores["email"] = email
+
+    nacimiento = getattr(datos, "fecha_nacimiento", None)
+    if nacimiento is None:
+        raise DatosInvalidos("La fecha de nacimiento es obligatoria.")
+    if nacimiento > timezone.localdate():
+        raise DatosInvalidos("La fecha de nacimiento no puede ser futura.")
+    valores["fecha_nacimiento"] = nacimiento
+
+    tipo = (getattr(datos, "tipo_sospecha", None) or "").strip()
+    if not tipo:
+        raise DatosInvalidos("El tipo de sospecha es obligatorio.")
+    if tipo not in TIPOS_SOSPECHA:
+        raise DatosInvalidos("El tipo de sospecha debe ser Clínica o Familiar.")
+    valores["tipo_sospecha"] = tipo
+    return valores
+
+
+def dar_alta_paciente(*, actor, datos):
+    """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36). Feature 1 de la fase 06.
+
+    Crea Persona + Usuario (rol Paciente) + Paciente en una sola transacción.
+    - Solo Médico tratante (403 para el resto).
+    - Datos obligatorios faltantes o inválidos: 422 (DatosInvalidos), sin registrar nada (ESC-36).
+    - Si el DNI ya corresponde a un Paciente, se lo selecciona sin duplicarlo (06-pacientes §1, maqueta, decisión
+      del usuario del 2026-11-28): no se crea nada y no se modifican sus datos ni su cuenta. Los datos enviados
+      (resumen, tipo de sospecha, etc.) se ignoran. El llamador devuelve solo su identificación. P-43 y la
+      privacidad (zona 25) siguen abiertas: el Paciente puede ser de otro Médico.
+    - Un DNI de una persona que no es Paciente, o un correo o login que ya usa otra persona o cuenta: 409
+      (ConflictoDeDominio) con un mensaje único, sin datos del existente.
+    - CT (decisión del usuario, 2026-11-28): el `login` del Paciente es su DNI.
+    - La contraseña inicial es aleatoria y `debe_cambiar_contrasena=True` (ESC-05). Se devuelve solo al llamador
+      para que la feature 9 la envíe por correo; no se guarda en claro, no se registra en el log y el controller no
+      la expone. Hasta la feature 9 el Paciente no puede ingresar.
+
+    Pendientes visibles, sin resolver acá: V01 y síntomas (features 2 y 5), CDSS y P-19 (feature 3), P-01
+    (feature 6), Información familiar y Familiograma (features 7 y 8), Tutor y P-29 (feature 10).
+
+    Devuelve ResultadoAlta(paciente, contrasena_inicial, creado).
+    """
+    requiere_rol(actor, MEDICO_TRATANTE)
+    valores = _valores_obligatorios(datos)
+    dni = valores["dni"]
+
+    persona_con_dni = Persona.objects.filter(dni=dni).first()
+    if persona_con_dni is not None:
+        existente = (Paciente.objects.select_related("id_usuario__id_persona")
+                     .filter(id_usuario__id_persona=persona_con_dni).first())
+        if existente is not None:
+            return ResultadoAlta(existente, None, False)
+        raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)   # el DNI es de una persona que no es Paciente
+    if (Persona.objects.filter(correo__iexact=valores["email"]).exists()
+            or Usuario.objects.filter(login=dni).exists()):
+        raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
+
+    rol = Rol.objects.filter(nombre=PACIENTE).first()
+    if rol is None:
+        raise ErrorDeDominio("El rol Paciente no está configurado.")
+
+    password = secrets.token_urlsafe(12)
+    try:
+        with transaction.atomic():
+            persona = Persona.objects.create(
+                nombre=valores["nombre"], apellido=valores["apellido"], dni=dni,
+                correo=valores["email"], telefono=valores["telefono"],
+            )
+            usuario = Usuario.objects.create_user(
+                login=dni, password=password, id_rol=rol, id_persona=persona, debe_cambiar_contrasena=True,
+            )
+            paciente = Paciente.objects.create(
+                id_usuario=usuario, fecha_nacimiento=valores["fecha_nacimiento"],
+                resumen_historia_clinica=valores["resumen_historia_clinica"], tipo_sospecha=valores["tipo_sospecha"],
+            )
+    except IntegrityError:
+        # Carrera entre dos altas con el mismo DNI o correo: el rollback ya dejó la base intacta.
+        raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
+    return ResultadoAlta(paciente, password, True)
