@@ -24,9 +24,7 @@ No se puede certificar la conformidad formal, porque faltan `download.pdf` y EBN
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` (backend), `react-feature-ui` y `ninja-react-contract` (frontend).
 
-**Estado:** en curso. Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Decisiones de §3 tomadas el 2026-11-28 (provisorias, registradas en DECISIONES v1.12; no resuelven los P-xx). Feature 1 (alta, datos personales) implementada y verificada (2026-11-29). Feature 2 (Síntomas del Paciente en el alta, SNOMED) implementada y verificada (2026-11-29): tests de pacientes, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Las revisiones de `revisor-backend` y `revisor-calidad` no se realizan: el usuario no usa Claude Code (2026-11-29). Features 3 a 10 sin empezar.
-
-**Numeración de features:** este plan no las numera. Se adopta la inferida de los planes de feature: 1 = alta (datos personales), 2 = Síntomas SNOMED, 3 = CDSS y P-19, 5 = V01, 6 = P-01, 7 = Información familiar, 8 = Familiograma, 9 = credenciales por correo, 10 = Tutor y P-29. La feature 4 queda por precisar (a confirmar por el usuario).
+**Estado:** en curso. Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Decisiones de §3 tomadas el 2026-11-28 (provisorias, registradas en DECISIONES v1.12; no resuelven los P-xx). Feature 1 (alta, datos personales) implementada, con tests de backend y lint en verde; pendientes las revisiones. Features 2 a 10 sin empezar.
 
 ## Contexto
 Hoy `pacientes` tiene:
@@ -133,8 +131,7 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
 - [x] Plan redactado.
 - [x] Decisiones del usuario sobre §3 (2026-11-28; provisorias, ver §3).
 - [x] Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21).
-- [x] Feature 1 — Alta de Paciente (datos personales): implementada y verificada (32 tests de `pacientes`, suite completa 393 OK con 13 omitidos, `makemigrations --check` sin cambios, frontend typecheck/lint/build OK; 2026-11-29). Las revisiones por subagente no se hicieron: el usuario no usa Claude Code (`plans/features/pacientes/plan-alta-paciente.md`).
-- [x] Feature 2 — Síntomas del Paciente en el alta (SNOMED, P-33): implementada y verificada (tests de `pacientes` y suite completa OK, `makemigrations --check` sin cambios, frontend typecheck/lint/build OK; 2026-11-29). Sin revisiones por subagente (el usuario no usa Claude Code) (`plans/features/pacientes/plan-sintomas-paciente.md`).
+- [~] Feature 1 — Alta de Paciente (datos personales): implementada; tests de backend y lint OK; pendientes `revisor-backend` y `revisor-calidad` (`plans/features/pacientes/plan-alta-paciente.md`).
 - [ ] Servicios en `pacientes/services.py`:
   - `requiere_rol(MEDICO_TRATANTE)`;
   - V01 con el catálogo propio;
@@ -153,7 +150,7 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
   - CDSS y Familiograma en stub;
   - API no disponible (503);
   - aviso de credenciales sin Estudio, sin la contraseña persistida.
-- [ ] `revisor-backend` y luego `revisor-calidad` en APROBADO. No aplica en esta sesión: el usuario no usa Claude Code; la verificación se hace con la salida de tests y build que pega el usuario.
+- [ ] `revisor-backend` y luego `revisor-calidad` en APROBADO.
 
 ## Archivos que toca
 - sistema/app/pacientes/: services.py, controller.py, schemas.py, queries.py y tests.py
