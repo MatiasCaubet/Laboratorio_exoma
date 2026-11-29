@@ -68,6 +68,8 @@ Todas las filas siguientes son **Firme** por PO-20261021. Los detalles, sustituc
 
 **Criterios técnicos del alta de Paciente (2026-11-28, instrucción del usuario; del proyecto, no del PO):** el `login` del Paciente es su DNI y su contraseña inicial es aleatoria, con envío por correo en la feature 9 de la fase 06; `tipo_sospecha` se conserva como `CharField` y el servicio valida «Clínica» y «Familiar»; los errores de entrada del alta se informan con `DatosInvalidos` (422) y un `detail` en texto, sin modificar `api.ts`.
 
+**Aprobación del alta de Paciente (2026-11-29, instrucción del usuario; del proyecto, no del PO):** el teléfono y el correo son obligatorios en el alta de Paciente (CT: ESC-01 no los califica así para el Médico; el correo es el canal de credenciales, P-30). El alta devuelve al Paciente existente aunque sea de otro Médico, con solo su identificación. Esta aprobación rige el código actual; P-43 y la zona 25 siguen abiertas.
+
 ## Decisiones sobre los módulos externos de la cátedra (2026-11-07)
 
 Instrucciones del usuario (Matías Caubet) del 2026-11-07. Son decisiones del proyecto (AGENTS §3.1), no del PO. Surgen de contrastar el PDF de módulos adicionales con el nivel 0, a partir de la consulta de Fase 0 a `analista-requerimientos`.

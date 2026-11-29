@@ -49,7 +49,7 @@ export function AltaPaciente() {
     [],
   );
   const dictado = useDictado(agregarDictado);
-  // Feature 2 (síntomas) todavía no se envía al backend: el buscador se conserva tal como estaba.
+  // Feature 2: los síntomas elegidos se envían en el alta (el backend los confirma en SNOMED, P-33).
   const [sintomas, setSintomas] = useState<SintomaElegido[]>([]);
 
   const cambiar = (campo: keyof typeof FORMULARIO_VACIO) => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -75,6 +75,7 @@ export function AltaPaciente() {
       email: form.email.trim(),
       resumen_historia_clinica: resumen.trim(),
       tipo_sospecha: tipoSospecha,
+      sintomas: sintomas.map((s) => ({ sctid: s.sctid, termino_preferido: s.termino_preferido })),
     };
     setGuardando(true);
     try {
@@ -185,7 +186,7 @@ export function AltaPaciente() {
         <div style={{ marginTop: '12px' }}>
           <Label>Tipo de sospecha</Label>
           <SegmentedControl ariaLabel="Tipo de sospecha" value={tipoSospecha} options={OPCIONES_SOSPECHA}
-            onChange={setTipoSospecha} />
+            onChange={(valor) => setTipoSospecha(valor as TipoSospecha)} />
         </div>
       </Card>
 
