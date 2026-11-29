@@ -667,3 +667,35 @@ export interface AvisoInterno {
   id_estudio: number | null;
   codigo_estudio: string | null;
 }
+
+// ============================================================
+// Fase 06: Pacientes (espejo de pacientes/schemas.py)
+// ============================================================
+
+/** O21, V01 p.7: valores que valida el backend (pacientes/services.py::TIPOS_SOSPECHA). */
+export type TipoSospecha = 'Clínica' | 'Familiar';
+
+export interface AltaPacientePayload {
+  dni: string;
+  nombre: string;
+  apellido: string;
+  /** Formato ISO yyyy-mm-dd (valor de <input type="date">). */
+  fecha_nacimiento: string;
+  telefono: string;
+  email: string;
+  resumen_historia_clinica: string;
+  tipo_sospecha: TipoSospecha;
+}
+
+/**
+ * Respuesta del alta: 201 si creó al Paciente, 200 si ya existía y se lo seleccionó (`existente`).
+ * No incluye la contraseña inicial ni datos clínicos.
+ */
+export interface AltaPacienteResultado {
+  id_paciente: number;
+  dni: string | null;
+  nombre: string | null;
+  apellido: string | null;
+  existente: boolean;
+}
+

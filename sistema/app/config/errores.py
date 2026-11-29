@@ -20,6 +20,16 @@ class DatosInvalidos(ErrorDeDominio):
     status_code = 422
 
 
+class ConflictoDeDominio(ErrorDeDominio):
+    """El recurso choca con otro (409). Fase 06: alta de Paciente con un DNI, correo o login que ya pertenece a una
+    persona o cuenta que no es ese Paciente.
+
+    El mensaje no debe revelar datos del recurso existente. Lo atiende el handler de ErrorDeDominio.
+    """
+
+    status_code = 409
+
+
 class ErrorDeIntegracion(Exception):
     """Base de los errores de integraciones externas (fase 03; GenLab §5.2).
 
