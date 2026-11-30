@@ -19,19 +19,21 @@
 **Estado:** pendiente
 
 ## Checklist de pasos
-- [ ] Agregar variables de entorno en `.env.example` (ver sección VARIABLES DE ENTORNO Y SECRETOS)
+- [x] Agregar variables de entorno en `.env.example` (ver sección VARIABLES DE ENTORNO Y SECRETOS)
 - [ ] Redactar ESC-75 y ESC-76 en `Escenarios_Leite_v1.1.md` y obtener aprobación del PO *(no bloquea: se implementa con supuestos provisorios)*
 - [ ] Confirmar decisiones "A definir (PO)" (P-44 a P-49) con el PO y registrar en `DECISIONES.md` *(no bloquea: se implementa con supuestos provisorios)*
-- [ ] Definir modelo de datos: `DispositivoConfianza` (usuario, token_hash, nombre_legible, fecha_creacion, fecha_ultimo_uso, activo) + `Intento2FA` (usuario, token_hash, codigo_hmac, expiracion, intentos_validacion, reenvios, fecha_creacion, **ultimo_reenvio**, **bloqueado_hasta**, **usado**, **envio_fallido**) — **migración 0003** (verificar número actual en `usuarios/migrations/`)
+- [x] Definir modelo de datos: `DispositivoConfianza` (usuario, token_hash, nombre_legible, fecha_creacion, fecha_ultimo_uso, activo) + `Intento2FA` (usuario, token_hash, codigo_hmac, expiracion, intentos_validacion, reenvios, fecha_creacion, **ultimo_reenvio**, **bloqueado_hasta**, **usado**, **envio_fallido**) — **migración 0003**
 - [ ] Crear schemas: `Codigo2FAIn` (codigo), `Codigo2FAOut` (exito, mensaje), `ReenviarCodigoIn` (vacío)
-- [ ] Implementar servicios en `usuarios/services.py`:
-  - Generar código (6 dígitos, HMAC con clave derivada de `DJANGO_SECRET_KEY`, `secrets`, expiración 15 min, almacenar en `Intento2FA` ligado al token_hash del dispositivo)
-  - Validar código (verificar HMAC con `hmac.compare_digest`, expiración, **incremento condicional atómico de intentos antes de comparar**, tope códigos/hora por usuario contando `Intento2FA` no fallidos, marcar dispositivo como confianza, marcar `Intento2FA.usado=True`)
-  - Reenviar código (rate limit: 1 reenvío / 5 min vía `ultimo_reenvio`, máx 3 reenvíos por intento original, **no reinicia intentos_validacion**; tope códigos/hora por usuario; cada reenvío invalida código anterior; actualiza `ultimo_reenvio`)
+- [x] Implementar servicios en `usuarios/services.py`:
+  - Generar código (6 dígitos, HMAC con clave derivada de `DJANGO_SECRET_KEY`, `secrets`, expiración 15 min, almacenar en `Intento2FA` ligado al token_hash del dispositivo) — **retorna código en claro para envío**
+  - Validar código (verificar HMAC con `hmac.compare_digest`, expiración, **incremento condicional atómico de intentos antes de comparar** dentro de `@transaction.atomic`, tope códigos/hora por usuario contando `Intento2FA` no fallidos, marcar dispositivo como confianza, marcar `Intento2FA.usado=True` con `filter().update()` verificando fila afectada)
+  - Reenviar código (rate limit: 1 reenvío / 5 min vía `ultimo_reenvio` o `fecha_creacion` si es primer reenvío, máx 3 reenvíos por intento original, **no reinicia intentos_validacion**; tope códigos/hora por usuario; cada reenvío invalida código anterior; actualiza `ultimo_reenvio`) — **retorna código en claro para envío**
   - Crear/obtener token de dispositivo desde cookie HttpOnly+Secure (configuración idéntica a sesión Django, `SESSION_COOKIE_SECURE` / `DJANGO_SESSION_COOKIE_SECURE`, renovar en login exitoso)
   - Borrar dispositivos de confianza al cambiar contraseña o correo (no en ESC-05 primer acceso)
+  - **Renovar fecha_ultimo_uso en dispositivo reconocido (vigencia deslizante)**
 - [ ] Verificar/extender cliente HTTP "avisos" en `integraciones/avisos/cliente.py` (o equivalente) para: enviar `Idempotency-Key` y `referencia`, devolver estado HTTP y respuesta parseada. Si requiere cambios, agregar a "Archivos que toca".
 - [ ] Crear función específica en `notificaciones/services.py` para envío 2FA (ver sección ENVÍO DEL CÓDIGO): reutiliza cliente HTTP "avisos", **no crea Aviso**, devuelve éxito/fallo POST, `Idempotency-Key` única por envío
+- [ ] **Configurar settings.py: leer SEGUNDO_FACTOR_* desde entorno con conversión explícita, chequeo de SECRET_KEY (fallar si default y DEBUG=False con 2FA activo), chequeo stub+DEBUG=False; test_settings fija valores**
 - [ ] Implementar endpoints en `usuarios/controller.py`:
   - `POST /login` — si credenciales OK, es Paciente, 2FA activo, tiene correo, **no** es primer acceso, dispositivo no reconocido, **sin bloqueo temporal vigente**: crea `Intento2FA` (envio_fallido=False), envía código, setea cookie `dispositivo_token` (HttpOnly), devuelve `{ requiere_2fa: true }` **sin token en JSON, sin `auth_login`**
   - `POST /login/2fa/validar` — lee `dispositivo_token` de cookie, valida contra `Intento2FA`; si OK: crea/actualiza `DispositivoConfianza`, `auth_login`, marca `Intento2FA.usado=True`, renueva cookie, devuelve usuario autenticado
@@ -47,12 +49,13 @@
 ## Archivos que toca (alcance mínimo)
 - sistema/app/usuarios/models.py — modelos `DispositivoConfianza`, `Intento2FA`
 - sistema/app/usuarios/schemas.py — schemas 2FA (`Codigo2FAIn`, `Codigo2FAOut`, `ReenviarCodigoIn`)
-- sistema/app/usuarios/services.py — lógica 2FA (generar, validar, reenviar, token dispositivo, borrar dispositivos en cambio credenciales)
+- sistema/app/usuarios/services.py — lógica 2FA (generar, validar, reenviar, token dispositivo, borrar dispositivos en cambio credenciales, renovar vigencia)
 - sistema/app/usuarios/controller.py — endpoints `/login` (modificado), `/login/2fa/validar`, `/login/2fa/reenviar`
-- sistema/app/usuarios/tests.py — tests de la feature
+- sistema/app/usuarios/tests.py — tests de la feature (**antes: 45 tests; después: 45 + tests 2FA**)
 - sistema/app/notificaciones/services.py — **nueva función `enviar_codigo_2fa()`** (reutiliza cliente HTTP "avisos", no crea Aviso, ver sección ENVÍO DEL CÓDIGO)
 - sistema/app/integraciones/avisos/cliente.py — **si requiere cambios para Idempotency-Key, referencia, estado respuesta** (verificar)
 - sistema/app/config/api.py — registrar router (ya incluido via usuarios)
+- sistema/app/config/settings.py — **leer SEGUNDO_FACTOR_* con conversión explícita, chequeo SECRET_KEY, chequeo stub+DEBUG=False**
 - sistema/frontend/src/pages/Verificar2FA.tsx — nueva pantalla verificación
 - sistema/frontend/src/hooks/useAuth.ts — gestionar estado `requiere_2fa`, paso intermedio (token solo en cookie HttpOnly)
 - sistema/frontend/src/services/api.ts — llamadas a endpoints 2FA
