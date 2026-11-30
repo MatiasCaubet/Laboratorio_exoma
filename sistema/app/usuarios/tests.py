@@ -1,8 +1,10 @@
 import json
+import os
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from datetime import date, timedelta
+from unittest.mock import patch
 from django.test import TestCase, Client, override_settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -1093,3 +1095,142 @@ class SegundoFactorTests(TestCase):
         ok, msg, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
         self.assertFalse(ok)
         self.assertIn("límite", msg.lower())
+
+
+# ==============================================================================
+# Tests de System Checks 2FA — t-3-12-5
+# ==============================================================================
+
+class SegundoFactorSystemChecksTests(TestCase):
+    """Tests de los system checks de 2FA (usuarios.E001, E002, E003)."""
+
+    def _get_errors(self):
+        """Ejecuta checks y retorna lista de errores (ids)."""
+        from django.core.checks import run_checks
+        import os
+        from unittest.mock import patch
+        # Forzar los overrides en os.environ dentro del check
+        # (los tests configuran os.environ vía patch.dict antes de llamar)
+        with patch.dict(os.environ, {}, clear=False):
+            errors = run_checks(tags=['seguridad'])
+        return [e.id for e in errors]
+
+    @override_settings(
+        SEGUNDO_FACTOR_HABILITADO=True,
+        DEBUG=False,
+        SECRET_KEY='dev-insegura-cambiar',
+    )
+    def test_check_e001_secret_key_default(self):
+        """E001: 2FA activo + DEBUG=False + SECRET_KEY por defecto -> Error (también E002 por stub)."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "stub"}, clear=False):
+            errors = self._get_errors()
+        self.assertIn('usuarios.E001', errors)
+        self.assertIn('usuarios.E002', errors)  # ambos se disparan
+
+    def test_check_e001_secret_key_empty(self):
+        """E001: 2FA activo + DEBUG=False + SECRET_KEY vacía -> Error (no debe lanzar excepción)."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "stub"}, clear=False):
+            with override_settings(SEGUNDO_FACTOR_HABILITADO=True, DEBUG=False, SECRET_KEY=''):
+                errors = self._get_errors()
+        self.assertIn('usuarios.E001', errors)
+        self.assertIn('usuarios.E002', errors)
+
+    def test_check_e002_stub_mode(self):
+        """E002: 2FA activo + DEBUG=False + modo stub en avisos -> Error."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "stub"}, clear=False):
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=True,
+                DEBUG=False,
+                SECRET_KEY='clave-segura-produccion-12345678901234567890',
+            ):
+                errors = self._get_errors()
+        self.assertIn('usuarios.E002', errors)
+
+    def test_check_ok_produccion(self):
+        """Sin errores en producción con config correcta (http)."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "http"}, clear=False):
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=True,
+                DEBUG=False,
+                SECRET_KEY='clave-segura-produccion-12345678901234567890',
+            ):
+                errors = self._get_errors()
+        self.assertNotIn('usuarios.E001', errors)
+        self.assertNotIn('usuarios.E002', errors)
+        self.assertNotIn('usuarios.E003', errors)
+
+    def test_check_ok_debug_true(self):
+        """DEBUG=True no dispara checks aunque config sea insegura."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "stub"}, clear=False):
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=True,
+                DEBUG=True,  # DEBUG=True no debe disparar checks
+                SECRET_KEY='dev-insegura-cambiar',
+            ):
+                errors = self._get_errors()
+        self.assertNotIn('usuarios.E001', errors)
+        self.assertNotIn('usuarios.E002', errors)
+        self.assertNotIn('usuarios.E003', errors)
+
+    def test_check_ok_2fa_off(self):
+        """2FA deshabilitado no dispara checks aunque config sea insegura."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "stub"}, clear=False):
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=False,  # 2FA deshabilitado
+                DEBUG=False,
+                SECRET_KEY='dev-insegura-cambiar',
+            ):
+                errors = self._get_errors()
+        self.assertNotIn('usuarios.E001', errors)
+        self.assertNotIn('usuarios.E002', errors)
+        self.assertNotIn('usuarios.E003', errors)
+
+    def test_check_env_ausente_default_stub(self):
+        """Variable INTEGRACION_AVISOS_MODO ausente del entorno -> modo_defecto (stub para avisos)."""
+        with patch.dict('os.environ', {}, clear=False):
+            os.environ.pop("INTEGRACION_AVISOS_MODO", None)
+            self.assertNotIn("INTEGRACION_AVISOS_MODO", os.environ)
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=True,
+                DEBUG=False,
+                SECRET_KEY='clave-segura-produccion-12345678901234567890',
+            ):
+                # avisos tiene modo_defecto = stub
+                from integraciones import modo_configurado
+                self.assertEqual(modo_configurado("avisos"), "stub")
+                errors = self._get_errors()
+        self.assertIn('usuarios.E002', errors)  # debe disparar E002 por modo stub
+
+    def test_check_modo_invalido_e003(self):
+        """Modo inválido (p.ej. 'real') -> E003, sin excepción."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "real"}, clear=False):
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=True,
+                DEBUG=False,
+                SECRET_KEY='clave-segura-produccion-12345678901234567890',
+            ):
+                errors = self._get_errors()
+        self.assertIn('usuarios.E003', errors)
+        self.assertNotIn('usuarios.E001', errors)
+        self.assertNotIn('usuarios.E002', errors)
+
+    def test_check_output_contains_hint(self):
+        """Verifica que el output del comando check incluye hints útiles."""
+        from django.core.management import call_command
+        from io import StringIO
+        from django.core.management.base import SystemCheckError
+        out = StringIO()
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "stub"}, clear=False):
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=True,
+                DEBUG=False,
+                SECRET_KEY='clave-segura-produccion-12345678901234567890',
+            ):
+                try:
+                    call_command('check', '--tag', 'seguridad', stdout=out, stderr=out)
+                except SystemCheckError as e:
+                    output = str(e)
+                else:
+                    output = out.getvalue()
+        self.assertIn('E002', output)
+        self.assertIn('INTEGRACION_AVISOS_MODO=http', output)

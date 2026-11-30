@@ -198,3 +198,49 @@ ARCA_ENV = os.getenv('ARCA_ENV', 'homologacion')
 ARCA_CUIT = os.getenv('ARCA_CUIT', '')
 ARCA_CERT_PATH = os.getenv('ARCA_CERT_PATH', '')
 ARCA_KEY_PATH = os.getenv('ARCA_KEY_PATH', '')
+
+# -----------------------------------------------------------------------------
+# Segundo Factor (2FA) — t-3-12-5
+# -----------------------------------------------------------------------------
+def _env_bool(name: str, default: bool = False) -> bool:
+    """Lee bool desde entorno: '1', 'true', 'yes' (case-insensitive) -> True."""
+    val = os.environ.get(name)
+    if val is None:
+        return default
+    return val.strip().lower() in ('1', 'true', 'yes')
+
+
+def _env_int(name: str, default: int) -> int:
+    """Lee int desde entorno; falla con mensaje claro si inválido."""
+    val = os.environ.get(name)
+    if val is None:
+        return default
+    try:
+        return int(val.strip())
+    except ValueError:
+        raise ValueError(f"Variable de entorno {name}='{val}' no es un entero válido")
+
+
+# Feature flag global (default False). En test_settings se sobreescribe.
+SEGUNDO_FACTOR_HABILITADO = _env_bool("SEGUNDO_FACTOR_HABILITADO", False)
+
+# Vigencia del dispositivo de confianza (días, deslizante)
+SEGUNDO_FACTOR_VIGENCIA_DIAS = _env_int("SEGUNDO_FACTOR_VIGENCIA_DIAS", 30)
+
+# Expiración del código 2FA (minutos)
+SEGUNDO_FACTOR_CODIGO_EXPIRACION_MIN = _env_int("SEGUNDO_FACTOR_CODIGO_EXPIRACION_MIN", 15)
+
+# Tope de códigos generados por usuario por hora
+SEGUNDO_FACTOR_TOPE_HORA = _env_int("SEGUNDO_FACTOR_TOPE_HORA", 10)
+
+# Bloqueo temporal tras agotar intentos o tope hora (minutos)
+SEGUNDO_FACTOR_BLOQUEO_MIN = _env_int("SEGUNDO_FACTOR_BLOQUEO_MIN", 15)
+
+# Constantes en código (no configurables por entorno):
+# - Código: 6 dígitos numéricos
+# - Intentos máximos por código: 5
+# - Reenvíos máximos por intento original: 3
+# - Intervalo mínimo entre reenvíos: 5 min (configurable por getattr en servicios)
+# - Clave HMAC: derivada de DJANGO_SECRET_KEY (sin variable separada)
+# - Comportamiento ante caída servicio: falla cerrado (503); apagar 2FA con
+#   SEGUNDO_FACTOR_HABILITADO=False es decisión operativa.
