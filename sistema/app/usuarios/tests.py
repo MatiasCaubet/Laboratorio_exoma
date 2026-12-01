@@ -1234,3 +1234,116 @@ class SegundoFactorSystemChecksTests(TestCase):
                     output = out.getvalue()
         self.assertIn('E002', output)
         self.assertIn('INTEGRACION_AVISOS_MODO=http', output)
+
+
+# ==============================================================================
+# Tests de Schemas 2FA (t-3-12-5)
+# ==============================================================================
+
+class Schema2FATests(TestCase):
+    """Tests para los schemas de 2FA (t-3-12-5)."""
+
+    def test_codigo2fa_in_valido(self):
+        """Código válido: 6 dígitos."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        # Código válido
+        schema = Codigo2FAIn(codigo="123456")
+        self.assertEqual(schema.codigo, "123456")
+
+    def test_codigo2fa_in_5_digitos(self):
+        """5 dígitos -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="12345")
+
+    def test_codigo2fa_in_7_digitos(self):
+        """7 dígitos -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="1234567")
+
+    def test_codigo2fa_in_con_letras(self):
+        """Con letras -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="12345a")
+
+    def test_codigo2fa_in_con_espacios(self):
+        """Con espacios -> 422 ValidationError (sin strip implícito)."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo=" 123456")
+
+    def test_codigo2fa_in_vacio(self):
+        """Vacío -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="")
+
+    def test_codigo2fa_out(self):
+        """Codigo2FAOut: exito y mensaje."""
+        from usuarios.schemas import Codigo2FAOut
+        
+        out = Codigo2FAOut(exito=True, mensaje="OK")
+        self.assertTrue(out.exito)
+        self.assertEqual(out.mensaje, "OK")
+
+    def test_reenviar_codigo_in_vacio(self):
+        """ReenviarCodigoIn acepta {} vacío."""
+        from usuarios.schemas import ReenviarCodigoIn
+        
+        schema = ReenviarCodigoIn()
+        # Sin campos, instancia vacía válida
+        self.assertIsInstance(schema, ReenviarCodigoIn)
+
+    def test_requiere_2fa_out_true(self):
+        """Requiere2FAOut con True."""
+        from usuarios.schemas import Requiere2FAOut
+        
+        out = Requiere2FAOut(requiere_2fa=True)
+        self.assertTrue(out.requiere_2fa)
+
+    def test_requiere_2fa_out_false(self):
+        """Requiere2FAOut con False."""
+        from usuarios.schemas import Requiere2FAOut
+        
+        out = Requiere2FAOut(requiere_2fa=False)
+        self.assertFalse(out.requiere_2fa)
+
+    def test_codigo2fa_in_con_newline(self):
+        """Código con newline -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="123456\n")
+
+    def test_codigo2fa_in_unicode_digits(self):
+        """Dígitos Unicode (arabic-indic) -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="١٢٣٤٥٦")
+
+    def test_codigo2fa_in_leading_trailing_spaces(self):
+        """Espacios al inicio y al final -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo=" 123456")
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="123456 ")

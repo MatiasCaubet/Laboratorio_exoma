@@ -1,6 +1,6 @@
 from ninja import Schema
 from pydantic import Field
-from typing import Optional, List
+from typing import Optional, List, Union
 
 
 class RolOut(Schema):
@@ -60,3 +60,28 @@ class PerfilPacienteIn(Schema):
     """Datos editables del perfil del paciente (solo teléfono y email)."""
     telefono: Optional[str] = Field(default=None, max_length=30)
     email: Optional[str] = Field(default=None, max_length=254)
+
+
+# ==============================================================================
+# 2FA Schemas (t-3-12-5)
+# ==============================================================================
+
+class Codigo2FAIn(Schema):
+    """Código de verificación 2FA: exactamente 6 dígitos ASCII (0-9)."""
+    codigo: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class Codigo2FAOut(Schema):
+    """Respuesta de validación 2FA."""
+    exito: bool
+    mensaje: str
+
+
+class ReenviarCodigoIn(Schema):
+    """Schema para reenvío de código 2FA (token viaja solo en cookie HttpOnly)."""
+    pass
+
+
+class Requiere2FAOut(Schema):
+    """Respuesta de login cuando se requiere 2FA."""
+    requiere_2fa: bool
