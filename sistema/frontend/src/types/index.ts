@@ -693,6 +693,28 @@ export interface AltaPacientePayload {
   tipo_sospecha: TipoSospecha;
   /** Opcionales: V01 (un cardinal o dos secundarios) es de la feature 5. Se ignoran si el DNI ya existe. */
   sintomas?: SintomaAltaPayload[];
+  /**
+   * Feature 3 (D-10, P-19 provisorio): `id_patologia` que el Médico elige entre las que sugirió el sistema. El backend
+   * las revalida contra el CDSS; nunca son el origen del Diagnóstico presuntivo. Se omiten si no hay síntomas.
+   */
+  patologias?: number[];
+}
+
+/** Estado de la sugerencia del CDSS (P-19 provisorio): con `una` o `varias` el alta es posible. */
+export type EstadoSugerenciaPatologias = 'una' | 'varias' | 'sin_coincidencias' | 'no_compatible';
+
+export interface PatologiaSugerida {
+  id_patologia: number;
+  nombre: string;
+}
+
+/** Respuesta de POST /api/pacientes/patologias-sugeridas/. `mensaje` es del core, no del CDSS. */
+export interface PatologiasSugeridasResultado {
+  estado: EstadoSugerenciaPatologias;
+  puede_continuar: boolean;
+  patologias: PatologiaSugerida[];
+  mensaje: string;
+  simulado: boolean;
 }
 
 /**

@@ -1,11 +1,16 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Alert, Button, Card, Input, Label, SectionHeader, SegmentedControl, Textarea } from '@/components/ui';
 import { useDictado } from '@/hooks/useDictado';
 import { BuscadorSintomas, type SintomaElegido } from '@/components/sintomas/BuscadorSintomas';
 import { ApiError } from '@/services/api';
 import { pacientesService } from '@/services/pacientes';
-import type { AltaPacientePayload, AltaPacienteResultado, TipoSospecha } from '@/types';
+import type {
+  AltaPacientePayload,
+  AltaPacienteResultado,
+  PatologiasSugeridasResultado,
+  TipoSospecha,
+} from '@/types';
 
 const OPCIONES_SOSPECHA: Array<{ value: TipoSospecha; label: string }> = [
   { value: 'Clínica', label: 'Sospecha clínica' },
@@ -52,6 +57,61 @@ export function AltaPaciente() {
   // Feature 2: los síntomas elegidos se envían en el alta (el backend los confirma en SNOMED, P-33).
   const [sintomas, setSintomas] = useState<SintomaElegido[]>([]);
 
+  // Feature 3 (D-10, P-19 provisorio): el sistema consulta al CDSS al cambiar los síntomas y autocompleta la
+  // Patología sospechada. Con varias sugeridas el médico elige una o más; sin coincidencias o «no compatible» no se
+  // puede dar el alta. El backend vuelve a consultar al CDSS al guardar. La consulta se dispara desde los handlers
+  // (no desde un efecto): `solicitud` descarta respuestas de consultas viejas.
+  const [sugerencia, setSugerencia] = useState<PatologiasSugeridasResultado | null>(null);
+  const [consultandoCdss, setConsultandoCdss] = useState(false);
+  const [errorCdss, setErrorCdss] = useState<string | null>(null);
+  const [patologiasElegidas, setPatologiasElegidas] = useState<number[]>([]);
+  const solicitud = useRef(0);
+  const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const consultarPatologias = (elegidos: SintomaElegido[]) => {
+    const numero = ++solicitud.current;
+    clearTimeout(temporizador.current);
+    setSugerencia(null);
+    setErrorCdss(null);
+    setPatologiasElegidas([]);
+    if (elegidos.length === 0) {
+      setConsultandoCdss(false);
+      return;
+    }
+    setConsultandoCdss(true);
+    temporizador.current = setTimeout(async () => {
+      try {
+        const resultado = await pacientesService.sugerirPatologias(
+          elegidos.map((s) => ({ sctid: s.sctid, termino_preferido: s.termino_preferido })),
+        );
+        if (numero !== solicitud.current) return;
+        setSugerencia(resultado);
+        setPatologiasElegidas(resultado.patologias.map((p) => p.id_patologia));
+      } catch (e) {
+        if (numero !== solicitud.current) return;
+        setErrorCdss(e instanceof ApiError ? e.detail : 'No se pudo consultar la patología sospechada.');
+      } finally {
+        if (numero === solicitud.current) setConsultandoCdss(false);
+      }
+    }, 400);
+  };
+
+  const agregarSintoma = (s: SintomaElegido) => {
+    if (sintomas.some((x) => x.sctid === s.sctid)) return;
+    const nuevos = [...sintomas, s];
+    setSintomas(nuevos);
+    consultarPatologias(nuevos);
+  };
+
+  const quitarSintoma = (sctid: string) => {
+    const nuevos = sintomas.filter((x) => x.sctid !== sctid);
+    setSintomas(nuevos);
+    consultarPatologias(nuevos);
+  };
+
+  const alternarPatologia = (id: number) =>
+    setPatologiasElegidas((actual) => (actual.includes(id) ? actual.filter((x) => x !== id) : [...actual, id]));
+
   const cambiar = (campo: keyof typeof FORMULARIO_VACIO) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((actual) => ({ ...actual, [campo]: e.target.value }));
     setCreado(null);
@@ -66,6 +126,25 @@ export function AltaPaciente() {
       setError(falta);
       return null;
     }
+    if (sintomas.length > 0) {
+      // P-19 provisorio: sin una Patología sugerida no se puede dar el alta.
+      if (consultandoCdss) {
+        setError('Esperá a que el sistema termine de consultar la patología sospechada.');
+        return null;
+      }
+      if (!sugerencia) {
+        setError(errorCdss ?? 'No se pudo determinar la patología sospechada. Volvé a elegir los síntomas.');
+        return null;
+      }
+      if (!sugerencia.puede_continuar) {
+        setError(sugerencia.mensaje);
+        return null;
+      }
+      if (patologiasElegidas.length === 0) {
+        setError('Elegí al menos una patología sospechada.');
+        return null;
+      }
+    }
     const payload: AltaPacientePayload = {
       dni: form.dni.trim(),
       nombre: form.nombre.trim(),
@@ -76,6 +155,7 @@ export function AltaPaciente() {
       resumen_historia_clinica: resumen.trim(),
       tipo_sospecha: tipoSospecha,
       sintomas: sintomas.map((s) => ({ sctid: s.sctid, termino_preferido: s.termino_preferido })),
+      patologias: sintomas.length > 0 ? patologiasElegidas : undefined,
     };
     setGuardando(true);
     try {
@@ -99,6 +179,7 @@ export function AltaPaciente() {
       setResumen('');
       setTipoSospecha('Clínica');
       setSintomas([]);
+      consultarPatologias([]);
       setCreado(paciente);
     }
   };
@@ -168,8 +249,8 @@ export function AltaPaciente() {
         <div className="form-group">
           <BuscadorSintomas
             seleccionados={sintomas}
-            onAgregar={(s) => setSintomas((a) => (a.some((x) => x.sctid === s.sctid) ? a : [...a, s]))}
-            onQuitar={(sctid) => setSintomas((a) => a.filter((x) => x.sctid !== sctid))}
+            onAgregar={agregarSintoma}
+            onQuitar={quitarSintoma}
           />
           <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '8px' }}>
             Ingresá un síntoma cardinal o al menos dos síntomas secundarios.
@@ -182,6 +263,32 @@ export function AltaPaciente() {
           <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginBottom: '8px' }}>
             El sistema completa la patología sospechada a partir de los síntomas ingresados; no se escribe a mano. Es presuntiva: no es un diagnóstico definitivo.
           </p>
+          {sintomas.length === 0 && (
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
+              Ingresá síntomas para que el sistema sugiera la patología.
+            </p>
+          )}
+          {consultandoCdss && (
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }} aria-live="polite">
+              Consultando patologías sugeridas…
+            </p>
+          )}
+          {errorCdss && <Alert variant="warn">{errorCdss}</Alert>}
+          {sugerencia && !sugerencia.puede_continuar && <Alert variant="warn">{sugerencia.mensaje}</Alert>}
+          {sugerencia?.puede_continuar && (
+            <div role="group" aria-label="Patologías sospechadas" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {sugerencia.patologias.map((p) => (
+                <label key={p.id_patologia} style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-sm)' }}>
+                  <input type="checkbox" checked={patologiasElegidas.includes(p.id_patologia)}
+                    disabled={sugerencia.patologias.length === 1} onChange={() => alternarPatologia(p.id_patologia)} />
+                  {p.nombre}
+                </label>
+              ))}
+              <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', margin: 0 }}>
+                {sugerencia.mensaje}{sugerencia.simulado ? ' (respuesta simulada)' : ''}
+              </p>
+            </div>
+          )}
         </div>
         <div style={{ marginTop: '12px' }}>
           <Label>Tipo de sospecha</Label>
