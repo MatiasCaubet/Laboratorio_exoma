@@ -5,15 +5,10 @@ import base64
 from html import escape
 
 from .protocolo import (
-    CatalogoParentescos, FamiliogramaGenerado, Parentesco, PersonaFamiliograma, validar_personas,
+    PARENTESCOS, CatalogoParentescos, FamiliogramaGenerado, Parentesco, PersonaFamiliograma, validar_personas,
 )
 
-_PARENTESCOS = (
-    "paciente", "progenitor", "hermano/a", "abuelo/a materno/a", "abuelo/a paterno/a",
-    "tío/a materno/a", "tío/a paterno/a", "primo/a materno/a", "primo/a paterno/a", "hijo/a",
-    "medio hermano/a materno/a", "medio hermano/a paterno/a", "pareja del paciente", "suegro/a",
-    "sobrino/a", "nieto/a",
-)
+_PARENTESCOS = PARENTESCOS
 
 
 class StubFamiliograma:

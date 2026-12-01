@@ -9,8 +9,31 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from config.errores import DatosInvalidos
+
 PARENTESCO_PACIENTE = 0
+PARENTESCO_MAXIMO = 15           # catálogo de 16 códigos (CONTRATO_API.md §4)
 SEXOS = ("hombre", "mujer", "no_identificado")
+# Etiquetas documentadas del catálogo `GET /parentescos` (CONTRATO_API.md §4), en orden de id. La fuente es el módulo;
+# esta copia la usan el stub y el core para rotular el parentesco guardado.
+PARENTESCOS = (
+    "paciente", "progenitor", "hermano/a", "abuelo/a materno/a", "abuelo/a paterno/a",
+    "tío/a materno/a", "tío/a paterno/a", "primo/a materno/a", "primo/a paterno/a", "hijo/a",
+    "medio hermano/a materno/a", "medio hermano/a paterno/a", "pareja del paciente", "suegro/a",
+    "sobrino/a", "nieto/a",
+)
+
+
+class InformacionFamiliarNoRepresentable(DatosInvalidos):
+    """422 del módulo: la Información familiar no permite deducir los vínculos (CONTRATO_API.md §11).
+
+    El mensaje reúne los `detalles` del módulo, que nombran a la persona afectada. Se muestra solo al Médico tratante
+    que cargó esos datos, para que los corrija. No es una falla del servicio.
+    """
+
+    def __init__(self, mensaje: str, detalles: list[str] | None = None):
+        super().__init__(mensaje)
+        self.detalles = detalles or []
 
 
 @dataclass(frozen=True)
@@ -66,6 +89,8 @@ def validar_personas(personas: list[PersonaFamiliograma]) -> None:
     if sum(1 for p in personas if p.parentesco == PARENTESCO_PACIENTE) != 1:
         raise ErrorDeDominio("La Información familiar debe incluir exactamente un paciente.")
     for persona in personas:
+        if not 0 <= persona.parentesco <= PARENTESCO_MAXIMO:
+            raise ErrorDeDominio("Parentesco inexistente en el catálogo del familiograma.")
         if not persona.nombre.strip() or not persona.apellido.strip():
             raise ErrorDeDominio("Cada persona requiere nombre y apellido.")
         if persona.sexo is not None and persona.sexo not in SEXOS:
