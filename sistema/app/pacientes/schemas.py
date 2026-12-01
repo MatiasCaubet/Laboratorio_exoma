@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from ninja import Schema
 
@@ -30,6 +30,24 @@ class SintomaAltaIn(Schema):
     termino_preferido: str | None = None
 
 
+class FamiliarIn(Schema):
+    """Un familiar de la Información familiar (O46; features 7 y 8). Campos opcionales en el schema para que el servicio
+    responda 422 con `detail` en texto (como ESC-36).
+
+    - `codigo_parentesco`: id del catálogo `GET /api/pacientes/parentescos` (1–15; el 0 es el paciente).
+    - `sexo`, `edad` y `fallecido`: los pide el contrato del módulo y no están en O46 (CT, opcionales).
+    - `sintomas`: SCTID de SNOMED, como los del Paciente (P-33). `diagnosticos`: ids de Patologías del catálogo.
+    """
+    codigo_parentesco: int | None = None
+    nombre: str | None = None
+    apellido: str | None = None
+    sexo: str | None = None
+    edad: float | None = None
+    fallecido: bool = False
+    sintomas: list[SintomaAltaIn] | None = None
+    diagnosticos: list[int] | None = None
+
+
 class AltaPacienteIn(Schema):
     """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03).
 
@@ -48,6 +66,21 @@ class AltaPacienteIn(Schema):
     resumen_historia_clinica: str | None = None
     tipo_sospecha: str | None = None
     sintomas: list[SintomaAltaIn] | None = None
+    familiares: list[FamiliarIn] | None = None
+
+
+class GeneracionFamiliogramaOut(Schema):
+    """Resultado de pedir el Familiograma al módulo (ESC-04/66). `estado`: generado, no_generado o sin_informacion.
+
+    `imagen_base64` (SVG) solo viene en el alta, porque el Médico que da de alta a un Paciente sin Estudio todavía no
+    puede consultarlo por los demás endpoints (P-43). La SPA lo muestra siempre con <img>.
+    """
+    estado: str
+    mensaje: str | None = None
+    advertencias: list[str] = []
+    tipo_contenido: str | None = None
+    imagen_base64: str | None = None
+    simulado: bool = False
 
 
 class AltaPacienteOut(Schema):
@@ -61,3 +94,59 @@ class AltaPacienteOut(Schema):
     nombre: str | None = None
     apellido: str | None = None
     existente: bool = False
+    familiograma: GeneracionFamiliogramaOut | None = None
+
+
+class ParentescoOut(Schema):
+    id: int
+    parentesco: str
+
+
+class ParentescosOut(Schema):
+    parentescos: list[ParentescoOut]
+    simulado: bool = False
+
+
+class SintomaFamiliarOut(Schema):
+    sctid: str
+    termino_preferido: str
+
+
+class DiagnosticoFamiliarOut(Schema):
+    id_patologia: int
+    nombre: str
+
+
+class FamiliarOut(Schema):
+    id_familiar: int
+    codigo_parentesco: int | None = None
+    parentesco: str
+    nombre: str
+    apellido: str
+    sexo: str | None = None
+    edad: float | None = None
+    fallecido: bool = False
+    sintomas: list[SintomaFamiliarOut] = []
+    diagnosticos: list[DiagnosticoFamiliarOut] = []
+
+
+class FamiliogramaOut(Schema):
+    """Último Familiograma generado. `actual` es False si la Información familiar cambió después (D-11)."""
+    id_familiograma: int
+    fecha_generacion: datetime
+    actual: bool
+    advertencias: list[str] = []
+    simulado: bool = False
+
+
+class InformacionFamiliarIn(Schema):
+    """Lista completa de familiares: reemplaza la anterior (ESC-65, S02 I18). Una lista vacía la borra."""
+    familiares: list[FamiliarIn] = []
+
+
+class InformacionFamiliarOut(Schema):
+    id_paciente: int
+    version: int
+    familiares: list[FamiliarOut]
+    familiograma: FamiliogramaOut | None = None
+    generacion: GeneracionFamiliogramaOut | None = None

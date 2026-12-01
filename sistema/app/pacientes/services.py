@@ -24,7 +24,9 @@ MENSAJE_PACIENTE_EXISTENTE = "Ya existe un Paciente o una cuenta con esos datos 
 
 # Resultado del alta: `creado` es False cuando el Paciente ya existía y se lo seleccionó; en ese caso no hay
 # contraseña inicial (no se crea ni se toca ninguna cuenta).
-ResultadoAlta = namedtuple("ResultadoAlta", "paciente contrasena_inicial creado")
+# `familiograma` (features 7 y 8): resultado de la generación inicial (familia.ResultadoGeneracion) o None si no se
+# cargó Información familiar o el Paciente ya existía.
+ResultadoAlta = namedtuple("ResultadoAlta", "paciente contrasena_inicial creado familiograma", defaults=(None,))
 
 # CT (feature 2): tope de Síntomas por alta, para acotar las consultas a SNOMED. No surge de ningún documento.
 MAX_SINTOMAS_ALTA = 50
@@ -163,7 +165,7 @@ def _asegurar_sintomas_en_catalogo(sintomas, cliente=None) -> None:
         _registrar_sintomas_snomed(sintomas, [s.sctid for s in faltantes], cliente=cliente)
 
 
-def dar_alta_paciente(*, actor, datos, cliente_snomed=None):
+def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_familiograma=None):
     """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36). Fase 06, features 1 y 2.
 
     Crea Persona + Usuario (rol Paciente) + Paciente + Síntomas presentados en una sola transacción.
@@ -182,11 +184,17 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None):
     - Feature 2: los Síntomas (opcionales) se guardan como `Presentar`; los que faltan en el catálogo local se
       confirman en SNOMED antes de la transacción (`_asegurar_sintomas_en_catalogo`). SNOMED caído: 503, sin alta.
 
-    Pendientes visibles, sin resolver acá: V01 (feature 5), CDSS y P-19 (feature 3), P-01 (feature 6), Información
-    familiar y Familiograma (features 7 y 8), Tutor y P-29 (feature 10).
+    - Features 7 y 8 (plans/features/pacientes/plan-familiograma.md): la Información familiar (opcional, O46) se
+      valida antes y se guarda en la misma transacción. Después del commit se genera el Familiograma inicial
+      (ESC-04, P-20 a); si el módulo falla, el alta no falla (ESC-36) y `familiograma` informa el motivo.
 
-    Devuelve ResultadoAlta(paciente, contrasena_inicial, creado).
+    Pendientes visibles, sin resolver acá: V01 (feature 5), CDSS y P-19 (feature 3), P-01 (feature 6), Tutor y P-29
+    (feature 10).
+
+    Devuelve ResultadoAlta(paciente, contrasena_inicial, creado, familiograma).
     """
+    from . import familia
+
     requiere_rol(actor, MEDICO_TRATANTE)
     valores = _valores_obligatorios(datos)
     sintomas = _sintomas_validados(datos)
@@ -202,13 +210,14 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None):
     if (Persona.objects.filter(correo__iexact=valores["email"]).exists()
             or Usuario.objects.filter(login=dni).exists()):
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
+    familiares = familia.validar_familiares(getattr(datos, "familiares", None))
 
     rol = Rol.objects.filter(nombre=PACIENTE).first()
     if rol is None:
         raise ErrorDeDominio("El rol Paciente no está configurado.")
 
     # Fuera de la transacción: la consulta HTTP a SNOMED no debe sostener una transacción abierta.
-    _asegurar_sintomas_en_catalogo(sintomas, cliente=cliente_snomed)
+    familia.asegurar_sintomas_familiares(familiares, cliente_snomed, adicionales=sintomas)
 
     from estudios.models import Presentar
 
@@ -229,7 +238,9 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None):
             Presentar.objects.bulk_create([
                 Presentar(id_paciente=paciente, id_sintoma_id=s.sctid) for s in sintomas
             ])
+            familia.registrar_en_alta(paciente, familiares)
     except IntegrityError:
         # Carrera entre dos altas con el mismo DNI o correo: el rollback ya dejó la base intacta.
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
-    return ResultadoAlta(paciente, password, True)
+    generacion = familia.generar_familiograma(paciente.pk, cliente=cliente_familiograma) if familiares else None
+    return ResultadoAlta(paciente, password, True, generacion)

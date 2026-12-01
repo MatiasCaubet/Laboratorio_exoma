@@ -105,7 +105,8 @@ class SintomasEnAltaPacienteTests(TestCase):
     def test_la_respuesta_no_expone_los_sintomas(self):
         Sintoma.objects.create(sctid="1001", termino_preferido="Uno")
         r, _ = self._post(self._datos(sintomas=[{"sctid": "1001", "termino_preferido": "Uno"}]))
-        self.assertEqual(set(r.json()), {"id_paciente", "dni", "nombre", "apellido", "existente"})
+        self.assertEqual(set(r.json()), {"id_paciente", "dni", "nombre", "apellido", "existente", "familiograma"})
+        self.assertIsNone(r.json()["familiograma"])   # sin Información familiar (features 7 y 8)
 
     # ---- 422 (ESC-36)
     def test_esc36_sintoma_sin_codigo_422(self):

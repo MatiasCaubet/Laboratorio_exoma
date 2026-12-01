@@ -1,6 +1,10 @@
+from dataclasses import asdict
+
+from django.http import HttpResponse
 from ninja import Router
 from ninja.security import django_auth
-from . import schemas, services
+
+from . import familia, schemas, services
 
 router = Router(tags=["pacientes"], auth=django_auth)
 
@@ -25,8 +29,17 @@ def dar_alta_paciente(request, payload: schemas.AltaPacienteIn):
     devuelve.
     """
     resultado = services.dar_alta_paciente(actor=request.user, datos=payload)
-    salida = {**_resumen(resultado.paciente), "existente": not resultado.creado}
+    salida = {**_resumen(resultado.paciente), "existente": not resultado.creado,
+              "familiograma": asdict(resultado.familiograma) if resultado.familiograma else None}
     return (201 if resultado.creado else 200), salida
+
+
+@router.get("/parentescos", response=schemas.ParentescosOut)
+def listar_parentescos(request):
+    """Catálogo de parentescos del Módulo de familiograma, sin el 0 (paciente). Solo Médico tratante (403).
+    503/502 si el módulo no responde (CONTRATO_API.md §4)."""
+    parentescos, simulado = familia.listar_parentescos(request.user)
+    return {"parentescos": [{"id": p.id, "parentesco": p.parentesco} for p in parentescos], "simulado": simulado}
 
 
 @router.get("", response=list[schemas.PacienteListOut])
@@ -39,3 +52,47 @@ def listar_pacientes(request, buscar: str = None):
 @router.get("/{paciente_id}", response=schemas.PacienteOut)
 def obtener_paciente_detalle(request, paciente_id: int):
     return _resumen(services.obtener_paciente(request.user, paciente_id))
+
+
+def _informacion_out(datos: dict) -> dict:
+    generacion = datos.get("generacion")
+    if generacion is not None:
+        # La imagen solo viaja en el alta; acá se consulta por GET /{id}/familiograma.
+        datos = {**datos, "generacion": {**asdict(generacion), "imagen_base64": None}}
+    return datos
+
+
+@router.get("/{paciente_id}/informacion-familiar", response=schemas.InformacionFamiliarOut)
+def obtener_informacion_familiar(request, paciente_id: int):
+    """Información familiar (O46) y estado del último Familiograma (actual o no, D-11). Solo Médico tratante (403),
+    con el alcance provisorio de P-43 (404 si el Paciente no le corresponde)."""
+    return familia.obtener_informacion_familiar(request.user, paciente_id)
+
+
+@router.put("/{paciente_id}/informacion-familiar", response=schemas.InformacionFamiliarOut)
+def guardar_informacion_familiar(request, paciente_id: int, payload: schemas.InformacionFamiliarIn):
+    """Reemplaza la Información familiar (ESC-65), desactualiza el Familiograma (D-11) y lo regenera al guardar
+    (P-20 a, ESC-66). Si el módulo falla, lo guardado se conserva y `generacion` informa el motivo (CT: ningún escenario
+    cubre el módulo caído).
+    422 por datos inválidos; 503 si SNOMED no confirma un síntoma nuevo."""
+    return _informacion_out(familia.guardar_informacion_familiar(request.user, paciente_id, payload.familiares))
+
+
+@router.post("/{paciente_id}/familiograma", response=schemas.InformacionFamiliarOut)
+def regenerar_familiograma(request, paciente_id: int):
+    """Vuelve a pedir el Familiograma con la Información familiar vigente (reintento tras una falla)."""
+    return _informacion_out(familia.regenerar_familiograma(request.user, paciente_id))
+
+
+@router.get("/{paciente_id}/familiograma")
+def descargar_familiograma(request, paciente_id: int):
+    """SVG del último Familiograma (P-34 a). `X-Familiograma-Actual: false` si la Información familiar cambió después
+    (D-11). Sin ruta pública de media (CT de la fase 11); la SPA lo muestra con <img>, nunca como HTML."""
+    contenido, tipo, actual = familia.descargar_familiograma(request.user, paciente_id)
+    respuesta = HttpResponse(contenido, content_type=tipo)
+    respuesta["Content-Disposition"] = f'inline; filename="familiograma-paciente-{paciente_id}.svg"'
+    respuesta["X-Content-Type-Options"] = "nosniff"
+    respuesta["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    respuesta["Cache-Control"] = "private, no-store"
+    respuesta["X-Familiograma-Actual"] = "true" if actual else "false"
+    return respuesta
