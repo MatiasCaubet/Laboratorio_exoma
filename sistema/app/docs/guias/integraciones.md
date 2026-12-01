@@ -1,6 +1,6 @@
 # Guía — Integraciones con sistemas externos
 
-**Versión 1.3 · 2026-12-01.** Agrega §7: Módulo de familiograma integrado al flujo de Pacientes y verificado contra el servicio real. **Versión 1.2 · 2026-11-19.** Agrega §6: integraciones conectadas a las APIs reales con las credenciales del Grupo 4 (instrucción del usuario del 2026-11-19) y pruebas de humo. **Versión 1.1 · 2026-11-17.** Agrega §5 con el estado implementado en la fase 03 (variables, errores, operaciones expuestas y divergencias), sin cambiar el patrón de §1. **Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md` (D-09, D-23 a D-25). Fuente de los contratos: `Documentación de requerimientos/Fuentes/TTPS 2026 - Módulos adicionales.pdf` (cátedra) y, para SNOMED, `sistema/app/docs/integraciones/snomed/INSTRUCTIVO_GRUPOS.md`.
+**Versión 1.4 · 2026-11-30.** Agrega §7: uso del CDSS en el alta de Paciente (fase 06, feature 3), sin cambiar el adaptador. **Versión 1.3 · 2026-12-01.** Agrega §7: Módulo de familiograma integrado al flujo de Pacientes y verificado contra el servicio real. **Versión 1.2 · 2026-11-19.** Agrega §6: integraciones conectadas a las APIs reales con las credenciales del Grupo 4 (instrucción del usuario del 2026-11-19) y pruebas de humo. **Versión 1.1 · 2026-11-17.** Agrega §5 con el estado implementado en la fase 03 (variables, errores, operaciones expuestas y divergencias), sin cambiar el patrón de §1. **Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md` (D-09, D-23 a D-25). Fuente de los contratos: `Documentación de requerimientos/Fuentes/TTPS 2026 - Módulos adicionales.pdf` (cátedra) y, para SNOMED, `sistema/app/docs/integraciones/snomed/INSTRUCTIVO_GRUPOS.md`.
 
 ## 1. Patrón (Criterio técnico derivado)
 
@@ -141,3 +141,13 @@ Integración completa pedida por el usuario el 2026-12-01. Contrato: `docs/integ
   - Desde el core, `obtener_cliente("familiograma")` en modo http generó el SVG.
 - **Datos personales:** el pedido contiene nombres de familiares. No se registran en el log, solo el servicio y el estado HTTP.
 
+## 8. CDSS en el alta de Paciente (fase 06, feature 3, 2026-11-30)
+
+Plan: `plans/features/pacientes/plan-patologia-sospechada.md`. Código: `pacientes/services.py` (`_sugerencia_cdss`). El adaptador `integraciones/cdss/` no cambia.
+
+- **Operación usada:** `sugerir_patologias(sctids)`. El core no usa `obtener_configuracion` ni cambia la estrategia (P-28). No evalúa V01 con el CDSS (D-23).
+- **Cuándo se llama:** (1) la vista previa `POST /api/pacientes/patologias-sugeridas/` y (2) el alta `POST /api/pacientes/`, que vuelve a consultar. Ambas solo con Síntomas. Con el Paciente existente no se llama.
+- **Clasificación (P-19 provisorio):** `compatible=False` → `no_compatible`; compatible sin ninguna Patología en el catálogo local → `sin_coincidencias`; una → `una`; varias → `varias`. El core no reenvía el `mensaje` del CDSS ni la estrategia.
+- **Mapeo a `Patologia`:** por nombre normalizado, con el código como palabra del nombre y el alias `mps1`; ante ambigüedad no se elige ninguna (`modelo_datos.md`, nota de la fase 06 feature 3). El adaptador sigue tolerando elementos como texto u objeto con `codigo`/`nombre` (GenLab P17).
+- **Errores:** 503 (red, timeout, 5xx, 429, credenciales o configuración faltante) y 502 (otro 4xx), con mensaje genérico. No hay alta ni sugerencia simulada si falla (GenLab §16.1.7). Con el `.env` en `http`, la primera llamada tras inactividad puede tardar por el arranque en frío de Render (`INTEGRACION_CDSS_TIMEOUT=60`, §6).
+- **Tests:** `config/test_settings.py` fuerza `stub`; los tests de la feature usan un cliente falso (`_cdss_falso`) o parchean `pacientes.services._sugerencia_cdss`. El stub devuelve Fabry solo para el SCTID `247398009` y «no compatible» para el resto.

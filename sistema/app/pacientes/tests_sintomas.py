@@ -1,5 +1,7 @@
 """Tests de la feature 2 de la fase 06: Síntomas del Paciente en el alta (POST /api/pacientes/).
 
+Adaptados el 2026-11-30 por la feature 3: el alta con síntomas consulta al CDSS, que acá se simula.
+
 S02 I12, D-09, ESC-03 ep. 3, ESC-36, P-33. No se prueba V01 ni el CDSS (features 3 y 5). SNOMED se simula con un
 cliente falso: ningún test llama a la red.
 """
@@ -11,10 +13,11 @@ from django.test import Client, TestCase
 
 from config.errores import ErrorDeDominio, IntegracionNoDisponible
 from config.factories import usuario
-from estudios.models import Presentar, Sintoma
+from estudios.models import Patologia, Presentar, Sintoma
 from usuarios.models import Persona, Rol, Usuario
 from usuarios.roles import MEDICO_TRATANTE, PACIENTE
 
+from . import services
 from .models import Paciente
 
 
@@ -34,10 +37,20 @@ def _snomed_falso(*candidatos, publicacion="SNOMED-AR 20260820", error=None):
     return cliente
 
 
+def _cdss_falso():
+    """CDSS falso para los tests de síntomas: sugiere FABRY. Desde la feature 3 el alta con síntomas lo consulta."""
+    cliente = SimpleNamespace()
+    cliente.sugerir_patologias = lambda sctids: SimpleNamespace(
+        compatible=True, estrategia=None, ranking=[], mensaje=None, simulado=True,
+        patologias=[SimpleNamespace(codigo="FABRY", nombre="Enfermedad de Fabry")])
+    return cliente
+
+
 class SintomasEnAltaPacienteTests(TestCase):
     def setUp(self):
         self.medico = usuario("medico-sintomas", MEDICO_TRATANTE)
         Rol.objects.get_or_create(nombre=PACIENTE)
+        self.fabry = Patologia.objects.create(nombre="Fabry")   # feature 3: el alta con síntomas consulta al CDSS
         self.cliente = Client()
         self.cliente.force_login(self.medico)
 
@@ -52,7 +65,11 @@ class SintomasEnAltaPacienteTests(TestCase):
 
     def _post(self, datos, snomed=None):
         # `integraciones.obtener_cliente` se importa dentro de la función del catálogo: se parchea en el origen.
-        with patch("integraciones.obtener_cliente", return_value=snomed or _snomed_falso()) as obtener:
+        # Desde la feature 3 el CDSS se simula aparte (`_sugerencia_cdss`): estos tests prueban solo los síntomas, y
+        # `obtener` sigue siendo exclusivamente el cliente SNOMED.
+        sugerencia = services.SugerenciaPaciente(services.ESTADO_UNA, [self.fabry], True)
+        with patch("pacientes.services._sugerencia_cdss", return_value=sugerencia), \
+                patch("integraciones.obtener_cliente", return_value=snomed or _snomed_falso()) as obtener:
             r = self.cliente.post("/api/pacientes/", data=json.dumps(datos), content_type="application/json")
         return r, obtener
 
@@ -161,7 +178,9 @@ class SintomasEnAltaPacienteTests(TestCase):
     # ---- atomicidad
     def test_atomicidad_si_falla_presentar_no_quedan_persona_ni_usuario_ni_paciente(self):
         Sintoma.objects.create(sctid="1001", termino_preferido="Uno")
-        with patch.object(Presentar.objects, "bulk_create", side_effect=RuntimeError("falla simulada")):
+        sugerencia = services.SugerenciaPaciente(services.ESTADO_UNA, [self.fabry], True)
+        with patch("pacientes.services._sugerencia_cdss", return_value=sugerencia), \
+                patch.object(Presentar.objects, "bulk_create", side_effect=RuntimeError("falla simulada")):
             with self.assertRaises(RuntimeError):
                 self.cliente.post("/api/pacientes/", content_type="application/json",
                                   data=json.dumps(self._datos(sintomas=[{"sctid": "1001",
@@ -171,25 +190,25 @@ class SintomasEnAltaPacienteTests(TestCase):
     # ---- servicio
     def test_servicio_acepta_un_cliente_snomed_inyectado(self):
         from datetime import date
-        from . import services
         datos = SimpleNamespace(
             dni="30111222", nombre="Ana", apellido="Gómez", fecha_nacimiento=date(1990, 5, 17),
             telefono="221-5551234", email="ana.gomez@ejemplo.com", resumen_historia_clinica="Resumen",
             tipo_sospecha="Familiar", sintomas=[SimpleNamespace(sctid="22253000", termino_preferido="Dolor")],
         )
         resultado = services.dar_alta_paciente(actor=self.medico, datos=datos,
-                                               cliente_snomed=_snomed_falso(("22253000", "Dolor")))
+                                               cliente_snomed=_snomed_falso(("22253000", "Dolor")),
+                                               cliente_cdss=_cdss_falso())
         self.assertTrue(resultado.creado)
         self.assertEqual(Presentar.objects.filter(id_paciente=resultado.paciente).count(), 1)
 
     def test_servicio_el_error_de_dominio_de_snomed_es_error_de_dominio(self):
         from datetime import date
-        from . import services
         datos = SimpleNamespace(
             dni="30111222", nombre="Ana", apellido="Gómez", fecha_nacimiento=date(1990, 5, 17),
             telefono="221-5551234", email="ana.gomez@ejemplo.com", resumen_historia_clinica="Resumen",
             tipo_sospecha="Clínica", sintomas=[SimpleNamespace(sctid="22253000", termino_preferido="Dolor")],
         )
         with self.assertRaises(ErrorDeDominio):
-            services.dar_alta_paciente(actor=self.medico, datos=datos, cliente_snomed=_snomed_falso(("1", "X")))
+            services.dar_alta_paciente(actor=self.medico, datos=datos, cliente_snomed=_snomed_falso(("1", "X")),
+                                       cliente_cdss=_cdss_falso())
         self._sin_registros()

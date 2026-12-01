@@ -6,6 +6,8 @@ import type {
   FamiliarPayload,
   InformacionFamiliar,
   ParentescosOut,
+  PatologiasSugeridasResultado,
+  SintomaAltaPayload,
 } from '@/types';
 
 const BASE = '/pacientes';
@@ -18,7 +20,14 @@ export const pacientesService = {
    */
   alta: (payload: AltaPacientePayload) => api.post<AltaPacienteResultado>(`${BASE}/`, payload),
 
-  /** Catálogo del Módulo de familiograma, sin el paciente (id 0). */
+  /**
+   * Vista previa de la Patología sospechada (D-10, D-23, P-19 provisorio). No escribe nada: el alta vuelve a
+   * consultar al CDSS. 422 sin síntomas; 503/502 si el CDSS no responde o rechaza el pedido.
+   */
+  sugerirPatologias: (sintomas: SintomaAltaPayload[]) =>
+    api.post<PatologiasSugeridasResultado>(`${BASE}/patologias-sugeridas/`, { sintomas }),
+
+    /** Catálogo del Módulo de familiograma, sin el paciente (id 0). */
   parentescos: () => api.get<ParentescosOut>(`${BASE}/parentescos`),
 
   /** Información familiar (O46) y estado del último Familiograma (D-11). */
@@ -39,4 +48,5 @@ export const pacientesService = {
    */
   familiogramaUrl: (idPaciente: number, version: number) =>
     `${API_BASE}${BASE}/${idPaciente}/familiograma?v=${version}`,
+};
 };
