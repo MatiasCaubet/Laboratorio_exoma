@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import logging
 
+from django.conf import settings
 from django.utils import timezone
 
-from config.errores import ErrorDeDominio, ErrorDeIntegracion, PermisoDenegado, RecursoNoEncontrado
-from integraciones import obtener_cliente
+from config.errores import ErrorDeDominio, ErrorDeIntegracion, IntegracionNoDisponible, PermisoDenegado, RecursoNoEncontrado
+from integraciones import obtener_cliente, modo_configurado
 
 from usuarios.roles import ADMINISTRATIVO, PACIENTE
 from usuarios.services import requiere_rol
@@ -20,6 +21,79 @@ from .models import Aviso
 
 logger = logging.getLogger("notificaciones")
 CANAL_CORREO = "correo"
+
+
+def enviar_codigo_2fa(*, destinatario_email: str, codigo: str, intento_id: int, n_envio: int) -> bool:
+    """Envía código 2FA por correo usando el cliente de avisos.
+    
+    Retorna True si el envío es aceptado (200/202), False si falla tras reintento o es rechazado.
+    No crea Aviso; solo usa el cliente de avisos para el envío.
+    """
+    from config.errores import ErrorDeIntegracion, IntegracionNoDisponible, IntegracionRechazada
+    
+    expiracion_min = getattr(settings, "SEGUNDO_FACTOR_CODIGO_EXPIRACION_MIN", 15)
+    asunto = "Código de verificación GenomIT"
+    mensaje = (
+        f"Tu código es {codigo}. Expira en {expiracion_min} min. "
+        f"Puede tardar unos minutos en llegar. Si reenvías, usá el último recibido."
+    )
+    referencia = f"2FA-{intento_id}"
+    clave_idempotencia = f"2fa-{intento_id}-{n_envio}"
+    
+    modo = modo_configurado("avisos")
+    
+    # Manejo especial para modo stub
+    if modo == "stub":
+        if settings.DEBUG:
+            print(f"[2FA-DEV] Código: {codigo}")
+            cliente = obtener_cliente("avisos")
+            try:
+                cliente.enviar_aviso(
+                    asunto="Código de verificación GenomIT",
+                    mensaje=(
+                        f"Tu código es {codigo}. Expira en {expiracion_min} min. "
+                        f"Puede tardar unos minutos en llegar. Si reenvías, usá el último recibido."
+                    ),
+                    destinatarios=[destinatario_email],
+                    clave_idempotencia=f"2fa-{intento_id}-{n_envio}",
+                    referencia=f"2FA-{intento_id}",
+                )
+                return True
+            except Exception:
+                return False
+        else:
+            # DEBUG=False con 2FA activo: no enviar, loggear error sin código
+            logger.error("2FA en modo stub con DEBUG=False (intento_id=%s)", intento_id)
+            return False
+    
+    # Modo HTTP real
+    cliente = obtener_cliente("avisos")
+    for intento in range(2):  # 1 intento inicial + 1 reintento
+        try:
+            cliente.enviar_aviso(
+                asunto="Código de verificación GenomIT",
+                mensaje=(
+                    f"Tu código es {codigo}. Expira en {expiracion_min} min. "
+                    f"Puede tardar unos minutos en llegar. Si reenvías, usá el último recibido."
+                ),
+                destinatarios=[destinatario_email],
+                clave_idempotencia=f"2fa-{intento_id}-{n_envio}",
+                referencia=f"2FA-{intento_id}",
+            )
+            return True
+        except IntegracionNoDisponible as e:
+            # Reintentar UNA vez solo para errores de red/5xx (IntegracionNoDisponible)
+            if intento == 0:
+                logger.warning("Reintento envío 2FA (intento_id=%s)", intento_id)
+                continue
+            logger.error("Falló envío 2FA tras reintento (intento_id=%s, error=%s)", intento_id, e.__class__.__name__)
+            return False
+        except Exception as e:
+            # IntegracionRechazada (409/4xx) y otros errores: no reintentar
+            logger.error("Envío 2FA rechazado (intento_id=%s, error=%s)", intento_id, e.__class__.__name__)
+            return False
+    
+    return False
 
 
 def avisar(*, evento, usuarios, asunto, mensaje, clave, estudio):
