@@ -698,6 +698,9 @@ export interface AltaPacientePayload {
    * las revalida contra el CDSS; nunca son el origen del Diagnóstico presuntivo. Se omiten si no hay síntomas.
    */
   patologias?: number[];
+
+  /** Features 7 y 8: Información familiar opcional (O46). Se ignora si el DNI ya existe. */
+  familiares?: FamiliarPayload[];
 }
 
 /** Estado de la sugerencia del CDSS (P-19 provisorio): con `una` o `varias` el alta es posible. */

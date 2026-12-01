@@ -52,6 +52,19 @@ class AltaPacienteIn(Schema):
     patologias: list[int] | None = None
 
 
+class GeneracionFamiliogramaOut(Schema):
+    """Resultado de pedir el Familiograma al módulo (ESC-04/66). `estado`: generado, no_generado o sin_informacion.
+
+    `imagen_base64` (SVG) solo viene en el alta, porque el Médico que da de alta a un Paciente sin Estudio todavía no
+    puede consultarlo por los demás endpoints (P-43). La SPA lo muestra siempre con <img>.
+    """
+    estado: str
+    mensaje: str | None = None
+    advertencias: list[str] = []
+    tipo_contenido: str | None = None
+    imagen_base64: str | None = None
+    
+
 class SugerirPatologiasIn(Schema):
     """Vista previa de la Patología sospechada (fase 06, feature 3). Solo importan los `sctid`; `sintomas` es
     opcional a nivel de schema para que el servicio responda 422 con un `detail` en texto."""

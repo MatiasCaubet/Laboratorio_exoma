@@ -1,8 +1,11 @@
 // Llamadas del módulo pacientes (fase 06). Contrato: sistema/app/pacientes/controller.py.
-import { api } from './api';
+import { API_BASE, api } from './api';
 import type {
   AltaPacientePayload,
   AltaPacienteResultado,
+  FamiliarPayload,
+  InformacionFamiliar,
+  ParentescosOut,
   PatologiasSugeridasResultado,
   SintomaAltaPayload,
 } from '@/types';
@@ -22,4 +25,27 @@ export const pacientesService = {
    */
   sugerirPatologias: (sintomas: SintomaAltaPayload[]) =>
     api.post<PatologiasSugeridasResultado>(`${BASE}/patologias-sugeridas/`, { sintomas }),
+
+    /** Catálogo del Módulo de familiograma, sin el paciente (id 0). */
+  parentescos: () => api.get<ParentescosOut>(`${BASE}/parentescos`),
+
+  /** Información familiar (O46) y estado del último Familiograma (D-11). */
+  informacionFamiliar: (idPaciente: number) =>
+    api.get<InformacionFamiliar>(`${BASE}/${idPaciente}/informacion-familiar`),
+
+  /** Reemplaza la lista (ESC-65), desactualiza y regenera al guardar (P-20 a, ESC-66). */
+  guardarInformacionFamiliar: (idPaciente: number, familiares: FamiliarPayload[]) =>
+    api.put<InformacionFamiliar>(`${BASE}/${idPaciente}/informacion-familiar`, { familiares }),
+
+  /** Vuelve a pedir el Familiograma con la Información familiar vigente. */
+  regenerarFamiliograma: (idPaciente: number) =>
+    api.post<InformacionFamiliar>(`${BASE}/${idPaciente}/familiograma`, {}),
+
+  /**
+   * URL del SVG del último Familiograma, para usar solo en <img> (nunca insertarlo como HTML). `version` evita que
+   * el navegador muestre uno anterior.
+   */
+  familiogramaUrl: (idPaciente: number, version: number) =>
+    `${API_BASE}${BASE}/${idPaciente}/familiograma?v=${version}`,
+};
 };

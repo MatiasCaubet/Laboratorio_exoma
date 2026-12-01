@@ -1,6 +1,6 @@
 # Guía — Integraciones con sistemas externos
 
-**Versión 1.3 · 2026-11-30.** Agrega §7: uso del CDSS en el alta de Paciente (fase 06, feature 3), sin cambiar el adaptador. **Versión 1.2 · 2026-11-19.** Agrega §6: integraciones conectadas a las APIs reales con las credenciales del Grupo 4 (instrucción del usuario del 2026-11-19) y pruebas de humo. **Versión 1.1 · 2026-11-17.** Agrega §5 con el estado implementado en la fase 03 (variables, errores, operaciones expuestas y divergencias), sin cambiar el patrón de §1. **Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md` (D-09, D-23 a D-25). Fuente de los contratos: `Documentación de requerimientos/Fuentes/TTPS 2026 - Módulos adicionales.pdf` (cátedra) y, para SNOMED, `sistema/app/docs/integraciones/snomed/INSTRUCTIVO_GRUPOS.md`.
+**Versión 1.4 · 2026-11-30.** Agrega §7: uso del CDSS en el alta de Paciente (fase 06, feature 3), sin cambiar el adaptador. **Versión 1.3 · 2026-12-01.** Agrega §7: Módulo de familiograma integrado al flujo de Pacientes y verificado contra el servicio real. **Versión 1.2 · 2026-11-19.** Agrega §6: integraciones conectadas a las APIs reales con las credenciales del Grupo 4 (instrucción del usuario del 2026-11-19) y pruebas de humo. **Versión 1.1 · 2026-11-17.** Agrega §5 con el estado implementado en la fase 03 (variables, errores, operaciones expuestas y divergencias), sin cambiar el patrón de §1. **Versión 1.0 · 2026-11-07.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md` (D-09, D-23 a D-25). Fuente de los contratos: `Documentación de requerimientos/Fuentes/TTPS 2026 - Módulos adicionales.pdf` (cátedra) y, para SNOMED, `sistema/app/docs/integraciones/snomed/INSTRUCTIVO_GRUPOS.md`.
 
 ## 1. Patrón (Criterio técnico derivado)
 
@@ -120,7 +120,28 @@ Los simuladores internos (§3) no cambian.
 
 **Operaciones con efecto real.** Con el `.env` en `http`, el backend de demo opera sobre servicios de terceros: programar el retiro de un lote crea un retiro real en FedEx para el Grupo 4, y generar un familiograma consume el servicio real. No usarlas para pruebas sin acordarlo con el equipo.
 
-## 7. CDSS en el alta de Paciente (fase 06, feature 3, 2026-11-30)
+## 7. Módulo de familiograma (2026-12-01)
+
+Integración completa pedida por el usuario el 2026-12-01. Contrato: `docs/integraciones/familiograma/CONTRATO_API.md` (transcripción de `explicaciones-APIs/Modulo de familiograma.pptx` más la verificación contra el servicio). Plan: `plans/features/pacientes/plan-familiograma.md`.
+
+| Operación del core | Adaptador | Uso |
+|---|---|---|
+| Catálogo de parentescos | `obtener_parentescos()` → `GET BASE/parentescos` | `GET /api/pacientes/parentescos`, sin el 0 |
+| Generar el Familiograma | `generar_familiograma(personas)` → `POST BASE` con `{personas}` | Alta del Paciente y `PUT`/`POST` de la Información familiar |
+
+- **Errores:**
+  - 422 del módulo → `InformacionFamiliarNoRepresentable` (subclase de `DatosInvalidos`), con los `detalles` sin el código técnico. El servicio no la propaga: la informa como `no_generado`.
+  - 401, 5xx, 429 y timeout → `IntegracionNoDisponible`, por `ClienteHttpBase`.
+- **Sin `opciones.reglaSospecha`.** Con síntomas, el evaluador del módulo responde 502 `EVALUADOR_NO_DISPONIBLE`, y la validación es V01 del core (D-23).
+- **Reglas de deducción de vínculos:** las aplica el módulo (CONTRATO_API.md §11). El core no las duplica; muestra el mensaje del módulo.
+- **Prueba de humo del 2026-12-01** (clave del Grupo 4):
+  - `GET /salud` y `GET /parentescos`: 200.
+  - `POST` con paciente y dos progenitores: 200, SVG.
+  - Sin clave: 401. `Content-Type` incorrecto: 415. Vínculos no deducibles: 422.
+  - Desde el core, `obtener_cliente("familiograma")` en modo http generó el SVG.
+- **Datos personales:** el pedido contiene nombres de familiares. No se registran en el log, solo el servicio y el estado HTTP.
+
+## 8. CDSS en el alta de Paciente (fase 06, feature 3, 2026-11-30)
 
 Plan: `plans/features/pacientes/plan-patologia-sospechada.md`. Código: `pacientes/services.py` (`_sugerencia_cdss`). El adaptador `integraciones/cdss/` no cambia.
 

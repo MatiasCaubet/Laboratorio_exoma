@@ -287,7 +287,7 @@ def _asegurar_sintomas_en_catalogo(sintomas, cliente=None) -> None:
         _registrar_sintomas_snomed(sintomas, [s.sctid for s in faltantes], cliente=cliente)
 
 
-def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None):
+def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, cliente_familiograma=None):
     """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36). Fase 06, features 1 a 3.
 
     Crea Persona + Usuario (rol Paciente) + Paciente + Síntomas presentados en una sola transacción.
@@ -314,8 +314,9 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None):
       existente no se consulta nada.
 
     Pendientes visibles, sin resolver acá: V01 (feature 5), P-01 (feature 6), Información familiar y Familiograma
-    (features 7 y 8), Tutor y P-29 (feature 10).
-
+        - Features 7 y 8 (plans/features/pacientes/plan-familiograma.md): la Información familiar (opcional, O46) se
+      valida antes y se guarda en la misma transacción. Después del commit se genera el Familiograma inicial
+      (ESC-04, P-20 a); si el módulo falla, el alta no falla (ESC-36) y `familiograma` informa el motivo.
     Devuelve ResultadoAlta(paciente, contrasena_inicial, creado).
     """
     requiere_rol(actor, MEDICO_TRATANTE)
@@ -343,6 +344,7 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None):
 
     # Fuera de la transacción: las consultas HTTP (CDSS y SNOMED) no deben sostener una transacción abierta. El CDSS
     # va primero porque solo lee: si bloquea el alta (P-19) no se registra ningún Síntoma nuevo en el catálogo.
+    familia.asegurar_sintomas_familiares(familiares, cliente_snomed, adicionales=sintomas)
     patologias = []
     if sintomas:
         sugerencia = _sugerencia_cdss([s.sctid for s in sintomas], cliente=cliente_cdss)
@@ -370,6 +372,7 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None):
             Presentar.objects.bulk_create([
                 Presentar(id_paciente=paciente, id_sintoma_id=s.sctid) for s in sintomas
             ])
+            familia.registrar_en_alta(paciente, familiares)
             DiagnosticoPresuntivo.objects.bulk_create([
                 DiagnosticoPresuntivo(id_paciente=paciente, id_patologia=p) for p in patologias
             ])

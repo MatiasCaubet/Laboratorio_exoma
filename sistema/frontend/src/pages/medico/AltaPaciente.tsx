@@ -155,6 +155,7 @@ export function AltaPaciente() {
       resumen_historia_clinica: resumen.trim(),
       tipo_sospecha: tipoSospecha,
       sintomas: sintomas.map((s) => ({ sctid: s.sctid, termino_preferido: s.termino_preferido })),
+      familiares: familiares.map(familiarAPayload),
       patologias: sintomas.length > 0 ? patologiasElegidas : undefined,
     };
     setGuardando(true);
@@ -179,6 +180,7 @@ export function AltaPaciente() {
       setResumen('');
       setTipoSospecha('Clínica');
       setSintomas([]);
+      setFamiliares([]);
       consultarPatologias([]);
       setCreado(paciente);
     }
