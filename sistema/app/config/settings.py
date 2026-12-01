@@ -222,7 +222,7 @@ def _env_int(name: str, default: int) -> int:
 
 
 # Feature flag global (default False). En test_settings se sobreescribe.
-SEGUNDO_FACTOR_HABILITADO = _env_bool("SEGUNDO_FACTOR_HABILITADO", False)
+SEGUNDO_FACTOR_HABILITADO = _env_bool("SEGUNDO_FACTOR_HABILITADO", True)
 
 # Vigencia del dispositivo de confianza (días, deslizante)
 SEGUNDO_FACTOR_VIGENCIA_DIAS = _env_int("SEGUNDO_FACTOR_VIGENCIA_DIAS", 30)

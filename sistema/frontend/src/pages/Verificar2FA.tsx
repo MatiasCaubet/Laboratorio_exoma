@@ -1,0 +1,166 @@
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
+import { Card, SectionHeader, Input, Button, Alert } from '@/components/ui';
+
+const CODIGO_LONGITUD = 6;
+const EXPIRACION_MINUTOS = 15;
+const REENVIO_INTERVALO_SEGUNDOS = 300; // 5 min
+
+/**
+ * Valida que el código sea exactamente 6 dígitos ASCII (0-9).
+ * Rechaza Unicode, espacios, newlines y cualquier carácter no numérico.
+ */
+function esCodigoValido(codigo: string): boolean {
+  return /^[0-9]{6}$/.test(codigo);
+}
+
+export function Verificar2FA() {
+  const { user, requiere2fa, validarCodigo2FA, reenviarCodigo2FA } = useAuth();
+  const navigate = useNavigate();
+
+  const [codigo, setCodigo] = useState('');
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [segundosRestantes, setSegundosRestantes] = useState(REENVIO_INTERVALO_SEGUNDOS);
+
+  // Si no hay sesión pendiente de 2FA, redirigir al login o al home del usuario
+  useEffect(() => {
+    if (!requiere2fa && !user) {
+      navigate('/login', { replace: true });
+    }
+    if (user) {
+      const roleHome: Record<string, string> = {
+        medico: '/medico/estudios',
+        paciente: '/paciente/presupuesto',
+        administrativo: '/admin/bandeja',
+        transportista: '/transportista/recorrido',
+        bioinformatico: '/bioinformatico/bandeja',
+        gerente: '/gerente/catalogo',
+      };
+      navigate(roleHome[user.rol] || '/', { replace: true });
+    }
+  }, [user, requiere2fa, navigate]);
+
+  // Temporizador de reenvío (5 min)
+  useEffect(() => {
+    if (segundosRestantes > 0) {
+      const timer = setInterval(() => {
+        setSegundosRestantes((s) => s - 1);
+      }, 1000);
+      return () => clearInterval(timer);
+    }
+  }, [segundosRestantes]);
+
+  const puedeReenviar = segundosRestantes === 0;
+
+  const manejarCambioCodigo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const valor = e.target.value.replace(/\D/g, ''); // solo dígitos
+    setCodigo(valor.slice(0, CODIGO_LONGITUD));
+    setError('');
+  };
+
+  const manejarEnvio = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    if (!esCodigoValido(codigo)) {
+      setError('El código debe tener exactamente 6 dígitos numéricos.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await validarCodigo2FA(codigo);
+      // validarCodigo2FA ya establece la sesión y limpia requiere2fa
+      // El useEffect de arriba redirigirá al home del usuario
+    } catch (err) {
+      const mensaje = err instanceof Error ? err.message : 'Error validando el código';
+      setError(mensaje);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const manejarReenviar = async () => {
+    if (!puedeReenviar) return;
+    setError('');
+    try {
+      await reenviarCodigo2FA();
+      setSegundosRestantes(REENVIO_INTERVALO_SEGUNDOS);
+    } catch (err) {
+      const mensaje = err instanceof Error ? err.message : 'Error reenviando el código';
+      setError(mensaje);
+    }
+  };
+
+  const minutosExpiracion = Math.floor(EXPIRACION_MINUTOS);
+  const segundosExpiracion = Math.floor(
+    (EXPIRACION_MINUTOS * 60 - segundosRestantes) % 60,
+  );
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+      <Card style={{ width: '100%', maxWidth: '500px' }}>
+        <SectionHeader
+          title="Verificación en dos pasos"
+          subtitle="GenomIT · Exoma clínico"
+        />
+        <p style={{
+          marginBottom: '24px',
+          color: 'var(--color-text-muted)',
+          fontSize: 'var(--text-base)',
+        }}>
+          Te enviamos un código de 6 dígitos a tu correo electrónico.
+          Ingresalo aquí para completar el inicio de sesión.
+        </p>
+        <form onSubmit={manejarEnvio}>
+          <Input
+            label="Código de verificación"
+            value={codigo}
+            onChange={manejarCambioCodigo}
+            maxLength={CODIGO_LONGITUD}
+            required
+            disabled={isSubmitting}
+            autoFocus
+            helperText={`Solo dígitos (0-9). El código expira en ${EXPIRACION_MINUTOS} minutos.`}
+          />
+          {error && <Alert variant="danger">{error}</Alert>}
+          <Button
+            variant="primary"
+            type="submit"
+            isLoading={isSubmitting}
+            style={{ width: '100%', marginTop: 'var(--space-lg)' }}
+            disabled={!esCodigoValido(codigo)}
+          >
+            {isSubmitting ? 'Validando...' : 'Validar código'}
+          </Button>
+        </form>
+        <div style={{ marginTop: 'var(--space-lg)', paddingTop: 'var(--space-md)', borderTop: '1px solid var(--color-divider)', display: 'flex', flexDirection: 'column', gap: 'var(--space-sm)' }}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={manejarReenviar}
+            disabled={!puedeReenviar || isSubmitting}
+          >
+            {puedeReenviar ? 'Reenviar código' : `Reenviar en ${segundosRestantes}s`}
+          </Button>
+          <p style={{
+            margin: 0,
+            color: 'var(--color-text-muted)',
+            fontSize: 'var(--text-sm)',
+          }}>
+            Código válido por {minutosExpiracion} min. {segundosExpiracion}s restantes.
+          </p>
+          <p style={{
+            margin: 0,
+            color: 'var(--color-text-muted)',
+            fontSize: 'var(--text-xs)',
+          }}>
+            Si no recibís el código, revisá tu bandeja de spam o reenvialo tras 5 minutos.
+          </p>
+        </div>
+      </Card>
+    </div>
+  );
+}

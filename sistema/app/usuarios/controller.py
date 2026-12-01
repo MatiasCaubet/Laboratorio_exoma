@@ -3,6 +3,7 @@ from django.contrib.auth import login as auth_login, logout as auth_logout, upda
 from django.core.exceptions import ValidationError
 from django.middleware.csrf import get_token
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 from datetime import timedelta
 from ninja.utils import check_csrf
@@ -120,6 +121,7 @@ def login(request, payload: schemas.LoginIn):
 
 
 @router.post("/login/2fa/validar", auth=None, response={200: schemas.UsuarioOut, 400: dict, 429: dict})
+@transaction.atomic
 def validar_codigo_2fa(request, payload: schemas.Codigo2FAIn):
     """Valida el código 2FA enviado por correo.
     
@@ -176,6 +178,7 @@ def validar_codigo_2fa(request, payload: schemas.Codigo2FAIn):
 
 
 @router.post("/login/2fa/reenviar", auth=None, response={200: schemas.Codigo2FAOut, 400: dict, 429: dict, 503: dict})
+@transaction.atomic
 def reenviar_codigo_2fa(request, payload: schemas.ReenviarCodigoIn):
     """Reenvía el código 2FA al correo del paciente.
     

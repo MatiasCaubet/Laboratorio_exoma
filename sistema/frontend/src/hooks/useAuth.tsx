@@ -1,9 +1,12 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
-import { login, logout, me, getCsrfToken, registroMedico, obtenerPerfil, actualizarPerfil, cambiarContrasena, Usuario, PerfilPaciente } from '@/services/auth';
+import { login, logout, me, getCsrfToken, registroMedico, obtenerPerfil, actualizarPerfil, cambiarContrasena, validarCodigo2FA, reenviarCodigo2FA, listarDispositivosConfianza, revocarDispositivoConfianza, Usuario, PerfilPaciente, DispositivoConfianzaOut } from '@/services/auth';
 
 interface AuthContextType {
   user: Usuario | null;
   loading: boolean;
+  /** Indica que el login fue exitoso pero falta validar 2FA (solo Paciente, dispositivo no reconocido). */
+  requiere2fa: boolean;
+  dispositivosConfianza: DispositivoConfianzaOut[];
   login: (username: string, password: string) => Promise<void>;
   registerMedico: (data: {
     matricula: string;
@@ -18,6 +21,14 @@ interface AuthContextType {
   obtenerPerfil: () => Promise<PerfilPaciente>;
   actualizarPerfil: (data: { telefono?: string | null; email?: string | null }) => Promise<PerfilPaciente>;
   cambiarContrasena: (passwordActual: string, passwordNueva: string) => Promise<void>;
+  /** Valida el código 2FA y establece la sesión del Paciente. */
+  validarCodigo2FA: (codigo: string) => Promise<void>;
+  /** Reenvía el código 2FA al correo del Paciente. */
+  reenviarCodigo2FA: () => Promise<void>;
+  /** Lista los dispositivos de confianza del Paciente. */
+  listarDispositivosConfianza: () => Promise<void>;
+  /** Revoca un dispositivo de confianza del Paciente. */
+  revocarDispositivoConfianza: (idDispositivo: number) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -27,6 +38,8 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Usuario | null>(null);
   const [loading, setLoading] = useState(true);
+  const [requiere2fa, setRequiere2fa] = useState(false);
+  const [dispositivosConfianza, setDispositivosConfianza] = useState<DispositivoConfianzaOut[]>([]);
   // refreshUser es estable (sin dependencias): la carga inicial corre una sola vez.
   const refreshUser = useCallback(async () => {
     try {
@@ -48,8 +61,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshUser]);
 
   const handleLogin = useCallback(async (username: string, password: string) => {
-    const userData = await login({ login: username, password });
-    setUser(userData);
+    const respuesta = await login({ login: username, password });
+    // Si el backend devuelve requiere_2fa, no hay sesión completa aún; el usuario
+    // debe validar el código en /login/2fa antes de acceder a páginas protegidas.
+    if ((respuesta as { requiere_2fa?: boolean }).requiere_2fa === true) {
+      setRequiere2fa(true);
+      setUser(null);
+      return { requiere2fa: true };
+    }
+    setUser(respuesta as Usuario);
+    setRequiere2fa(false);
+    return { requiere2fa: false };
   }, []);
 
   const handleRegisterMedico = useCallback(async (data: {
@@ -84,11 +106,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await refreshUser();
   }, [refreshUser]);
 
+  const handleValidarCodigo2FA = useCallback(async (codigo: string) => {
+    const userData = await validarCodigo2FA(codigo);
+    setUser(userData);
+    setRequiere2fa(false);
+  }, []);
+
+  const handleReenviarCodigo2FA = useCallback(async () => {
+    await reenviarCodigo2FA();
+  }, []);
+
+  const handleListarDispositivosConfianza = useCallback(async () => {
+    const dispositivos = await listarDispositivosConfianza();
+    setDispositivosConfianza(dispositivos);
+  }, []);
+
+  const handleRevocarDispositivoConfianza = useCallback(async (idDispositivo: number) => {
+    await revocarDispositivoConfianza(idDispositivo);
+    // Refrescar lista
+    const dispositivos = await listarDispositivosConfianza();
+    setDispositivosConfianza(dispositivos);
+  }, []);
+
   const handleLogout = useCallback(async () => {
     try {
       await logout();
     } finally {
       setUser(null);
+      setRequiere2fa(false);
+      setDispositivosConfianza([]);
       setLoading(false);
       // Redirigir a login
       window.location.href = '/login';
@@ -98,14 +144,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({
     user,
     loading,
+    requiere2fa,
+    dispositivosConfianza,
     login: handleLogin,
     registerMedico: handleRegisterMedico,
     obtenerPerfil: handleObtenerPerfil,
     actualizarPerfil: handleActualizarPerfil,
     cambiarContrasena: handleCambiarContrasena,
+    validarCodigo2FA: handleValidarCodigo2FA,
+    reenviarCodigo2FA: handleReenviarCodigo2FA,
+    listarDispositivosConfianza: handleListarDispositivosConfianza,
+    revocarDispositivoConfianza: handleRevocarDispositivoConfianza,
     logout: handleLogout,
     refreshUser,
-  }), [user, loading, handleLogin, handleRegisterMedico, handleObtenerPerfil, handleActualizarPerfil, handleCambiarContrasena, handleLogout, refreshUser]);
+  }), [user, loading, requiere2fa, dispositivosConfianza, handleLogin, handleRegisterMedico, handleObtenerPerfil, handleActualizarPerfil, handleCambiarContrasena, handleValidarCodigo2FA, handleReenviarCodigo2FA, handleListarDispositivosConfianza, handleRevocarDispositivoConfianza, handleLogout, refreshUser]);
 
   return (
     <AuthContext.Provider value={value}>

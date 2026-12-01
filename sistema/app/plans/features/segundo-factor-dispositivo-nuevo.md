@@ -43,8 +43,8 @@
   - Los endpoints `/login/2fa/*` **dependen de la sesión pendiente** (cookie `dispositivo_token` + `Intento2FA` vigente y no usado), no son públicos genéricos
   - `PATCH /cambiar-contrasena`: `check_csrf` + ESC-05 registrar dispositivo de confianza al completar cambio de contraseña
   - `PATCH /perfil`: borrar dispositivos de confianza cuando cambia el email
-- [ ] Integrar en flujo de login frontend: tras `POST /login` 200 con `requiere_2fa=true`, navegar a `/login/2fa` (token solo en cookie HttpOnly)
-- [ ] Frontend: nueva pantalla `Verificar2FA.tsx` (input código, botón reenviar con timer 5 min, contador expiración 15 min, mensaje "puede tardar unos minutos", aviso "usa el último código recibido" tras reenvío)
+- [x] Integrar en flujo de login frontend: tras `POST /login` 200 con `requiere_2fa=true`, navegar a `/login/2fa` (token solo en cookie HttpOnly)
+- [x] Frontend: nueva pantalla `Verificar2FA.tsx` (input código, botón reenviar con timer 5 min, contador expiración 15 min, mensaje "puede tardar unos minutos", aviso "usa el último código recibido" tras reenvío)
 - [x] Tests backend: casos ESC-75 (código válido → dispositivo confianza + sesión autenticada), ESC-76 (código inválido/vencido/intentos agotados/tope hora/bloqueo), reenvío rate-limited, tope códigos/hora, bloqueo temporal, flujo completo login→2FA→autenticado, primer acceso (registra dispositivo al completar cambio contraseña), sin correo (login directo), cambio contraseña/correo posterior (borra dispositivos), envío fallido no cuenta tope, listar dispositivos, revocar dispositivo, CSRF 403 en /login/2fa/*
 - [ ] Tests frontend: renderizado, validación cliente, flujo completo login+2FA, mensaje expiración/reenvío
 - [x] Revisión técnica `revisor-backend` → APROBADO
@@ -62,15 +62,23 @@
 - sistema/app/integraciones/avisos/cliente.py — **si requiere cambios para Idempotency-Key, referencia, estado respuesta** (verificar)
 - sistema/app/config/api.py — registrar router (ya incluido via usuarios)
 - sistema/app/config/settings.py — **leer SEGUNDO_FACTOR_* con conversión explícita, chequeo SECRET_KEY, chequeo stub+DEBUG=False**
+- sistema/frontend/src/types/index.ts — tipos 2FA (`Codigo2FAIn`, `Codigo2FAOut`, `ReenviarCodigoIn`, `Requiere2FAOut`, `DispositivoConfianzaOut`)
+- sistema/frontend/src/services/auth.ts — funciones API 2FA (`validarCodigo2FA`, `reenviarCodigo2FA`, `listarDispositivosConfianza`, `revocarDispositivoConfianza`)
+- sistema/frontend/src/hooks/useAuth.tsx — estado `requiere2fa`, `dispositivosConfianza`, funciones de 2FA, modificación de `login`
+- sistema/frontend/src/pages/Login.tsx — navegación a `/login/2fa` cuando `requiere_2fa=true`
+- sistema/frontend/src/pages/Verificar2FA.tsx — pantalla de verificación de código 2FA
+- sistema/frontend/src/pages/index.ts — exportación de `Verificar2FA`
+- sistema/frontend/src/routes/routes.tsx — ruta `GET /login/2fa` (pública)
 - sistema/frontend/src/pages/Verificar2FA.tsx — nueva pantalla verificación
 - sistema/frontend/src/hooks/useAuth.ts — gestionar estado `requiere_2fa`, paso intermedio (token solo en cookie HttpOnly)
 - sistema/frontend/src/services/api.ts — llamadas a endpoints 2FA
 - sistema/frontend/src/components/ui/ — reutilizar Input, Button, Alert, Timer
 
 ## Cómo se verifica
-- Tests: 210 tests pasan (110 usuarios + 26 notificaciones + 69 integraciones, 10 skipped) con `--settings=config.test_settings`. Cubre: envío, validación exitosa, código inválido, vencido, intentos agotados, tope códigos/hora, bloqueo temporal, reenvío rate-limited, primer acceso, sin correo, cambio credenciales (borra dispositivos), flujo login→2FA→autenticado, envío fallido no cuenta tope, listar dispositivos, revocar dispositivo, CSRF 403 en /login/2fa/*
-- Checklist: `.claude/skills/django-ninja-api/recursos/checklist_endpoint.md` completo por endpoint nuevo/modificado
-- Revisión: `revisor-backend` → APROBADO, `revisor-calidad` → APROBADO (veredicto final)
+- Tests backend: 210 tests pasan (110 usuarios + 26 notificaciones + 69 integraciones, 10 skipped) con `--settings=config.test_settings`. Cubre: envío, validación exitosa, código inválido, vencido, intentos agotados, tope códigos/hora, bloqueo temporal, reenvío rate-limited, primer acceso, sin correo, cambio credenciales (borra dispositivos), flujo login→2FA→autenticado, envío fallido no cuenta tope, listar dispositivos, revocar dispositivo, CSRF 403 en /login/2fa/*
+- Frontend: `npm run build` y `npm run lint` pasan sin errores. `tsc --noEmit` sin errores.
+- Checklist: `.claude/skills/react-feature-ui/recursos/checklist_ui.md` completo por endpoint nuevo/modificado.
+- Revisión: `revisor-backend` → APROBADO, `revisor-calidad` → APROBADO (veredicto final).
 - Criterios: `sistema/app/docs/guias/revision.md`
 
 ## Notas
@@ -223,7 +231,7 @@ POST /login (credenciales)
 | `POST /login/2fa/validar` | 2FA opcional por usuario (setting `requiere_2fa`) |
 | `POST /login/2fa/reenviar` | Extender a otros roles (si PO aprueba P-44) |
 | `enviar_codigo_2fa()` en notificaciones | |
-| Pantalla `Verificar2FA.tsx` (frontend pendiente) | |
+| Pantalla `Verificar2FA.tsx` (implementado, aprobado) | |
 | Feature flag `SEGUNDO_FACTOR_HABILITADO` | |
 | Tests backend (210 pasando, todos aprobados) | |
 
