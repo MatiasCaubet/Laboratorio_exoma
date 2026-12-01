@@ -172,3 +172,11 @@ Estas ampliaciones completan los cinco entregables estructurales t-3-2, sin decl
 - La URL de estado de FedEx se guarda solo si es https.
 - El motivo «Pompe urgente» de un lote ya en condiciones de envío se deriva de `fecha_listo_envio` con menos de 10 Muestras (`logistica/reglas.py`).
 - Las etapas de lectura del lote (`queries.FILTROS_ETAPA`) son CT. Derivan de dimensiones independientes (ajuste 24) y no son estados nuevos.
+
+## Nota fase 06, feature 3 (2026-11-30)
+
+Sin migraciones: el Diagnóstico presuntivo usa `estudios.DiagnosticoPresuntivo` (`id_paciente`, `id_patologia`, única por par) y el catálogo `estudios.Patologia`, que ya existen.
+
+- **Escritura:** el alta de Paciente guarda una fila de `DiagnosticoPresuntivo` por Patología elegida, en la misma transacción que Persona, Usuario, Paciente y `Presentar`. Un Paciente existente no se modifica.
+- **Sin código del CDSS en `Patologia`:** el modelo físico v1.3 solo tiene `nombre`. El CDSS informa un código (p. ej. `FABRY`) y a veces un nombre; `pacientes.services._patologia_local` lo relaciona con `Patologia.nombre` (sin tildes ni mayúsculas; el código como palabra del nombre; alias `mps1` → «Mucopolisacaridosis I»). Es un criterio técnico derivado, a verificar con los nombres sembrados (D-01) y los códigos reales del CDSS. Agregar una columna de código sería un ajuste al modelo y requiere una decisión del equipo.
+- **Familiar:** `TieneUnDiagnosticoConocidoDe` (Información familiar, feature 7) no se toca.
