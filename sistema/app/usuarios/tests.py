@@ -1499,3 +1499,287 @@ class Schema2FATests(TestCase):
             Codigo2FAIn(codigo=" 123456")
         with self.assertRaises(ValidationError):
             Codigo2FAIn(codigo="123456 ")
+
+
+# ==============================================================================
+# Tests HTTP 2FA (t-3-12-5) — endpoints /login, /login/2fa/*
+# ==============================================================================
+
+class Login2FAHTTPTests(TestCase):
+    """Tests HTTP para endpoints de login con 2FA (t-3-12-5)."""
+
+    def setUp(self):
+        from django.core.management import call_command
+        from io import StringIO
+        call_command('cargar_datos_iniciales', stdout=StringIO())
+        self.rol_paciente = Rol.objects.get(nombre=PACIENTE)
+        self.persona = Persona.objects.create(
+            dni="99999999",
+            nombre="Paciente",
+            apellido="Test2FA",
+            correo="paciente_2fa@test.com",
+            telefono="1199999999",
+        )
+        self.usuario = Usuario.objects.create_user(
+            login="paciente_2fa",
+            password="paciente1234",
+            id_rol=self.rol_paciente,
+            id_persona=self.persona,
+            debe_cambiar_contrasena=False,
+        )
+        self.client = Client(enforce_csrf_checks=True)
+
+    def _csrf_token(self):
+        self.client.get('/api/usuarios/csrf-token')
+        return self.client.cookies['csrftoken'].value
+
+    def _post(self, ruta, datos):
+        return self.client.post('/api/usuarios/' + ruta, datos, content_type='application/json',
+                                HTTP_X_CSRFTOKEN=self._csrf_token())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=False)
+    def test_login_2fa_off_devuelve_usuario_directo(self):
+        """2FA off: login normal sin requiere_2fa."""
+        response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['login'], 'paciente_2fa')
+        # Sesión iniciada
+        self.assertEqual(self.client.get('/api/usuarios/me').status_code, 200)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_medico_sin_2fa_devuelve_usuario(self):
+        """Médico tratante (rol distinto) hace login normal aunque 2FA esté on."""
+        # Cambiar rol a médico
+        rol_medico = Rol.objects.get(nombre=MEDICO_TRATANTE)
+        self.usuario.id_rol = rol_medico
+        self.usuario.save()
+        
+        response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['rol'], 'medico')
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_paciente_sin_correo_devuelve_usuario(self):
+        """Paciente sin correo (id_persona.correo vacío) hace login normal."""
+        self.persona.correo = None
+        self.persona.save()
+        
+        response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get('/api/usuarios/me').status_code, 200)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_primer_acceso_devuelve_requiere_2fa_y_cookie(self):
+        """Primer acceso (dispositivo nuevo): retorna requiere_2fa=true y setea cookie dispositivo_token."""
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            
+            response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+            
+            self.assertEqual(response.status_code, 200)
+            data = response.json()
+            self.assertTrue(data['requiere_2fa'])
+            # Cookie HttpOnly dispositivo_token presente
+            self.assertIn('dispositivo_token', self.client.cookies)
+            # NO hay sesión iniciada todavía (GET /me -> 401)
+            self.assertEqual(self.client.get('/api/usuarios/me').status_code, 401)
+            # enviar_codigo_2fa llamado con parámetros correctos
+            mock_enviar.assert_called_once()
+            call_kwargs = mock_enviar.call_args.kwargs
+            self.assertEqual(call_kwargs['destinatario_email'], 'paciente_2fa@test.com')
+            self.assertEqual(call_kwargs['n_envio'], 1)
+            self.assertEqual(len(call_kwargs['huella']), 8)  # huella = 8 chars
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_dispositivo_reconocido_devuelve_usuario_y_renueva_cookie(self):
+        """Dispositivo reconocido: login directo, cookie renovada."""
+        from usuarios.services import registrar_dispositivo_confianza, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.usuario, token_hash)
+        
+        # Simular cookie existente
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+            
+            self.assertEqual(response.status_code, 200)
+            data = response.json()
+            self.assertEqual(data['login'], 'paciente_2fa')  # UsuarioOut, no Requiere2FAOut
+            self.assertEqual(self.client.get('/api/usuarios/me').status_code, 200)
+            mock_enviar.assert_not_called()
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_bloqueo_activo_devuelve_403(self):
+        """Bloqueo activo (Error2FA BLOQUEO_TEMPORAL) -> 403."""
+        from usuarios.services import crear_intento_2fa, validar_codigo_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        # Agotar intentos para generar bloqueo
+        crear_intento_2fa(self.usuario, token_hash)
+        for _ in range(5):
+            validar_codigo_2fa(self.usuario, token_hash, "000000")
+        
+        self.client.cookies['dispositivo_token'] = token
+        response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('bloqueado', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_tope_hora_devuelve_429(self):
+        """Tope por hora (Error2FA TOPE_HORA) -> 429."""
+        from usuarios.services import Error2FA, CodigoError2FA, crear_intento_2fa
+        from unittest.mock import patch
+        
+        with patch('usuarios.services.crear_intento_2fa', side_effect=Error2FA("Demasiados códigos solicitados", CodigoError2FA.TOPE_HORA)):
+            response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+            self.assertEqual(response.status_code, 429)
+            self.assertIn('demasiados', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_envio_falla_devuelve_503(self):
+        """Si enviar_codigo_2fa falla -> _marcar_envio_fallido + 503."""
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = False
+            
+            response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+            self.assertEqual(response.status_code, 503)
+            self.assertIn('error', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_validar_codigo_ok_registra_dispositivo_y_loguea(self):
+        """POST /login/2fa/validar con código correcto -> registra dispositivo + auth_login + 200 UsuarioOut."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            response = self._post('login/2fa/validar', {'codigo': codigo})
+            
+            self.assertEqual(response.status_code, 200)
+            data = response.json()
+            self.assertEqual(data['login'], 'paciente_2fa')
+            # Sesión iniciada
+            self.assertEqual(self.client.get('/api/usuarios/me').status_code, 200)
+            # Dispositivo registrado
+            from usuarios.models import DispositivoConfianza
+            self.assertTrue(DispositivoConfianza.objects.filter(
+                id_usuario=self.usuario, token_hash=token_hash, activo=True
+            ).exists())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_validar_codigo_invalido_devuelve_400(self):
+        """Código inválido -> 400."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        response = self._post('login/2fa/validar', {'codigo': '000000'})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['detail'], 'Código inválido')
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_validar_codigo_vencido_devuelve_400(self):
+        """Código vencido -> 400."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        from django.utils import timezone
+        from datetime import timedelta
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        intento, _ = crear_intento_2fa(self.usuario, token_hash)
+        # Simular expiración
+        Intento2FA.objects.filter(pk=intento.pk).update(
+            expiracion=timezone.now() - timedelta(minutes=1)
+        )
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        response = self._post('login/2fa/validar', {'codigo': '123456'})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('reenvío', response.json()['detail'])
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_validar_intentos_agotados_devuelve_429(self):
+        """5 intentos fallidos -> bloqueo (BLOQUEO_TEMPORAL) -> 429."""
+        from usuarios.services import crear_intento_2fa, validar_codigo_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        for _ in range(5):
+            validar_codigo_2fa(self.usuario, token_hash, "000000")
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        response = self._post('login/2fa/validar', {'codigo': '123456'})
+        self.assertEqual(response.status_code, 429)
+        # El 5to fallo setea bloqueo -> BLOQUEO_TEMPORAL
+        self.assertIn('bloqueado', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_reenviar_codigo_ok_envia_y_persiste(self):
+        """POST /login/2fa/reenviar -> envía código sincrónico + persiste intento -> 200."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            
+            response = self._post('login/2fa/reenviar', {})
+            
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.json()['exito'])
+            mock_enviar.assert_called_once()
+            call_kwargs = mock_enviar.call_args.kwargs
+            self.assertEqual(call_kwargs['n_envio'], 1)
+            self.assertEqual(len(call_kwargs['huella']), 8)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True, SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=5)
+    def test_reenviar_rate_limit_devuelve_429(self):
+        """Rate limit reenvío (5 min) -> REENVIO_NO_DISPONIBLE -> 429."""
+        from usuarios.services import crear_intento_2fa, reenviar_codigo_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        # Primer reenvío (persistir cambios para que el rate limit se vea en DB)
+        ok, _, _, intento_reenv, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertTrue(ok)
+        intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            response = self._post('login/2fa/reenviar', {})
+        self.assertEqual(response.status_code, 429)
+        self.assertIn('espere', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_reenviar_max_3_devuelve_429(self):
+        """4to reenvío (máx 3) -> REENVIO_NO_DISPONIBLE -> 429."""
+        from usuarios.services import crear_intento_2fa, reenviar_codigo_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        for _ in range(3):
+            ok, _, _, intento_reenv, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+            self.assertTrue(ok)
+            intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            response = self._post('login/2fa/reenviar', {})
+        self.assertEqual(response.status_code, 429)
+        self.assertIn('límite', response.json()['detail'].lower())
