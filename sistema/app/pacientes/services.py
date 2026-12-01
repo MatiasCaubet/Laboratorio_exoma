@@ -316,7 +316,7 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     - Features 7 y 8 (plans/features/pacientes/plan-familiograma.md): la Información familiar (opcional, O46) se
       valida antes y se guarda en la misma transacción. Después del commit se genera el Familiograma inicial
       (ESC-04, P-20 a); si el módulo falla, el alta no falla (ESC-36) y `familiograma` informa el motivo.
-      
+
     Pendientes visibles, sin resolver acá: V01 (feature 5), P-01 (feature 6), Tutor y P-29 (feature 10).
 
     Devuelve ResultadoAlta(paciente, contrasena_inicial, creado, familiograma).
@@ -327,7 +327,9 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
         # D-10: la Patología sospechada la obtiene el sistema a partir de los Síntomas; no se escribe a mano.
         raise DatosInvalidos("No se puede indicar una patología sospechada sin síntomas.")
     dni = valores["dni"]
+    """
 
+    from . import familia
     persona_con_dni = Persona.objects.filter(dni=dni).first()
     if persona_con_dni is not None:
         existente = (Paciente.objects.select_related("id_usuario__id_persona")
