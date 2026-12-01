@@ -136,7 +136,8 @@ class AltaPacienteTests(TestCase):
     def test_esc03_la_respuesta_no_expone_la_contrasena_inicial(self):
         r = self._post()
         self.assertEqual(r.status_code, 201)
-        self.assertEqual(set(r.json()), {'id_paciente', 'dni', 'nombre', 'apellido', 'existente'})
+        self.assertEqual(set(r.json()), {'id_paciente', 'dni', 'nombre', 'apellido', 'existente', 'familiograma'})
+        self.assertIsNone(r.json()['familiograma'])   # sin Información familiar (features 7 y 8)
         paciente = Paciente.objects.get(pk=r.json()['id_paciente'])
         self.assertNotIn(paciente.id_usuario.password, r.content.decode())
 
@@ -243,7 +244,8 @@ class AltaPacienteTests(TestCase):
         self._post()
         r = self._post()
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(set(r.json()), {'id_paciente', 'dni', 'nombre', 'apellido', 'existente'})
+        self.assertEqual(set(r.json()), {'id_paciente', 'dni', 'nombre', 'apellido', 'existente', 'familiograma'})
+        self.assertIsNone(r.json()['familiograma'])   # sin Información familiar (features 7 y 8)
         self.assertNotIn('Dolor', r.content.decode())
 
     def test_paciente_existente_de_otro_medico_tambien_se_selecciona(self):

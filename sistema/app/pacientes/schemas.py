@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from ninja import Schema
 
@@ -28,6 +28,24 @@ class SintomaAltaIn(Schema):
     """
     sctid: str | None = None
     termino_preferido: str | None = None
+
+
+class FamiliarIn(Schema):
+    """Un familiar de la Información familiar (O46; features 7 y 8). Campos opcionales en el schema para que el servicio
+    responda 422 con `detail` en texto (como ESC-36).
+
+    - `codigo_parentesco`: id del catálogo `GET /api/pacientes/parentescos` (1–15; el 0 es el paciente).
+    - `sexo`, `edad` y `fallecido`: los pide el contrato del módulo y no están en O46 (CT, opcionales).
+    - `sintomas`: SCTID de SNOMED, como los del Paciente (P-33). `diagnosticos`: ids de Patologías del catálogo.
+    """
+    codigo_parentesco: int | None = None
+    nombre: str | None = None
+    apellido: str | None = None
+    sexo: str | None = None
+    edad: float | None = None
+    fallecido: bool = False
+    sintomas: list[SintomaAltaIn] | None = None
+    diagnosticos: list[int] | None = None
 
 
 class AltaPacienteIn(Schema):
@@ -100,3 +118,59 @@ class AltaPacienteOut(Schema):
     nombre: str | None = None
     apellido: str | None = None
     existente: bool = False
+    familiograma: GeneracionFamiliogramaOut | None = None
+
+
+class ParentescoOut(Schema):
+    id: int
+    parentesco: str
+
+
+class ParentescosOut(Schema):
+    parentescos: list[ParentescoOut]
+    simulado: bool = False
+
+
+class SintomaFamiliarOut(Schema):
+    sctid: str
+    termino_preferido: str
+
+
+class DiagnosticoFamiliarOut(Schema):
+    id_patologia: int
+    nombre: str
+
+
+class FamiliarOut(Schema):
+    id_familiar: int
+    codigo_parentesco: int | None = None
+    parentesco: str
+    nombre: str
+    apellido: str
+    sexo: str | None = None
+    edad: float | None = None
+    fallecido: bool = False
+    sintomas: list[SintomaFamiliarOut] = []
+    diagnosticos: list[DiagnosticoFamiliarOut] = []
+
+
+class FamiliogramaOut(Schema):
+    """Último Familiograma generado. `actual` es False si la Información familiar cambió después (D-11)."""
+    id_familiograma: int
+    fecha_generacion: datetime
+    actual: bool
+    advertencias: list[str] = []
+    simulado: bool = False
+
+
+class InformacionFamiliarIn(Schema):
+    """Lista completa de familiares: reemplaza la anterior (ESC-65, S02 I18). Una lista vacía la borra."""
+    familiares: list[FamiliarIn] = []
+
+
+class InformacionFamiliarOut(Schema):
+    id_paciente: int
+    version: int
+    familiares: list[FamiliarOut]
+    familiograma: FamiliogramaOut | None = None
+    generacion: GeneracionFamiliogramaOut | None = None

@@ -1,6 +1,10 @@
+from dataclasses import asdict
+
+from django.http import HttpResponse
 from ninja import Router
 from ninja.security import django_auth
-from . import schemas, services
+
+from . import familia, schemas, services
 
 router = Router(tags=["pacientes"], auth=django_auth)
 
@@ -26,7 +30,8 @@ def dar_alta_paciente(request, payload: schemas.AltaPacienteIn):
     devuelve.
     """
     resultado = services.dar_alta_paciente(actor=request.user, datos=payload)
-    salida = {**_resumen(resultado.paciente), "existente": not resultado.creado}
+    salida = {**_resumen(resultado.paciente), "existente": not resultado.creado,
+              "familiograma": asdict(resultado.familiograma) if resultado.familiograma else None}
     return (201 if resultado.creado else 200), salida
 
 

@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Alert, Button, Card, Input, Label, SectionHeader, SegmentedControl, Textarea } from '@/components/ui';
 import { useDictado } from '@/hooks/useDictado';
 import { BuscadorSintomas, type SintomaElegido } from '@/components/sintomas/BuscadorSintomas';
+import { EditorInformacionFamiliar } from '@/components/familia/EditorInformacionFamiliar';
+import { familiarAPayload, type FamiliarEditable } from '@/components/familia/familiares';
+import { VistaFamiliograma } from '@/components/familia/VistaFamiliograma';
 import { ApiError } from '@/services/api';
 import { pacientesService } from '@/services/pacientes';
 import type {
@@ -56,6 +59,10 @@ export function AltaPaciente() {
   const dictado = useDictado(agregarDictado);
   // Feature 2: los síntomas elegidos se envían en el alta (el backend los confirma en SNOMED, P-33).
   const [sintomas, setSintomas] = useState<SintomaElegido[]>([]);
+  // Features 7 y 8: Información familiar opcional (O46). El Familiograma inicial se genera al guardar (P-20 a).
+  const [familiares, setFamiliares] = useState<FamiliarEditable[]>([]);
+  // Paciente existente: la Información familiar enviada se ignora (feature 1); se avisa solo si se había cargado.
+  const [familiaDescartada, setFamiliaDescartada] = useState(false);
 
   // Feature 3 (D-10, P-19 provisorio): el sistema consulta al CDSS al cambiar los síntomas y autocompleta la
   // Patología sospechada. Con varias sugeridas el médico elige una o más; sin coincidencias o «no compatible» no se
@@ -161,6 +168,7 @@ export function AltaPaciente() {
     setGuardando(true);
     try {
       const paciente = await pacientesService.alta(payload);
+      setFamiliaDescartada(paciente.existente && familiares.length > 0);
       setCreado(paciente);
       return paciente;
     } catch (e) {
@@ -192,6 +200,8 @@ export function AltaPaciente() {
     if (paciente) navigate('/medico/estudios/alta', { state: { idPaciente: paciente.id_paciente } });
   };
 
+  const familiograma = creado?.familiograma ?? null;
+
   return (
     <div>
       <div className="page-header">
@@ -203,7 +213,7 @@ export function AltaPaciente() {
       {creado && (
         <Alert variant="success">
           {creado.existente
-            ? `El paciente ya estaba registrado: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Se lo seleccionó sin crear uno nuevo y no se modificaron sus datos.`
+            ? `El paciente ya estaba registrado: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Se lo seleccionó sin crear uno nuevo y no se modificaron sus datos${familiaDescartada ? ': la información familiar cargada no se guardó' : ''}.`
             : `Paciente dado de alta: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Su usuario es el DNI. El envío de las credenciales por correo todavía no está disponible.`}
         </Alert>
       )}
@@ -301,33 +311,23 @@ export function AltaPaciente() {
 
       <Card>
         <SectionHeader title="Información familiar (opcional)" />
-        <div style={{ overflowX: 'auto' }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Parentesco</th>
-                <th>Nombre</th>
-                <th>Síntomas</th>
-                <th>Diagnóstico conocido</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td colSpan={4} className="text-muted">Sin parientes cargados.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginTop: '12px' }}>
-          <Button type="button" disabled>Agregar pariente</Button>
-        </div>
+        <EditorInformacionFamiliar familiares={familiares} disabled={guardando}
+          onChange={(lista) => { setFamiliares(lista); setCreado(null); }} />
       </Card>
 
       <Card>
         <SectionHeader title="Familiograma" />
-        <div style={{ height: '140px', border: '1px dashed var(--color-info-border)', borderRadius: '6px', background: 'var(--color-info-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--text-sm)', color: 'var(--color-info-text)', textAlign: 'center', padding: '12px' }}>
-          El familiograma se genera a partir de la información familiar.
-        </div>
+        {/* ESC-04: el Familiograma inicial llega en la respuesta del alta. Si el módulo falla, el alta no falla (ESC-36). */}
+        <VistaFamiliograma
+          src={familiograma?.imagen_base64 ? `data:image/svg+xml;base64,${familiograma.imagen_base64}` : null}
+          actual={familiograma?.estado === 'generado'}
+          advertencias={familiograma?.advertencias ?? []}
+          simulado={familiograma?.simulado}
+          mensaje={familiograma && familiograma.estado !== 'generado'
+            ? `${familiograma.mensaje ?? 'No se pudo generar el familiograma.'} La información familiar quedó guardada: `
+              + 'podés volver a generarlo desde la Información familiar del paciente, una vez creado su estudio.'
+            : null}
+        />
       </Card>
 
       <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>

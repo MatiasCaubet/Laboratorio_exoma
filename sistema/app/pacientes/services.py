@@ -27,7 +27,9 @@ MENSAJE_PACIENTE_EXISTENTE = "Ya existe un Paciente o una cuenta con esos datos 
 
 # Resultado del alta: `creado` es False cuando el Paciente ya existía y se lo seleccionó; en ese caso no hay
 # contraseña inicial (no se crea ni se toca ninguna cuenta).
-ResultadoAlta = namedtuple("ResultadoAlta", "paciente contrasena_inicial creado")
+# `familiograma` (features 7 y 8): resultado de la generación inicial (familia.ResultadoGeneracion) o None si no se
+# cargó Información familiar o el Paciente ya existía.
+ResultadoAlta = namedtuple("ResultadoAlta", "paciente contrasena_inicial creado familiograma", defaults=(None,))
 
 # CT (feature 2): tope de Síntomas por alta, para acotar las consultas a SNOMED. No surge de ningún documento.
 MAX_SINTOMAS_ALTA = 50
@@ -340,6 +342,7 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     if (Persona.objects.filter(correo__iexact=valores["email"]).exists()
             or Usuario.objects.filter(login=dni).exists()):
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
+    familiares = familia.validar_familiares(getattr(datos, "familiares", None))
 
     rol = Rol.objects.filter(nombre=PACIENTE).first()
     if rol is None:
@@ -382,4 +385,5 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     except IntegrityError:
         # Carrera entre dos altas con el mismo DNI o correo: el rollback ya dejó la base intacta.
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
-    return ResultadoAlta(paciente, password, True)
+    generacion = familia.generar_familiograma(paciente.pk, cliente=cliente_familiograma) if familiares else None
+    return ResultadoAlta(paciente, password, True, generacion)

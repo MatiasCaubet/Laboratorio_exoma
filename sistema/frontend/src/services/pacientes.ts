@@ -16,6 +16,7 @@ export const pacientesService = {
   /**
    * Alta de Paciente por el Médico tratante (V01 p.1–2, ESC-03). Si el DNI ya corresponde a un Paciente lo
    * selecciona sin duplicarlo (`existente`). 409 si el DNI, correo o login chocan con otra persona o cuenta.
+   * Con `familiares`, la respuesta trae el Familiograma inicial (ESC-04).
    */
   alta: (payload: AltaPacientePayload) => api.post<AltaPacienteResultado>(`${BASE}/`, payload),
 

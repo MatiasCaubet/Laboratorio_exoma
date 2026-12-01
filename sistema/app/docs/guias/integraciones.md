@@ -108,7 +108,7 @@ Instrucción del usuario del 2026-11-19: dejar de depender de los stubs y usar l
 | snomed | http | `buscar_sintomas` OK |
 | cdss | http, `INTEGRACION_CDSS_TIMEOUT=60` | `obtener_configuracion` y `sugerir_patologias` OK; la primera llamada tras inactividad dio 503 por el arranque en frío de Render |
 | apigen | http (`INTEGRACION_APIGEN_GRUPO_ID` vacío: solo patologías base) | genes por patología, búsqueda de genes, hallazgos secundarios y variantes OK |
-| familiograma | http | `obtener_parentescos` OK; `generar_familiograma` no probado |
+| familiograma | http | `obtener_parentescos` OK; `generar_familiograma` OK el 2026-12-01 (ver §7) |
 | obras_sociales | http | `listar_obras_sociales` OK |
 | fedex | http | `GET /retiros` con Basic Auth 200 (sin retiros propios); `programar_retiro` no probado porque crea un retiro real |
 | chatbot | http | Token propio del Grupo 4 entregado por el Grupo 5 el 2026-11-25 (archivo de conexión en `.gitignore`); stub para tests y sin credenciales |

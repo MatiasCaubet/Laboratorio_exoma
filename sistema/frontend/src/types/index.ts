@@ -730,4 +730,79 @@ export interface AltaPacienteResultado {
   nombre: string | null;
   apellido: string | null;
   existente: boolean;
+  /** Familiograma inicial (ESC-04). null si no se cargó Información familiar o el Paciente ya existía. */
+  familiograma: GeneracionFamiliograma | null;
+}
+
+// ------------------------------------------------------------
+// Fase 06, features 7 y 8: Información familiar y Familiograma
+// (espejo de pacientes/schemas.py; plan-familiograma.md)
+// ------------------------------------------------------------
+
+/** Valores del Módulo de familiograma. CT: dato del contrato, no está en O46. */
+export type SexoFamiliar = 'hombre' | 'mujer' | 'no_identificado';
+
+export interface FamiliarPayload {
+  /** id del catálogo GET /pacientes/parentescos (1–15; el 0 es el paciente). */
+  codigo_parentesco: number;
+  nombre: string;
+  apellido: string;
+  sexo?: SexoFamiliar | null;
+  edad?: number | null;
+  fallecido: boolean;
+  sintomas: SintomaAltaPayload[];
+  /** ids de Patologías del catálogo (diagnóstico conocido). */
+  diagnosticos: number[];
+}
+
+export interface Parentesco {
+  id: number;
+  parentesco: string;
+}
+
+export interface ParentescosOut {
+  parentescos: Parentesco[];
+  simulado: boolean;
+}
+
+export type EstadoGeneracionFamiliograma = 'generado' | 'no_generado' | 'sin_informacion';
+
+export interface GeneracionFamiliograma {
+  estado: EstadoGeneracionFamiliograma;
+  mensaje: string | null;
+  advertencias: string[];
+  tipo_contenido: string | null;
+  /** SVG en base64: solo en la respuesta del alta. Mostrar siempre con <img>. */
+  imagen_base64: string | null;
+  simulado: boolean;
+}
+
+export interface FamiliarOut {
+  id_familiar: number;
+  codigo_parentesco: number | null;
+  parentesco: string;
+  nombre: string;
+  apellido: string;
+  sexo: SexoFamiliar | null;
+  edad: number | null;
+  fallecido: boolean;
+  sintomas: SintomaAltaPayload[];
+  diagnosticos: Array<{ id_patologia: number; nombre: string }>;
+}
+
+/** Último Familiograma generado. `actual` es false si la Información familiar cambió después (D-11). */
+export interface FamiliogramaOut {
+  id_familiograma: number;
+  fecha_generacion: string;
+  actual: boolean;
+  advertencias: string[];
+  simulado: boolean;
+}
+
+export interface InformacionFamiliar {
+  id_paciente: number;
+  version: number;
+  familiares: FamiliarOut[];
+  familiograma: FamiliogramaOut | null;
+  generacion: GeneracionFamiliograma | null;
 }
