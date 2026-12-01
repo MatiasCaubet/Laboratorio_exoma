@@ -1783,3 +1783,31 @@ class Login2FAHTTPTests(TestCase):
             response = self._post('login/2fa/reenviar', {})
         self.assertEqual(response.status_code, 429)
         self.assertIn('límite', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_validar_codigo_sin_csrf_devuelve_403(self):
+        """POST /login/2fa/validar sin token CSRF -> 403."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        self.client.cookies['dispositivo_token'] = token
+        # Sin header HTTP_X_CSRFTOKEN
+        response = self.client.post('/api/usuarios/login/2fa/validar',
+                                    json.dumps({'codigo': '123456'}),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_reenviar_codigo_sin_csrf_devuelve_403(self):
+        """POST /login/2fa/reenviar sin token CSRF -> 403."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        self.client.cookies['dispositivo_token'] = token
+        # Sin header HTTP_X_CSRFTOKEN
+        response = self.client.post('/api/usuarios/login/2fa/reenviar',
+                                    json.dumps({}),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 403)

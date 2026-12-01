@@ -258,11 +258,20 @@ def me(request):
 
 @router.post("/cambiar-contrasena", response={200: dict, 422: dict})
 def cambiar_contrasena(request, payload: schemas.CambiarContrasenaIn):
+    if check_csrf(request) is not None:
+        raise HttpError(403, "CSRF inválido o ausente")
     try:
         user = services.cambiar_contrasena(request.auth, payload.password_actual, payload.password_nueva)
     except ValidationError as exc:
         return 422, {"detail": " ".join(exc.messages)}
     update_session_auth_hash(request, user)
+    # ESC-05: registrar dispositivo de confianza al completar cambio de contraseña
+    if user.rol == 'paciente':
+        token = request.COOKIES.get('dispositivo_token')
+        if token:
+            token_hash = services._hash_token(token)
+            services.registrar_dispositivo_confianza(user, token_hash)
+            services.renovar_fecha_ultimo_uso(user, token_hash)
     return 200, {}
 
 
