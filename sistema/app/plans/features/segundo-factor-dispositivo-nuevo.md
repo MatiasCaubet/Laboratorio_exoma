@@ -20,7 +20,7 @@
 
 ## Checklist de pasos
 - [x] Agregar variables de entorno en `.env.example` (ver sección VARIABLES DE ENTORNO Y SECRETOS)
-- [ ] Redactar ESC-75 y ESC-76 en `Escenarios_Leite_v1.1.md` y obtener aprobación del PO *(no bloquea: se implementa con supuestos provisorios)*
+- [x] Redactar ESC-75 y ESC-76 en `Escenarios_Leite_v1.1.md` y obtener aprobación del PO *(no bloquea: se implementa con supuestos provisorios)*
 - [ ] Confirmar decisiones "A definir (PO)" (P-44 a P-49) con el PO y registrar en `DECISIONES.md` *(no bloquea: se implementa con supuestos provisorios)*
 - [x] Definir modelo de datos: `DispositivoConfianza` (usuario, token_hash, nombre_legible, fecha_creacion, fecha_ultimo_uso, activo) + `Intento2FA` (usuario, token_hash, codigo_hmac, expiracion, intentos_validacion, reenvios, fecha_creacion, **ultimo_reenvio**, **bloqueado_hasta**, **usado**, **envio_fallido**) — **migración 0003**
 - [x] Crear schemas: `Codigo2FAIn` (codigo), `Codigo2FAOut` (exito, mensaje), `ReenviarCodigoIn` (vacío), `Requiere2FAOut` (requiere_2fa), `DispositivoConfianzaOut` (dispositivos de confianza)
