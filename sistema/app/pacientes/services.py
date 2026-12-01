@@ -313,12 +313,9 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
       Sin Síntomas no se consulta al CDSS (P-01 provisorio) y no se admite indicar Patologías (422). Con el Paciente
       existente no se consulta nada.
 
-    Pendientes visibles, sin resolver acá: V01 (feature 5), P-01 (feature 6), Información familiar y Familiograma
-        - Features 7 y 8 (plans/features/pacientes/plan-familiograma.md): la Información familiar (opcional, O46) se
-      valida antes y se guarda en la misma transacción. Después del commit se genera el Familiograma inicial
-      (ESC-04, P-20 a); si el módulo falla, el alta no falla (ESC-36) y `familiograma` informa el motivo.
-    Devuelve ResultadoAlta(paciente, contrasena_inicial, creado).
-    """
+    Pendientes visibles, sin resolver acá: V01 (feature 5), P-01 (feature 6), Tutor y P-29 (feature 10).
+
+    Devuelve ResultadoAlta(paciente, contrasena_inicial, creado, familiograma).
     requiere_rol(actor, MEDICO_TRATANTE)
     valores = _valores_obligatorios(datos)
     sintomas = _sintomas_validados(datos)

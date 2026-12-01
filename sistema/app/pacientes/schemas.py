@@ -50,7 +50,7 @@ class AltaPacienteIn(Schema):
     tipo_sospecha: str | None = None
     sintomas: list[SintomaAltaIn] | None = None
     patologias: list[int] | None = None
-
+    familiares: list[FamiliarIn] | None = None
 
 class GeneracionFamiliogramaOut(Schema):
     """Resultado de pedir el Familiograma al módulo (ESC-04/66). `estado`: generado, no_generado o sin_informacion.
@@ -63,7 +63,7 @@ class GeneracionFamiliogramaOut(Schema):
     advertencias: list[str] = []
     tipo_contenido: str | None = None
     imagen_base64: str | None = None
-    
+
 
 class SugerirPatologiasIn(Schema):
     """Vista previa de la Patología sospechada (fase 06, feature 3). Solo importan los `sctid`; `sintomas` es

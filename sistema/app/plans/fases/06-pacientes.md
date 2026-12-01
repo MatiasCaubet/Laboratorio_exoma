@@ -138,7 +138,7 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
 - [x] Feature 3 — Patología sospechada por el CDSS (D-10, D-23, P-19 provisorio): implementada (2026-11-30), pendiente de verificación en ejecución (`plans/features/pacientes/plan-patologia-sospechada.md`). Vista previa `POST /api/pacientes/patologias-sugeridas/` y alta que revalida contra el CDSS; Diagnóstico presuntivo guardado; sin migración. Sin revisiones por subagente (el usuario no usa Claude Code).
 - [ ] Feature 4 — **propuesta pendiente de aprobación:** catálogo clínico inicial para V01 (decisión provisoria §3.8b, «semillas»): Síntomas con SCTID de SNOMED y su tipo (Cardinal o Secundario) por Patología, cargados con un comando idempotente desde un archivo aportado por el equipo médico. Es el requisito de la feature 5 (V01) y no se inventan datos clínicos.
 - [x] Features 7 y 8 — Información familiar y Familiograma (D-11, CT-01, P-20 a, P-34 a): implementadas el 2026-12-01 (`plans/features/pacientes/plan-familiograma.md`). La evidencia de tests, build y revisiones está en ese plan.
-- [ ] Servicios en `pacientes/services.py` (restan las features 5 a 10; la consulta al CDSS ya está en la feature 3):
+- [ ] Servicios en `pacientes/services.py` (restan las features 5, 6, 9 y 10; la consulta al CDSS ya está en la feature 3):
   - `requiere_rol(MEDICO_TRATANTE)`;
   - V01 con el catálogo propio;
   - consulta al CDSS por `obtener_cliente("cdss")` (hecho en la feature 3);
