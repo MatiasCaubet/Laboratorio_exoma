@@ -236,10 +236,32 @@ def actualizar_perfil_paciente(usuario: Usuario, telefono: str = None, email: st
 # Segundo Factor (2FA) — t-3-12-5
 # ==============================================================================
 
+from enum import Enum
+
+
+class CodigoError2FA(str, Enum):
+    """Códigos de error estandarizados para 2FA."""
+    SESION_INVALIDA = "SESION_INVALIDA"
+    CODIGO_INVALIDO = "CODIGO_INVALIDO"
+    INTENTOS_AGOTADOS = "INTENTOS_AGOTADOS"
+    REENVIO_NO_DISPONIBLE = "REENVIO_NO_DISPONIBLE"
+    TOPE_HORA = "TOPE_HORA"
+    BLOQUEO_TEMPORAL = "BLOQUEO_TEMPORAL"
+    CODIGO_VENCIDO = "CODIGO_VENCIDO"
+
+
+class Error2FA(ErrorDeDominio):
+    """Excepción de 2FA con código de error estructurado."""
+    def __init__(self, mensaje: str, codigo_error: CodigoError2FA):
+        super().__init__(mensaje)
+        self.codigo_error = codigo_error
+
+
 # Constantes de 2FA (no configurables por entorno, salvo intervalo reenvío para tests)
 CODIGO_2FA_LONGITUD = 6
 CODIGO_2FA_INTENTOS_MAX = 5
 CODIGO_2FA_REENVIOS_MAX = 3
+CODIGO_2FA_VENTANA_REENVIO_MIN = 60
 
 
 def _reenvio_intervalo_min() -> int:
@@ -358,6 +380,7 @@ def crear_intento_2fa(usuario: Usuario, token_hash: str) -> tuple[Intento2FA, st
     - Genera código, HMAC, expiración
     - Verifica tope por hora y bloqueo activo ANTES de crear
     - Retorna (Intento2FA creado, código en claro) — código solo en memoria, nunca guardado ni logueado
+    - Lanza Error2FA con codigo_error = BLOQUEO_TEMPORAL o TOPE_HORA
     """
     # Serializar logins concurrentes del mismo usuario
     Usuario.objects.select_for_update().get(pk=usuario.pk)
@@ -365,11 +388,11 @@ def crear_intento_2fa(usuario: Usuario, token_hash: str) -> tuple[Intento2FA, st
     # Verificar bloqueo activo (cualquier fila del usuario)
     hay_bloqueo, msg = _hay_bloqueo_activo(usuario)
     if hay_bloqueo:
-        raise ErrorDeDominio(msg)
+        raise Error2FA(msg, CodigoError2FA.BLOQUEO_TEMPORAL)
 
     # Verificar tope por hora
     if _contar_codigos_ultima_hora(usuario) >= _tope_hora():
-        raise ErrorDeDominio("Demasiados códigos solicitados")
+        raise Error2FA("Demasiados códigos solicitados", CodigoError2FA.TOPE_HORA)
 
     # Marcar intentos anteriores del mismo dispositivo como usados
     _marcar_intentos_anteriores_usados(usuario, token_hash)
@@ -399,32 +422,35 @@ def _marcar_envio_fallido(intento: Intento2FA) -> None:
 
 
 @transaction.atomic
-def validar_codigo_2fa(usuario: Usuario, token_hash: str, codigo: str) -> tuple[bool, str | None, Intento2FA | None]:
+def validar_codigo_2fa(usuario: Usuario, token_hash: str, codigo: str) -> tuple[bool, CodigoError2FA | None, str | None, Intento2FA | None]:
     """
     Valida el código 2FA para (usuario, token_hash).
     - Incremento condicional atómico de intentos ANTES de comparar HMAC
     - Bloqueo en el 5to error (intentos_validacion llega a 5)
     - En éxito, marca usado=True con filter().update() y verifica fila afectada
-    - Retorna (exito, mensaje_error, intento)
+    - Retorna (exito, codigo_error, mensaje_error, intento)
     """
     ahora = timezone.now()
 
-    # Buscar intento activo (no usado, no vencido, mismo usuario y token_hash)
+    # Buscar intento (no usado, mismo usuario y token_hash) - SIN filtro de expiración para detectar vencidos
     try:
         intento = Intento2FA.objects.select_for_update().get(
             id_usuario=usuario,
             token_hash=token_hash,
             usado=False,
-            expiracion__gt=ahora,
         )
     except Intento2FA.DoesNotExist:
         # Opción simple: mensaje claro para volver a iniciar sesión
-        return False, "Sesión 2FA inválida o expirada. Vuelva a iniciar sesión.", None
+        return False, CodigoError2FA.SESION_INVALIDA, "Sesión 2FA inválida o expirada. Vuelva a iniciar sesión.", None
+
+    # Verificar si vencido
+    if intento.expiracion <= ahora:
+        return False, CodigoError2FA.CODIGO_VENCIDO, "Código vencido, solicite reenvío.", intento
 
     # Verificar bloqueo en ESTE intento
     if intento.bloqueado_hasta and intento.bloqueado_hasta > ahora:
         minutos = int((intento.bloqueado_hasta - ahora).total_seconds() / 60) + 1
-        return False, f"Acceso bloqueado temporalmente, intente en {minutos} minutos", intento
+        return False, CodigoError2FA.BLOQUEO_TEMPORAL, f"Acceso bloqueado temporalmente, intente en {minutos} minutos", intento
 
     # Incremento condicional atómico: solo si intentos < 5
     # 5to error (intentos_validacion llega a 5 y se intenta incrementar) → bloqueo
@@ -440,7 +466,7 @@ def validar_codigo_2fa(usuario: Usuario, token_hash: str, codigo: str) -> tuple[
             bloqueado_hasta=bloqueo_hasta,
             fecha_actualizacion=ahora,
         )
-        return False, "Intentos agotados", intento
+        return False, CodigoError2FA.INTENTOS_AGOTADOS, "Intentos agotados", intento
 
     # Refrescar intento tras update
     intento.refresh_from_db()
@@ -454,8 +480,8 @@ def validar_codigo_2fa(usuario: Usuario, token_hash: str, codigo: str) -> tuple[
                 bloqueado_hasta=bloqueo_hasta,
                 fecha_actualizacion=ahora,
             )
-            return False, "Intentos agotados", intento
-        return False, "Código inválido", intento
+            return False, CodigoError2FA.INTENTOS_AGOTADOS, "Intentos agotados", intento
+        return False, CodigoError2FA.CODIGO_INVALIDO, "Código inválido", intento
 
     # Código correcto: marcar usado=True atómicamente y verificar fila afectada
     actualizados = Intento2FA.objects.filter(
@@ -465,21 +491,23 @@ def validar_codigo_2fa(usuario: Usuario, token_hash: str, codigo: str) -> tuple[
 
     if actualizados == 0:
         # Ya fue marcado como usado por otra request concurrente
-        return False, "Sesión 2FA inválida o expirada. Vuelva a iniciar sesión.", None
+        return False, CodigoError2FA.SESION_INVALIDA, "Sesión 2FA inválida o expirada. Vuelva a iniciar sesión.", None
 
     # Éxito
     intento.usado = True
-    return True, None, intento
+    return True, None, None, intento
 
 
 @transaction.atomic
-def reenviar_codigo_2fa(usuario: Usuario, token_hash: str) -> tuple[bool, str | None, Intento2FA | None, str | None]:
+def reenviar_codigo_2fa(usuario: Usuario, token_hash: str) -> tuple[bool, CodigoError2FA | None, str | None, Intento2FA | None, str | None]:
     """
     Reenvía código 2FA: genera nuevo código, invalida anterior, actualiza HMAC/expiración/reenvios/ultimo_reenvio.
-    - Primer reenvío inmediato; rate limit 5 min desde ultimo_reenvio (subsecuentes)
-    - Máx 3 reenvíos por intento original; tope/hora; bloqueo
-    - NO persiste: el controlador guarda tras envío OK (tests llaman .save())
-    - Retorna (exito, mensaje_error, intento_modificado_en_memoria, código_en_claro) — código solo en memoria, nunca guardado ni logueado
+    - Permite reenviar intento NO usado y NO bloqueado aunque esté vencido (expiración se renueva).
+    - Solo si fecha_creacion está dentro de CODIGO_2FA_VENTANA_REENVIO_MIN (60 min); si no, SESION_INVALIDA.
+    - Primer reenvío inmediato; rate limit 5 min desde ultimo_reenvio (subsecuentes).
+    - Máx 3 reenvíos por intento original; tope/hora; bloqueo.
+    - NO persiste: el controlador guarda tras envío OK (tests llaman .save()).
+    - Retorna (exito, codigo_error, mensaje_error, intento_modificado_en_memoria, código_en_claro) — código solo en memoria, nunca guardado ni logueado.
     """
     ahora = timezone.now()
 
@@ -488,29 +516,32 @@ def reenviar_codigo_2fa(usuario: Usuario, token_hash: str) -> tuple[bool, str | 
             id_usuario=usuario,
             token_hash=token_hash,
             usado=False,
-            expiracion__gt=ahora,
         )
     except Intento2FA.DoesNotExist:
-        return False, "Sesión 2FA inválida o expirada", None, None
+        return False, CodigoError2FA.SESION_INVALIDA, "Sesión 2FA inválida o expirada", None, None
+
+    # Verificar ventana de reenvío: fecha_creacion dentro de los últimos 60 min
+    if intento.fecha_creacion < ahora - timedelta(minutes=CODIGO_2FA_VENTANA_REENVIO_MIN):
+        return False, CodigoError2FA.SESION_INVALIDA, "Sesión 2FA inválida o expirada", None, None
 
     # Verificar bloqueo en ESTE intento
     if intento.bloqueado_hasta and intento.bloqueado_hasta > ahora:
         minutos = int((intento.bloqueado_hasta - ahora).total_seconds() / 60) + 1
-        return False, f"Acceso bloqueado temporalmente, intente en {minutos} minutos", intento, None
+        return False, CodigoError2FA.BLOQUEO_TEMPORAL, f"Acceso bloqueado temporalmente, intente en {minutos} minutos", intento, None
 
     # Rate limit reenvío: 5 min SOLO si ya hubo un ultimo_reenvio (primer reenvío permitido inmediato)
     if intento.ultimo_reenvio and intento.ultimo_reenvio > ahora - timedelta(minutes=_reenvio_intervalo_min()):
-        return False, "Reenvío no disponible, espere unos minutos", intento, None
+        return False, CodigoError2FA.REENVIO_NO_DISPONIBLE, "Reenvío no disponible, espere unos minutos", intento, None
 
     # Máx 3 reenvíos por intento original
     if intento.reenvios >= CODIGO_2FA_REENVIOS_MAX:
-        return False, "Reenvío no disponible, límite alcanzado", intento, None
+        return False, CodigoError2FA.REENVIO_NO_DISPONIBLE, "Reenvío no disponible, límite alcanzado", intento, None
 
     # Tope por hora (cuenta envíos + reenvíos exitosos)
     if _contar_codigos_ultima_hora(usuario) >= _tope_hora():
-        return False, "Demasiados códigos solicitados", intento, None
+        return False, CodigoError2FA.TOPE_HORA, "Demasiados códigos solicitados", intento, None
 
-    # Generar nuevo código e invalidar anterior
+    # Generar nuevo código e invalidar anterior (renueva expiración)
     codigo = _generar_codigo_2fa()
     codigo_hmac = _calcular_hmac_codigo(codigo)
     expiracion = ahora + timedelta(minutes=_expiracion_min())
@@ -522,7 +553,7 @@ def reenviar_codigo_2fa(usuario: Usuario, token_hash: str) -> tuple[bool, str | 
     intento.ultimo_reenvio = ahora
     intento.envio_fallido = False
 
-    return True, None, intento, codigo
+    return True, None, None, intento, codigo
 
 
 @transaction.atomic

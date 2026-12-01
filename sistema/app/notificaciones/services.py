@@ -23,11 +23,18 @@ logger = logging.getLogger("notificaciones")
 CANAL_CORREO = "correo"
 
 
-def enviar_codigo_2fa(*, destinatario_email: str, codigo: str, intento_id: int, n_envio: int) -> bool:
+def enviar_codigo_2fa(*, destinatario_email: str, codigo: str, intento_id: int, n_envio: int, huella: str) -> bool:
     """Envía código 2FA por correo usando el cliente de avisos.
     
     Retorna True si el envío es aceptado (200/202), False si falla tras reintento o es rechazado.
     No crea Aviso; solo usa el cliente de avisos para el envío.
+    
+    Args:
+        destinatario_email: Email destino
+        codigo: Código en claro (solo para log en DEBUG/stub)
+        intento_id: ID del Intento2FA
+        n_envio: Número de envío (1 = inicial, 2/3/4 = reenvíos)
+        huella: Primeros 8 caracteres del codigo_hmac del envío (para clave de idempotencia)
     """
     from config.errores import ErrorDeIntegracion, IntegracionNoDisponible, IntegracionRechazada
     
@@ -38,7 +45,9 @@ def enviar_codigo_2fa(*, destinatario_email: str, codigo: str, intento_id: int, 
         f"Puede tardar unos minutos en llegar. Si reenvías, usá el último recibido."
     )
     referencia = f"2FA-{intento_id}"
-    clave_idempotencia = f"2fa-{intento_id}-{n_envio}"
+    # Clave de idempotencia incluye huella (8 chars del codigo_hmac) para distinguir
+    # reenvíos con mismo n_envio pero código distinto
+    clave_idempotencia = f"2fa-{intento_id}-{n_envio}-{huella}"
     
     modo = modo_configurado("avisos")
     
@@ -55,8 +64,8 @@ def enviar_codigo_2fa(*, destinatario_email: str, codigo: str, intento_id: int, 
                         f"Puede tardar unos minutos en llegar. Si reenvías, usá el último recibido."
                     ),
                     destinatarios=[destinatario_email],
-                    clave_idempotencia=f"2fa-{intento_id}-{n_envio}",
-                    referencia=f"2FA-{intento_id}",
+                    clave_idempotencia=clave_idempotencia,
+                    referencia=referencia,
                 )
                 return True
             except Exception:
@@ -77,8 +86,8 @@ def enviar_codigo_2fa(*, destinatario_email: str, codigo: str, intento_id: int, 
                     f"Puede tardar unos minutos en llegar. Si reenvías, usá el último recibido."
                 ),
                 destinatarios=[destinatario_email],
-                clave_idempotencia=f"2fa-{intento_id}-{n_envio}",
-                referencia=f"2FA-{intento_id}",
+                clave_idempotencia=clave_idempotencia,
+                referencia=referencia,
             )
             return True
         except IntegracionNoDisponible as e:

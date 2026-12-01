@@ -13,7 +13,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from config.factories import usuario
 from config.errores import PermisoDenegado, ErrorDeDominio
-from .services import requiere_rol, registrar_medico, listar_especialidades, obtener_perfil_paciente, actualizar_perfil_paciente, crear_intento_2fa, validar_codigo_2fa, reenviar_codigo_2fa, registrar_dispositivo_confianza, dispositivo_reconocido, renovar_fecha_ultimo_uso, borrar_dispositivos_confianza, _hash_token, _generar_token_dispositivo, _calcular_hmac_codigo, _contar_codigos_ultima_hora
+from .services import requiere_rol, registrar_medico, listar_especialidades, obtener_perfil_paciente, actualizar_perfil_paciente, crear_intento_2fa, validar_codigo_2fa, reenviar_codigo_2fa, registrar_dispositivo_confianza, dispositivo_reconocido, renovar_fecha_ultimo_uso, borrar_dispositivos_confianza, _hash_token, _generar_token_dispositivo, _calcular_hmac_codigo, _contar_codigos_ultima_hora, CodigoError2FA
 from .roles import MEDICO_TRATANTE, PACIENTE
 from .models import Rol, Especialidad, Usuario, Persona, Declara, DispositivoConfianza, Intento2FA
 from pacientes.models import Paciente
@@ -851,8 +851,9 @@ class SegundoFactorTests(TestCase):
         """validar_codigo_2fa con código correcto marca usado y retorna éxito."""
         token, token_hash = self._crear_token_y_hash()
         intento, codigo = crear_intento_2fa(self.usuario, token_hash)
-        ok, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo)
         self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
         self.assertIsNone(msg)
         self.assertEqual(intento_val.pk, intento.pk)
         self.assertTrue(intento_val.usado)
@@ -861,8 +862,9 @@ class SegundoFactorTests(TestCase):
         """validar_codigo_2fa con código incorrecto incrementa intentos."""
         token, token_hash = self._crear_token_y_hash()
         intento, codigo = crear_intento_2fa(self.usuario, token_hash)
-        ok, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, "000000")
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, "000000")
         self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.CODIGO_INVALIDO)
         self.assertEqual(msg, "Código inválido")
         intento.refresh_from_db()
         self.assertEqual(intento.intentos_validacion, 1)
@@ -873,9 +875,10 @@ class SegundoFactorTests(TestCase):
         token, token_hash = self._crear_token_y_hash()
         intento, _ = crear_intento_2fa(self.usuario, token_hash)
         for _ in range(5):
-            ok, msg, _ = validar_codigo_2fa(self.usuario, token_hash, "000000")
+            ok, codigo_error, msg, _ = validar_codigo_2fa(self.usuario, token_hash, "000000")
         # 5to error = bloqueo
         self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.INTENTOS_AGOTADOS)
         self.assertEqual(msg, "Intentos agotados")
         intento.refresh_from_db()
         self.assertIsNotNone(intento.bloqueado_hasta)
@@ -890,22 +893,25 @@ class SegundoFactorTests(TestCase):
         Intento2FA.objects.filter(pk=intento.pk).update(
             expiracion=timezone.now() - timedelta(minutes=1)
         )
-        ok, msg, _ = validar_codigo_2fa(self.usuario, token_hash, "123456")
+        ok, codigo_error, msg, _ = validar_codigo_2fa(self.usuario, token_hash, "123456")
         self.assertFalse(ok)
-        self.assertIn("Vuelva a iniciar sesión", msg)
+        self.assertEqual(codigo_error, CodigoError2FA.CODIGO_VENCIDO)
+        self.assertIn("solicite reenvío", msg)
 
     def test_validar_codigo_2fa_sesion_inexistente(self):
         """Intento inexistente retorna mensaje de sesión inválida."""
-        ok, msg, _ = validar_codigo_2fa(self.usuario, "hash_inexistente", "123456")
+        ok, codigo_error, msg, _ = validar_codigo_2fa(self.usuario, "hash_inexistente", "123456")
         self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.SESION_INVALIDA)
         self.assertIn("Vuelva a iniciar sesión", msg)
 
     def test_reenviar_codigo_2fa_exitoso(self):
         """reenviar_codigo_2fa genera nuevo código e invalida anterior."""
         token, token_hash = self._crear_token_y_hash()
         intento, codigo1 = crear_intento_2fa(self.usuario, token_hash)
-        ok, msg, intento_reenv, codigo2 = reenviar_codigo_2fa(self.usuario, token_hash)
+        ok, codigo_error, msg, intento_reenv, codigo2 = reenviar_codigo_2fa(self.usuario, token_hash)
         self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
         self.assertIsNone(msg)
         # Simular guardado tras envío exitoso (lo haría el endpoint)
         intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
@@ -923,11 +929,11 @@ class SegundoFactorTests(TestCase):
         validar_codigo_2fa(self.usuario, token_hash, "000000")
         intento.refresh_from_db()
         self.assertEqual(intento.intentos_validacion, 1)
-        # Reenviar
-        ok, _, intento_reenv, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        # Reenviar (el servicio retorna el mismo objeto intento modificado en memoria)
+        ok, _, _, intento_obj, _ = reenviar_codigo_2fa(self.usuario, token_hash)
         self.assertTrue(ok)
-        # Simular guardado tras envío exitoso
-        intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        # Simular guardado tras envío exitoso (usar el objeto retornado que tiene las modificaciones)
+        intento_obj.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
         intento.refresh_from_db()
         # intentos_validacion debe seguir en 1
         self.assertEqual(intento.intentos_validacion, 1)
@@ -984,10 +990,11 @@ class SegundoFactorTests(TestCase):
         intento, _ = crear_intento_2fa(self.usuario, hash1)
         for _ in range(5):
             validar_codigo_2fa(self.usuario, hash1, "000000")
-        # Ahora crear_intento_2fa con hash2 debe fallar por bloqueo global
-        from config.errores import ErrorDeDominio
-        with self.assertRaises(ErrorDeDominio) as cm:
+        # Ahora crear_intento_2fa con hash2 debe fallar por bloqueo global con Error2FA
+        from usuarios.services import Error2FA
+        with self.assertRaises(Error2FA) as cm:
             crear_intento_2fa(self.usuario, hash2)
+        self.assertEqual(cm.exception.codigo_error, CodigoError2FA.BLOQUEO_TEMPORAL)
         self.assertIn("bloqueado", str(cm.exception).lower())
 
     def test_doble_uso_codigo(self):
@@ -995,10 +1002,10 @@ class SegundoFactorTests(TestCase):
         token, token_hash = self._crear_token_y_hash()
         intento, codigo = crear_intento_2fa(self.usuario, token_hash)
         # Primer uso: éxito
-        ok, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo)
         self.assertTrue(ok)
         # Segundo uso: falla (ya usado)
-        ok, msg, _ = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        ok, codigo_error, msg, _ = validar_codigo_2fa(self.usuario, token_hash, codigo)
         self.assertFalse(ok)
         self.assertIn("Vuelva a iniciar sesión", msg)
 
@@ -1007,7 +1014,7 @@ class SegundoFactorTests(TestCase):
         Primero crea fila fallida, luego 10 exitosas: el tope debe dispararse en la 11ª."""
         from django.utils import timezone
         from datetime import timedelta
-        from config.errores import ErrorDeDominio
+        from usuarios.services import Error2FA
         # 1. Crear fila con envio_fallido=True (NO debe contar)
         Intento2FA.objects.create(
             id_usuario=self.usuario,
@@ -1022,10 +1029,11 @@ class SegundoFactorTests(TestCase):
             intento, _ = crear_intento_2fa(self.usuario, token_hash)
             intento.envio_fallido = False
             intento.save()
-        # 3. 11º intento debe fallar por tope
+        # 3. 11º intento debe fallar por tope con Error2FA(TOPE_HORA)
         token, token_hash = self._crear_token_y_hash()
-        with self.assertRaises(ErrorDeDominio) as cm:
+        with self.assertRaises(Error2FA) as cm:
             crear_intento_2fa(self.usuario, token_hash)
+        self.assertEqual(cm.exception.codigo_error, CodigoError2FA.TOPE_HORA)
         self.assertIn("demasiados", str(cm.exception).lower())
         # 4. Verificar que el conteo excluye el fallido (total = 10, no 11)
         from usuarios.services import _contar_codigos_ultima_hora
@@ -1060,41 +1068,185 @@ class SegundoFactorTests(TestCase):
         intento, codigo = crear_intento_2fa(self.usuario, token_hash)
         # 4 intentos fallidos
         for _ in range(4):
-            ok, msg, _ = validar_codigo_2fa(self.usuario, token_hash, "000000")
+            ok, codigo_error, msg, _ = validar_codigo_2fa(self.usuario, token_hash, "000000")
             self.assertFalse(ok)
         # 5to intento con código correcto: debe validar
-        ok, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo)
         self.assertTrue(ok, f"5to intento correcto debería validar, msg={msg}")
         self.assertIsNone(msg)
         self.assertTrue(intento_val.usado)
 
-    @override_settings(SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=5)
-    def test_reenviar_rate_limit_real_5min(self):
-        """Con interval=5 min, reenvío inmediato falla por rate limit."""
+    # --- Tests nuevos solicitados ---
+
+    def test_reenviar_intento_vencido_funciona_y_nuevo_codigo_valida(self):
+        """Reenviar un intento vencido (no usado, no bloqueado) funciona y el código nuevo valida."""
         token, token_hash = self._crear_token_y_hash()
-        intento, _ = crear_intento_2fa(self.usuario, token_hash)
-        ok, msg, intento_reenv, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        intento, codigo_original = crear_intento_2fa(self.usuario, token_hash)
+        # Simular expiración
+        from django.utils import timezone
+        from datetime import timedelta
+        Intento2FA.objects.filter(pk=intento.pk).update(
+            expiracion=timezone.now() - timedelta(minutes=1)
+        )
+        # Reenviar: debe funcionar aunque esté vencido
+        ok, codigo_error, msg, intento_reenv, codigo_nuevo = reenviar_codigo_2fa(self.usuario, token_hash)
         self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
+        self.assertIsNone(msg)
+        self.assertNotEqual(codigo_original, codigo_nuevo)
         # Simular guardado tras envío exitoso
         intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
-        # Reenvío inmediato: debe fallar por rate limit
-        ok, msg, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        # El código nuevo debe validar correctamente
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo_nuevo)
+        self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
+        self.assertIsNone(msg)
+        self.assertTrue(intento_val.usado)
+
+    def test_reenviar_intento_usado_devuelve_sesion_invalida(self):
+        """Reenviar un intento ya usado devuelve SESION_INVALIDA."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        # Usar el código (marca usado=True)
+        ok, _, _, _ = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        self.assertTrue(ok)
+        # Intentar reenviar: debe fallar con SESION_INVALIDA
+        ok, codigo_error, msg, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
         self.assertFalse(ok)
-        self.assertIn("espere", msg.lower())
+        self.assertEqual(codigo_error, CodigoError2FA.SESION_INVALIDA)
+        self.assertIn("inválida", msg)
+
+    # --- Tests para ventana de reenvío 60 min (CODIGO_2FA_VENTANA_REENVIO_MIN) ---
+
+    def test_reenviar_intento_creado_hace_20_min_se_reenvia_y_valida(self):
+        """Intento creado hace 20 min (dentro de ventana 60 min) se reenvía y el código nuevo valida."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo_original = crear_intento_2fa(self.usuario, token_hash)
+        # Simular creación hace 20 min (dentro de ventana)
+        from django.utils import timezone
+        from datetime import timedelta
+        Intento2FA.objects.filter(pk=intento.pk).update(
+            fecha_creacion=timezone.now() - timedelta(minutes=20)
+        )
+        # Reenviar: debe funcionar
+        ok, codigo_error, msg, intento_reenv, codigo_nuevo = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
+        self.assertIsNone(msg)
+        self.assertNotEqual(codigo_original, codigo_nuevo)
+        intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        # El código nuevo debe validar
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo_nuevo)
+        self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
+        self.assertIsNone(msg)
+        self.assertTrue(intento_val.usado)
+
+    def test_reenviar_intento_creado_hace_2h_devuelve_sesion_invalida(self):
+        """Intento creado hace 2 h (fuera de ventana 60 min) -> SESION_INVALIDA."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, _ = crear_intento_2fa(self.usuario, token_hash)
+        # Simular creación hace 2 h (fuera de ventana)
+        from django.utils import timezone
+        from datetime import timedelta
+        Intento2FA.objects.filter(pk=intento.pk).update(
+            fecha_creacion=timezone.now() - timedelta(hours=2)
+        )
+        # Reenviar: debe fallar con SESION_INVALIDA
+        ok, codigo_error, msg, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.SESION_INVALIDA)
+        self.assertIn("inválida", msg)
+
+    @override_settings(SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=5)
+    def test_reenviar_rate_limit_real_5min_verifica_codigo_error(self):
+        """Con interval=5 min, reenvío inmediato falla con codigo_error REENVIO_NO_DISPONIBLE."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, _ = crear_intento_2fa(self.usuario, token_hash)
+        ok, _, _, intento_obj, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertTrue(ok)
+        intento_obj.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        # Reenvío inmediato: debe fallar por rate limit con codigo_error correcto
+        ok, codigo_error, _, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.REENVIO_NO_DISPONIBLE)
 
     @override_settings(SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=0)
-    def test_reenviar_max_3_sin_rate_limit(self):
-        """Con interval=0, máx 3 reenvíos sin rate limit."""
+    def test_reenviar_max_3_sin_rate_limit_verifica_codigo_error(self):
+        """Con interval=0, máx 3 reenvíos y el 4to falla con codigo_error REENVIO_NO_DISPONIBLE."""
         token, token_hash = self._crear_token_y_hash()
         intento, _ = crear_intento_2fa(self.usuario, token_hash)
         for _ in range(3):
-            ok, _, intento_reenv, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+            ok, _, _, intento_obj, _ = reenviar_codigo_2fa(self.usuario, token_hash)
             self.assertTrue(ok)
-            # Simular guardado tras envío exitoso
-            intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
-        ok, msg, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+            intento_obj.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        ok, codigo_error, _, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
         self.assertFalse(ok)
-        self.assertIn("límite", msg.lower())
+        self.assertEqual(codigo_error, CodigoError2FA.REENVIO_NO_DISPONIBLE)
+
+    def test_reenviar_intento_vencido_funciona_y_nuevo_codigo_valida(self):
+        """Reenviar un intento vencido (no usado, no bloqueado) funciona y el código nuevo valida."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo_original = crear_intento_2fa(self.usuario, token_hash)
+        # Simular expiración
+        from django.utils import timezone
+        from datetime import timedelta
+        Intento2FA.objects.filter(pk=intento.pk).update(
+            expiracion=timezone.now() - timedelta(minutes=1)
+        )
+        # Reenviar: debe funcionar aunque esté vencido
+        ok, codigo_error, msg, intento_reenv, codigo_nuevo = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
+        self.assertIsNone(msg)
+        self.assertNotEqual(codigo_original, codigo_nuevo)
+        # Simular guardado tras envío exitoso
+        intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        # El código nuevo debe validar correctamente
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo_nuevo)
+        self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
+        self.assertIsNone(msg)
+        self.assertTrue(intento_val.usado)
+
+    def test_reenviar_intento_usado_devuelve_sesion_invalida(self):
+        """Reenviar un intento ya usado devuelve SESION_INVALIDA."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        # Usar el código (marca usado=True)
+        ok, _, _, _ = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        self.assertTrue(ok)
+        # Intentar reenviar: debe fallar con SESION_INVALIDA
+        ok, codigo_error, msg, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.SESION_INVALIDA)
+        self.assertIn("inválida", msg)
+
+    @override_settings(SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=5)
+    def test_reenviar_rate_limit_real_5min_verifica_codigo_error(self):
+        """Con interval=5 min, reenvío inmediato falla con codigo_error REENVIO_NO_DISPONIBLE."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, _ = crear_intento_2fa(self.usuario, token_hash)
+        ok, _, _, intento_obj, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertTrue(ok)
+        intento_obj.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        # Reenvío inmediato: debe fallar por rate limit con codigo_error correcto
+        ok, codigo_error, _, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.REENVIO_NO_DISPONIBLE)
+
+    @override_settings(SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=0)
+    def test_reenviar_max_3_sin_rate_limit_verifica_codigo_error(self):
+        """Con interval=0, máx 3 reenvíos y el 4to falla con codigo_error REENVIO_NO_DISPONIBLE."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, _ = crear_intento_2fa(self.usuario, token_hash)
+        for _ in range(3):
+            ok, _, _, intento_obj, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+            self.assertTrue(ok)
+            intento_obj.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        ok, codigo_error, _, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.REENVIO_NO_DISPONIBLE)
 
 
 # ==============================================================================

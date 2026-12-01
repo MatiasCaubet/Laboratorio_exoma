@@ -1,7 +1,8 @@
-from typing import List
+from typing import List, Union
 from django.contrib.auth import login as auth_login, logout as auth_logout, update_session_auth_hash
 from django.core.exceptions import ValidationError
 from django.middleware.csrf import get_token
+from django.conf import settings
 from ninja.utils import check_csrf
 from ninja.errors import HttpError
 from ninja import Router
@@ -41,15 +42,201 @@ def registrar_medico(request, payload: schemas.RegistroMedicoIn):
     return 201, usuario
 
 
-@router.post("/login", auth=None, response={200: schemas.UsuarioOut, 401: dict})
+@router.post("/login", auth=None, response={200: Union[schemas.UsuarioOut, schemas.Requiere2FAOut], 401: dict, 403: dict, 503: dict})
 def login(request, payload: schemas.LoginIn):
     if check_csrf(request) is not None:
         raise HttpError(403, "CSRF inválido o ausente")
     user = services.autenticar(payload.login, payload.password)
     if not user:
         return 401, {"detail": "Credenciales inválidas"}
+    
+    # Si 2FA está deshabilitado o el rol no es Paciente, login directo
+    if not services._segundo_factor_habilitado() or user.rol != 'paciente':
+        auth_login(request, user)
+        return 200, user
+    
+    # 2FA habilitado + rol Paciente: verificar dispositivo de confianza
+    token = services.obtener_o_crear_token_dispositivo(request)
+    token_hash = services._hash_token(token)
+    
+    if services.dispositivo_reconocido(user, token_hash):
+        # Dispositivo conocido: login directo, renovar vigencia deslizante
+        services.renovar_fecha_ultimo_uso(user, token_hash)
+        auth_login(request, user)
+        # Usar HttpResponse para poder setear cookie de dispositivo
+        from django.http import HttpResponse
+        response = HttpResponse(
+            content=schemas.UsuarioOut.from_orm(user).model_dump_json(),
+            content_type='application/json',
+            status=200,
+        )
+        services.setear_cookie_dispositivo(response, token)
+        return response
+    
+    # Dispositivo no reconocido: iniciar flujo 2FA
+    try:
+        intento, codigo = services.crear_intento_2fa(user, token_hash)
+    except services.ErrorDeDominio as e:
+        # Bloqueo activo o tope por hora
+        return 403, {"detail": str(e)}
+    
+    # Enviar código por correo (async via transaction.on_commit)
+    from django.db import transaction
+    from notificaciones.services import enviar_codigo_2fa
+    from usuarios.models import Persona
+    
+    persona = user.id_persona
+    if not persona or not persona.correo:
+        # No hay email para enviar código - error 503
+        return 503, {"detail": "No hay email configurado para envío de código 2FA"}
+    
+    def _enviar():
+        exito = enviar_codigo_2fa(
+            destinatario_email=persona.correo,
+            codigo=codigo,
+            intento_id=intento.id_intento,
+            n_envio=1,
+        )
+        if not exito:
+            services._marcar_envio_fallido(intento)
+    
+    transaction.on_commit(_enviar)
+    
+    # Setea cookie HttpOnly con token de dispositivo
     auth_login(request, user)
-    return 200, user
+    response_data = schemas.Requiere2FAOut(requiere_2fa=True)
+    # Usar HttpResponse para poder setear cookie
+    from django.http import HttpResponse
+    response = HttpResponse(
+        content=response_data.model_dump_json(),
+        content_type='application/json',
+        status=200,
+    )
+    services.setear_cookie_dispositivo(response, token)
+    return response
+
+
+@router.post("/login/2fa/validar", auth=None, response={200: schemas.UsuarioOut, 400: dict, 403: dict, 429: dict})
+def validar_codigo_2fa(request, payload: schemas.Codigo2FAIn):
+    """Valida el código 2FA enviado por correo.
+    
+    Requiere sesión autenticada (login previo exitoso que retornó requiere_2fa=true).
+    El token de dispositivo viene en cookie HttpOnly.
+    """
+    if check_csrf(request) is not None:
+        raise HttpError(403, "CSRF inválido o ausente")
+    
+    # Verificar que el usuario esté autenticado
+    if not request.user.is_authenticated:
+        return 401, {"detail": "Sesión no válida"}
+    
+    user = request.user
+    # Solo aplicar 2FA para Paciente con feature habilitado
+    if not services._segundo_factor_habilitado() or user.rol != 'paciente':
+        return 400, {"detail": "2FA no requerido para este usuario"}
+    
+    token = request.COOKIES.get('dispositivo_token')
+    if not token:
+        return 400, {"detail": "Token de dispositivo no encontrado"}
+    
+    token_hash = services._hash_token(token)
+    codigo = payload.codigo
+    
+    ok, codigo_error, msg, intento = services.validar_codigo_2fa(user, token_hash, codigo)
+    
+    if ok:
+        # Éxito: registrar dispositivo de confianza (ESC-05 registration at password change completion)
+        # NOTA: El registro ESC-05 se hace al completar cambio de contraseña, no aquí
+        services.registrar_dispositivo_confianza(user, token_hash)
+        # Renovar fecha último uso (vigencia deslizante)
+        services.renovar_fecha_ultimo_uso(user, token_hash)
+        # Retornar usuario logueado
+        return 200, user
+    
+    # Mapear códigos de error a HTTP status
+    if codigo_error == services.CodigoError2FA.CODIGO_INVALIDO:
+        return 400, {"detail": msg}
+    elif codigo_error == services.CodigoError2FA.CODIGO_VENCIDO:
+        return 400, {"detail": msg}
+    elif codigo_error == services.CodigoError2FA.SESION_INVALIDA:
+        return 400, {"detail": msg}
+    elif codigo_error == services.CodigoError2FA.INTENTOS_AGOTADOS:
+        return 429, {"detail": msg}
+    elif codigo_error == services.CodigoError2FA.BLOQUEO_TEMPORAL:
+        return 429, {"detail": msg}
+    else:
+        return 400, {"detail": msg or "Error validando código"}
+
+
+@router.post("/login/2fa/reenviar", auth=None, response={200: schemas.Codigo2FAOut, 400: dict, 403: dict, 429: dict})
+def reenviar_codigo_2fa(request, payload: schemas.ReenviarCodigoIn):
+    """Reenvía el código 2FA al correo del paciente.
+    
+    Requiere sesión autenticada (login previo exitoso que retornó requiere_2fa=true).
+    El token de dispositivo viene en cookie HttpOnly.
+    """
+    if check_csrf(request) is not None:
+        raise HttpError(403, "CSRF inválido o ausente")
+    
+    # Verificar que el usuario esté autenticado
+    if not request.user.is_authenticated:
+        return 401, {"detail": "Sesión no válida"}
+    
+    user = request.user
+    # Solo aplicar 2FA para Paciente con feature habilitado
+    if not services._segundo_factor_habilitado() or user.rol != 'paciente':
+        return 400, {"detail": "2FA no requerido para este usuario"}
+    
+    token = request.COOKIES.get('dispositivo_token')
+    if not token:
+        return 400, {"detail": "Token de dispositivo no encontrado"}
+    
+    token_hash = services._hash_token(token)
+    
+    ok, codigo_error, msg, intento, codigo = services.reenviar_codigo_2fa(user, token_hash)
+    
+    if ok:
+        # Enviar código por correo (async via transaction.on_commit)
+        from django.db import transaction
+        from notificaciones.services import enviar_codigo_2fa
+        from usuarios.models import Persona
+        
+        persona = user.id_persona
+        if not persona or not persona.correo:
+            # No hay email - marcar envío fallido
+            services._marcar_envio_fallido(intento)
+            return 503, {"detail": "No hay email configurado para envío de código 2FA"}
+        
+        n_envio = intento.reenvios  # número de reenvío actual (1, 2, o 3)
+        
+        def _enviar():
+            exito = enviar_codigo_2fa(
+                destinatario_email=persona.correo,
+                codigo=codigo,
+                intento_id=intento.id_intento,
+                n_envio=n_envio,
+            )
+            if not exito:
+                services._marcar_envio_fallido(intento)
+            else:
+                # Persistir cambios del intento (código HMAC, expiración, reenvios, último_reenvio)
+                intento.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        
+        transaction.on_commit(_enviar)
+        
+        return 200, schemas.Codigo2FAOut(exito=True, mensaje="Código reenviado")
+    
+    # Mapear códigos de error a HTTP status
+    if codigo_error == services.CodigoError2FA.REENVIO_NO_DISPONIBLE:
+        return 429, {"detail": msg}
+    elif codigo_error == services.CodigoError2FA.TOPE_HORA:
+        return 429, {"detail": msg}
+    elif codigo_error == services.CodigoError2FA.BLOQUEO_TEMPORAL:
+        return 429, {"detail": msg}
+    elif codigo_error == services.CodigoError2FA.SESION_INVALIDA:
+        return 400, {"detail": msg}
+    else:
+        return 400, {"detail": msg or "Error reenviando código"}
 
 
 @router.post("/logout", response={200: dict})
