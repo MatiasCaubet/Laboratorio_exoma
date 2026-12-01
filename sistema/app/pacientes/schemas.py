@@ -37,7 +37,8 @@ class AltaPacienteIn(Schema):
     422 (DatosInvalidos) con un `detail` en texto que nombra el dato faltante (ESC-36). Un 422 automático de Ninja
     devuelve un arreglo que `api.ts` reduce a «Datos inválidos.».
     `sintomas` es opcional (feature 2): la exigencia de V01 (un cardinal o dos secundarios) es de la feature 5 y no
-    se valida acá. No se validan reglas que dependen de P-xx (V01, P-01, tutor P-29).
+    se valida acá. `patologias` (feature 3) son los `id_patologia` que el Médico elige entre las que sugirió el
+    sistema; el servicio las revalida contra el CDSS y no son nunca el origen del Diagnóstico presuntivo. No se validan reglas que dependen de P-xx (V01, P-01, tutor P-29).
     """
     dni: str | None = None
     nombre: str | None = None
@@ -48,12 +49,37 @@ class AltaPacienteIn(Schema):
     resumen_historia_clinica: str | None = None
     tipo_sospecha: str | None = None
     sintomas: list[SintomaAltaIn] | None = None
+    patologias: list[int] | None = None
+
+
+class SugerirPatologiasIn(Schema):
+    """Vista previa de la Patología sospechada (fase 06, feature 3). Solo importan los `sctid`; `sintomas` es
+    opcional a nivel de schema para que el servicio responda 422 con un `detail` en texto."""
+    sintomas: list[SintomaAltaIn] | None = None
+
+
+class PatologiaSugeridaOut(Schema):
+    id_patologia: int
+    nombre: str
+
+
+class PatologiasSugeridasOut(Schema):
+    """Respuesta de la vista previa. `estado`: una | varias | sin_coincidencias | no_compatible (P-19 provisorio).
+
+    `puede_continuar` es False cuando el alta quedaría bloqueada. `mensaje` es del core, no del CDSS. No se expone
+    la estrategia del CDSS (P-28) ni los códigos del tercero.
+    """
+    estado: str
+    puede_continuar: bool
+    patologias: list[PatologiaSugeridaOut]
+    mensaje: str
+    simulado: bool = False
 
 
 class AltaPacienteOut(Schema):
     """Respuesta del alta: 201 si creó al Paciente, 200 si ya existía y se lo seleccionó (`existente`).
 
-    Solo datos de identificación: ni la contraseña inicial (Análisis §3) ni datos clínicos, tampoco los síntomas.
+    Solo datos de identificación: ni la contraseña inicial (Análisis §3) ni datos clínicos, tampoco los síntomas ni las patologías.
     P-43 y la privacidad (zona 25) siguen abiertas.
     """
     id_paciente: int
