@@ -85,3 +85,12 @@ class ReenviarCodigoIn(Schema):
 class Requiere2FAOut(Schema):
     """Respuesta de login cuando se requiere 2FA."""
     requiere_2fa: bool
+
+
+class DispositivoConfianzaOut(Schema):
+    """Dispositivo de confianza registrado para 2FA."""
+    id_dispositivo: int
+    nombre_legible: str
+    fecha_ultimo_uso: str
+    activo: bool
+    huella: str  # Últimos 8 caracteres del token_hash (para identificación sin exponer el hash completo)

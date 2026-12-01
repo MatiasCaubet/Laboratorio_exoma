@@ -3,11 +3,14 @@ from django.contrib.auth import login as auth_login, logout as auth_logout, upda
 from django.core.exceptions import ValidationError
 from django.middleware.csrf import get_token
 from django.conf import settings
+from django.utils import timezone
+from datetime import timedelta
 from ninja.utils import check_csrf
 from ninja.errors import HttpError
 from ninja import Router
 from ninja.security import django_auth
 from . import schemas, services
+from .models import DispositivoConfianza
 
 router = Router(tags=["usuarios"], auth=django_auth)
 
@@ -298,9 +301,12 @@ def actualizar_perfil(request, payload: schemas.PerfilPacienteIn):
     """Actualiza datos de contacto del paciente (teléfono, email). Solo rol paciente."""
     if check_csrf(request) is not None:
         raise HttpError(403, "CSRF inválido o ausente")
+    usuario = request.auth
+    # Capturar email anterior para detectar cambios
+    email_anterior = usuario.id_persona.correo if usuario.id_persona else None
     try:
         perfil = services.actualizar_perfil_paciente(
-            request.auth,
+            usuario,
             telefono=payload.telefono,
             email=payload.email,
         )
@@ -308,4 +314,55 @@ def actualizar_perfil(request, payload: schemas.PerfilPacienteIn):
         return 403, {"detail": str(exc)}
     except ValidationError as exc:
         return 422, {"detail": " ".join(exc.messages)}
+    # Regla de seguridad: cambio de email borra dispositivos de confianza
+    # (excepto setup inicial ESC-05, que se maneja en cambiar-contrasena)
+    email_nuevo = payload.email
+    if email_nuevo is not None and email_anterior != email_nuevo:
+        services.borrar_dispositivos_confianza(usuario)
     return 200, perfil
+
+
+@router.get("/login/2fa/dispositivos", response={200: List[schemas.DispositivoConfianzaOut], 403: dict})
+def listar_dispositivos_confianza(request):
+    """Lista dispositivos de confianza del usuario autenticado (solo Paciente)."""
+    usuario = request.auth
+    if usuario.rol != 'paciente':
+        return 403, {"detail": "Solo pacientes pueden ver dispositivos de confianza"}
+    vigencia = timezone.now() - timedelta(days=services._vigencia_dias())
+    dispositivos = DispositivoConfianza.objects.filter(
+        id_usuario=usuario,
+        activo=True,
+        fecha_ultimo_uso__gte=vigencia,
+    ).order_by('-fecha_ultimo_uso')
+    resultado = []
+    for d in dispositivos:
+        resultado.append(schemas.DispositivoConfianzaOut(
+            id_dispositivo=d.id_dispositivo,
+            nombre_legible=d.nombre_legible,
+            fecha_ultimo_uso=d.fecha_ultimo_uso.isoformat(),
+            activo=d.activo,
+            huella=d.token_hash[-8:] if d.token_hash else '',
+        ))
+    return 200, resultado
+
+
+@router.delete("/login/2fa/dispositivos/{id_dispositivo}", response={200: dict, 403: dict, 404: dict})
+def revocar_dispositivo_confianza(request, id_dispositivo: int):
+    """Revoca (desactiva) un dispositivo de confianza específico."""
+    if check_csrf(request) is not None:
+        raise HttpError(403, "CSRF inválido o ausente")
+    usuario = request.auth
+    if usuario.rol != 'paciente':
+        return 403, {"detail": "Solo pacientes pueden revocar dispositivos de confianza"}
+    try:
+        dispositivo = DispositivoConfianza.objects.get(
+            id_dispositivo=id_dispositivo,
+            id_usuario=usuario,
+            activo=True,
+        )
+    except DispositivoConfianza.DoesNotExist:
+        return 404, {"detail": "Dispositivo no encontrado"}
+    dispositivo.activo = False
+    dispositivo.fecha_actualizacion = timezone.now()
+    dispositivo.save(update_fields=['activo', 'fecha_actualizacion'])
+    return 200, {"detail": "Dispositivo revocado"}

@@ -1527,6 +1527,13 @@ class Login2FAHTTPTests(TestCase):
             id_persona=self.persona,
             debe_cambiar_contrasena=False,
         )
+        # Crear fila Paciente asociada (necesaria para endpoint /perfil)
+        from pacientes.models import Paciente
+        from datetime import date
+        Paciente.objects.create(
+            id_usuario=self.usuario,
+            fecha_nacimiento=date(1990, 1, 1),
+        )
         self.client = Client(enforce_csrf_checks=True)
 
     def _csrf_token(self):
@@ -1811,3 +1818,156 @@ class Login2FAHTTPTests(TestCase):
                                     json.dumps({}),
                                     content_type='application/json')
         self.assertEqual(response.status_code, 403)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_listar_dispositivos_confianza(self):
+        """GET /login/2fa/dispositivos lista dispositivos de confianza del usuario."""
+        from usuarios.services import registrar_dispositivo_confianza, _hash_token, _generar_token_dispositivo
+        from usuarios.models import DispositivoConfianza
+        
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.usuario, token_hash)
+        # Renombrar para identificar en el test
+        DispositivoConfianza.objects.filter(id_usuario=self.usuario, token_hash=token_hash).update(
+            nombre_legible="Mi laptop"
+        )
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            # Primero hacer login para establecer cookie dispositivo_token
+            self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        
+        # force_login para establecer sesión completa (necesario porque login con 2FA no hace auth_login)
+        self.client.force_login(self.usuario)
+        
+        response = self.client.get('/api/usuarios/login/2fa/dispositivos',
+                                   HTTP_X_CSRFTOKEN=self._csrf_token())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(len(data), 1)
+        self.assertEqual(data[0]['nombre_legible'], 'Mi laptop')
+        self.assertTrue(data[0]['activo'])
+        self.assertEqual(len(data[0]['huella']), 8)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_listar_dispositivos_no_paciente_devuelve_403(self):
+        """GET /login/2fa/dispositivos desde médico -> 403."""
+        rol_medico = Rol.objects.get(nombre=MEDICO_TRATANTE)
+        self.usuario.id_rol = rol_medico
+        self.usuario.save()
+        
+        # force_login como médico para tener sesión válida
+        self.client.force_login(self.usuario)
+        
+        response = self.client.get('/api/usuarios/login/2fa/dispositivos',
+                                   HTTP_X_CSRFTOKEN=self._csrf_token())
+        self.assertEqual(response.status_code, 403)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_revocar_dispositivo_confianza(self):
+        """DELETE /login/2fa/dispositivos/{id} revoca un dispositivo."""
+        from usuarios.services import registrar_dispositivo_confianza, _hash_token, _generar_token_dispositivo
+        from usuarios.models import DispositivoConfianza
+        
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        dispositivo = registrar_dispositivo_confianza(self.usuario, token_hash)
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        
+        # force_login para sesión completa
+        self.client.force_login(self.usuario)
+        
+        response = self.client.delete(f'/api/usuarios/login/2fa/dispositivos/{dispositivo.id_dispositivo}',
+                                      HTTP_X_CSRFTOKEN=self._csrf_token())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['detail'], 'Dispositivo revocado')
+        
+        dispositivo.refresh_from_db()
+        self.assertFalse(dispositivo.activo)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_revocar_dispositivo_no_encontrado_devuelve_404(self):
+        """DELETE dispositivo inexistente -> 404."""
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        
+        # force_login para sesión completa
+        self.client.force_login(self.usuario)
+        
+        response = self.client.delete('/api/usuarios/login/2fa/dispositivos/99999',
+                                      HTTP_X_CSRFTOKEN=self._csrf_token())
+        self.assertEqual(response.status_code, 404)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_perfil_cambio_email_borra_dispositivos(self):
+        """PATCH /perfil con cambio de email borra dispositivos de confianza."""
+        from usuarios.services import registrar_dispositivo_confianza, _hash_token, _generar_token_dispositivo
+        from usuarios.models import DispositivoConfianza
+        
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.usuario, token_hash)
+        self.assertTrue(DispositivoConfianza.objects.filter(
+            id_usuario=self.usuario, activo=True
+        ).exists())
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        
+        # force_login para sesión completa
+        self.client.force_login(self.usuario)
+        
+        # Cambiar email -> debe borrar dispositivos
+        email_nuevo = f"nuevo_email_{self.usuario.id_usuario}@test.com"
+        response = self.client.patch('/api/usuarios/perfil',
+                                     json.dumps({'email': email_nuevo}),
+                                     content_type='application/json',
+                                     HTTP_X_CSRFTOKEN=self._csrf_token())
+        self.assertEqual(response.status_code, 200)
+        
+        # Dispositivos deben estar desactivados
+        self.assertFalse(DispositivoConfianza.objects.filter(
+            id_usuario=self.usuario, activo=True
+        ).exists())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_perfil_cambio_telefono_no_borra_dispositivos(self):
+        """PATCH /perfil con cambio de teléfono NO borra dispositivos."""
+        from usuarios.services import registrar_dispositivo_confianza, _hash_token, _generar_token_dispositivo
+        from usuarios.models import DispositivoConfianza
+        
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.usuario, token_hash)
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        
+        # force_login para sesión completa
+        self.client.force_login(self.usuario)
+        
+        # Cambiar solo teléfono -> dispositivos deben seguir activos
+        response = self.client.patch('/api/usuarios/perfil',
+                                     json.dumps({'telefono': '1111111111'}),
+                                     content_type='application/json',
+                                     HTTP_X_CSRFTOKEN=self._csrf_token())
+        self.assertEqual(response.status_code, 200)
+        
+        self.assertTrue(DispositivoConfianza.objects.filter(
+            id_usuario=self.usuario, activo=True
+        ).exists())

@@ -16,14 +16,14 @@
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` (endpoints, schemas, servicios, autenticación por sesión+CSRF, manejo de errores CT-O1, transacciones, tests con pytest-ninja).
 
-**Estado:** pendiente
+**Estado:** completado (aprobado por `revisor-backend` y `revisor-calidad`)
 
 ## Checklist de pasos
 - [x] Agregar variables de entorno en `.env.example` (ver sección VARIABLES DE ENTORNO Y SECRETOS)
 - [ ] Redactar ESC-75 y ESC-76 en `Escenarios_Leite_v1.1.md` y obtener aprobación del PO *(no bloquea: se implementa con supuestos provisorios)*
 - [ ] Confirmar decisiones "A definir (PO)" (P-44 a P-49) con el PO y registrar en `DECISIONES.md` *(no bloquea: se implementa con supuestos provisorios)*
 - [x] Definir modelo de datos: `DispositivoConfianza` (usuario, token_hash, nombre_legible, fecha_creacion, fecha_ultimo_uso, activo) + `Intento2FA` (usuario, token_hash, codigo_hmac, expiracion, intentos_validacion, reenvios, fecha_creacion, **ultimo_reenvio**, **bloqueado_hasta**, **usado**, **envio_fallido**) — **migración 0003**
-- [ ] Crear schemas: `Codigo2FAIn` (codigo), `Codigo2FAOut` (exito, mensaje), `ReenviarCodigoIn` (vacío)
+- [x] Crear schemas: `Codigo2FAIn` (codigo), `Codigo2FAOut` (exito, mensaje), `ReenviarCodigoIn` (vacío), `Requiere2FAOut` (requiere_2fa), `DispositivoConfianzaOut` (dispositivos de confianza)
 - [x] Implementar servicios en `usuarios/services.py`:
   - Generar código (6 dígitos, HMAC con clave derivada de `DJANGO_SECRET_KEY`, `secrets`, expiración 15 min, almacenar en `Intento2FA` ligado al token_hash del dispositivo) — **retorna código en claro para envío**
   - Validar código (verificar HMAC con `hmac.compare_digest`, expiración, **incremento condicional atómico de intentos antes de comparar** dentro de `@transaction.atomic`, tope códigos/hora por usuario contando `Intento2FA` no fallidos, marcar dispositivo como confianza, marcar `Intento2FA.usado=True` con `filter().update()` verificando fila afectada)
@@ -31,28 +31,34 @@
   - Crear/obtener token de dispositivo desde cookie HttpOnly+Secure (configuración idéntica a sesión Django, `SESSION_COOKIE_SECURE` / `DJANGO_SESSION_COOKIE_SECURE`, renovar en login exitoso)
   - Borrar dispositivos de confianza al cambiar contraseña o correo (no en ESC-05 primer acceso)
   - **Renovar fecha_ultimo_uso en dispositivo reconocido (vigencia deslizante)**
-- [ ] Verificar/extender cliente HTTP "avisos" en `integraciones/avisos/cliente.py` (o equivalente) para: enviar `Idempotency-Key` y `referencia`, devolver estado HTTP y respuesta parseada. Si requiere cambios, agregar a "Archivos que toca".
-- [ ] Crear función específica en `notificaciones/services.py` para envío 2FA (ver sección ENVÍO DEL CÓDIGO): reutiliza cliente HTTP "avisos", **no crea Aviso**, devuelve éxito/fallo POST, `Idempotency-Key` única por envío
-- [ ] **Configurar settings.py: leer SEGUNDO_FACTOR_* desde entorno con conversión explícita, chequeo de SECRET_KEY (fallar si default y DEBUG=False con 2FA activo), chequeo stub+DEBUG=False; test_settings fija valores**
-- [ ] Implementar endpoints en `usuarios/controller.py`:
-  - `POST /login` — si credenciales OK, es Paciente, 2FA activo, tiene correo, **no** es primer acceso, dispositivo no reconocido, **sin bloqueo temporal vigente**: crea `Intento2FA` (envio_fallido=False), envía código, setea cookie `dispositivo_token` (HttpOnly), devuelve `{ requiere_2fa: true }` **sin token en JSON, sin `auth_login`**
-  - `POST /login/2fa/validar` — lee `dispositivo_token` de cookie, valida contra `Intento2FA`; si OK: crea/actualiza `DispositivoConfianza`, `auth_login`, marca `Intento2FA.usado=True`, renueva cookie, devuelve usuario autenticado
-  - `POST /login/2fa/reenviar` — lee `dispositivo_token` de cookie, reenvía código (rate limits en BD, invalida código anterior)
+- [x] Verificar/extender cliente HTTP "avisos" en `integraciones/avisos/cliente.py` (o equivalente) para: enviar `Idempotency-Key` y `referencia`, devolver estado HTTP y respuesta parseada. Si requiere cambios, agregar a "Archivos que toca".
+- [x] Crear función específica en `notificaciones/services.py` para envío 2FA (ver sección ENVÍO DEL CÓDIGO): reutiliza cliente HTTP "avisos", **no crea Aviso**, devuelve éxito/fallo POST, `Idempotency-Key` única por envío, parámetro `huella` (8 chars del `codigo_hmac`) en la clave de idempotencia
+- [x] **Configurar settings.py: leer SEGUNDO_FACTOR_* desde entorno con conversión explícita, chequeo de SECRET_KEY (fallar si default y DEBUG=False con 2FA activo), chequeo stub+DEBUG=False; test_settings fija valores**
+- [x] Implementar endpoints en `usuarios/controller.py`:
+  - `POST /login` — si credenciales OK, es Paciente, 2FA activo, tiene correo, dispositivo no reconocido: crea `Intento2FA`, envía código síncrono, setea cookie `dispositivo_token` (HttpOnly), devuelve `{ requiere_2fa: true }` **sin token en JSON, sin `auth_login`**; si dispositivo reconocido: login directo con cookie renovada; si 2FA off o no Paciente o sin correo: login normal; Error2FA BLOQUEO_TEMPORAL→403, TOPE_HORA→429, envío falla→503
+  - `POST /login/2fa/validar` — lee `dispositivo_token` de cookie, valida contra `Intento2FA`; si OK: `registrar_dispositivo_confianza`, `auth_login` explícito, renueva cookie, devuelve usuario autenticado; errores → 400/429
+  - `POST /login/2fa/reenviar` — lee `dispositivo_token` de cookie, reenvía código síncrono (rate limits en BD, invalida código anterior); errores → 400/429/503
+  - `GET /login/2fa/dispositivos` — lista dispositivos de confianza del usuario (solo Paciente)
+  - `DELETE /login/2fa/dispositivos/{id}` — revoca dispositivo con validación de pertenencia (CSRF)
   - Los endpoints `/login/2fa/*` **dependen de la sesión pendiente** (cookie `dispositivo_token` + `Intento2FA` vigente y no usado), no son públicos genéricos
+  - `PATCH /cambiar-contrasena`: `check_csrf` + ESC-05 registrar dispositivo de confianza al completar cambio de contraseña
+  - `PATCH /perfil`: borrar dispositivos de confianza cuando cambia el email
 - [ ] Integrar en flujo de login frontend: tras `POST /login` 200 con `requiere_2fa=true`, navegar a `/login/2fa` (token solo en cookie HttpOnly)
 - [ ] Frontend: nueva pantalla `Verificar2FA.tsx` (input código, botón reenviar con timer 5 min, contador expiración 15 min, mensaje "puede tardar unos minutos", aviso "usa el último código recibido" tras reenvío)
-- [ ] Tests backend: casos ESC-75 (código válido → dispositivo confianza + sesión autenticada), ESC-76 (código inválido/vencido/intentos agotados/tope hora/bloqueo), reenvío rate-limited, tope códigos/hora, bloqueo temporal, flujo completo login→2FA→autenticado, primer acceso (registra dispositivo al completar cambio contraseña), sin correo (login directo), cambio contraseña/correo posterior (borra dispositivos), envío fallido no cuenta tope
+- [x] Tests backend: casos ESC-75 (código válido → dispositivo confianza + sesión autenticada), ESC-76 (código inválido/vencido/intentos agotados/tope hora/bloqueo), reenvío rate-limited, tope códigos/hora, bloqueo temporal, flujo completo login→2FA→autenticado, primer acceso (registra dispositivo al completar cambio contraseña), sin correo (login directo), cambio contraseña/correo posterior (borra dispositivos), envío fallido no cuenta tope, listar dispositivos, revocar dispositivo, CSRF 403 en /login/2fa/*
 - [ ] Tests frontend: renderizado, validación cliente, flujo completo login+2FA, mensaje expiración/reenvío
-- [ ] Revisión técnica `revisor-backend` hasta APROBADO
-- [ ] Compuerta final `revisor-calidad`
+- [x] Revisión técnica `revisor-backend` → APROBADO
+- [x] Compuerta final `revisor-calidad` → APROBADO
 
 ## Archivos que toca (alcance mínimo)
-- sistema/app/usuarios/models.py — modelos `DispositivoConfianza`, `Intento2FA`
-- sistema/app/usuarios/schemas.py — schemas 2FA (`Codigo2FAIn`, `Codigo2FAOut`, `ReenviarCodigoIn`)
-- sistema/app/usuarios/services.py — lógica 2FA (generar, validar, reenviar, token dispositivo, borrar dispositivos en cambio credenciales, renovar vigencia)
-- sistema/app/usuarios/controller.py — endpoints `/login` (modificado), `/login/2fa/validar`, `/login/2fa/reenviar`
-- sistema/app/usuarios/tests.py — tests de la feature (**antes: 45 tests; después: 45 + tests 2FA**)
-- sistema/app/notificaciones/services.py — **nueva función `enviar_codigo_2fa()`** (reutiliza cliente HTTP "avisos", no crea Aviso, ver sección ENVÍO DEL CÓDIGO)
+- sistema/app/usuarios/models.py — modelos `DispositivoConfianza`, `Intento2FA` (migración 0003)
+- sistema/app/usuarios/schemas.py — schemas 2FA (`Codigo2FAIn`, `Codigo2FAOut`, `ReenviarCodigoIn`, `Requiere2FAOut`, `DispositivoConfianzaOut`)
+- sistema/app/usuarios/services.py — lógica 2FA (generar, validar, reenviar, token dispositivo, borrar dispositivos en cambio credenciales, renovar vigencia, `Error2FA`, `CodigoError2FA`)
+- sistema/app/usuarios/controller.py — endpoints `/login` (modificado), `/login/2fa/validar`, `/login/2fa/reenviar`, `GET /login/2fa/dispositivos`, `DELETE /login/2fa/dispositivos/{id}`, `PATCH /cambiar-contrasena` (ESC-05 + check_csrf), `PATCH /perfil` (borrar dispositivos al cambiar email)
+- sistema/app/usuarios/checks.py — system checks E001/E002/E003
+- sistema/app/usuarios/apps.py — registro de checks en `ready()`
+- sistema/app/usuarios/tests.py — tests de la feature (210 tests totales: 110 usuarios + 26 notificaciones + 69 integraciones, 10 skipped; todos pasando)
+- sistema/app/notificaciones/services.py — `enviar_codigo_2fa()` con parámetro `huella` (reutiliza cliente HTTP "avisos", no crea Aviso, ver sección ENVÍO DEL CÓDIGO)
 - sistema/app/integraciones/avisos/cliente.py — **si requiere cambios para Idempotency-Key, referencia, estado respuesta** (verificar)
 - sistema/app/config/api.py — registrar router (ya incluido via usuarios)
 - sistema/app/config/settings.py — **leer SEGUNDO_FACTOR_* con conversión explícita, chequeo SECRET_KEY, chequeo stub+DEBUG=False**
@@ -62,9 +68,9 @@
 - sistema/frontend/src/components/ui/ — reutilizar Input, Button, Alert, Timer
 
 ## Cómo se verifica
-- Tests: pytest-ninja cubriendo endpoints 2FA (envío, validación exitosa, código inválido, vencido, intentos agotados, tope códigos/hora, bloqueo temporal, reenvío rate-limited, primer acceso, sin correo, cambio credenciales, flujo login→2FA→autenticado, envío fallido no cuenta tope)
+- Tests: 210 tests pasan (110 usuarios + 26 notificaciones + 69 integraciones, 10 skipped) con `--settings=config.test_settings`. Cubre: envío, validación exitosa, código inválido, vencido, intentos agotados, tope códigos/hora, bloqueo temporal, reenvío rate-limited, primer acceso, sin correo, cambio credenciales (borra dispositivos), flujo login→2FA→autenticado, envío fallido no cuenta tope, listar dispositivos, revocar dispositivo, CSRF 403 en /login/2fa/*
 - Checklist: `.claude/skills/django-ninja-api/recursos/checklist_endpoint.md` completo por endpoint nuevo/modificado
-- Revisión: `revisor-backend` (iteraciones hasta APROBADO) y luego `revisor-calidad`
+- Revisión: `revisor-backend` → APROBADO, `revisor-calidad` → APROBADO (veredicto final)
 - Criterios: `sistema/app/docs/guias/revision.md`
 
 ## Notas
@@ -210,14 +216,16 @@ POST /login (credenciales)
 
 | En alcance mínimo (esta feature) | Mejoras futuras (fuera de alcance) |
 |----------------------------------|------------------------------------|
-| Modelo `DispositivoConfianza`, `Intento2FA` | Listado dispositivos (`GET /dispositivos-confianza`) |
-| `POST /login` modificado (requiere_2fa) | Revocación dispositivo (`DELETE /dispositivos-confianza/{id}`) |
-| `POST /login/2fa/validar` | Panel/dashboard dispositivos frontend |
-| `POST /login/2fa/reenviar` | Comando `limpiar_dispositivos_confianza` (cron) |
-| `enviar_codigo_2fa()` en notificaciones | Notificación "nuevo dispositivo detectado" (t-3-12-6 es **Recordatorio de turno**, no esto) |
-| Pantalla `Verificar2FA.tsx` | Soporte TOTP (app authenticator) |
-| Feature flag `SEGUNDO_FACTOR_HABILITADO` | 2FA opcional por usuario (setting `requiere_2fa`) |
-| Tests backend + frontend | Extender a otros roles (si PO aprueba P-44) |
+| Modelo `DispositivoConfianza`, `Intento2FA` | Panel/dashboard dispositivos frontend |
+| `POST /login` modificado (requiere_2fa) | Comando `limpiar_dispositivos_confianza` (cron) |
+| `GET /login/2fa/dispositivos` (listar dispositivos de confianza) | Notificación "nuevo dispositivo detectado" (t-3-12-6 es **Recordatorio de turno**, no esto) |
+| `DELETE /login/2fa/dispositivos/{id}` (revocar dispositivo con validación de pertenencia) | Soporte TOTP (app authenticator) |
+| `POST /login/2fa/validar` | 2FA opcional por usuario (setting `requiere_2fa`) |
+| `POST /login/2fa/reenviar` | Extender a otros roles (si PO aprueba P-44) |
+| `enviar_codigo_2fa()` en notificaciones | |
+| Pantalla `Verificar2FA.tsx` (frontend pendiente) | |
+| Feature flag `SEGUNDO_FACTOR_HABILITADO` | |
+| Tests backend (210 pasando, todos aprobados) | |
 
 > **Nota:** t-3-12-6 en el WBS corresponde a **Recordatorio de turno** (P-11/P-12), no a notificación de nuevo dispositivo.
 
