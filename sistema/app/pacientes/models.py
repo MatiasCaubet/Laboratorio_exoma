@@ -9,6 +9,9 @@ class Paciente(Auditable):
     resumen_historia_clinica = models.TextField()
     tipo_sospecha = models.CharField(max_length=100)
     id_usuario = models.ForeignKey(Usuario, db_column='id_usuario', on_delete=models.PROTECT)
+    # CT D-30/P-43: permite autorizar la primera precarga clínica sin convertirlo en alcance general del padrón.
+    id_medico_alta = models.ForeignKey(Usuario, db_column='id_medico_alta', null=True, blank=True,
+                                       on_delete=models.PROTECT, related_name='pacientes_dados_de_alta')
     # CT-01 (versiones, plans/features/pacientes/plan-familiograma.md): se incrementa con cada cambio de la
     # Información familiar (O46). Un Familiograma es actual solo si se generó con esta versión (D-11).
     version_informacion_familiar = models.PositiveIntegerField(default=0)

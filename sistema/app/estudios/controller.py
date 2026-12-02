@@ -96,6 +96,20 @@ def listar_estudios(request, estado: str | None = Query(None),
     return [_estudio_list_out(e) for e in consulta.distinct()]
 
 
+@router.get("/genes/", response=schemas.BusquedaGenesOut)
+def buscar_genes(request, q: str = Query(..., min_length=1, max_length=30),
+                 limite: int = Query(20, ge=1, le=50)):
+    """D-30: buscar Genes adicionales por símbolo en Apigen."""
+    return services.buscar_genes_adicionales(actor=request.auth, consulta=q, limite=limite)
+
+
+@router.get("/patologias/{id_patologia}/genes", response=schemas.GenesPatologiaOut)
+def genes_de_patologia(request, id_patologia: int):
+    """D-30: Genes obligatorios de una Patología según Apigen."""
+    resultado = services.genes_de_patologia(actor=request.auth, id_patologia=id_patologia)
+    return {"genes": resultado.genes[id_patologia], "simulado": resultado.simulado}
+
+
 @router.get("/{id_estudio}", response=schemas.EstudioOut)
 def detalle_estudio(request, id_estudio: int):
     """Detalle de un estudio. 404 si no existe o es ajeno al médico."""
@@ -179,10 +193,8 @@ def configurar_sintomas_patologia_endpoint(request, id_patologia: int,
 # ---------------------------------------------------------------- Fase 07: consulta CDSS (P-19, decisión (b))
 @router.post("/cdss/sintomas", response=schemas.CDSSConsultaOut)
 def consultar_cdss(request, payload: schemas.CDSSConsultaIn):
-    """Consultar el CDSS con sctids de síntomas para obtener Patologías sugeridas.
+    """Consulta complementaria al CDSS; D-30 no lo usa como origen del alta del Estudio.
 
-    P-19, decisión (b): el Médico tratante consulta el CDSS con los síntomas del
-    paciente y el sistema usa las Patologías sugeridas para dar de alta el Estudio.
     Cero, una o varias coincidencias se devuelven tal cual, sin elegir (P-19).
     """
     resultado = services.obtener_patologias_desde_cdss(

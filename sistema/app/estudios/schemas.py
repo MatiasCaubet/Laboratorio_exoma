@@ -20,13 +20,13 @@ class EstudioOut(Schema):
 class AltaEstudioIn(Schema):
     """Entrada de alta de estudio. Solo campos que el cliente puede fijar.
 
-    Sin estado ni fechas de auditoría (D-21). Sin mínimo de síntomas en el schema:
-    depende de V01/P-01, se valida en el servicio (django-ninja-api §4 regla 4).
+    Sin estado ni fechas de auditoría (D-21). D-30: no contiene Síntomas; las Patologías iniciales
+    se leen del Paciente y los Genes adicionales son símbolos seleccionados mediante Apigen.
     """
 
     id_paciente: int
     patologias: list[int]
-    genes_adicionales: list[int] = []
+    genes_adicionales: list[str] = []
     solicita_hallazgos_secundarios: bool = False
 
 
@@ -103,7 +103,7 @@ class ConfigurarSintomasPatologiaIn(Schema):
 
 
 class CDSSConsultaIn(Schema):
-    """Entrada para consultar el CDSS con sctids de síntomas (P-19, decisión (b))."""
+    """Consulta complementaria al CDSS; no es el origen del alta del Estudio desde D-30."""
     sctids: list[str]
 
 
@@ -119,3 +119,13 @@ class PatologiaOut(Schema):
     """Patología del catálogo (Gerente médico / alta de estudio)."""
     id_patologia: int
     nombre: str
+
+
+class GenesPatologiaOut(Schema):
+    genes: list[str]
+    simulado: bool = False
+
+
+class BusquedaGenesOut(Schema):
+    resultados: list[str]
+    simulado: bool = False

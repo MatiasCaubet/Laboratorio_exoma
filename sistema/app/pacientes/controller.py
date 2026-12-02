@@ -42,13 +42,17 @@ def sugerir_patologias(request, payload: schemas.SugerirPatologiasIn):
     No escribe nada. Solo Médico tratante (403); 422 sin síntomas; 503/502 si el CDSS no responde o rechaza el
     pedido. `puede_continuar` indica si el alta sería posible; el alta vuelve a consultar al CDSS.
     """
-    s = services.sugerir_patologias_paciente(actor=request.user, datos=payload)
+    s, resultado_apigen = services.sugerir_patologias_y_genes_paciente(actor=request.user, datos=payload)
     return {
         "estado": s.estado,
         "puede_continuar": s.puede_continuar,
-        "patologias": [{"id_patologia": p.pk, "nombre": p.nombre} for p in s.patologias],
+        "patologias": [
+            {"id_patologia": p.pk, "nombre": p.nombre,
+             "genes_obligatorios": resultado_apigen.genes.get(p.pk, [])}
+            for p in s.patologias
+        ],
         "mensaje": services.MENSAJES_CDSS[s.estado],
-        "simulado": s.simulado,
+        "simulado": s.simulado or resultado_apigen.simulado,
     }
 
 @router.get("/parentescos", response=schemas.ParentescosOut)
@@ -69,6 +73,15 @@ def listar_pacientes(request, buscar: str = None):
 @router.get("/{paciente_id}", response=schemas.PacienteOut)
 def obtener_paciente_detalle(request, paciente_id: int):
     return _resumen(services.obtener_paciente(request.user, paciente_id))
+
+
+@router.get("/{paciente_id}/preconfiguracion-estudio", response=schemas.PreconfiguracionEstudioOut)
+def preconfiguracion_estudio(request, paciente_id: int):
+    """D-30: Patologías y Genes registrados en Alta Paciente para precargar Alta Estudio."""
+    return {
+        "id_paciente": paciente_id,
+        "patologias": services.preconfiguracion_estudio(actor=request.user, paciente_id=paciente_id),
+    }
 
 
 def _informacion_out(datos: dict) -> dict:

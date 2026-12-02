@@ -7,6 +7,7 @@ import type {
   InformacionFamiliar,
   ParentescosOut,
   PatologiasSugeridasResultado,
+  PreconfiguracionEstudio,
   SintomaAltaPayload,
 } from '@/types';
 
@@ -27,7 +28,11 @@ export const pacientesService = {
   sugerirPatologias: (sintomas: SintomaAltaPayload[]) =>
     api.post<PatologiasSugeridasResultado>(`${BASE}/patologias-sugeridas/`, { sintomas }),
 
-    /** Catálogo del Módulo de familiograma, sin el paciente (id 0). */
+  /** D-30: instantánea registrada en el alta del Paciente para precargar el Estudio. */
+  preconfiguracionEstudio: (idPaciente: number) =>
+    api.get<PreconfiguracionEstudio>(`${BASE}/${idPaciente}/preconfiguracion-estudio`),
+
+  /** Catálogo del Módulo de familiograma, sin el paciente (id 0). */
   parentescos: () => api.get<ParentescosOut>(`${BASE}/parentescos`),
 
   /** Información familiar (O46) y estado del último Familiograma (D-11). */
@@ -48,5 +53,4 @@ export const pacientesService = {
    */
   familiogramaUrl: (idPaciente: number, version: number) =>
     `${API_BASE}${BASE}/${idPaciente}/familiograma?v=${version}`,
-};
 };
