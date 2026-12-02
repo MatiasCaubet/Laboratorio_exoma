@@ -51,6 +51,8 @@ class UsuariosTests(TestCase):
 
     def test_me_sin_correo_devuelve_email_vacio(self):
         # Persona.correo es opcional: /me no debe fallar con 500 (fix postmerge fase 04).
+        Persona.objects.filter(pk=self.user.id_persona_id).update(correo=None)
+        self.user.refresh_from_db()
         self.assertIsNone(self.user.id_persona.correo)
         self.assertEqual(self.login().status_code, 200)
         r = self.client.get('/api/usuarios/me')
@@ -764,6 +766,72 @@ class UsuariosTests(TestCase):
         self.assertEqual(response.status_code, 422)
 
 
+    def test_no_se_puede_crear_usuario_sin_correo_en_persona(self):
+        """No se puede crear un Usuario si su Persona no tiene correo (ValidationError)."""
+        p = Persona.objects.create(nombre="Sin", apellido="Correo", correo=None)
+        with self.assertRaises(ValidationError):
+            Usuario.objects.create_user(
+                login="usuario_sin_correo",
+                password="pass1234",
+                id_rol=Rol.objects.get(nombre=PACIENTE),
+                id_persona=p,
+            )
+
+    def test_no_se_puede_vaciar_correo_de_persona_con_usuario(self):
+        """No se puede vaciar el correo de una Persona con Usuario."""
+        p = Persona.objects.create(nombre="Con", apellido="Correo", correo="con.correo@test.com")
+        Usuario.objects.create_user(
+            login="user_con_correo", password="pass1234",
+            id_rol=Rol.objects.get(nombre=PACIENTE), id_persona=p,
+        )
+        p.correo = None
+        with self.assertRaises(ValidationError):
+            p.save()
+
+    def test_persona_sin_usuario_puede_crearse_sin_correo(self):
+        """Una Persona sin Usuario se crea sin correo."""
+        p = Persona.objects.create(nombre="Sin", apellido="Correo", correo=None)
+        self.assertIsNone(p.correo)
+        self.assertIsNotNone(p.id_persona)
+        self.assertFalse(Usuario.objects.filter(id_persona=p).exists())
+
+    def test_usuario_sin_correo_puede_actualizar_telefono_perfil(self):
+        """Usuario viejo sin correo edita teléfono por PATCH /perfil (200)."""
+        self.setUpPerfilPaciente()
+        Persona.objects.filter(dni="99999999").update(correo=None)
+        csrf = self.login_paciente()
+        response = self.client.patch('/api/usuarios/perfil',
+                                     json.dumps({'telefono': '1122334455'}),
+                                     content_type='application/json',
+                                     HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(response.status_code, 200)
+
+    def test_check_usuarios_sin_correo_command_error_si_hay_sin_correo(self):
+        """Comando lanza CommandError si hay usuarios sin correo (vaciados con update)."""
+        p = Persona.objects.create(nombre="Con", apellido="Correo", correo="con.correo@test.com")
+        Usuario.objects.create_user(
+            login="user_con_correo", password="pass1234",
+            id_rol=Rol.objects.get(nombre=PACIENTE), id_persona=p,
+        )
+        Persona.objects.filter(pk=p.pk).update(correo=None)
+
+        out = StringIO()
+        with self.assertRaises(CommandError):
+            call_command('check_usuarios_sin_correo', stdout=out)
+
+    def test_check_usuarios_sin_correo_salida_vacia_si_no_hay(self):
+        """Comando salida vacía si no hay usuarios sin correo."""
+        p = Persona.objects.create(nombre="Con", apellido="Correo", correo="con.correo@test.com")
+        Usuario.objects.create_user(
+            login="user_con_correo", password="pass1234",
+            id_rol=Rol.objects.get(nombre=PACIENTE), id_persona=p,
+        )
+
+        out = StringIO()
+        call_command('check_usuarios_sin_correo', stdout=out)
+        self.assertEqual(out.getvalue(), "")
+
+
 class SemillasTests(TestCase):
     def test_idempotencia_y_catalogos(self):
         with TemporaryDirectory() as carpeta:
@@ -1249,6 +1317,12 @@ class SegundoFactorTests(TestCase):
         self.assertEqual(codigo_error, CodigoError2FA.REENVIO_NO_DISPONIBLE)
 
 
+
+
+
+
+
+
 # ==============================================================================
 # Tests de System Checks 2FA — t-3-12-5
 # ==============================================================================
@@ -1567,13 +1641,11 @@ class Login2FAHTTPTests(TestCase):
 
     @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
     def test_login_paciente_sin_correo_devuelve_usuario(self):
-        """Paciente sin correo (id_persona.correo vacío) hace login normal."""
-        self.persona.correo = None
-        self.persona.save()
-        
+        """Paciente sin correo hace login con el usuario del setUp ('paciente_2fa')."""
+        Persona.objects.filter(pk=self.persona.pk).update(correo=None)
         response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(self.client.get('/api/usuarios/me').status_code, 200)
+        self.assertEqual(response.json()['login'], 'paciente_2fa')
 
     @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
     def test_login_primer_acceso_devuelve_requiere_2fa_y_cookie(self):

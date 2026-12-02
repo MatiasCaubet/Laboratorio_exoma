@@ -1,4 +1,5 @@
 from django.db import models
+from django.core.exceptions import ValidationError
 from config.models import Auditable
 from .roles import ROLES
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
@@ -17,6 +18,16 @@ class Persona(Auditable):
 
     def __str__(self):
         return f"{self.apellido}, {self.nombre}"
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            try:
+                original = Persona.objects.only('correo').get(pk=self.pk)
+                if original.correo and self.correo in (None, '') and Usuario.objects.filter(id_persona=self.pk).exists():
+                    raise ValidationError("No se puede vaciar el correo de un Usuario.")
+            except Persona.DoesNotExist:
+                pass
+        super().save(*args, **kwargs)
 
 
 class Rol(Auditable):
@@ -77,6 +88,12 @@ class Usuario(AbstractBaseUser, Auditable):
 
     def __str__(self):
         return self.login
+
+    def save(self, *args, **kwargs):
+        if self._state.adding:
+            if not self.id_persona_id or not self.id_persona.correo:
+                raise ValidationError("El usuario debe tener correo registrado.")
+        super().save(*args, **kwargs)
 
     @property
     def email(self) -> str:

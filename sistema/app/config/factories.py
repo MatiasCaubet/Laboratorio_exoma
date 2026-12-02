@@ -8,6 +8,7 @@ from estudios.estados import EstadoEstudio
 
 
 def usuario(nombre, rol=MEDICO_TRATANTE, correo=None):
+    correo = correo or f"{nombre.lower().replace(' ', '.')}@test.com"
     return Usuario.objects.create_user(login=nombre, password='Segura-Exoma-2026!',
         id_rol=Rol.objects.get_or_create(nombre=rol)[0],
         id_persona=Persona.objects.create(nombre=nombre, apellido='Prueba', correo=correo))
