@@ -4,7 +4,7 @@ import { login, logout, me, getCsrfToken, registroMedico, obtenerPerfil, actuali
 interface AuthContextType {
   user: Usuario | null;
   loading: boolean;
-  /** Indica que el login fue exitoso pero falta validar 2FA (solo Paciente, dispositivo no reconocido). */
+  /** Indica que el login fue exitoso pero falta validar 2FA (cualquier rol con login real, dispositivo no reconocido). */
   requiere2fa: boolean;
   dispositivosConfianza: DispositivoConfianzaOut[];
   login: (username: string, password: string) => Promise<void>;
@@ -21,13 +21,13 @@ interface AuthContextType {
   obtenerPerfil: () => Promise<PerfilPaciente>;
   actualizarPerfil: (data: { telefono?: string | null; email?: string | null }) => Promise<PerfilPaciente>;
   cambiarContrasena: (passwordActual: string, passwordNueva: string) => Promise<void>;
-  /** Valida el código 2FA y establece la sesión del Paciente. */
+  /** Valida el código 2FA y establece la sesión del usuario. */
   validarCodigo2FA: (codigo: string) => Promise<void>;
-  /** Reenvía el código 2FA al correo del Paciente. */
+  /** Reenvía el código 2FA al correo del usuario. */
   reenviarCodigo2FA: () => Promise<void>;
-  /** Lista los dispositivos de confianza del Paciente. */
+  /** Lista los dispositivos de confianza del usuario. */
   listarDispositivosConfianza: () => Promise<void>;
-  /** Revoca un dispositivo de confianza del Paciente. */
+  /** Revoca un dispositivo de confianza del usuario. */
   revocarDispositivoConfianza: (idDispositivo: number) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
