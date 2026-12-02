@@ -2,7 +2,7 @@
 
 **Fase:** 12 (t-3-12-5, deseable, grupo 2.12)
 
-**Objetivo:** Implementar segundo factor de autenticación (2FA) por correo **solo para el rol Paciente** cuando inicia sesión desde un dispositivo no reconocido. Tras validar usuario y contraseña, se envía un código por correo; al validarlo, el dispositivo queda registrado como de confianza. Es una funcionalidad **Deseable**, no obligatoria.
+**Objetivo:** Implementar segundo factor de autenticación (2FA) por correo para **todos los roles con login real** (Médico tratante, Paciente, Administrativo, Bioinformático, Transportista, Gerente médico) cuando inician sesión desde un dispositivo no reconocido. Tras validar usuario y contraseña, se envía un código por correo; al validarlo, el dispositivo queda registrado como de confianza. Es una funcionalidad **Deseable**, no obligatoria.
 
 **Análisis:** Trazado a documentación del proyecto.
 - **Análisis v1.1 §2.9:** "Deseable: lista de avisos internos, recordatorios, **2FA por correo ante dispositivo nuevo**, voz y QR. Fuente: análisis anterior §2.9; clasificación consolidada del LEL; P-11/P-12/P-15."
@@ -11,7 +11,7 @@
 - **LEL/ESC:** No hay símbolos ni escenarios aprobados para 2FA. ESC-65 y ESC-66 del repositorio actual corresponden a Familiograma (modificar Información familiar / obtener Familiograma actualizado). Los escenarios para 2FA serán **ESC-75** (confirmar dispositivo con código) y **ESC-76** (código inválido, vencido o intentos agotados) — próximos números libres.
 - **Roles con login real (D-22, usuarios/roles.py):** Médico tratante, Paciente, Administrativo, Bioinformático, Transportista, Gerente médico.
   - *Verificado:* Tutor (S04) **no** es un Rol en el sistema (P-29 pendiente); Personal de centro de extracción **no** tiene usuario en el core (son centros tercerizados sin usuarios, regla de dominio §7).
-- **Correo obligatorio:** Para todos los usuarios con Rol (validado en `usuarios/services.py`), salvo el caso gris 24 (pacientes sin correo, p. ej. menores que operan vía Tutor).
+- **Correo obligatorio:** Para todo Usuario con Rol (garantizado en el alta por `Usuario.save` y los servicios de alta/edición de perfil). `Persona.correo` sigue **nullable** (sin NOT NULL) porque `Familiar` usa `Persona` sin cuenta ni correo (`pacientes/familia.py`). Salvo el caso gris 24 (menores que operan vía Tutor, pendiente del PO).
 - **Infraestructura existente:** Envío de correos via cliente HTTP "avisos" (fase 09/11); Avisos internos (`mis_avisos`, t-3-12-3) y Chatbot (`consultar_chatbot`, ESC-34) en `notificaciones`. **No usar `avisar()`** para 2FA (ver sección ENVÍO DEL CÓDIGO). El cliente "avisos" usa la API de notificaciones de otro grupo (Gmail compartido); el código transita por ese servicio y cuenta.
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` (endpoints, schemas, servicios, autenticación por sesión+CSRF, manejo de errores CT-O1, transacciones, tests con pytest-ninja).
@@ -123,14 +123,14 @@
   - **Asunto:** "Código de verificación GenomIT" (sin datos personales).
   - **Mensaje:** plantilla con código, expiración 15 min, aviso "puede tardar unos minutos en llegar", "si reenvías usa el último recibido".
   - **Referencia:** `f"2FA-{intento_id}"` (neutra, sin código ni datos personales).
-  - **Idempotency-Key:** `f"2fa-{intento_id}-{n_envio}"` (distinta por envío; misma clave solo para reintento de red del mismo envío).
+  - **Idempotency-Key:** `f"2fa-{intento}-{n_envio}-{huella}"` (distinta por envío; misma clave solo para reintento de red del mismo envío; `huella` = 8 chars del `codigo_hmac`).
   - **Respuesta:** devuelve `True` si POST fue 200/202; `False` si 4xx/5xx/timeout.
   - **Errores:** 409 (idempotency duplicado) = error de integración; 4xx/5xx/timeout tras 1 reintento = 503 `ErrorDeIntegracion` genérico ("Servicio de notificaciones no disponible"), **sin iniciar sesión**, marca `Intento2FA.envio_fallido=True`.
   - **Comportamiento ante caída del servicio:** **Falla cerrado (503)**. El único interruptor es `SEGUNDO_FACTOR_HABILITADO=False` (decisión operador). No hay flag `SEGUNDO_FACTOR_FALLAR_CERRADO`.
 - **Logs:** El código se muestra en consola **solo si** `INTEGRACION_AVISOS_MODO=stub` **Y** `DJANGO_DEBUG=True`. Con 2FA activo (`SEGUNDO_FACTOR_HABILITADO=True`), stub y `DEBUG=False` → **fallar explícitamente** (excepción o 503) para evitar fugas accidentales. Con cliente real, **nunca** se loggea el código ni el mensaje. Tests usan stub y `DEBUG=True` en `test_settings`.
 - **Expiración 15 minutos:** La API es asincrónica, cola compartida, el correo tarda al menos 1 minuto. Frontend muestra "puede tardar unos minutos". **No consultar `GET /avisos/{id}`** (el Aviso no se crea).
 
-#### FLUJO DE LOGIN PACIENTE (cada rama = caso de prueba)
+#### FLUJO DE LOGIN (cada rama = caso de prueba; aplica a todos los roles con login real)
 ```
 POST /login (credenciales)
    │
@@ -138,13 +138,9 @@ POST /login (credenciales)
    │
    └─ Credenciales válidas
         │
-        ├─ No es rol Paciente → auth_login normal, 200 usuario (2FA no aplica)
-        │
         ├─ 2FA deshabilitado (SEGUNDO_FACTOR_HABILITADO=False) → auth_login normal, 200 usuario
         │
-        ├─ Paciente sin correo (Persona.correo nulo/vacío) → auth_login normal, 200 usuario, loggear "2FA saltado: sin correo"
-        │
-        ├─ Primer acceso (debe_cambiar_contrasena=True) → auth_login normal, 200 usuario (sin 2FA; cookie dispositivo_token ya creada; dispositivo se registrará al completar ESC-05)
+        ├─ Usuario sin correo (Persona.correo nulo/vacío) → auth_login normal, 200 usuario, loggear "2FA saltado: sin correo" (rama transitoria: se retira cuando check_usuarios_sin_correo no encuentre ninguno)
         │
         ├─ Dispositivo reconocido (token_hash en DispositivoConfianza activo) → auth_login normal, 200 usuario, renueva cookie
         │
@@ -152,7 +148,9 @@ POST /login (credenciales)
         │
         └─ Dispositivo NO reconocido
               │
-              ├─ Tope códigos/hora ≥ 10 → 429 "Demasiados códigos solicitados"
+              ├─ Correo obligatorio: si el Usuario no tiene correo garantizado en alta → 422 (correo es canal de credenciales y Avisos)
+              │
+              ├─ Tope códigos/hora → 429 "Demasiados códigos solicitados"
               │
               └─ Crea Intento2FA (envio_fallido=False), envía código (enviar_codigo_2fa)
                     ├─ Envío OK → setea cookie dispositivo_token (HttpOnly), devuelve 200 { requiere_2fa: true } SIN auth_login
@@ -175,7 +173,9 @@ POST /login (credenciales)
                                 └─ POST /login/2fa/reenviar (cookie)
                                      ├─ Intento2FA no existe / vencido / usado → 400 "Sesión 2FA inválida o expirada"
                                      ├─ Bloqueado → 403 "Acceso bloqueado temporalmente"
-                                     ├─ Rate limit 5 min (ultimo_reenvio) / máx 3 reenvíos (reenvios >= 3) → 400 "Reenvío no disponible"
+                                     ├─ **Primer reenvío: inmediato (sin espera de 5 min)**
+                                     ├─ Reenvío posterior: rate limit 5 min (ultimo_reenvio) / máx 3 reenvíos (reenvios >= 3) → 400 "Reenvío no disponible"
+                                     ├─ **Intento vencido: se puede reenviar si está dentro de ventana de 60 min desde su creación**
                                      ├─ Tope códigos/hora → 429
                                      ├─ Envía código nuevo (enviar_codigo_2fa)
                                      │    ├─ OK → actualiza codigo_hmac, expiracion, reenvios+=1, ultimo_reenvio=now, 200 OK
@@ -285,3 +285,9 @@ Reglas:
 - Nunca incluir secretos, claves ni archivos .env.
 - Si un paso requiere corregir algo de uno anterior ya commiteado, se recomienda un commit nuevo, no modificar el anterior.
 - El responsable marca el paso como hecho en el checklist cuando commitea.
+
+### Notas de despliegue y pendientes de decisión
+
+**System checks y gunicorn:** Los system checks (E001/E002/E003, en `usuarios/checks.py`, registrados en `usuarios/apps.py::ready()`) **no se ejecutan al arrancar gunicorn**. Por eso, el despliegue debe ejecutar explícitamente `manage.py check` (etiquetado `seguridad`) como paso de verificación antes de levantar el servicio.
+
+**Endpoints de dispositivos (listar y revocar): PENDIENTE de decisión del PO.** Los endpoints `GET /login/2fa/dispositivos` y `DELETE /login/2fa/dispositivos/{id}` no estaban contemplados originalmente en el plan de esta feature. Quedan como pendiente de decisión: validar si se exponen, bajo qué rol y con qué control de pertenencia. No se asume su implementación ni su inclusión en el alcance mínimo.
