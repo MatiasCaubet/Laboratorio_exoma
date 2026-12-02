@@ -35,16 +35,16 @@
 - [x] Crear función específica en `notificaciones/services.py` para envío 2FA (ver sección ENVÍO DEL CÓDIGO): reutiliza cliente HTTP "avisos", **no crea Aviso**, devuelve éxito/fallo POST, `Idempotency-Key` única por envío, parámetro `huella` (8 chars del `codigo_hmac`) en la clave de idempotencia
 - [x] **Configurar settings.py: leer SEGUNDO_FACTOR_* desde entorno con conversión explícita, chequeo de SECRET_KEY (fallar si default y DEBUG=False con 2FA activo), chequeo stub+DEBUG=False; test_settings fija valores**
 - [x] Implementar endpoints en `usuarios/controller.py`:
-  - `POST /login` — si credenciales OK, es Paciente, 2FA activo, tiene correo, dispositivo no reconocido: crea `Intento2FA`, envía código síncrono, setea cookie `dispositivo_token` (HttpOnly), devuelve `{ requiere_2fa: true }` **sin token en JSON, sin `auth_login`**; si dispositivo reconocido: login directo con cookie renovada; si 2FA off o no Paciente o sin correo: login normal; Error2FA BLOQUEO_TEMPORAL→403, TOPE_HORA→429, envío falla→503
-  - `POST /login/2fa/validar` — lee `dispositivo_token` de cookie, valida contra `Intento2FA`; si OK: `registrar_dispositivo_confianza`, `auth_login` explícito, renueva cookie, devuelve usuario autenticado; errores → 400/429
-  - `POST /login/2fa/reenviar` — lee `dispositivo_token` de cookie, reenvía código síncrono (rate limits en BD, invalida código anterior); errores → 400/429/503
-  - `GET /login/2fa/dispositivos` — lista dispositivos de confianza del usuario (solo Paciente)
-  - `DELETE /login/2fa/dispositivos/{id}` — revoca dispositivo con validación de pertenencia (CSRF)
+  - `POST /login` — si credenciales OK, cualquier rol con login real, 2FA activo, tiene correo, dispositivo no reconocido: crea `Intento2FA`, envía código síncrono, setea cookie `dispositivo_token` (HttpOnly), devuelve `{ requiere_2fa: true }` **sin token en JSON, sin `auth_login`**; si dispositivo reconocido: login directo con cookie renovada; si 2FA off: login normal; si sin correo: login normal con `logger.warning` que menciona `check_usuarios_sin_correo` (rama transitoria implementada); Error2FA BLOQUEO_TEMPORAL→403, TOPE_HORA→429, envío falla→503
+  - `POST /login/2fa/validar` — lee `dispositivo_token` de cookie, valida contra `Intento2FA`; si OK: `registrar_dispositivo_confianza`, `auth_login` explícito, renueva cookie, devuelve usuario autenticado; errores → 400/403/429
+  - `POST /login/2fa/reenviar` — lee `dispositivo_token` de cookie, reenvía código síncrono (rate limits en BD, invalida código anterior); errores → 400/403/429/503
+  - `GET /login/2fa/dispositivos` — lista dispositivos de confianza del usuario autenticado (cualquier rol, supuesto provisorio P-50)
+  - `DELETE /login/2fa/dispositivos/{id}` — revoca dispositivo con validación de pertenencia (cualquier rol, supuesto provisorio P-50)
   - Los endpoints `/login/2fa/*` **dependen de la sesión pendiente** (cookie `dispositivo_token` + `Intento2FA` vigente y no usado), no son públicos genéricos
-  - `PATCH /cambiar-contrasena`: `check_csrf` + ESC-05 registrar dispositivo de confianza al completar cambio de contraseña
+  - `PATCH /cambiar-contrasena`: `check_csrf` + ESC-05: primer cambio (`debe_cambiar_contrasena=True`) registra el dispositivo; cambios posteriores borran todos los dispositivos activos (incluido el actual, supuesto provisorio P-51)
   - `PATCH /perfil`: borrar dispositivos de confianza cuando cambia el email
-- [x] Integrar en flujo de login frontend: tras `POST /login` 200 con `requiere_2fa=true`, navegar a `/login/2fa` (token solo en cookie HttpOnly)
-- [x] Frontend: nueva pantalla `Verificar2FA.tsx` (input código, botón reenviar con timer 5 min, contador expiración 15 min, mensaje "puede tardar unos minutos", aviso "usa el último código recibido" tras reenvío)
+- [ ] Integrar en flujo de login frontend: tras `POST /login` 200 con `requiere_2fa=true`, navegar a `/login/2fa` (token solo en cookie HttpOnly)
+- [ ] Frontend: nueva pantalla `Verificar2FA.tsx` (input código, botón reenviar con timer 5 min, contador expiración 15 min, mensaje "puede tardar unos minutos", aviso "usa el último código recibido" tras reenvío)
 - [x] Tests backend: casos ESC-75 (código válido → dispositivo confianza + sesión autenticada), ESC-76 (código inválido/vencido/intentos agotados/tope hora/bloqueo), reenvío rate-limited, tope códigos/hora, bloqueo temporal, flujo completo login→2FA→autenticado, primer acceso (registra dispositivo al completar cambio contraseña), sin correo (login directo), cambio contraseña/correo posterior (borra dispositivos), envío fallido no cuenta tope, listar dispositivos, revocar dispositivo, CSRF 403 en /login/2fa/*
 - [ ] Tests frontend: renderizado, validación cliente, flujo completo login+2FA, mensaje expiración/reenvío
 - [x] Revisión técnica `revisor-backend` → APROBADO
@@ -83,23 +83,25 @@
 
 ## Notas
 
-### Decisiones **A definir (PO)** — P-44 a P-49 (siguientes libres en DECISIONES.md, último actual P-43)
+### Decisiones **A definir (PO)** — P-44 a P-52 (registrados en DECISIONES.md; ese archivo prevalece ante cualquier diferencia)
 
 | P-xx | Decisión | Supuesto provisional (a confirmar con PO) | Justificación / Trazabilidad |
 |------|----------|-------------------------------------------|------------------------------|
-| **P-44** | Alcance del 2FA por rol: ¿solo Paciente o todos los roles? | **Solo Paciente** (según alcance de esta feature) | Análisis §2.9, §3, zona 24; D-22; esta feature t-3-12-5 |
-| **P-45** | Pacientes sin correo (caso gris 24): ¿saltar 2FA y login directo? | **Sí, saltar 2FA**; loggear evento; permitir login directo | Análisis zona 24; P-29; LEL S04 Firme vs `Persona.correo` nullable (models.py:12); modelo no registra quién dio de alta al Paciente (C11) |
+| **P-44** | Alcance del 2FA por rol: ¿solo Paciente o todos los roles? | **2FA para todos los roles con login real** (Médico tratante, Paciente, Administrativo, Bioinformático, Transportista, Gerente médico) — supuesto provisorio, A definir con PO | Análisis §2.9, §3, zona 24; D-22; esta feature t-3-12-5 |
+| **P-45** | Pacientes sin correo (caso gris 24): ¿saltar 2FA y login directo? | **Todo Usuario sin correo entra por login normal (200) con logger.warning que menciona check_usuarios_sin_correo**; caso gris 24 pendiente del PO — supuesto provisorio | Análisis zona 24; P-29; LEL S04 Firme vs `Persona.correo` nullable (models.py:12); modelo no registra quién dio de alta al Paciente (C11) |
 | **P-46** | Vigencia del dispositivo de confianza | **30 días deslizante** (renueva en login exitoso con 2FA válido); configurable `SEGUNDO_FACTOR_VIGENCIA_DIAS` | Equilibrio usabilidad/seguridad; práctica común |
 | **P-47** | Parámetros del código: longitud, expiración, límite intentos, límite reenvíos, tope códigos/hora, bloqueo temporal | **6 dígitos (constante); 15 min expiración (API asincrónica ≥1 min); 5 intentos válidos (constante); 1 reenvío/5 min, máx 3 reenvíos por intento (constantes); tope 10 códigos/hora por usuario (`SEGUNDO_FACTOR_TOPE_HORA`); bloqueo 15 min tras agotar intentos o tope hora (`SEGUNDO_FACTOR_BLOQUEO_MIN`)** | API notificaciones asincrónica (cola compartida); mitiga replay/fuerza bruta; evita spam |
 | **P-48** | Primer acceso Paciente (ESC-05): ¿cuándo registrar dispositivo? | **Registrar dispositivo al completar el cambio de contraseña inicial (ESC-05)**, no al hacer login con la contraseña inicial. ESC-05 **no borra** el dispositivo; cambio posterior de contraseña o correo **sí borra** todos los dispositivos | ESC-05 obliga cambio contraseña; 2FA es capa adicional; no penalizar primer acceso; rotación credenciales = revocar confianza. Se distingue usando `debe_cambiar_contrasena` (confirmado: nombre real en modelo Usuario) |
 | **P-49** | Comportamiento ante caída del servicio de notificaciones | **Falla cerrado (503)** sin iniciar sesión. El único interruptor de emergencia es `SEGUNDO_FACTOR_HABILITADO=False` (decisión del operador, no automática) | Servicio de otro grupo (Gmail compartido); no hay fallback automático; apagar 2FA es decisión operativa |
+
+P-50, P-51 y P-52 están registrados en DECISIONES.md y ese archivo prevalece ante cualquier diferencia.
 
 > **Nota:** Estas son decisiones del PO pendientes. Los supuestos provisorios arriba permiten avanzar con el plan técnico; el PO debe confirmar/modificar cada una. Los pasos de ESC-75/76 y decisiones PO **no bloquean** la implementación con los supuestos provisorios.
 
 ### Detalles de implementación (criterios técnicos derivados, no decisiones del PO)
 
 #### SEGURIDAD
-- **Identificación de dispositivo:** Token aleatorio criptográfico (32 bytes, `secrets.token_urlsafe(32)`) generado en `POST /login` **del Paciente** si no existe cookie `dispositivo_token`. La cookie se crea **ya en el primer login del Paciente** (antes de ESC-05), para que exista al completar el cambio de contraseña inicial. Se guarda **solo su hash SHA-256** en `DispositivoConfianza.token_hash` y `Intento2FA.token_hash`. Cookie: **configuración idéntica a la de sesión Django** (`HttpOnly`, `Secure` según `settings.SESSION_COOKIE_SECURE` (que lee `DJANGO_SESSION_COOKIE_SECURE`), `SameSite=Lax`, `max-age=30d` o `SEGUNDO_FACTOR_VIGENCIA_DIAS`). **No** almacenar IP, user-agent, fingerprint, ni datos del navegador. El token **nunca viaja en JSON ni en estado frontend**; solo en Set-Cookie HttpOnly.
+- **Identificación de dispositivo:** Token aleatorio criptográfico (32 bytes, `secrets.token_urlsafe(32)`) generado en `POST /login` **del usuario** si no existe cookie `dispositivo_token`. La cookie se crea **ya en el primer login del usuario** (antes de ESC-05), para que exista al completar el cambio de contraseña inicial. Se guarda **solo su hash SHA-256** en `DispositivoConfianza.token_hash` y `Intento2FA.token_hash`. Cookie: **configuración idéntica a la de sesión Django** (`HttpOnly`, `Secure` según `settings.SESSION_COOKIE_SECURE` (que lee `DJANGO_SESSION_COOKIE_SECURE`), `SameSite=Lax`, `max-age=30d` o `SEGUNDO_FACTOR_VIGENCIA_DIAS`). **No** almacenar IP, user-agent, fingerprint, ni datos del navegador. El token **nunca viaja en JSON ni en estado frontend**; solo en Set-Cookie HttpOnly.
 - **Búsqueda de dispositivo:** `DispositivoConfianza.objects.filter(usuario=usuario, token_hash=hash_token, activo=True, fecha_ultimo_uso__gte=now - vigencia)`.
 - **Almacenamiento del código:** Modelo `Intento2FA` (usuario FK, token_hash, codigo_hmac=HMAC-SHA256(clave_servidor, código), expiracion, intentos_validacion=0, reenvios=0, fecha_creacion, **ultimo_reenvio**, **bloqueado_hasta**, **usado=False**, **envio_fallido=False**). Un `Intento2FA` activo por (usuario, token_hash) donde `usado=False` y `expiracion > now` y `bloqueado_hasta < now`. Expiración registro = expiración código + 24h para limpieza.
 - **Clave HMAC:** Derivada de `DJANGO_SECRET_KEY` (p. ej. `hmac.new(settings.SECRET_KEY.encode(), b'2fa-codigo', sha256).digest()[:32]`). **Sin variable `SEGUNDO_FACTOR_HMAC_KEY` separada**. `settings` tiene un valor por defecto para `SECRET_KEY`. **Con `SEGUNDO_FACTOR_HABILITADO=True` y `DEBUG=False`, el sistema falla al arrancar si `DJANGO_SECRET_KEY` es el valor por defecto o está vacía** (check en `AppConfig.ready()` o middleware de arranque). Tests definen `SECRET_KEY` en `test_settings`.
@@ -184,13 +186,15 @@ POST /login (credenciales)
 ```
 
 #### CÓDIGOS DE ERROR (CT-O1 app/AGENTS.md + 429)
-- 400 `ErrorDeDominio`: código inválido, vencido, intentos agotados, reenvío rate-limited, sesión 2FA inválida/expirada, tope códigos/hora, bloqueo temporal activo
+- 400 `ErrorDeDominio`: código inválido, vencido, reenvío rate-limited, sesión 2FA inválida/expirada
 - 422 `DatosInvalidos`: payload inválido (código no numérico, longitud ≠ 6)
-- 429 `ErrorDeDominio`: tope códigos/hora por usuario (único código para tope hora)
-- 403 `PermisoDenegado`: bloqueo temporal vigente, no es Paciente/2FA off (no aplica en endpoints 2FA públicos)
+- 429 `ErrorDeDominio`: tope códigos/hora por usuario, intentos agotados
+- 403 `PermisoDenegado`: BLOQUEO_TEMPORAL → 403 en login, validar y reenviar
 - 503 `ErrorDeIntegracion`: fallo envío correo (genérico, no revela detalle)
 
 > **Nota:** CT-O1 en `app/AGENTS.md` define 400/422/403/404/503. El 429 se usa aquí para rate limiting de negocio (tope códigos/hora), consistente con `ErrorDeDominio.status_code = 400` pero diferenciado en la respuesta HTTP. Si el revisor requiere 400 para todo `ErrorDeDominio`, unificar a 400 con mensaje "Demasiados códigos solicitados".
+
+> **Nota:** `CODIGO_SIN_CORREO` existe en el enum `CodigoError2FA` y se mapea a 400 en `crear_intento_2fa`, pero hoy ningún código lo lanza porque `login` resuelve el caso de usuario sin correo antes de crear el intento 2FA. Queda como **PENDIENTE de decisión del PO**: mantener como defensa o retirar.
 
 #### FEATURE FLAG
 - `SEGUNDO_FACTOR_HABILITADO` (default **`False`** en código y en `.env.example`). `test_settings` lo fija explícitamente a `True` para los tests de la feature, y a `False` para no romper tests existentes. Permite desplegar gradual y rollback instantáneo. Se evalúa en `POST /login` antes de crear `Intento2FA`.
@@ -290,4 +294,4 @@ Reglas:
 
 **System checks y gunicorn:** Los system checks (E001/E002/E003, en `usuarios/checks.py`, registrados en `usuarios/apps.py::ready()`) **no se ejecutan al arrancar gunicorn**. Por eso, el despliegue debe ejecutar explícitamente `manage.py check` (etiquetado `seguridad`) como paso de verificación antes de levantar el servicio.
 
-**Endpoints de dispositivos (listar y revocar): PENDIENTE de decisión del PO.** Los endpoints `GET /login/2fa/dispositivos` y `DELETE /login/2fa/dispositivos/{id}` no estaban contemplados originalmente en el plan de esta feature. Quedan como pendiente de decisión: validar si se exponen, bajo qué rol y con qué control de pertenencia. No se asume su implementación ni su inclusión en el alcance mínimo.
+**Endpoints de dispositivos (listar y revocar):** mantenidos para cualquier usuario autenticado (supuesto provisorio, A definir con PO, ver DECISIONES P-50). Los endpoints `GET /login/2fa/dispositivos` y `DELETE /login/2fa/dispositivos/{id}` están disponibles para cualquier usuario autenticado de cualquier rol, validando pertenencia al usuario autenticado. Siguen pendientes de confirmación del PO la exposición y el alcance de rol (supuesto provisorio, P-50).
