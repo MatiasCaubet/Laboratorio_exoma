@@ -2,7 +2,7 @@
 
 **Objetivo:** alta del Paciente por el Médico tratante, con backend y la pantalla Medico_AltaPaciente. Incluye:
 - Síntomas con terminología SNOMED (D-09);
-- Patología sospechada autocompletada por el CDSS (D-10, D-23);
+- Patología sospechada autocompletada por el CDSS (D-10, D-23) y Genes obligatorios registrados con Apigen (D-30);
 - validación V01;
 - tipo de sospecha;
 - Información familiar y Familiograma (D-11, CT-01);

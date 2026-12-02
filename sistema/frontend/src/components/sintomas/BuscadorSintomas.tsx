@@ -14,6 +14,7 @@ interface Props {
   onQuitar: (sctid: string) => void;
   label?: string;
   disabled?: boolean;
+  mostrarAyuda?: boolean;
 }
 
 const MINIMO = 3;
@@ -25,7 +26,7 @@ const LIMITE = 8;
  * Combobox accesible (patrón ARIA 1.2): flechas para recorrer, Enter para elegir, Esc para cerrar.
  * Espera 300 ms después del último tecleo y descarta respuestas viejas.
  */
-export function BuscadorSintomas({ seleccionados, onAgregar, onQuitar, label = 'Síntomas', disabled }: Props) {
+export function BuscadorSintomas({ seleccionados, onAgregar, onQuitar, label = 'Síntomas', disabled, mostrarAyuda = true }: Props) {
   const [texto, setTexto] = useState('');
   const [candidatos, setCandidatos] = useState<SintomaElegido[]>([]);
   const [abierto, setAbierto] = useState(false);
@@ -107,6 +108,7 @@ export function BuscadorSintomas({ seleccionados, onAgregar, onQuitar, label = '
     ? `Escribí al menos ${MINIMO} letras`
     : buscando ? 'Buscando en SNOMED…' : error ?? (sinCoincidencias ? 'Sin coincidencias en SNOMED.'
       : simulado ? 'Resultados de prueba' : null);
+  const mensajeAyuda = estado ?? (mostrarAyuda ? 'Elegí de la lista con el mouse o con las flechas y Enter.' : null);
 
   return (
     <div className="buscador-sintomas">
@@ -134,7 +136,7 @@ export function BuscadorSintomas({ seleccionados, onAgregar, onQuitar, label = '
           aria-expanded={mostrarLista}
           aria-controls={listaId}
           aria-activedescendant={mostrarLista && activo >= 0 ? `${listaId}-${activo}` : undefined}
-          aria-describedby={ayudaId}
+          aria-describedby={mensajeAyuda ? ayudaId : undefined}
           autoComplete="off"
           placeholder="Escribí un síntoma, p. ej. hepatomegalia"
           value={texto}
@@ -171,9 +173,11 @@ export function BuscadorSintomas({ seleccionados, onAgregar, onQuitar, label = '
           </ul>
         )}
       </div>
-      <p id={ayudaId} className={`buscador-ayuda${error ? ' text-error' : ''}`} aria-live="polite">
-        {estado ?? 'Elegí de la lista con el mouse o con las flechas y Enter.'}
-      </p>
+      {mensajeAyuda && (
+        <p id={ayudaId} className={`buscador-ayuda${error ? ' text-error' : ''}`} aria-live="polite">
+          {mensajeAyuda}
+        </p>
+      )}
     </div>
   );
 }

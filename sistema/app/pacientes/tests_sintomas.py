@@ -69,6 +69,8 @@ class SintomasEnAltaPacienteTests(TestCase):
         # `obtener` sigue siendo exclusivamente el cliente SNOMED.
         sugerencia = services.SugerenciaPaciente(services.ESTADO_UNA, [self.fabry], True)
         with patch("pacientes.services._sugerencia_cdss", return_value=sugerencia), \
+                patch("estudios.services.genes_obligatorios_desde_apigen",
+                      return_value=SimpleNamespace(genes={self.fabry.pk: ["GLA"]}, simulado=True)), \
                 patch("integraciones.obtener_cliente", return_value=snomed or _snomed_falso()) as obtener:
             r = self.cliente.post("/api/pacientes/", data=json.dumps(datos), content_type="application/json")
         return r, obtener

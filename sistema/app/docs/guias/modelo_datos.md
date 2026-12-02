@@ -180,3 +180,11 @@ Sin migraciones: el Diagnóstico presuntivo usa `estudios.DiagnosticoPresuntivo`
 - **Escritura:** el alta de Paciente guarda una fila de `DiagnosticoPresuntivo` por Patología elegida, en la misma transacción que Persona, Usuario, Paciente y `Presentar`. Un Paciente existente no se modifica.
 - **Sin código del CDSS en `Patologia`:** el modelo físico v1.3 solo tiene `nombre`. El CDSS informa un código (p. ej. `FABRY`) y a veces un nombre; `pacientes.services._patologia_local` lo relaciona con `Patologia.nombre` (sin tildes ni mayúsculas; el código como palabra del nombre; alias `mps1` → «Mucopolisacaridosis I»). Es un criterio técnico derivado, a verificar con los nombres sembrados (D-01) y los códigos reales del CDSS. Agregar una columna de código sería un ajuste al modelo y requiere una decisión del equipo.
 - **Familiar:** `TieneUnDiagnosticoConocidoDe` (Información familiar, feature 7) no se toca.
+
+## Nota D-30 (2026-12-02)
+
+- `DiagnosticoPresuntivoGen` (`diagnostico_presuntivo_gen`) relaciona cada `DiagnosticoPresuntivo` con sus Genes obligatorios, únicos por par. Es un criterio técnico para conservar la instantánea registrada en Alta Paciente que exige D-30; no crea una relación clínica nueva entre Paciente y cualquier Gen.
+- Alta Estudio lee esa instantánea mediante `prefetch_related("genes__id_gen")`, sin reconsultar Apigen para el conjunto previo. Solo las Patologías nuevas y los adicionales usan Apigen.
+- Los símbolos devueltos por Apigen se guardan en `Gen.nombre`; no se inventa un identificador remoto numérico. `_registrar_genes_en_catalogo` sincroniza R14 en `SeAsocia` para conservar los controles existentes de integridad y hallazgos.
+- `Paciente.id_medico_alta` (migración `pacientes/0003`) registra quién dio el alta para autorizar la primera precarga clínica. Después, el acceso también lo habilita haber solicitado un Estudio del Paciente. Es CT para D-30/P-43, no una regla general de titularidad ni una solución del padrón.
+- Migraciones `estudios/0011_diagnosticopresuntivogen` y `pacientes/0003_paciente_id_medico_alta`. Se aplicaron a la SQLite local para resolver el 500 por esquema desactualizado; no se ejecutaron contra PostgreSQL compartido. Pacientes anteriores a D-30 sin instantánea no se completan por suposición.

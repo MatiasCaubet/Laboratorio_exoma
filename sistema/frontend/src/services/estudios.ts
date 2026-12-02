@@ -69,6 +69,15 @@ export async function listarPatologias(): Promise<PatologiaOut[]> {
   return api.get<PatologiaOut[]>('/estudios/patologias/');
 }
 
+export async function genesPorPatologia(idPatologia: number): Promise<{ genes: string[]; simulado: boolean }> {
+  return api.get<{ genes: string[]; simulado: boolean }>(`/estudios/patologias/${idPatologia}/genes`);
+}
+
+export async function buscarGenes(q: string, limite: number = 8): Promise<{ resultados: string[]; simulado: boolean }> {
+  const query = new URLSearchParams({ q, limite: String(limite) });
+  return api.get<{ resultados: string[]; simulado: boolean }>(`/estudios/genes/?${query.toString()}`);
+}
+
 export async function obtenerSintomasPatologia(idPatologia: number): Promise<Array<{
   sctid: string;
   termino_preferido: string;
