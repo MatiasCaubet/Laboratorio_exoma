@@ -73,6 +73,7 @@ Las funciones que dependen de un stub muestran claramente que el dato es simulad
 | 12 | notificaciones t-3-10 y bandeja t-3-12-1 | pendiente | plans/fases/12-notificaciones.md | Admin_Bandeja, avisos | ESC-70/48; D-17 |
 
 Notas fases en curso
+- 06 Pacientes (2026-12-01): features 7 y 8 implementadas, integración completa con el Módulo de familiograma (contrato en `docs/integraciones/familiograma/CONTRATO_API.md`; plan `plans/features/pacientes/plan-familiograma.md`). Siguen pendientes CDSS/P-19 (3), V01 (5), P-01 (6), credenciales (9) y Tutor (10).
 - 02 Modelo de dominio: completo y aprobado; incluye O26, historia por entidad, E18/E19 y concurrencia de turnos. Evidencia en features/completar-modelo-dominio.md; los P-xx permanecen en sus fases funcionales.
 - 10 Logística: código aprobado el 2026-11-21 (`revisor-backend` iteración 3 y `revisor-calidad` iteración 3). Falta el recorrido manual en un día hábil y la sincronización del WBS t-3-8 para pasar a aprobado. Antes de aplicar las migraciones `logistica/0003` y `0004` en el Postgres compartido hay que avisar al equipo.
 - 06, 07, 08 y 12: planes redactados y aprobados por `revisor-calidad` el 2026-11-21. Quedan bloqueados por las decisiones del usuario de §3 de cada plan.

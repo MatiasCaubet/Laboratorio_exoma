@@ -1,0 +1,52 @@
+// Llamadas del módulo pacientes (fase 06). Contrato: sistema/app/pacientes/controller.py.
+import { API_BASE, api } from './api';
+import type {
+  AltaPacientePayload,
+  AltaPacienteResultado,
+  FamiliarPayload,
+  InformacionFamiliar,
+  ParentescosOut,
+  PatologiasSugeridasResultado,
+  SintomaAltaPayload,
+} from '@/types';
+
+const BASE = '/pacientes';
+
+export const pacientesService = {
+  /**
+   * Alta de Paciente por el Médico tratante (V01 p.1–2, ESC-03). Si el DNI ya corresponde a un Paciente lo
+   * selecciona sin duplicarlo (`existente`). 409 si el DNI, correo o login chocan con otra persona o cuenta.
+   * Con `familiares`, la respuesta trae el Familiograma inicial (ESC-04).
+   */
+  alta: (payload: AltaPacientePayload) => api.post<AltaPacienteResultado>(`${BASE}/`, payload),
+
+  /**
+   * Vista previa de la Patología sospechada (D-10, D-23, P-19 provisorio). No escribe nada: el alta vuelve a
+   * consultar al CDSS. 422 sin síntomas; 503/502 si el CDSS no responde o rechaza el pedido.
+   */
+  sugerirPatologias: (sintomas: SintomaAltaPayload[]) =>
+    api.post<PatologiasSugeridasResultado>(`${BASE}/patologias-sugeridas/`, { sintomas }),
+
+    /** Catálogo del Módulo de familiograma, sin el paciente (id 0). */
+  parentescos: () => api.get<ParentescosOut>(`${BASE}/parentescos`),
+
+  /** Información familiar (O46) y estado del último Familiograma (D-11). */
+  informacionFamiliar: (idPaciente: number) =>
+    api.get<InformacionFamiliar>(`${BASE}/${idPaciente}/informacion-familiar`),
+
+  /** Reemplaza la lista (ESC-65), desactualiza y regenera al guardar (P-20 a, ESC-66). */
+  guardarInformacionFamiliar: (idPaciente: number, familiares: FamiliarPayload[]) =>
+    api.put<InformacionFamiliar>(`${BASE}/${idPaciente}/informacion-familiar`, { familiares }),
+
+  /** Vuelve a pedir el Familiograma con la Información familiar vigente. */
+  regenerarFamiliograma: (idPaciente: number) =>
+    api.post<InformacionFamiliar>(`${BASE}/${idPaciente}/familiograma`, {}),
+
+  /**
+   * URL del SVG del último Familiograma, para usar solo en <img> (nunca insertarlo como HTML). `version` evita que
+   * el navegador muestre uno anterior.
+   */
+  familiogramaUrl: (idPaciente: number, version: number) =>
+    `${API_BASE}${BASE}/${idPaciente}/familiograma?v=${version}`,
+};
+};

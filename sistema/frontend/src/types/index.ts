@@ -696,3 +696,142 @@ export interface DispositivoConfianzaOut {
   activo: boolean;
   huella: string; // últimos 8 chars del token_hash, no el hash completo
 }
+
+// ============================================================
+// Fase 06: Pacientes (espejo de pacientes/schemas.py)
+// ============================================================
+
+/** O21, V01 p.7: valores que valida el backend (pacientes/services.py::TIPOS_SOSPECHA). */
+export type TipoSospecha = 'Clínica' | 'Familiar';
+
+/** Feature 2: síntoma elegido en el buscador de SNOMED (pacientes/schemas.py::SintomaAltaIn). */
+export interface SintomaAltaPayload {
+  sctid: string;
+  termino_preferido: string;
+}
+
+export interface AltaPacientePayload {
+  dni: string;
+  nombre: string;
+  apellido: string;
+  /** Formato ISO yyyy-mm-dd (valor de <input type="date">). */
+  fecha_nacimiento: string;
+  telefono: string;
+  email: string;
+  resumen_historia_clinica: string;
+  tipo_sospecha: TipoSospecha;
+  /** Opcionales: V01 (un cardinal o dos secundarios) es de la feature 5. Se ignoran si el DNI ya existe. */
+  sintomas?: SintomaAltaPayload[];
+  /**
+   * Feature 3 (D-10, P-19 provisorio): `id_patologia` que el Médico elige entre las que sugirió el sistema. El backend
+   * las revalida contra el CDSS; nunca son el origen del Diagnóstico presuntivo. Se omiten si no hay síntomas.
+   */
+  patologias?: number[];
+
+  /** Features 7 y 8: Información familiar opcional (O46). Se ignora si el DNI ya existe. */
+  familiares?: FamiliarPayload[];
+}
+
+/** Estado de la sugerencia del CDSS (P-19 provisorio): con `una` o `varias` el alta es posible. */
+export type EstadoSugerenciaPatologias = 'una' | 'varias' | 'sin_coincidencias' | 'no_compatible';
+
+export interface PatologiaSugerida {
+  id_patologia: number;
+  nombre: string;
+}
+
+/** Respuesta de POST /api/pacientes/patologias-sugeridas/. `mensaje` es del core, no del CDSS. */
+export interface PatologiasSugeridasResultado {
+  estado: EstadoSugerenciaPatologias;
+  puede_continuar: boolean;
+  patologias: PatologiaSugerida[];
+  mensaje: string;
+  simulado: boolean;
+}
+
+/**
+ * Respuesta del alta: 201 si creó al Paciente, 200 si ya existía y se lo seleccionó (`existente`).
+ * No incluye la contraseña inicial ni datos clínicos.
+ */
+export interface AltaPacienteResultado {
+  id_paciente: number;
+  dni: string | null;
+  nombre: string | null;
+  apellido: string | null;
+  existente: boolean;
+  /** Familiograma inicial (ESC-04). null si no se cargó Información familiar o el Paciente ya existía. */
+  familiograma: GeneracionFamiliograma | null;
+}
+
+// ------------------------------------------------------------
+// Fase 06, features 7 y 8: Información familiar y Familiograma
+// (espejo de pacientes/schemas.py; plan-familiograma.md)
+// ------------------------------------------------------------
+
+/** Valores del Módulo de familiograma. CT: dato del contrato, no está en O46. */
+export type SexoFamiliar = 'hombre' | 'mujer' | 'no_identificado';
+
+export interface FamiliarPayload {
+  /** id del catálogo GET /pacientes/parentescos (1–15; el 0 es el paciente). */
+  codigo_parentesco: number;
+  nombre: string;
+  apellido: string;
+  sexo?: SexoFamiliar | null;
+  edad?: number | null;
+  fallecido: boolean;
+  sintomas: SintomaAltaPayload[];
+  /** ids de Patologías del catálogo (diagnóstico conocido). */
+  diagnosticos: number[];
+}
+
+export interface Parentesco {
+  id: number;
+  parentesco: string;
+}
+
+export interface ParentescosOut {
+  parentescos: Parentesco[];
+  simulado: boolean;
+}
+
+export type EstadoGeneracionFamiliograma = 'generado' | 'no_generado' | 'sin_informacion';
+
+export interface GeneracionFamiliograma {
+  estado: EstadoGeneracionFamiliograma;
+  mensaje: string | null;
+  advertencias: string[];
+  tipo_contenido: string | null;
+  /** SVG en base64: solo en la respuesta del alta. Mostrar siempre con <img>. */
+  imagen_base64: string | null;
+  simulado: boolean;
+}
+
+export interface FamiliarOut {
+  id_familiar: number;
+  codigo_parentesco: number | null;
+  parentesco: string;
+  nombre: string;
+  apellido: string;
+  sexo: SexoFamiliar | null;
+  edad: number | null;
+  fallecido: boolean;
+  sintomas: SintomaAltaPayload[];
+  diagnosticos: Array<{ id_patologia: number; nombre: string }>;
+}
+
+/** Último Familiograma generado. `actual` es false si la Información familiar cambió después (D-11). */
+export interface FamiliogramaOut {
+  id_familiograma: number;
+  fecha_generacion: string;
+  actual: boolean;
+  advertencias: string[];
+  simulado: boolean;
+}
+
+export interface InformacionFamiliar {
+  id_paciente: number;
+  version: number;
+  familiares: FamiliarOut[];
+  familiograma: FamiliogramaOut | null;
+  generacion: GeneracionFamiliograma | null;
+}

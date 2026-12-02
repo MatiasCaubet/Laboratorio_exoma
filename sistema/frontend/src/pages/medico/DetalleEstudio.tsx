@@ -58,7 +58,8 @@ export function DetalleEstudio() {
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginBottom: '4px' }}>Paciente</label>
-                <span>ID: {estudio.id_paciente}</span>
+                <span>ID: {estudio.id_paciente}</span>{' '}
+                <Link to={`/medico/pacientes/${estudio.id_paciente}/familia`}>Información familiar y familiograma</Link>
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginBottom: '4px' }}>Médico solicitante</label>

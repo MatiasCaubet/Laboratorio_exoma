@@ -24,7 +24,9 @@ No se puede certificar la conformidad formal, porque faltan `download.pdf` y EBN
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` (backend), `react-feature-ui` y `ninja-react-contract` (frontend).
 
-**Estado:** pendiente. El plan está redactado y fue aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Queda **bloqueado por las decisiones de §3**. Lo más crítico es la combinación P-19/D-23.
+**Estado:** en curso. Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Decisiones de §3 tomadas el 2026-11-28 (provisorias, registradas en DECISIONES v1.12; no resuelven los P-xx). Feature 1 (alta, datos personales) implementada y verificada (2026-11-29). Feature 2 (Síntomas del Paciente en el alta, SNOMED) implementada y verificada (2026-11-29): tests de pacientes, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Las revisiones de `revisor-backend` y `revisor-calidad` no se realizan: el usuario no usa Claude Code (2026-11-29). Feature 3 (Patología sospechada por el CDSS, P-19 provisorio) implementada (2026-11-30): pendiente de verificación en ejecución (tests, `makemigrations --check`, typecheck, lint y build). Features 7 y 8 (Información familiar y Familiograma, integración con el Módulo de familiograma) implementadas el 2026-12-01 a pedido del usuario: ver `plans/features/pacientes/plan-familiograma.md`. Features 5, 6, 9 y 10 sin empezar.
+
+**Numeración de features:** este plan no las numera. Se adopta la inferida de los planes de feature: 1 = alta (datos personales), 2 = Síntomas SNOMED, 3 = CDSS y P-19, 5 = V01, 6 = P-01, 7 = Información familiar, 8 = Familiograma, 9 = credenciales por correo, 10 = Tutor y P-29. La feature 4 queda por precisar: propuesta en el último ítem de la checklist, pendiente de aprobación del usuario.
 
 ## Contexto
 Hoy `pacientes` tiene:
@@ -55,7 +57,8 @@ El cambio de contraseña en el primer acceso (ESC-05) ya existe desde la fase 05
 
 **Alta de Paciente**
 - Datos: DNI, nombre, apellido, fecha de nacimiento, teléfono, correo y resumen de historia clínica.
-- Si el Paciente ya existe, se selecciona sin duplicarlo.
+- Si el Paciente ya existe, se selecciona sin duplicarlo. Se lo reconoce por el DNI; se devuelven solo sus datos de identificación y no se modifica nada (decisión del usuario, 2026-11-28; P-43). Un DNI, correo o login que choca con una persona o cuenta que no es Paciente se rechaza con 409.
+- El `login` del Paciente es su DNI (decisión del usuario, 2026-11-28).
 
 **Familiograma desactualizado**
 - Todo cambio en la Información familiar, incluido agregar un pariente, lo marca desactualizado.
@@ -84,22 +87,30 @@ Las opciones las propuso `analista-requerimientos`. Ninguna está decidida.
    En ningún caso el ingreso manual es el origen.
 
    **Bloqueo crítico:** el CDSS exige un cardinal (D-23). En ESC-51/52, con dos secundarios y sin cardinal, puede responder «no compatible». Esos escenarios no son ejecutables hasta resolver P-19.
+   **Decisión provisoria (2026-11-28):** varias coincidencias → el médico elige una o más; ninguna o «no compatible» → no se puede dar el alta. ESC-51/52 quedan no ejecutables.
 2. **P-01, sospecha familiar asintomática:**
    - (a) eximirla de V01;
    - (b) dejarla como borrador sin alta;
    - (c) rechazarla.
+   - **Decisión provisoria (2026-11-28):** (a), y además se exime de la consulta al CDSS; el alta se hace sin Diagnóstico presuntivo.
 3. **P-20, cuándo se regenera el Familiograma:**
    - (a) al guardar;
    - (b) al visualizar.
+   - **Decisión provisoria (2026-11-28):** (a) al guardar.
 4. **P-29, Tutor:** el umbral de edad (el prototipo dice «menor de 18 años») y si el Tutor tiene cuenta. Opción provisoria: capturar solo el correo del Tutor, sin cuenta.
+   **Decisión (2026-11-28):** se adopta esa opción. No se implementa en la feature 1: no hay dónde guardar el correo sin migrar; se resuelve en la feature 10.
 5. **P-33:** si el catálogo de Síntomas del Gerente usa los mismos SCTID que SNOMED. V01 lo necesita.
+   **Decisión (2026-11-28):** mismos SCTID (ya anotado en DECISIONES P-33).
 6. **P-34, formato del Familiograma:** el módulo devuelve SVG y el LEL dice PDF.
    - (a) guardar el SVG y señalarlo para el LEL;
    - (b) convertirlo a PDF.
+   - **Decisión provisoria (2026-11-28):** (a) guardar el SVG.
 7. **P-28:** quién configura la estrategia del CDSS.
+   **Decisión provisoria (2026-11-28):** no se expone el cambio de estrategia.
 8. **Orden de las fases:** V01 necesita el catálogo de Patologías con su cardinal y sus secundarios (Gerente_Catalogo, fase 07).
    - (a) implementar primero el catálogo de la fase 07;
    - (b) usar semillas.
+   - **Decisión provisoria (2026-11-28):** (b) semillas.
 
 ## 4. Divergencias registradas (prevalece el nivel 0)
 - El campo del prototipo «Padre, madre o tutor (menor de 18 años)» choca con P-29 y D-22.
@@ -120,12 +131,17 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
 ## Checklist de pasos
 - [x] Consulta a `analista-requerimientos` (2026-11-21).
 - [x] Plan redactado.
-- [ ] Decisiones del usuario sobre §3.
+- [x] Decisiones del usuario sobre §3 (2026-11-28; provisorias, ver §3).
 - [x] Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21).
-- [ ] Servicios en `pacientes/services.py`:
+- [x] Feature 1 — Alta de Paciente (datos personales): implementada y verificada (32 tests de `pacientes`, suite completa 393 OK con 13 omitidos, `makemigrations --check` sin cambios, frontend typecheck/lint/build OK; 2026-11-29). Las revisiones por subagente no se hicieron: el usuario no usa Claude Code (`plans/features/pacientes/plan-alta-paciente.md`).
+- [x] Feature 2 — Síntomas del Paciente en el alta (SNOMED, P-33): implementada y verificada (tests de `pacientes` y suite completa OK, `makemigrations --check` sin cambios, frontend typecheck/lint/build OK; 2026-11-29). Sin revisiones por subagente (el usuario no usa Claude Code) (`plans/features/pacientes/plan-sintomas-paciente.md`).
+- [x] Feature 3 — Patología sospechada por el CDSS (D-10, D-23, P-19 provisorio): implementada (2026-11-30), pendiente de verificación en ejecución (`plans/features/pacientes/plan-patologia-sospechada.md`). Vista previa `POST /api/pacientes/patologias-sugeridas/` y alta que revalida contra el CDSS; Diagnóstico presuntivo guardado; sin migración. Sin revisiones por subagente (el usuario no usa Claude Code).
+- [ ] Feature 4 — **propuesta pendiente de aprobación:** catálogo clínico inicial para V01 (decisión provisoria §3.8b, «semillas»): Síntomas con SCTID de SNOMED y su tipo (Cardinal o Secundario) por Patología, cargados con un comando idempotente desde un archivo aportado por el equipo médico. Es el requisito de la feature 5 (V01) y no se inventan datos clínicos.
+- [x] Features 7 y 8 — Información familiar y Familiograma (D-11, CT-01, P-20 a, P-34 a): implementadas el 2026-12-01 (`plans/features/pacientes/plan-familiograma.md`). La evidencia de tests, build y revisiones está en ese plan.
+- [ ] Servicios en `pacientes/services.py` (restan las features 5, 6, 9 y 10; la consulta al CDSS ya está en la feature 3):
   - `requiere_rol(MEDICO_TRATANTE)`;
   - V01 con el catálogo propio;
-  - consulta al CDSS por `obtener_cliente("cdss")`;
+  - consulta al CDSS por `obtener_cliente("cdss")` (hecho en la feature 3);
   - Familiograma por `obtener_cliente("familiograma")`, con la marca de desactualizado (CT-01);
   - `Usuario` del Paciente con `debe_cambiar_contrasena=True`;
   - aviso de credenciales: evento `EVENTO_CREDENCIALES` y ajuste de `avisar` para `estudio=None`, sin la contraseña en `Aviso` ni en el log.
@@ -140,10 +156,11 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
   - CDSS y Familiograma en stub;
   - API no disponible (503);
   - aviso de credenciales sin Estudio, sin la contraseña persistida.
-- [ ] `revisor-backend` y luego `revisor-calidad` en APROBADO.
+- [ ] `revisor-backend` y luego `revisor-calidad` en APROBADO. No aplica en esta sesión: el usuario no usa Claude Code; la verificación se hace con la salida de tests y build que pega el usuario.
 
 ## Archivos que toca
 - sistema/app/pacientes/: services.py, controller.py, schemas.py, queries.py y tests.py
+- sistema/app/config/errores.py (`ConflictoDeDominio`, 409)
 - sistema/app/integraciones/cdss/ y sistema/app/integraciones/familiograma/, si hace falta ajustar el adaptador
 - sistema/app/notificaciones/services.py (evento `EVENTO_CREDENCIALES` y `avisar` con `estudio=None`)
 - sistema/frontend/src/pages/medico/AltaPaciente.tsx, services/ y types/

@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_BASE || '/api';
+export const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
 function getCsrfToken(): string | null {
   const name = 'csrftoken';
@@ -129,6 +129,13 @@ export const api = {
   patch: <T>(endpoint: string, data: unknown, options?: RequestOptions) =>
     request<T>(endpoint, {
       method: 'PATCH',
+      body: JSON.stringify(data),
+      ...options,
+    }),
+
+  put: <T>(endpoint: string, data: unknown, options?: RequestOptions) =>
+    request<T>(endpoint, {
+      method: 'PUT',
       body: JSON.stringify(data),
       ...options,
     }),

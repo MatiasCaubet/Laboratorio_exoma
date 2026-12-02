@@ -13,6 +13,7 @@ import { AltaPaciente } from '@/pages/medico/AltaPaciente';
 import { AltaEstudio } from '@/pages/medico/AltaEstudio';
 import { MisEstudios } from '@/pages/medico/MisEstudios';
 import { DetalleEstudio } from '@/pages/medico/DetalleEstudio';
+import { InformacionFamiliar } from '@/pages/medico/InformacionFamiliar';
 import { Cupones as MedicoCupones } from '@/pages/medico/Cupones';
 
 // Paciente pages
@@ -65,6 +66,7 @@ export const router = createBrowserRouter([
             element: <RequireAuth allowedRoles={['medico']} />,
             children: [
               { path: 'pacientes/alta', element: <AltaPaciente /> },
+              { path: 'pacientes/:id/familia', element: <InformacionFamiliar /> },
               { path: 'estudios/alta', element: <AltaEstudio /> },
               { path: 'estudios', element: <MisEstudios /> },
               { path: 'estudios/:id', element: <DetalleEstudio /> },

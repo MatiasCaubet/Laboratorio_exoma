@@ -1,10 +1,170 @@
-from django.db.models import Q
+import re
+import secrets
+import unicodedata
+from collections import namedtuple
+from types import SimpleNamespace
+from typing import NamedTuple
 
-from config.errores import RecursoNoEncontrado
-from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE
-from usuarios.services import requiere_rol
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from config.errores import ConflictoDeDominio, DatosInvalidos, ErrorDeDominio, RecursoNoEncontrado
+from usuarios.models import Persona, Rol, Usuario
+from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE
+from usuarios.services import normalizar_email, requiere_rol, validar_formato_email
 
 from .models import Paciente
+
+# O21, V01 p.7: el tipo de sospecha es clínica o familiar y es obligatorio. CT (decisión del usuario, 2026-11-28):
+# sigue siendo CharField en la base y se valida acá y no con TextChoices (sin migración).
+TIPOS_SOSPECHA = ("Clínica", "Familiar")
+
+# CT: el mensaje de conflicto no distingue qué dato choca ni muestra datos del existente (privacidad; zona 25 y
+# P-43 abiertas).
+MENSAJE_PACIENTE_EXISTENTE = "Ya existe un Paciente o una cuenta con esos datos de identificación."
+
+# Resultado del alta: `creado` es False cuando el Paciente ya existía y se lo seleccionó; en ese caso no hay
+# contraseña inicial (no se crea ni se toca ninguna cuenta).
+# `familiograma` (features 7 y 8): resultado de la generación inicial (familia.ResultadoGeneracion) o None si no se
+# cargó Información familiar o el Paciente ya existía.
+ResultadoAlta = namedtuple("ResultadoAlta", "paciente contrasena_inicial creado familiograma", defaults=(None,))
+
+# CT (feature 2): tope de Síntomas por alta, para acotar las consultas a SNOMED. No surge de ningún documento.
+MAX_SINTOMAS_ALTA = 50
+# Largo mínimo de consulta del contrato SNOMED (integraciones.md §4).
+_LARGO_MINIMO_TERMINO = 3
+
+# Límites de las columnas (usuarios.models.Persona): PostgreSQL los exige.
+_CAMPOS_TEXTO = (
+    ("dni", "El DNI", 20),
+    ("nombre", "El nombre", 150),
+    ("apellido", "El apellido", 150),
+    ("telefono", "El teléfono", 30),
+    ("resumen_historia_clinica", "El resumen de historia clínica", None),
+)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Feature 3 (CDSS y P-19): Patología sospechada del alta. D-10, D-23, CA-01, S22, O20, V01 p.4–6.
+# ---------------------------------------------------------------------------------------------------------------
+# Estados de la sugerencia. P-19 sigue abierto; criterio provisorio del usuario (2026-11-28): una o varias
+# coincidencias permiten el alta (con varias, el Médico elige una o más); ninguna o «no compatible» la bloquean.
+ESTADO_UNA = "una"
+ESTADO_VARIAS = "varias"
+ESTADO_SIN_COINCIDENCIAS = "sin_coincidencias"
+ESTADO_NO_COMPATIBLE = "no_compatible"
+
+# CT: mensajes propios del core. No se reenvía el `mensaje` del CDSS (texto de un tercero, GenLab P17).
+MENSAJES_CDSS = {
+    ESTADO_UNA: "El sistema sugiere una patología a partir de los síntomas ingresados. Es presuntiva: no es un "
+                "diagnóstico definitivo.",
+    ESTADO_VARIAS: "El sistema sugiere varias patologías a partir de los síntomas ingresados. Elegí una o más. Son "
+                   "presuntivas: no son un diagnóstico definitivo.",
+    ESTADO_SIN_COINCIDENCIAS: "El sistema no encontró una patología del catálogo para los síntomas ingresados. No se "
+                              "puede dar el alta.",
+    ESTADO_NO_COMPATIBLE: "Los síntomas ingresados no son compatibles con patologías lisosomales. No se puede dar el "
+                          "alta.",
+}
+
+# CT: `Patologia` no tiene columna de código del CDSS (el modelo físico v1.3 no la prevé). El CDSS informa un código
+# (p. ej. FABRY) y, a veces, un nombre; se los relaciona con `Patologia.nombre` sin tildes ni mayúsculas. Alias
+# para el código que no aparece dentro del nombre de la Patología (D-01: «Mucopolisacaridosis I»).
+_ALIAS_CODIGO_CDSS = {"mps1": "mucopolisacaridosis i"}
+
+
+class SugerenciaPaciente(NamedTuple):
+    """Resultado de consultar al CDSS por los Síntomas de un alta. `patologias` son `Patologia` locales."""
+
+    estado: str
+    patologias: list
+    simulado: bool = False
+
+    @property
+    def puede_continuar(self) -> bool:
+        return self.estado in (ESTADO_UNA, ESTADO_VARIAS)
+
+
+def _normalizar(texto) -> str:
+    """Minúsculas, sin tildes y solo letras y dígitos separados por un espacio."""
+    sin_tildes = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode("ascii")
+    return " ".join(re.findall(r"[a-z0-9]+", sin_tildes.casefold()))
+
+
+def _patologia_local(sugerida, catalogo):
+    """Devuelve la única Patologia local que corresponde a la sugerida por el CDSS, o None.
+
+    `catalogo` es una lista de pares (Patologia, nombre normalizado). Si hay más de una candidata no se elige
+    ninguna: no se adivina entre Patologías.
+    """
+    codigo = _normalizar(getattr(sugerida, "codigo", None))
+    nombres = {n for n in (_normalizar(getattr(sugerida, "nombre", None)), _ALIAS_CODIGO_CDSS.get(codigo)) if n}
+    exactas = [p for p, n in catalogo if n in nombres]
+    if exactas:
+        return exactas[0] if len(exactas) == 1 else None
+    if len(codigo) >= 3:
+        palabra = f" {codigo} "
+        por_codigo = [p for p, n in catalogo if palabra in f" {n} "]
+        if len(por_codigo) == 1:
+            return por_codigo[0]
+    return None
+
+
+def _sugerencia_cdss(sctids, cliente=None) -> SugerenciaPaciente:
+    """Consulta al CDSS y deja solo las Patologías sugeridas que están en el catálogo local (CA-01, D-10).
+
+    El adaptador devuelve la respuesta tal cual (P-19); acá se clasifica: «no compatible», cero coincidencias en el
+    catálogo, una o varias. Los errores del CDSS (503/502) se propagan: no hay alta ni sugerencia simulada si el
+    servicio falla (GenLab §16.1.7). El core no evalúa V01 con el CDSS (D-23).
+    """
+    from estudios.models import Patologia
+    from integraciones import obtener_cliente
+
+    respuesta = (cliente or obtener_cliente("cdss")).sugerir_patologias([str(s) for s in sctids])
+    simulado = bool(getattr(respuesta, "simulado", False))
+    if not respuesta.compatible:
+        return SugerenciaPaciente(ESTADO_NO_COMPATIBLE, [], simulado)
+    catalogo = [(p, _normalizar(p.nombre)) for p in Patologia.objects.all().order_by("nombre")]
+    locales = []
+    for sugerida in respuesta.patologias or []:
+        local = _patologia_local(sugerida, catalogo)
+        if local is not None and local not in locales:
+            locales.append(local)
+    if not locales:
+        return SugerenciaPaciente(ESTADO_SIN_COINCIDENCIAS, [], simulado)
+    return SugerenciaPaciente(ESTADO_UNA if len(locales) == 1 else ESTADO_VARIAS, locales, simulado)
+
+
+def sugerir_patologias_paciente(*, actor, datos, cliente_cdss=None) -> SugerenciaPaciente:
+    """Vista previa de la Patología sospechada para los Síntomas elegidos en el alta (feature 3).
+
+    No escribe nada. Solo Médico tratante (403). Sin Síntomas: 422 (la sospecha familiar asintomática no consulta al
+    CDSS, P-01 provisorio). La respuesta nunca es el origen definitivo: el alta vuelve a consultar al CDSS.
+    """
+    requiere_rol(actor, MEDICO_TRATANTE)
+    sintomas = _sintomas_validados(datos)
+    if not sintomas:
+        raise DatosInvalidos("Ingresá al menos un síntoma para consultar la patología sospechada.")
+    return _sugerencia_cdss([s.sctid for s in sintomas], cliente=cliente_cdss)
+
+
+def _patologias_elegidas(datos, sugerencia: SugerenciaPaciente) -> list:
+    """Patologías que quedan como Diagnóstico presuntivo (D-10, CA-01, P-19 provisorio).
+
+    - Una sola sugerida y ninguna elegida: se autocompleta con esa.
+    - Varias sugeridas: el Médico debe elegir una o más (422 si no elige ninguna).
+    - Una elegida que el CDSS no sugirió para esos Síntomas: 400. El ingreso manual nunca es el origen.
+    """
+    candidatas = {p.pk: p for p in sugerencia.patologias}
+    pedidas = list(dict.fromkeys(getattr(datos, "patologias", None) or []))
+    if not pedidas:
+        if len(candidatas) == 1:
+            return list(candidatas.values())
+        raise DatosInvalidos("Elegí al menos una de las patologías sugeridas por el sistema.")
+    if any(i not in candidatas for i in pedidas):
+        raise ErrorDeDominio("La patología elegida no es una de las sugeridas por el sistema para esos síntomas.")
+    return [candidatas[i] for i in pedidas]
 
 
 def pacientes_visibles(actor):
@@ -40,3 +200,190 @@ def obtener_pacientes(actor, buscar: str = None):
             | Q(id_usuario__id_persona__apellido__icontains=buscar)
         )
     return queryset
+
+
+def _valores_obligatorios(datos) -> dict:
+    """ESC-36 / V01 p.8: sin los datos obligatorios no se registra al Paciente. Cada falta se nombra en el `detail`."""
+    valores = {}
+    for campo, etiqueta, maximo in _CAMPOS_TEXTO:
+        valor = (getattr(datos, campo, None) or "").strip()
+        if not valor:
+            raise DatosInvalidos(f"{etiqueta} es obligatorio.")
+        if maximo and len(valor) > maximo:
+            raise DatosInvalidos(f"{etiqueta} admite hasta {maximo} caracteres.")
+        valores[campo] = valor
+    # CT: formato del DNI no documentado; solo dígitos (queda como login, ver dar_alta_paciente).
+    if not valores["dni"].isdigit():
+        raise DatosInvalidos("El DNI debe contener solo números, sin puntos.")
+
+    # CT: Persona.correo admite nulo, pero para el Paciente es el canal de credenciales (ESC-03 ep. 13, P-30).
+    email = normalizar_email(getattr(datos, "email", None))
+    if not email:
+        raise DatosInvalidos("El email es obligatorio.")
+    try:
+        validar_formato_email(email)
+    except ValidationError:
+        raise DatosInvalidos("Formato de email inválido.")
+    if len(email) > 254:
+        raise DatosInvalidos("El email admite hasta 254 caracteres.")
+    valores["email"] = email
+
+    nacimiento = getattr(datos, "fecha_nacimiento", None)
+    if nacimiento is None:
+        raise DatosInvalidos("La fecha de nacimiento es obligatoria.")
+    if nacimiento > timezone.localdate():
+        raise DatosInvalidos("La fecha de nacimiento no puede ser futura.")
+    valores["fecha_nacimiento"] = nacimiento
+
+    tipo = (getattr(datos, "tipo_sospecha", None) or "").strip()
+    if not tipo:
+        raise DatosInvalidos("El tipo de sospecha es obligatorio.")
+    if tipo not in TIPOS_SOSPECHA:
+        raise DatosInvalidos("El tipo de sospecha debe ser Clínica o Familiar.")
+    valores["tipo_sospecha"] = tipo
+    return valores
+
+
+def _sintomas_validados(datos) -> list:
+    """Feature 2 (S02 I12, D-09, ESC-03 ep. 3): Síntomas que el Médico eligió en el buscador de SNOMED.
+
+    Son opcionales: este servicio no exige un mínimo, porque V01 (un cardinal o dos secundarios) y P-01 son de la
+    feature 5. Se descartan los repetidos (gana el primero). Cada `sctid` es texto numérico (integraciones.md §4).
+    Devuelve una lista de objetos con `sctid` y `termino_preferido`.
+    """
+    vistos = {}
+    for sintoma in getattr(datos, "sintomas", None) or []:
+        sctid = (getattr(sintoma, "sctid", None) or "").strip()
+        termino = (getattr(sintoma, "termino_preferido", None) or "").strip()
+        if not sctid:
+            raise DatosInvalidos("Cada síntoma debe tener su código SNOMED.")
+        if not (sctid.isascii() and sctid.isdigit()) or len(sctid) > 50:
+            raise DatosInvalidos("El código SNOMED de un síntoma no es válido.")
+        if len(termino) > 255:
+            raise DatosInvalidos("El término de un síntoma admite hasta 255 caracteres.")
+        vistos.setdefault(sctid, SimpleNamespace(sctid=sctid, termino_preferido=termino))
+    if len(vistos) > MAX_SINTOMAS_ALTA:
+        raise DatosInvalidos(f"Se admiten hasta {MAX_SINTOMAS_ALTA} síntomas por alta.")
+    return list(vistos.values())
+
+
+def _asegurar_sintomas_en_catalogo(sintomas, cliente=None) -> None:
+    """P-33 (decisión del usuario, 2026-11-22 y 2026-11-25): el Síntoma usa el SCTID de SNOMED.
+
+    Los que ya están en el catálogo local no se consultan. Cada SCTID que falta se vuelve a buscar en SNOMED por su
+    término y solo se registra si SNOMED devuelve ese mismo SCTID; se guardan el término preferido y la publicación
+    que informa SNOMED, no los del cliente. Se reutiliza la regla del catálogo del Gerente (estudios.services).
+    Se llama antes de abrir la transacción del alta: si SNOMED no responde (503) no se crea nada.
+    """
+    if not sintomas:
+        return
+    from estudios.models import Sintoma
+    from estudios.services import _registrar_sintomas_snomed
+
+    existentes = set(Sintoma.objects.filter(pk__in=[s.sctid for s in sintomas]).values_list("pk", flat=True))
+    faltantes = [s for s in sintomas if s.sctid not in existentes]
+    for sintoma in faltantes:
+        if len(sintoma.termino_preferido) < _LARGO_MINIMO_TERMINO:
+            raise DatosInvalidos("Cada síntoma nuevo debe incluir su término de SNOMED.")
+    if faltantes:
+        _registrar_sintomas_snomed(sintomas, [s.sctid for s in faltantes], cliente=cliente)
+
+
+def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, cliente_familiograma=None):
+    """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36). Fase 06, features 1 a 3.
+
+    Crea Persona + Usuario (rol Paciente) + Paciente + Síntomas presentados en una sola transacción.
+    - Solo Médico tratante (403 para el resto).
+    - Datos obligatorios faltantes o inválidos: 422 (DatosInvalidos), sin registrar nada (ESC-36).
+    - Si el DNI ya corresponde a un Paciente, se lo selecciona sin duplicarlo (06-pacientes §1, maqueta, decisión
+      del usuario del 2026-11-28): no se crea nada y no se modifican sus datos ni su cuenta ni sus síntomas. Los
+      datos enviados (resumen, tipo de sospecha, síntomas, etc.) se ignoran. El llamador devuelve solo su
+      identificación. P-43 y la privacidad (zona 25) siguen abiertas: el Paciente puede ser de otro Médico.
+    - Un DNI de una persona que no es Paciente, o un correo o login que ya usa otra persona o cuenta: 409
+      (ConflictoDeDominio) con un mensaje único, sin datos del existente.
+    - CT (decisión del usuario, 2026-11-28): el `login` del Paciente es su DNI.
+    - La contraseña inicial es aleatoria y `debe_cambiar_contrasena=True` (ESC-05). Se devuelve solo al llamador
+      para que la feature 9 la envíe por correo; no se guarda en claro, no se registra en el log y el controller no
+      la expone. Hasta la feature 9 el Paciente no puede ingresar.
+    - Feature 2: los Síntomas (opcionales) se guardan como `Presentar`; los que faltan en el catálogo local se
+      confirman en SNOMED antes de la transacción (`_asegurar_sintomas_en_catalogo`). SNOMED caído: 503, sin alta.
+
+    - Feature 3 (D-10, D-23, CA-01, P-19 provisorio): si hay Síntomas, el servicio consulta al CDSS **también en el
+      alta**, sin confiar en la vista previa del cliente. Una o varias Patologías sugeridas que están en el catálogo
+      permiten el alta (con varias, el Médico elige una o más); ninguna o «no compatible» la bloquean (400). Las
+      Patologías elegidas se guardan como `DiagnosticoPresuntivo` en la misma transacción. CDSS caído: 503, sin alta.
+      Sin Síntomas no se consulta al CDSS (P-01 provisorio) y no se admite indicar Patologías (422). Con el Paciente
+      existente no se consulta nada.
+
+    - Features 7 y 8 (plans/features/pacientes/plan-familiograma.md): la Información familiar (opcional, O46) se
+      valida antes y se guarda en la misma transacción. Después del commit se genera el Familiograma inicial
+      (ESC-04, P-20 a); si el módulo falla, el alta no falla (ESC-36) y `familiograma` informa el motivo.
+
+    Pendientes visibles, sin resolver acá: V01 (feature 5), P-01 (feature 6), Tutor y P-29 (feature 10).
+
+    Devuelve ResultadoAlta(paciente, contrasena_inicial, creado, familiograma).
+    requiere_rol(actor, MEDICO_TRATANTE)
+    valores = _valores_obligatorios(datos)
+    sintomas = _sintomas_validados(datos)
+    if not sintomas and getattr(datos, "patologias", None):
+        # D-10: la Patología sospechada la obtiene el sistema a partir de los Síntomas; no se escribe a mano.
+        raise DatosInvalidos("No se puede indicar una patología sospechada sin síntomas.")
+    dni = valores["dni"]
+    """
+
+    from . import familia
+    persona_con_dni = Persona.objects.filter(dni=dni).first()
+    if persona_con_dni is not None:
+        existente = (Paciente.objects.select_related("id_usuario__id_persona")
+                     .filter(id_usuario__id_persona=persona_con_dni).first())
+        if existente is not None:
+            return ResultadoAlta(existente, None, False)
+        raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)   # el DNI es de una persona que no es Paciente
+    if (Persona.objects.filter(correo__iexact=valores["email"]).exists()
+            or Usuario.objects.filter(login=dni).exists()):
+        raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
+    familiares = familia.validar_familiares(getattr(datos, "familiares", None))
+
+    rol = Rol.objects.filter(nombre=PACIENTE).first()
+    if rol is None:
+        raise ErrorDeDominio("El rol Paciente no está configurado.")
+
+    # Fuera de la transacción: las consultas HTTP (CDSS y SNOMED) no deben sostener una transacción abierta. El CDSS
+    # va primero porque solo lee: si bloquea el alta (P-19) no se registra ningún Síntoma nuevo en el catálogo.
+    familia.asegurar_sintomas_familiares(familiares, cliente_snomed, adicionales=sintomas)
+    patologias = []
+    if sintomas:
+        sugerencia = _sugerencia_cdss([s.sctid for s in sintomas], cliente=cliente_cdss)
+        if not sugerencia.puede_continuar:
+            raise ErrorDeDominio(MENSAJES_CDSS[sugerencia.estado])
+        patologias = _patologias_elegidas(datos, sugerencia)
+    _asegurar_sintomas_en_catalogo(sintomas, cliente=cliente_snomed)
+
+    from estudios.models import DiagnosticoPresuntivo, Presentar
+
+    password = secrets.token_urlsafe(12)
+    try:
+        with transaction.atomic():
+            persona = Persona.objects.create(
+                nombre=valores["nombre"], apellido=valores["apellido"], dni=dni,
+                correo=valores["email"], telefono=valores["telefono"],
+            )
+            usuario = Usuario.objects.create_user(
+                login=dni, password=password, id_rol=rol, id_persona=persona, debe_cambiar_contrasena=True,
+            )
+            paciente = Paciente.objects.create(
+                id_usuario=usuario, fecha_nacimiento=valores["fecha_nacimiento"],
+                resumen_historia_clinica=valores["resumen_historia_clinica"], tipo_sospecha=valores["tipo_sospecha"],
+            )
+            Presentar.objects.bulk_create([
+                Presentar(id_paciente=paciente, id_sintoma_id=s.sctid) for s in sintomas
+            ])
+            familia.registrar_en_alta(paciente, familiares)
+            DiagnosticoPresuntivo.objects.bulk_create([
+                DiagnosticoPresuntivo(id_paciente=paciente, id_patologia=p) for p in patologias
+            ])
+    except IntegrityError:
+        # Carrera entre dos altas con el mismo DNI o correo: el rollback ya dejó la base intacta.
+        raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
+    generacion = familia.generar_familiograma(paciente.pk, cliente=cliente_familiograma) if familiares else None
+    return ResultadoAlta(paciente, password, True, generacion)
