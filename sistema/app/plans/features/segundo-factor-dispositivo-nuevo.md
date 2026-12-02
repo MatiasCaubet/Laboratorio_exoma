@@ -41,7 +41,7 @@
   - `GET /login/2fa/dispositivos` — lista dispositivos de confianza del usuario autenticado (cualquier rol, supuesto provisorio P-50)
   - `DELETE /login/2fa/dispositivos/{id}` — revoca dispositivo con validación de pertenencia (cualquier rol, supuesto provisorio P-50)
   - Los endpoints `/login/2fa/*` **dependen de la sesión pendiente** (cookie `dispositivo_token` + `Intento2FA` vigente y no usado), no son públicos genéricos
-  - `PATCH /cambiar-contrasena`: `check_csrf` + ESC-05: primer cambio (`debe_cambiar_contrasena=True`) registra el dispositivo; cambios posteriores borran todos los dispositivos activos (incluido el actual, supuesto provisorio P-51)
+  - `POST /cambiar-contrasena`: `check_csrf` + ESC-05: primer cambio (`debe_cambiar_contrasena=True`) registra el dispositivo; cambios posteriores borran todos los dispositivos activos (incluido el actual, supuesto provisorio P-51)
   - `PATCH /perfil`: borrar dispositivos de confianza cuando cambia el email
 - [ ] Integrar en flujo de login frontend: tras `POST /login` 200 con `requiere_2fa=true`, navegar a `/login/2fa` (token solo en cookie HttpOnly)
 - [ ] Frontend: nueva pantalla `Verificar2FA.tsx` (input código, botón reenviar con timer 5 min, contador expiración 15 min, mensaje "puede tardar unos minutos", aviso "usa el último código recibido" tras reenvío)
@@ -54,7 +54,7 @@
 - sistema/app/usuarios/models.py — modelos `DispositivoConfianza`, `Intento2FA` (migración 0003)
 - sistema/app/usuarios/schemas.py — schemas 2FA (`Codigo2FAIn`, `Codigo2FAOut`, `ReenviarCodigoIn`, `Requiere2FAOut`, `DispositivoConfianzaOut`)
 - sistema/app/usuarios/services.py — lógica 2FA (generar, validar, reenviar, token dispositivo, borrar dispositivos en cambio credenciales, renovar vigencia, `Error2FA`, `CodigoError2FA`)
-- sistema/app/usuarios/controller.py — endpoints `/login` (modificado), `/login/2fa/validar`, `/login/2fa/reenviar`, `GET /login/2fa/dispositivos`, `DELETE /login/2fa/dispositivos/{id}`, `PATCH /cambiar-contrasena` (ESC-05 + check_csrf), `PATCH /perfil` (borrar dispositivos al cambiar email)
+- sistema/app/usuarios/controller.py — endpoints `/login` (modificado), `/login/2fa/validar`, `/login/2fa/reenviar`, `GET /login/2fa/dispositivos`, `DELETE /login/2fa/dispositivos/{id}`, `POST /cambiar-contrasena` (ESC-05 + check_csrf), `PATCH /perfil` (borrar dispositivos al cambiar email)
 - sistema/app/usuarios/checks.py — system checks E001/E002/E003
 - sistema/app/usuarios/apps.py — registro de checks en `ready()`
 - sistema/app/usuarios/tests.py — tests de la feature (210 tests totales: 110 usuarios + 26 notificaciones + 69 integraciones, 10 skipped; todos pasando)
@@ -87,7 +87,7 @@
 
 | P-xx | Decisión | Supuesto provisional (a confirmar con PO) | Justificación / Trazabilidad |
 |------|----------|-------------------------------------------|------------------------------|
-| **P-44** | Alcance del 2FA por rol: ¿solo Paciente o todos los roles? | **2FA para todos los roles con login real** (Médico tratante, Paciente, Administrativo, Bioinformático, Transportista, Gerente médico) — supuesto provisorio, A definir con PO | Análisis §2.9, §3, zona 24; D-22; esta feature t-3-12-5 |
+| **P-44** | Alcance del 2FA por rol: ¿solo Paciente o todos los roles? | **2FA para todos los roles con login real** (Médico tratante, Paciente, Administrativo, Bioinformático, Transportista, Gerente médico) — Confirmado por el PO (verbal, 2026-12-02) | Análisis §2.9, §3, zona 24; D-22; esta feature t-3-12-5 |
 | **P-45** | Pacientes sin correo (caso gris 24): ¿saltar 2FA y login directo? | **Todo Usuario sin correo entra por login normal (200) con logger.warning que menciona check_usuarios_sin_correo**; caso gris 24 pendiente del PO — supuesto provisorio | Análisis zona 24; P-29; LEL S04 Firme vs `Persona.correo` nullable (models.py:12); modelo no registra quién dio de alta al Paciente (C11) |
 | **P-46** | Vigencia del dispositivo de confianza | **30 días deslizante** (renueva en login exitoso con 2FA válido); configurable `SEGUNDO_FACTOR_VIGENCIA_DIAS` | Equilibrio usabilidad/seguridad; práctica común |
 | **P-47** | Parámetros del código: longitud, expiración, límite intentos, límite reenvíos, tope códigos/hora, bloqueo temporal | **6 dígitos (constante); 15 min expiración (API asincrónica ≥1 min); 5 intentos válidos (constante); 1 reenvío/5 min, máx 3 reenvíos por intento (constantes); tope 10 códigos/hora por usuario (`SEGUNDO_FACTOR_TOPE_HORA`); bloqueo 15 min tras agotar intentos o tope hora (`SEGUNDO_FACTOR_BLOQUEO_MIN`)** | API notificaciones asincrónica (cola compartida); mitiga replay/fuerza bruta; evita spam |
