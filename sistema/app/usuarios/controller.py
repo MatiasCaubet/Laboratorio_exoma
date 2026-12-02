@@ -1,3 +1,4 @@
+import logging
 from typing import List, Union
 from django.contrib.auth import login as auth_login, logout as auth_logout, update_session_auth_hash
 from django.core.exceptions import ValidationError
@@ -14,6 +15,8 @@ from . import schemas, services
 from .models import DispositivoConfianza
 
 router = Router(tags=["usuarios"], auth=django_auth)
+
+logger = logging.getLogger(__name__)
 
 
 @router.get("/especialidades", auth=None, response=List[schemas.EspecialidadOut])
@@ -46,7 +49,7 @@ def registrar_medico(request, payload: schemas.RegistroMedicoIn):
     return 201, usuario
 
 
-@router.post("/login", auth=None, response={200: Union[schemas.UsuarioOut, schemas.Requiere2FAOut], 401: dict, 403: dict, 429: dict, 503: dict})
+@router.post("/login", auth=None, response={200: Union[schemas.UsuarioOut, schemas.Requiere2FAOut], 400: dict, 401: dict, 403: dict, 429: dict, 503: dict})
 def login(request, payload: schemas.LoginIn):
     if check_csrf(request) is not None:
         raise HttpError(403, "CSRF inválido o ausente")
@@ -54,26 +57,30 @@ def login(request, payload: schemas.LoginIn):
     if not user:
         return 401, {"detail": "Credenciales inválidas"}
     
-    # Rama 1: No Paciente / 2FA off / Paciente sin correo → login normal
-    if not services._segundo_factor_habilitado() or user.rol != 'paciente':
+    # Si 2FA está deshabilitado, login directo
+    if not services._segundo_factor_habilitado():
         auth_login(request, user)
         return 200, user
-    
-    # 2FA habilitado + rol Paciente
+
+    # 2FA habilitado: verificar dispositivo de confianza
     persona = user.id_persona
     if not persona or not persona.correo:
-        # Paciente sin correo → login normal (no hay canal para 2FA)
+        logger.warning(
+            "Usuario %s sin correo para 2FA: revisar check_usuarios_sin_correo",
+            user.id_usuario,
+        )
         auth_login(request, user)
         return 200, user
-    
-    # Rama 2: Primer acceso / dispositivo nuevo
+
+    # Primer acceso / dispositivo nuevo
     token = services.obtener_o_crear_token_dispositivo(request)
     token_hash = services._hash_token(token)
-    
+
     if services.dispositivo_reconocido(user, token_hash):
-        # Rama 3: Dispositivo reconocido → login normal, cookie renovada
+        # Dispositivo conocido: login directo, renovar vigencia deslizante
         services.renovar_fecha_ultimo_uso(user, token_hash)
         auth_login(request, user)
+        # Usar HttpResponse para poder setear cookie de dispositivo
         from django.http import HttpResponse
         response = HttpResponse(
             content=schemas.UsuarioOut.from_orm(user).model_dump_json(),
@@ -82,18 +89,20 @@ def login(request, payload: schemas.LoginIn):
         )
         services.setear_cookie_dispositivo(response, token)
         return response
-    
-    # Rama 4: Dispositivo nuevo → crear intento 2FA
+
+    # Dispositivo no reconocido: iniciar flujo 2FA
     try:
         intento, codigo = services.crear_intento_2fa(user, token_hash)
     except services.Error2FA as e:
-        # Bloqueo activo o tope por hora
+        # Bloqueo activo, tope por hora o correo faltante
         if e.codigo_error == services.CodigoError2FA.BLOQUEO_TEMPORAL:
             return 403, {"detail": str(e)}
         elif e.codigo_error == services.CodigoError2FA.TOPE_HORA:
             return 429, {"detail": str(e)}
+        elif e.codigo_error == services.CodigoError2FA.CODIGO_SIN_CORREO:
+            return 400, {"detail": str(e)}
         return 403, {"detail": str(e)}
-    
+
     # Enviar código por correo SÍNCRONO
     from notificaciones.services import enviar_codigo_2fa
     huella = intento.codigo_hmac[:8]
@@ -107,9 +116,10 @@ def login(request, payload: schemas.LoginIn):
     if not exito:
         services._marcar_envio_fallido(intento)
         return 503, {"detail": "Error enviando código 2FA"}
-    
+
     # Setea cookie HttpOnly con token de dispositivo (SIN auth_login)
     response_data = schemas.Requiere2FAOut(requiere_2fa=True)
+    # Usar HttpResponse para poder setear cookie
     from django.http import HttpResponse
     response = HttpResponse(
         content=response_data.model_dump_json(),
@@ -120,7 +130,7 @@ def login(request, payload: schemas.LoginIn):
     return response
 
 
-@router.post("/login/2fa/validar", auth=None, response={200: schemas.UsuarioOut, 400: dict, 429: dict})
+@router.post("/login/2fa/validar", auth=None, response={200: schemas.UsuarioOut, 400: dict, 403: dict, 429: dict})
 @transaction.atomic
 def validar_codigo_2fa(request, payload: schemas.Codigo2FAIn):
     """Valida el código 2FA enviado por correo.
@@ -152,7 +162,7 @@ def validar_codigo_2fa(request, payload: schemas.Codigo2FAIn):
     user = intento.id_usuario
     
     # Solo aplicar 2FA para Paciente con feature habilitado
-    if not services._segundo_factor_habilitado() or user.rol != 'paciente':
+    if not services._segundo_factor_habilitado():
         return 400, {"detail": "2FA no requerido para este usuario"}
     
     ok, codigo_error, msg, intento_val = services.validar_codigo_2fa(user, token_hash, codigo)
@@ -170,14 +180,16 @@ def validar_codigo_2fa(request, payload: schemas.Codigo2FAIn):
                          services.CodigoError2FA.CODIGO_VENCIDO,
                          services.CodigoError2FA.SESION_INVALIDA):
         return 400, {"detail": msg}
+    elif codigo_error == services.CodigoError2FA.BLOQUEO_TEMPORAL:
+        return 403, {"detail": msg}
     elif codigo_error in (services.CodigoError2FA.INTENTOS_AGOTADOS,
-                           services.CodigoError2FA.BLOQUEO_TEMPORAL):
+                           services.CodigoError2FA.TOPE_HORA):
         return 429, {"detail": msg}
     else:
         return 400, {"detail": msg or "Error validando código"}
 
 
-@router.post("/login/2fa/reenviar", auth=None, response={200: schemas.Codigo2FAOut, 400: dict, 429: dict, 503: dict})
+@router.post("/login/2fa/reenviar", auth=None, response={200: schemas.Codigo2FAOut, 400: dict, 403: dict, 429: dict, 503: dict})
 @transaction.atomic
 def reenviar_codigo_2fa(request, payload: schemas.ReenviarCodigoIn):
     """Reenvía el código 2FA al correo del paciente.
@@ -207,7 +219,7 @@ def reenviar_codigo_2fa(request, payload: schemas.ReenviarCodigoIn):
     user = intento.id_usuario
     
     # Solo aplicar 2FA para Paciente con feature habilitado
-    if not services._segundo_factor_habilitado() or user.rol != 'paciente':
+    if not services._segundo_factor_habilitado():
         return 400, {"detail": "2FA no requerido para este usuario"}
     
     ok, codigo_error, msg, intento_reenv, codigo = services.reenviar_codigo_2fa(user, token_hash)
@@ -242,9 +254,10 @@ def reenviar_codigo_2fa(request, payload: schemas.ReenviarCodigoIn):
     
     # Mapear códigos de error a HTTP status
     if codigo_error in (services.CodigoError2FA.REENVIO_NO_DISPONIBLE,
-                         services.CodigoError2FA.TOPE_HORA,
-                         services.CodigoError2FA.BLOQUEO_TEMPORAL):
+                         services.CodigoError2FA.TOPE_HORA):
         return 429, {"detail": msg}
+    elif codigo_error == services.CodigoError2FA.BLOQUEO_TEMPORAL:
+        return 403, {"detail": msg}
     elif codigo_error == services.CodigoError2FA.SESION_INVALIDA:
         return 400, {"detail": msg}
     else:
@@ -272,7 +285,7 @@ def cambiar_contrasena(request, payload: schemas.CambiarContrasenaIn):
         return 422, {"detail": " ".join(exc.messages)}
     update_session_auth_hash(request, user)
     # ESC-05: registrar dispositivo de confianza al completar cambio de contraseña
-    if user.rol == 'paciente':
+    if services._segundo_factor_habilitado():
         token = request.COOKIES.get('dispositivo_token')
         if token:
             token_hash = services._hash_token(token)
@@ -327,10 +340,9 @@ def actualizar_perfil(request, payload: schemas.PerfilPacienteIn):
 
 @router.get("/login/2fa/dispositivos", response={200: List[schemas.DispositivoConfianzaOut], 403: dict})
 def listar_dispositivos_confianza(request):
-    """Lista dispositivos de confianza del usuario autenticado (solo Paciente)."""
+    """Lista dispositivos de confianza del usuario autenticado."""
     usuario = request.auth
-    if usuario.rol != 'paciente':
-        return 403, {"detail": "Solo pacientes pueden ver dispositivos de confianza"}
+    # Cualquier usuario autenticado puede ver sus dispositivos de confianza
     vigencia = timezone.now() - timedelta(days=services._vigencia_dias())
     dispositivos = DispositivoConfianza.objects.filter(
         id_usuario=usuario,
@@ -355,8 +367,7 @@ def revocar_dispositivo_confianza(request, id_dispositivo: int):
     if check_csrf(request) is not None:
         raise HttpError(403, "CSRF inválido o ausente")
     usuario = request.auth
-    if usuario.rol != 'paciente':
-        return 403, {"detail": "Solo pacientes pueden revocar dispositivos de confianza"}
+    # Cualquier usuario autenticado puede revocar sus dispositivos
     try:
         dispositivo = DispositivoConfianza.objects.get(
             id_dispositivo=id_dispositivo,

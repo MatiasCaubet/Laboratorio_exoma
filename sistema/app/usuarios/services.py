@@ -248,6 +248,7 @@ class CodigoError2FA(str, Enum):
     TOPE_HORA = "TOPE_HORA"
     BLOQUEO_TEMPORAL = "BLOQUEO_TEMPORAL"
     CODIGO_VENCIDO = "CODIGO_VENCIDO"
+    CODIGO_SIN_CORREO = "CODIGO_SIN_CORREO"
 
 
 class Error2FA(ErrorDeDominio):
