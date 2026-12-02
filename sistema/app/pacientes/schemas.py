@@ -81,6 +81,7 @@ class GeneracionFamiliogramaOut(Schema):
     advertencias: list[str] = []
     tipo_contenido: str | None = None
     imagen_base64: str | None = None
+    simulado: bool = False
 
 
 class SugerirPatologiasIn(Schema):
@@ -92,6 +93,18 @@ class SugerirPatologiasIn(Schema):
 class PatologiaSugeridaOut(Schema):
     id_patologia: int
     nombre: str
+    genes_obligatorios: list[str] = []
+
+
+class PatologiaPreconfiguracionOut(Schema):
+    id_patologia: int
+    nombre: str
+    genes_obligatorios: list[str] = []
+
+
+class PreconfiguracionEstudioOut(Schema):
+    id_paciente: int
+    patologias: list[PatologiaPreconfiguracionOut]
 
 
 class PatologiasSugeridasOut(Schema):

@@ -55,9 +55,9 @@ No hay servicio de alta del Estudio ni endpoints del Gerente. El historial del P
 | Reanálisis | — | Es Firme como funcionalidad (V20), pero quién lo inicia, cómo se eligen los Genes, el costo y el estado están pendientes (P-05, P-14). **No se expone endpoint** | V20 |
 
 **Patologías del Estudio**
-- Se incorporan a partir de la Patología sospechada que devuelve el CDSS, sin selección manual.
-- Solo las cinco de D-01.
-- De dónde salen: P-19 (§3).
+- Desde D-30 (2026-12-02): se precargan las Patologías y los Genes obligatorios registrados en Alta Paciente. Ya no se consulta CDSS en esta pantalla.
+- El Médico puede agregar otras Patologías; sus Genes obligatorios se obtienen con Apigen.
+- Solo las cinco de D-01. La reutilización anterior de P-19 queda sustituida por D-30; el retiro sigue en P-21.
 
 **Genes obligatorios**
 - Se incluyen todos los Genes de cada Patología incluida y no se pueden desmarcar.
@@ -82,12 +82,9 @@ Responsables de cada dato:
 - El resto de los estados solo se muestra, con las etiquetas de N-01. Eso incluye los cuatro de la Facility de secuenciación, que no se simplifican.
 
 ## 3. Decisiones tomadas por el usuario (Fase 07, §3)
-Decisiones tomadas el 2026-11-22. Ya no bloquean la implementación.
-1. **P-19, origen de las Patologías: (b) volver a consultar el CDSS.**
-   El Médico tratante consulta el CDSS con los síntomas del paciente y el sistema
-   usa las Patologías sugeridas para dar de alta el Estudio. Cero o varias
-   coincidencias se tratan igual que en la fase 06. Implementado en
-   `services.obtener_patologias_desde_cdss` y endpoint `POST /cdss/sintomas`.
+Decisiones tomadas el 2026-11-22. La decisión 1 quedó **sustituida por D-30 (2026-12-02)**; se conserva como antecedente histórico, no como flujo vigente.
+1. **P-19, origen de las Patologías — decisión histórica sustituida por D-30.**
+   Antes se consultaba el CDSS en Alta Estudio. Desde D-30 se precargan Patologías y Genes de Alta Paciente y se admiten otras Patologías con Genes de Apigen. `obtener_patologias_desde_cdss` y `POST /cdss/sintomas` quedan solo como consulta complementaria, no como origen del alta.
 2. **P-21, retiro de una Patología: (a) no permitirlo en esta fase.**
    No se elimina genes automáticamente. Queda como pendiente visible.
 3. **P-22 y P-04, Hallazgos secundarios: (a) tomar el conjunto de Apigen sin precio.**
@@ -98,9 +95,9 @@ Decisiones tomadas el 2026-11-22. Ya no bloquean la implementación.
 5. **Sin ID - Origen del catálogo de Genes adicionales: (a) búsqueda en Apigen.**
    Implementado en `agregar_genes_adicionales`.
 6. **Sin ID - Alcance de «Estudios de mis pacientes»: (a) los Estudios que
-   solicitó el Médico; cualquier Paciente existente es seleccionable.**
-   Implementado en `queries.estudios_visibles_para_medico` (filtro por
-   `id_usuario=actor`) y `dar_alta_estudio` (cualquier Paciente válido).
+   solicitó el Médico.** Implementado en `queries.estudios_visibles_para_medico`.
+   Desde D-30, la selección clínica se limita al médico que dio el alta al Paciente
+   o que ya solicitó un Estudio suyo (`id_medico_alta`); el padrón general sigue en P-43.
 7. **Sin ID - Gerente médico NO crea Patologías fuera de las cinco de D-01.**
    D-01 sigue vigente.
 8. **Sin ID - `modalidad_economica`: (a) permitir que quede nula con migración (CT).**
@@ -121,7 +118,7 @@ Estas preguntas surgieron de la auditoría completa y deben resolverse antes de 
 9. **P-22 (Versión catálogo hallazgos)**: ¿Cómo se versiona el conjunto ACMG SF? ¿El core guarda versión usada por estudio?
 10. **P-28 (Estrategia CDSS)**: ¿Quién configura la estrategia (más síntomas, más cardinales, menor diferencia)? ¿Cuál es la por defecto? ¿Se expone en UI?
 11. **P-29 (Tutor)**: ¿Umbral edad (prototipo dice <18)? ¿Tutor tiene cuenta propia o solo email? ¿Accede a historial/informe del menor?
-12. **V02 Paso 2 (Autocompletado patologías)**: ¿El servicio `dar_alta_estudio` debe llamar CDSS internamente (recibir síntomas, devolver patologías) o es correcto que el frontend llame CDSS y envíe patologías en payload?
+12. **V02 Paso 2 — cuestión histórica resuelta por D-30:** ya no se consulta CDSS en Alta Estudio. Se reutiliza la instantánea de Alta Paciente y solo se consulta Apigen para nuevas Patologías/adicionales.
 13. **Historial paciente (ESC-29)**: ¿Vista = listado tabular (actual frontend) O detalle con timeline (prototipo)? ¿O ambas (listado + click → detalle)?
 14. **Incluye.es_hallazgo_secundario**: ¿Se popula retroactivamente para estudios existentes? ¿Migración de datos necesaria? (Migración 0009 creada y aplicada).
 15. **GenOut en types/index.ts**: ¿Backend necesita schema `GenOut` para `GET /patologias/{id}/sintomas` o `GET /patologias/` devuelve genes? ¿O es solo para UI?
@@ -147,9 +144,9 @@ La falla de Apigen o del CDSS es CT (503/502). Las respuestas con cero o varias 
 - [x] Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21).
 - [x] Migración `0007_modalidad_economica_nullable` creada.
 - [x] Servicios:
-  - [x] `dar_alta_estudio`, con `requiere_rol(MEDICO_TRATANTE)`, Genes obligatorios mediante `_sincronizar_genes_obligatorios`, adicionales, Hallazgos secundarios y `CambioDeEstado`;
+  - [x] `dar_alta_estudio`, con `requiere_rol(MEDICO_TRATANTE)`, instantánea de Alta Paciente y Genes de nuevas Patologías/adicionales mediante Apigen, Hallazgos secundarios y `CambioDeEstado` inicial;
   - [x] `asociar_patologias`, `agregar_genes_adicionales`, `set_hallazgos_secundarios`;
-  - [x] `obtener_patologias_desde_cdss` (P-19, decisión b);
+  - [x] `obtener_patologias_desde_cdss` solo como consulta complementaria; ya no es el origen del alta desde D-30;
   - [x] listado «Estudios de mis pacientes» en `queries.py`;
   - [x] endpoints del catálogo del Gerente (`POST /patologias/{id}/sintomas`, `GET /patologias/{id}/sintomas`).
 - [x] Endpoints con schemas explícitos y checklist por endpoint (`checklist_endpoint_gerente_catalogo.md` creado).
@@ -163,7 +160,7 @@ La falla de Apigen o del CDSS es CT (503/502). Las respuestas con cero o varias 
   - [x] ESC-68: patología sin síntoma cardinal rechazada (CT-02);
   - [x] ESC-67: desactivar Hallazgos secundarios;
   - [x] Gen compartido: no se puede quitar si otra Patología lo requiere;
-  - [x] Apigen y CDSS en stub (P-19, decisión b: CDSS como origen de patologías);
+  - [x] Apigen y CDSS en stub para tests aislados; en ejecución normal se usa HTTP y CDSS solo como consulta complementaria;
   - [x] 503 para nuevos endpoints (test de 503 en endpoint CDSS).
 - [x] `revisor-backend` y luego `revisor-calidad` en APROBADO (iteración 6).
 

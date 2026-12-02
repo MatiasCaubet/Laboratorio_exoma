@@ -149,6 +149,43 @@ def sugerir_patologias_paciente(*, actor, datos, cliente_cdss=None) -> Sugerenci
     return _sugerencia_cdss([s.sctid for s in sintomas], cliente=cliente_cdss)
 
 
+def sugerir_patologias_y_genes_paciente(*, actor, datos, cliente_cdss=None, cliente_apigen=None):
+    """D-30: vista previa de Patologías y sus Genes obligatorios, sin escribir en la base."""
+    sugerencia = sugerir_patologias_paciente(actor=actor, datos=datos, cliente_cdss=cliente_cdss)
+    from estudios.services import GenesPorPatologiaResultado, genes_obligatorios_desde_apigen
+    if not sugerencia.puede_continuar:
+        return sugerencia, GenesPorPatologiaResultado(genes={})
+    resultado = genes_obligatorios_desde_apigen(
+        actor=actor, patologias=sugerencia.patologias, cliente=cliente_apigen,
+    )
+    return sugerencia, resultado
+
+
+def preconfiguracion_estudio(*, actor, paciente_id: int) -> list[dict]:
+    """D-30: lee la instantánea del Paciente sin reconsultar CDSS ni Apigen."""
+    from estudios.models import DiagnosticoPresuntivo
+
+    requiere_rol(actor, MEDICO_TRATANTE)
+    # CT D-30/P-43: el médico que dio el alta o que ya solicitó un Estudio del Paciente. No abre el padrón general.
+    paciente = Paciente.objects.filter(pk=paciente_id).filter(
+        Q(id_medico_alta=actor) | Q(estudio__id_usuario=actor)
+    ).distinct().first()
+    if paciente is None:
+        raise RecursoNoEncontrado("Paciente no encontrado.")
+    diagnosticos = (
+        DiagnosticoPresuntivo.objects.filter(id_paciente=paciente)
+        .select_related("id_patologia").prefetch_related("genes__id_gen").order_by("id_patologia_id")
+    )
+    return [
+        {
+            "id_patologia": d.id_patologia_id,
+            "nombre": d.id_patologia.nombre,
+            "genes_obligatorios": sorted({relacion.id_gen.nombre for relacion in d.genes.all()}),
+        }
+        for d in diagnosticos
+    ]
+
+
 def _patologias_elegidas(datos, sugerencia: SugerenciaPaciente) -> list:
     """Patologías que quedan como Diagnóstico presuntivo (D-10, CA-01, P-19 provisorio).
 
@@ -173,7 +210,7 @@ def pacientes_visibles(actor):
     - Administrativo: todos, porque tramita presupuestos, autorizaciones y turnos de cualquier Paciente (CT).
     - Médico tratante: solo los Pacientes con al menos un Estudio que él solicitó. Toma como antecedente D-26;
       no resuelve el alcance amplio de D-15 («Estudios de mis pacientes»), que sigue abierto. Tampoco cubre al
-      Paciente sin Estudio, porque el modelo no registra quién lo dio de alta (Modelo conceptual v1.1 C11).
+      Paciente sin Estudio en el padrón general; para la precarga D-30 se usa `id_medico_alta`, agregado como CT.
     - Resto de los roles: sin acceso al padrón (403).
     """
     requiere_rol(actor, ADMINISTRATIVO, MEDICO_TRATANTE)
@@ -289,7 +326,8 @@ def _asegurar_sintomas_en_catalogo(sintomas, cliente=None) -> None:
         _registrar_sintomas_snomed(sintomas, [s.sctid for s in faltantes], cliente=cliente)
 
 
-def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, cliente_familiograma=None):
+def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, cliente_apigen=None,
+                      cliente_familiograma=None):
     """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36). Fase 06, features 1 a 3.
 
     Crea Persona + Usuario (rol Paciente) + Paciente + Síntomas presentados en una sola transacción.
@@ -321,7 +359,11 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
 
     Pendientes visibles, sin resolver acá: V01 (feature 5), P-01 (feature 6), Tutor y P-29 (feature 10).
 
+    D-30: las Patologías elegidas también tienen sus Genes obligatorios obtenidos con Apigen y persistidos como
+    instantánea del Diagnóstico presuntivo para precargar futuros Estudios.
+
     Devuelve ResultadoAlta(paciente, contrasena_inicial, creado, familiograma).
+    """
     requiere_rol(actor, MEDICO_TRATANTE)
     valores = _valores_obligatorios(datos)
     sintomas = _sintomas_validados(datos)
@@ -329,7 +371,6 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
         # D-10: la Patología sospechada la obtiene el sistema a partir de los Síntomas; no se escribe a mano.
         raise DatosInvalidos("No se puede indicar una patología sospechada sin síntomas.")
     dni = valores["dni"]
-    """
 
     from . import familia
     persona_con_dni = Persona.objects.filter(dni=dni).first()
@@ -357,9 +398,18 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
         if not sugerencia.puede_continuar:
             raise ErrorDeDominio(MENSAJES_CDSS[sugerencia.estado])
         patologias = _patologias_elegidas(datos, sugerencia)
+    genes_obligatorios = {}
+    if patologias:
+        # D-30: la llamada externa se hace antes de abrir la transacción; si Apigen falla no se crea nada.
+        from estudios.services import genes_obligatorios_desde_apigen
+        resultado_apigen = genes_obligatorios_desde_apigen(
+            actor=actor, patologias=patologias, cliente=cliente_apigen,
+        )
+        genes_obligatorios = resultado_apigen.genes
     _asegurar_sintomas_en_catalogo(sintomas, cliente=cliente_snomed)
 
-    from estudios.models import DiagnosticoPresuntivo, Presentar
+    from estudios.models import DiagnosticoPresuntivo, DiagnosticoPresuntivoGen, Presentar
+    from estudios.services import _registrar_genes_en_catalogo
 
     password = secrets.token_urlsafe(12)
     try:
@@ -372,7 +422,7 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
                 login=dni, password=password, id_rol=rol, id_persona=persona, debe_cambiar_contrasena=True,
             )
             paciente = Paciente.objects.create(
-                id_usuario=usuario, fecha_nacimiento=valores["fecha_nacimiento"],
+                id_usuario=usuario, id_medico_alta=actor, fecha_nacimiento=valores["fecha_nacimiento"],
                 resumen_historia_clinica=valores["resumen_historia_clinica"], tipo_sospecha=valores["tipo_sospecha"],
             )
             Presentar.objects.bulk_create([
@@ -382,6 +432,12 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
             DiagnosticoPresuntivo.objects.bulk_create([
                 DiagnosticoPresuntivo(id_paciente=paciente, id_patologia=p) for p in patologias
             ])
+            for patologia in patologias:
+                diagnostico = DiagnosticoPresuntivo.objects.get(id_paciente=paciente, id_patologia=patologia)
+                genes = _registrar_genes_en_catalogo(patologia, genes_obligatorios[patologia.pk])
+                DiagnosticoPresuntivoGen.objects.bulk_create([
+                    DiagnosticoPresuntivoGen(id_diagnostico=diagnostico, id_gen=gen) for gen in genes
+                ])
     except IntegrityError:
         # Carrera entre dos altas con el mismo DNI o correo: el rollback ya dejó la base intacta.
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)

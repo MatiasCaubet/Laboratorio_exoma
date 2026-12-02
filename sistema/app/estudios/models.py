@@ -170,6 +170,18 @@ class DiagnosticoPresuntivo(models.Model):
         unique_together = ('id_paciente', 'id_patologia')
 
 
+class DiagnosticoPresuntivoGen(models.Model):
+    """D-30: instantánea de los Genes obligatorios registrados para cada Diagnóstico presuntivo."""
+    id = models.AutoField(primary_key=True)
+    id_diagnostico = models.ForeignKey(DiagnosticoPresuntivo, db_column='id_diagnostico', on_delete=models.CASCADE,
+                                       related_name='genes')
+    id_gen = models.ForeignKey(Gen, db_column='id_gen', on_delete=models.PROTECT)
+
+    class Meta:
+        db_table = 'diagnostico_presuntivo_gen'
+        unique_together = ('id_diagnostico', 'id_gen')
+
+
 class TieneUnDiagnosticoConocidoDe(models.Model):
     id = models.AutoField(primary_key=True)
     id_familiar = models.ForeignKey(Familiar, db_column='id_familiar', on_delete=models.CASCADE)

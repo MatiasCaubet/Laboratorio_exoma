@@ -84,3 +84,4 @@
 - Además se corrigió el detalle `GET /api/pacientes/{id}`, que daba 500 porque el schema pedía `id_persona_id`, un campo que `Paciente` no tiene.
 - Tests: `pacientes/tests.py` (antes solo había un placeholder) y la base de `CuponesServicesTests` con Estudios del Médico.
 - Pendiente para el equipo (P-43 en DECISIONES v1.11): cómo ve el Médico al Paciente que todavía no tiene Estudio suyo, ya sea para asignarle un cupón (ESC-32) o para elegir un Paciente existente al dar de alta un Estudio (Análisis §2.2).
+- Actualización D-30 (2026-12-02): `Paciente.id_medico_alta` cubre únicamente la primera precarga clínica del nuevo flujo. No resuelve el alcance general del padrón ni la asignación de cupones, que siguen en P-43.

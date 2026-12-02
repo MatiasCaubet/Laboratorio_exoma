@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Button, Card, Input, Label, SectionHeader, SegmentedControl, Textarea } from '@/components/ui';
+import { Alert, Button, Card, Chip, Input, Label, SectionHeader, SegmentedControl, Textarea } from '@/components/ui';
 import { useDictado } from '@/hooks/useDictado';
 import { BuscadorSintomas, type SintomaElegido } from '@/components/sintomas/BuscadorSintomas';
 import { EditorInformacionFamiliar } from '@/components/familia/EditorInformacionFamiliar';
@@ -196,7 +196,6 @@ export function AltaPaciente() {
 
   const guardarYCrearEstudio = async () => {
     const paciente = await guardar();
-    // La pantalla de Alta de estudio (fase 07) todavía no lee `state.idPaciente`: queda pendiente de conectar.
     if (paciente) navigate('/medico/estudios/alta', { state: { idPaciente: paciente.id_paciente } });
   };
 
@@ -263,44 +262,35 @@ export function AltaPaciente() {
             seleccionados={sintomas}
             onAgregar={agregarSintoma}
             onQuitar={quitarSintoma}
+            mostrarAyuda={false}
           />
-          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '8px' }}>
-            Ingresá un síntoma cardinal o al menos dos síntomas secundarios.
-          </p>
         </div>
-        <div style={{ background: 'var(--color-info-bg)', border: '1px solid var(--color-info-border)', borderRadius: '6px', padding: '14px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <Label style={{ margin: 0 }}>Diagnóstico presuntivo · Patología sospechada</Label>
-          </div>
-          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginBottom: '8px' }}>
-            El sistema completa la patología sospechada a partir de los síntomas ingresados; no se escribe a mano. Es presuntiva: no es un diagnóstico definitivo.
-          </p>
-          {sintomas.length === 0 && (
-            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-              Ingresá síntomas para que el sistema sugiera la patología.
-            </p>
-          )}
-          {consultandoCdss && (
-            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }} aria-live="polite">
-              Consultando patologías sugeridas…
-            </p>
-          )}
-          {errorCdss && <Alert variant="warn">{errorCdss}</Alert>}
-          {sugerencia && !sugerencia.puede_continuar && <Alert variant="warn">{sugerencia.mensaje}</Alert>}
-          {sugerencia?.puede_continuar && (
+        <div aria-live="polite" aria-busy={consultandoCdss}>
+          {sintomas.length === 0 ? null : consultandoCdss ? (
+            <p className="text-sm text-muted">Consultando CDSS…</p>
+          ) : errorCdss ? (
+            <Alert variant="warn">{errorCdss}</Alert>
+          ) : sugerencia && !sugerencia.puede_continuar ? (
+            <Alert variant="warn">{sugerencia.mensaje}</Alert>
+          ) : sugerencia?.puede_continuar ? (
             <div role="group" aria-label="Patologías sospechadas" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {sugerencia.patologias.map((p) => (
-                <label key={p.id_patologia} style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-sm)' }}>
-                  <input type="checkbox" checked={patologiasElegidas.includes(p.id_patologia)}
-                    disabled={sugerencia.patologias.length === 1} onChange={() => alternarPatologia(p.id_patologia)} />
-                  {p.nombre}
-                </label>
+                <div key={p.id_patologia}>
+                  <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-sm)' }}>
+                    <input type="checkbox" checked={patologiasElegidas.includes(p.id_patologia)}
+                      disabled={sugerencia.patologias.length === 1} onChange={() => alternarPatologia(p.id_patologia)} />
+                    {p.nombre}
+                  </label>
+                  {patologiasElegidas.includes(p.id_patologia) && p.genes_obligatorios.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginLeft: '24px', marginTop: '6px' }}>
+                      {p.genes_obligatorios.map((gen) => <Chip key={gen}>{gen}</Chip>)}
+                    </div>
+                  )}
+                </div>
               ))}
-              <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', margin: 0 }}>
-                {sugerencia.mensaje}{sugerencia.simulado ? ' (respuesta simulada)' : ''}
-              </p>
+              {sugerencia.simulado && <p className="text-xs text-muted">Respuesta simulada.</p>}
             </div>
-          )}
+          ) : null}
         </div>
         <div style={{ marginTop: '12px' }}>
           <Label>Tipo de sospecha</Label>

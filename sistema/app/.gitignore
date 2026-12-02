@@ -41,10 +41,5 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# Datos SNOMED CT RF2 Snapshot
-snomed/
-snomed_data/
-**/sct2_*.txt
-**/der2_*.txt
 # Credenciales de los módulos de otros grupos (contienen tokens)
 explicaciones-APIs/*Datos_de_conexion*

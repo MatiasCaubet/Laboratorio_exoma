@@ -571,7 +571,7 @@ export interface PagoConCuponPayload {
 export interface AltaEstudioPayload {
   id_paciente: number;
   patologias: number[];
-  genes_adicionales?: number[];
+  genes_adicionales?: string[];
   solicita_hallazgos_secundarios?: boolean;
 }
 
@@ -738,6 +738,12 @@ export type EstadoSugerenciaPatologias = 'una' | 'varias' | 'sin_coincidencias' 
 export interface PatologiaSugerida {
   id_patologia: number;
   nombre: string;
+  genes_obligatorios: string[];
+}
+
+export interface PreconfiguracionEstudio {
+  id_paciente: number;
+  patologias: PatologiaSugerida[];
 }
 
 /** Respuesta de POST /api/pacientes/patologias-sugeridas/. `mensaje` es del core, no del CDSS. */

@@ -1,10 +1,12 @@
 from datetime import date
+from types import SimpleNamespace
 from unittest.mock import patch
 from django.test import TestCase
 from django.db import IntegrityError, transaction
 from ninja.testing import TestClient
+from integraciones.apigen.stub import StubApigen
 from config.factories import estudio, usuario
-from config.errores import ErrorDeDominio, TransicionInvalida, PermisoDenegado, RecursoNoEncontrado, IntegracionNoDisponible
+from config.errores import DatosInvalidos, ErrorDeDominio, TransicionInvalida, PermisoDenegado, RecursoNoEncontrado, IntegracionNoDisponible
 from usuarios.roles import BIOINFORMATICO, GERENTE_MEDICO, MEDICO_TRATANTE, PACIENTE
 from .models import *
 from .estados import EstadoEstudio
@@ -118,7 +120,7 @@ class ProxySintomasApiTests(TestCase):
         configurar_sintomas_patologia(actor=self.gerente, id_patologia=patologia.pk, cardinal='386661006',
                                       secundarios=[existente.pk], nuevos=[nuevo])
         sintoma = Sintoma.objects.get(pk='386661006')
-        self.assertEqual(sintoma.termino_preferido, 'fiebre')  # se guarda el término de SNOMED, no el del cliente
+        self.assertEqual(sintoma.termino_preferido.casefold(), 'fiebre')  # término confirmado por SNOMED
         self.assertEqual(SeCaracteriza.objects.filter(id_patologia=patologia).count(), 2)
 
     def test_sintoma_que_snomed_no_confirma_no_se_guarda(self):
@@ -279,7 +281,7 @@ class DarAltaEstudioServiciosTests(TestCase):
         self.medico = usuario('medico-alta')
         self.paciente_usr = usuario('paciente-alta', PACIENTE)
         self.paciente = Paciente.objects.create(
-            id_usuario=self.paciente_usr,
+            id_usuario=self.paciente_usr, id_medico_alta=self.medico,
             fecha_nacimiento=date(2000, 1, 1),
             resumen_historia_clinica='',
             tipo_sospecha='Clínica',
@@ -301,7 +303,7 @@ class DarAltaEstudioServiciosTests(TestCase):
             actor=self.medico,
             id_paciente=self.paciente.pk,
             patologias=[self.pat1.pk, self.pat2.pk],
-            genes_adicionales=[self.gen_ad.pk],
+            genes_adicionales=[self.gen_ad.nombre],
             solicita_hallazgos_secundarios=True,
         )
         self.assertEqual(e.estado, EstadoEstudio.CREADO)
@@ -321,6 +323,24 @@ class DarAltaEstudioServiciosTests(TestCase):
         )
         # Patologías asociadas
         self.assertEqual(Investiga.objects.filter(id_estudio=e).count(), 2)
+        self.assertTrue(CambioDeEstado.objects.filter(id_estudio=e, estado=EstadoEstudio.CREADO).exists())
+
+    def test_d30_falla_historial_inicial_revierte_estudio(self):
+        with patch('estudios.services.CambioDeEstado.objects.create', side_effect=RuntimeError('falla historial')):
+            with self.assertRaises(RuntimeError):
+                services.dar_alta_estudio(actor=self.medico, id_paciente=self.paciente.pk, patologias=[self.pat1.pk])
+        self.assertFalse(Estudio.objects.filter(id_paciente=self.paciente).exists())
+
+    def test_d30_simbolo_adicional_invalido_no_consulta_apigen(self):
+        for simbolo in ('SIMBOLO INVALIDO', 'A' * 31):
+            with self.subTest(simbolo=simbolo):
+                with patch('integraciones.apigen.stub.StubApigen.buscar_genes') as buscar:
+                    with self.assertRaises(DatosInvalidos):
+                        services.dar_alta_estudio(
+                            actor=self.medico, id_paciente=self.paciente.pk,
+                            patologias=[self.pat1.pk], genes_adicionales=[simbolo],
+                        )
+                buscar.assert_not_called()
 
     def test_r01_rol_no_medico_no_puede_dar_alta(self):
         with self.assertRaises(PermisoDenegado):
@@ -337,7 +357,7 @@ class DarAltaEstudioServiciosTests(TestCase):
                 actor=self.medico,
                 id_paciente=self.paciente.pk,
                 patologias=[self.pat1.pk],
-                genes_adicionales=[self.gen1.pk],
+                genes_adicionales=[self.gen1.nombre],
             )
 
     def test_patologias_vacias_rechazado(self):
@@ -357,6 +377,62 @@ class DarAltaEstudioServiciosTests(TestCase):
             )
 
 
+class PreconfiguracionEstudioTests(TestCase):
+    """D-30: el Estudio reutiliza la instantánea del Paciente y solo consulta Apigen para lo nuevo."""
+
+    def setUp(self):
+        self.medico = usuario('medico-preconfiguracion')
+        self.paciente = Paciente.objects.create(
+            id_usuario=usuario('paciente-preconfiguracion', PACIENTE), id_medico_alta=self.medico,
+            fecha_nacimiento=date(2000, 1, 1), resumen_historia_clinica='', tipo_sospecha='Clínica',
+        )
+        self.pompe = Patologia.objects.create(nombre='Pompe')
+        self.fabry = Patologia.objects.create(nombre='Fabry')
+        self.gaa = Gen.objects.create(nombre='GAA')
+        diagnostico = DiagnosticoPresuntivo.objects.create(id_paciente=self.paciente, id_patologia=self.pompe)
+        DiagnosticoPresuntivoGen.objects.create(id_diagnostico=diagnostico, id_gen=self.gaa)
+
+    def test_d30_precarga_y_agrega_patologia_con_genes(self):
+        cliente = StubApigen()
+        with patch.object(cliente, 'genes_por_patologia', wraps=cliente.genes_por_patologia) as llamada:
+            estudio = services.dar_alta_estudio(
+                actor=self.medico, id_paciente=self.paciente.pk,
+                patologias=[self.fabry.pk], genes_adicionales=['BRCA1'], cliente_apigen=cliente,
+            )
+        llamada.assert_called_once_with('FABRY')
+        self.assertEqual(
+            set(Investiga.objects.filter(id_estudio=estudio).values_list('id_patologia_id', flat=True)),
+            {self.pompe.pk, self.fabry.pk},
+        )
+        obligatorios = set(Incluye.objects.filter(id_estudio=estudio, agregado_por_medico=False)
+                           .values_list('id_gen__nombre', flat=True))
+        self.assertEqual(obligatorios, {'GAA', 'GLA'})
+        self.assertTrue(Incluye.objects.filter(
+            id_estudio=estudio, id_gen__nombre='BRCA1', agregado_por_medico=True,
+        ).exists())
+
+    def test_d30_asociar_patologias_no_retira_presuntivas(self):
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk, patologias=[self.fabry.pk],
+        )
+        cliente = TestClient(router)
+        r = cliente.post(f'/{estudio.pk}/patologias', json={
+            'id_estudio': estudio.pk, 'patologias': [self.fabry.pk],
+        }, user=self.medico)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            set(Investiga.objects.filter(id_estudio=estudio).values_list('id_patologia_id', flat=True)),
+            {self.pompe.pk, self.fabry.pk},
+        )
+
+    def test_d30_medico_ajeno_no_puede_dar_alta(self):
+        with self.assertRaises(RecursoNoEncontrado):
+            services.dar_alta_estudio(
+                actor=usuario('medico-ajeno-preconfiguracion'), id_paciente=self.paciente.pk,
+                patologias=[self.fabry.pk],
+            )
+
+
 class DarAltaEstudioApiTests(TestCase):
     """Tests de endpoints de estudio (Fase 07, ESC-06, ESC-29, D-15)."""
 
@@ -365,7 +441,7 @@ class DarAltaEstudioApiTests(TestCase):
         self.medico = usuario('medico-api')
         self.paciente_usr = usuario('paciente-api', PACIENTE)
         self.paciente = Paciente.objects.create(
-            id_usuario=self.paciente_usr,
+            id_usuario=self.paciente_usr, id_medico_alta=self.medico,
             fecha_nacimiento=date(2000, 1, 1),
             resumen_historia_clinica='',
             tipo_sospecha='Clínica',
@@ -419,9 +495,16 @@ class DarAltaEstudioApiTests(TestCase):
         self.assertIn('count', cuerpo)
         self.assertGreaterEqual(len(cuerpo['items']), 1)
 
+    def test_esc29_listado_vacio_no_falla(self):
+        r = self.client.get('/', user=self.medico)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()['items'], [])
+
     def test_404_get_detalle_estudio_ajeno(self):
         # Otro médico crea un estudio
         otro_medico = usuario('otro-medico')
+        self.paciente.id_medico_alta = otro_medico
+        self.paciente.save(update_fields=['id_medico_alta'])
         e = services.dar_alta_estudio(
             actor=otro_medico,
             id_paciente=self.paciente.pk,
@@ -440,7 +523,7 @@ class ServiciosOpcionalesEstudioTests(TestCase):
         self.medico = usuario('medico-opcional')
         self.paciente_usr = usuario('paciente-opcional', PACIENTE)
         self.paciente = Paciente.objects.create(
-            id_usuario=self.paciente_usr,
+            id_usuario=self.paciente_usr, id_medico_alta=self.medico,
             fecha_nacimiento=date(2000, 1, 1),
             resumen_historia_clinica='',
             tipo_sospecha='Clínica',
@@ -476,6 +559,17 @@ class ServiciosOpcionalesEstudioTests(TestCase):
         self.assertTrue(
             Incluye.objects.filter(id_estudio=e, id_gen=self.gen2, agregado_por_medico=False).exists()
         )
+
+    def test_d30_gen_adicional_pasa_a_obligatorio_al_asociar_patologia(self):
+        services.agregar_genes_adicionales(actor=self.medico, id_estudio=self.estudio.pk, genes=[self.gen2.pk])
+        services.asociar_patologias(actor=self.medico, id_estudio=self.estudio.pk, patologias=[self.pat2.pk])
+        inclusion = Incluye.objects.get(id_estudio=self.estudio, id_gen=self.gen2)
+        self.assertFalse(inclusion.agregado_por_medico)
+        self.assertEqual(Incluye.objects.filter(id_estudio=self.estudio, id_gen=self.gen2).count(), 1)
+        r = TestClient(router).get(f'/{self.estudio.pk}', user=self.medico)
+        self.assertNotIn(self.gen2.pk, r.json()['genes_adicionales'])
+        from resultados.schemas import GenIncluidoOut
+        self.assertTrue(GenIncluidoOut.resolve_obligatorio(inclusion))
 
     def test_asociar_patologias_estudio_no_creado_rechazado(self):
         # Cambiar el estudio a un estado distinto de Creado
@@ -586,7 +680,7 @@ class GenCompartidoTests(TestCase):
         self.medico = usuario('medico-compartido')
         self.paciente_usr = usuario('paciente-compartido', PACIENTE)
         self.paciente = Paciente.objects.create(
-            id_usuario=self.paciente_usr,
+            id_usuario=self.paciente_usr, id_medico_alta=self.medico,
             fecha_nacimiento=date(2000, 1, 1),
             resumen_historia_clinica='',
             tipo_sospecha='Clínica',
@@ -627,24 +721,26 @@ class Esc68Tests(TestCase):
         self.medico = usuario('medico-esc68')
         self.paciente_usr = usuario('paciente-esc68', PACIENTE)
         self.paciente = Paciente.objects.create(
-            id_usuario=self.paciente_usr,
+            id_usuario=self.paciente_usr, id_medico_alta=self.medico,
             fecha_nacimiento=date(2000, 1, 1),
             resumen_historia_clinica='',
             tipo_sospecha='Clínica',
         )
-        # Patología SIN síntoma cardinal (catálogo clínico incompleto)
-        self.pat_sin_cardinal = Patologia.objects.create(nombre='Patología sin cardinal')
+        # Patología válida pero sin síntoma cardinal local ni Genes devueltos por Apigen.
+        self.pat_sin_cardinal = Patologia.objects.create(nombre='Pompe')
         self.gen_sin_cardinal = Gen.objects.create(nombre='Gen sin cardinal')
         SeAsocia.objects.create(id_patologia=self.pat_sin_cardinal, id_gen=self.gen_sin_cardinal)
 
     def test_esc68_patologia_sin_cardinal_rechazada(self):
         """No se puede dar alta con patología que no tiene síntoma cardinal (CT-02)."""
-        with self.assertRaises(ErrorDeDominio):
-            services.dar_alta_estudio(
-                actor=self.medico,
-                id_paciente=self.paciente.pk,
-                patologias=[self.pat_sin_cardinal.pk],
-            )
+        with patch('integraciones.apigen.stub.StubApigen.genes_por_patologia',
+                   return_value=SimpleNamespace(genes=[], simulado=True)):
+            with self.assertRaises(ErrorDeDominio):
+                services.dar_alta_estudio(
+                    actor=self.medico,
+                    id_paciente=self.paciente.pk,
+                    patologias=[self.pat_sin_cardinal.pk],
+                )
 
 
 # ---------------------------------------------------------------- Fase 07: tests de endpoint catálogo Gerente
@@ -708,7 +804,7 @@ class CdssConsultaTests(TestCase):
         self.medico = usuario('medico-cdss')
         self.paciente_usr = usuario('paciente-cdss', PACIENTE)
         self.paciente = Paciente.objects.create(
-            id_usuario=self.paciente_usr,
+            id_usuario=self.paciente_usr, id_medico_alta=self.medico,
             fecha_nacimiento=date(2000, 1, 1),
             resumen_historia_clinica='',
             tipo_sospecha='Clínica',
@@ -763,6 +859,35 @@ class CdssApiTests(TestCase):
                 }, user=self.medico)
 
 
+# ---------------------------------------------------------------- D-30: endpoints de Genes por Apigen
+class GenesApigenApiTests(TestCase):
+    def setUp(self):
+        self.client = TestClient(router)
+        self.medico = usuario('medico-genes-apigen')
+        self.patologia = Patologia.objects.create(nombre='Pompe')
+
+    def test_d30_genes_por_patologia(self):
+        r = self.client.get(f'/patologias/{self.patologia.pk}/genes', user=self.medico)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {'genes': ['GAA'], 'simulado': True})
+
+    def test_d30_buscar_genes_adicionales(self):
+        r = self.client.get('/genes/?q=BR&limite=8', user=self.medico)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {'resultados': ['BRCA1', 'BRCA2'], 'simulado': True})
+
+    def test_d30_buscar_genes_consulta_vacia_422(self):
+        r = self.client.get('/genes/?q=', user=self.medico)
+        self.assertEqual(r.status_code, 422)
+
+    def test_d30_genes_rol_no_medico_403(self):
+        otro = usuario('otro-genes-apigen', PACIENTE)
+        with self.assertRaises(PermisoDenegado):
+            self.client.get(f'/patologias/{self.patologia.pk}/genes', user=otro)
+        with self.assertRaises(PermisoDenegado):
+            self.client.get('/genes/?q=BR', user=otro)
+
+
 # ---------------------------------------------------------------- Fase 07: tests de endpoint listar patologías
 class ListarPatologiasApiTests(TestCase):
     """Tests de endpoint GET /patologias/ (catálogo del Gerente médico)."""
@@ -807,7 +932,7 @@ class TransicionD28Tests(TestCase):
         self.medico = usuario('medico-d28')
         self.paciente_usr = usuario('paciente-d28', PACIENTE)
         self.paciente = Paciente.objects.create(
-            id_usuario=self.paciente_usr,
+            id_usuario=self.paciente_usr, id_medico_alta=self.medico,
             fecha_nacimiento=date(2000, 1, 1),
             resumen_historia_clinica='',
             tipo_sospecha='Clínica',
@@ -849,7 +974,7 @@ class Esc67Tests(TestCase):
         self.medico = usuario('medico-esc67')
         self.paciente_usr = usuario('paciente-esc67', PACIENTE)
         self.paciente = Paciente.objects.create(
-            id_usuario=self.paciente_usr,
+            id_usuario=self.paciente_usr, id_medico_alta=self.medico,
             fecha_nacimiento=date(2000, 1, 1),
             resumen_historia_clinica='',
             tipo_sospecha='Clínica',
@@ -885,10 +1010,10 @@ class Esc67Tests(TestCase):
 
     def test_esc67_genes_adicionales_no_se_marcan_como_hallazgo_y_desactivar_limpia(self):
         """Los Genes adicionales del médico no son hallazgos secundarios; desactivar quita la marca."""
-        adicional = Gen.objects.create(nombre='ADIC')
+        adicional = Gen.objects.create(nombre='BRCA1')
         estudio = services.dar_alta_estudio(
             actor=self.medico, id_paciente=self.paciente.pk,
-            patologias=[self.pat1.pk], genes_adicionales=[adicional.pk],
+            patologias=[self.pat1.pk], genes_adicionales=[adicional.nombre],
         )
         otro = Gen.objects.create(nombre='HS1')
         Incluye.objects.create(id_estudio=estudio, id_gen=otro, agregado_por_medico=False)

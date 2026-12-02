@@ -7,13 +7,15 @@ previa) y POST /api/pacientes/ (el alta vuelve a consultar al CDSS). No se prueb
 import json
 from datetime import date
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.test import Client, TestCase
 
 from config.errores import ErrorDeDominio, IntegracionNoDisponible, IntegracionRechazada
 from config.factories import usuario
-from estudios.models import DiagnosticoPresuntivo, Patologia, Presentar, Sintoma
+from estudios.models import DiagnosticoPresuntivo, DiagnosticoPresuntivoGen, Patologia, Presentar, Sintoma
+from integraciones.apigen.stub import StubApigen
+from integraciones.snomed.stub import StubSnomed
 from usuarios.models import Persona, Rol, Usuario
 from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE
 
@@ -64,9 +66,13 @@ class _Base(TestCase):
         datos.update(cambios)
         return datos
 
-    def _post(self, url, datos, cdss=None, cliente=None):
+    def _post(self, url, datos, cdss=None, cliente=None, apigen=None):
         # SNOMED no debe consultarse en estos tests (los síntomas están en el catálogo): si se pide, KeyError.
-        clientes = {"cdss": cdss or _cdss_falso(("FABRY", "Enfermedad de Fabry"))}
+        clientes = {
+            "cdss": cdss or _cdss_falso(("FABRY", "Enfermedad de Fabry")),
+            "apigen": apigen or StubApigen(),
+            "snomed": StubSnomed(),
+        }
         with patch("integraciones.obtener_cliente", side_effect=lambda nombre, **kw: clientes[nombre]):
             return (cliente or self.cliente).post(url, data=json.dumps(datos), content_type="application/json")
 
@@ -81,9 +87,9 @@ class _Base(TestCase):
 class SugerirPatologiasApiTests(_Base):
     """Vista previa: no escribe nada y clasifica la respuesta del CDSS (P-19 provisorio)."""
 
-    def _sugerir(self, cdss, sintomas=None):
+    def _sugerir(self, cdss, sintomas=None, apigen=None):
         sintomas = sintomas if sintomas is not None else [{"sctid": "1001", "termino_preferido": "Uno"}]
-        return self._post(URL_SUGERIR, {"sintomas": sintomas}, cdss=cdss)
+        return self._post(URL_SUGERIR, {"sintomas": sintomas}, cdss=cdss, apigen=apigen)
 
     def test_esc03_una_coincidencia(self):
         r = self._sugerir(_cdss_falso(("FABRY", "Enfermedad de Fabry"), simulado=True))
@@ -91,7 +97,9 @@ class SugerirPatologiasApiTests(_Base):
         cuerpo = r.json()
         self.assertEqual(cuerpo["estado"], "una")
         self.assertTrue(cuerpo["puede_continuar"])
-        self.assertEqual(cuerpo["patologias"], [{"id_patologia": self.fabry.pk, "nombre": "Fabry"}])
+        self.assertEqual(cuerpo["patologias"], [
+            {"id_patologia": self.fabry.pk, "nombre": "Fabry", "genes_obligatorios": ["GLA"]},
+        ])
         self.assertTrue(cuerpo["simulado"])
 
     def test_varias_coincidencias(self):
@@ -121,7 +129,9 @@ class SugerirPatologiasApiTests(_Base):
     def test_el_codigo_mps1_se_relaciona_con_mucopolisacaridosis_i(self):
         mps = Patologia.objects.create(nombre="Mucopolisacaridosis I")
         r = self._sugerir(_cdss_falso(("MPS1", None)))
-        self.assertEqual(r.json()["patologias"], [{"id_patologia": mps.pk, "nombre": "Mucopolisacaridosis I"}])
+        self.assertEqual(r.json()["patologias"], [
+            {"id_patologia": mps.pk, "nombre": "Mucopolisacaridosis I", "genes_obligatorios": ["IDUA"]},
+        ])
 
     def test_los_sintomas_repetidos_se_envian_una_sola_vez_y_en_orden(self):
         cdss = _cdss_falso(("FABRY", None))
@@ -132,6 +142,17 @@ class SugerirPatologiasApiTests(_Base):
         r = self._sugerir(_cdss_falso(("FABRY", None)))
         self.assertEqual(set(r.json()), {"estado", "puede_continuar", "patologias", "mensaje", "simulado"})
         self.assertNotIn("MAYOR_CANTIDAD_SINTOMAS", r.content.decode())
+
+    def test_d30_simulado_true_cuando_solo_apigen_es_stub(self):
+        r = self._sugerir(_cdss_falso(("FABRY", None), simulado=False))
+        self.assertTrue(r.json()["simulado"])
+
+    def test_d30_simulado_true_cuando_solo_cdss_es_stub(self):
+        apigen_real = SimpleNamespace(
+            genes_por_patologia=lambda codigo: SimpleNamespace(genes=["GLA"], simulado=False),
+        )
+        r = self._sugerir(_cdss_falso(("FABRY", None), simulado=True), apigen=apigen_real)
+        self.assertTrue(r.json()["simulado"])
 
     def test_la_vista_previa_no_escribe_nada(self):
         self._sugerir(_cdss_falso(("FABRY", None)))
@@ -176,8 +197,8 @@ class SugerirPatologiasApiTests(_Base):
 class PatologiaEnAltaPacienteTests(_Base):
     """Alta: el servidor vuelve a consultar al CDSS y guarda el Diagnóstico presuntivo (D-10, CA-01)."""
 
-    def _alta(self, cdss, **cambios):
-        return self._post(URL_ALTA, self._datos(**cambios), cdss=cdss)
+    def _alta(self, cdss, apigen=None, **cambios):
+        return self._post(URL_ALTA, self._datos(**cambios), cdss=cdss, apigen=apigen)
 
     def _guardadas(self):
         return set(DiagnosticoPresuntivo.objects.values_list("id_patologia_id", flat=True))
@@ -190,6 +211,17 @@ class PatologiaEnAltaPacienteTests(_Base):
         self.assertEqual(self._guardadas(), {self.fabry.pk})
         paciente = Paciente.objects.get(pk=r.json()["id_paciente"])
         self.assertEqual(DiagnosticoPresuntivo.objects.get().id_paciente, paciente)
+
+    def test_d30_endpoint_preconfiguracion_estudio(self):
+        alta = self._alta(_cdss_falso(("FABRY", None)))
+        self.assertEqual(alta.status_code, 201, alta.content)
+        r = self.cliente.get(f"/api/pacientes/{alta.json()['id_paciente']}/preconfiguracion-estudio")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["patologias"], [{
+            "id_patologia": self.fabry.pk,
+            "nombre": "Fabry",
+            "genes_obligatorios": ["GLA"],
+        }])
 
     def test_el_alta_revalida_contra_el_cdss_y_no_confia_en_la_vista_previa(self):
         cdss = _cdss_falso(("FABRY", None))
@@ -210,7 +242,7 @@ class PatologiaEnAltaPacienteTests(_Base):
 
     def test_la_respuesta_del_alta_no_expone_patologias(self):
         r = self._alta(_cdss_falso(("FABRY", None)))
-        self.assertEqual(set(r.json()), {"id_paciente", "dni", "nombre", "apellido", "existente"})
+        self.assertEqual(set(r.json()), {"id_paciente", "dni", "nombre", "apellido", "existente", "familiograma"})
 
     # ---- P-19 provisorio: bloqueos
     def test_varias_sin_elegir_422_y_no_se_crea_nada(self):
@@ -251,6 +283,24 @@ class PatologiaEnAltaPacienteTests(_Base):
         self.assertEqual(r.status_code, 503)
         self.assertNotIn("secreto-del-proveedor", r.content.decode())
         self._sin_registros()
+
+    def test_d30_apigen_caido_503_sin_alta(self):
+        error = IntegracionNoDisponible("dns", servicio="apigen", detalle_proveedor="secreto-del-proveedor")
+        apigen = SimpleNamespace(genes_por_patologia=Mock(side_effect=error))
+        r = self._alta(_cdss_falso(("FABRY", None)), apigen=apigen)
+        self.assertEqual(r.status_code, 503)
+        self.assertNotIn("secreto-del-proveedor", r.content.decode())
+        self._sin_registros()
+
+    def test_d30_preconfiguracion_medico_ajeno_404(self):
+        alta = self._alta(_cdss_falso(("FABRY", None)))
+        self.assertEqual(alta.status_code, 201)
+        otro = Client()
+        otro.force_login(usuario("medico-ajeno-preconfiguracion", MEDICO_TRATANTE))
+        r = otro.get(f"/api/pacientes/{alta.json()['id_paciente']}/preconfiguracion-estudio")
+        self.assertEqual(r.status_code, 404)
+        self.assertNotIn("GLA", r.content.decode())
+        self.assertNotIn("Fabry", r.content.decode())
 
     def test_un_bloqueo_del_cdss_no_registra_sintomas_nuevos_en_el_catalogo(self):
         # El CDSS se consulta antes que SNOMED: si bloquea, no queda ningún Síntoma nuevo en el catálogo local.
@@ -310,6 +360,26 @@ class PatologiaEnAltaPacienteTests(_Base):
             services.dar_alta_paciente(actor=self.medico, datos=self._datos_servicio(),
                                        cliente_cdss=_cdss_falso(compatible=False))
         self._sin_registros()
+
+    def test_d30_alta_registra_genes_y_preconfiguracion_no_reconsulta_apigen(self):
+        resultado = services.dar_alta_paciente(
+            actor=self.medico, datos=self._datos_servicio(),
+            cliente_cdss=_cdss_falso(("FABRY", None)), cliente_apigen=StubApigen(),
+        )
+        diagnostico = DiagnosticoPresuntivo.objects.get(id_paciente=resultado.paciente)
+        self.assertEqual(
+            list(DiagnosticoPresuntivoGen.objects.filter(id_diagnostico=diagnostico)
+                 .values_list("id_gen__nombre", flat=True)),
+            ["GLA"],
+        )
+        with patch("integraciones.apigen.stub.StubApigen.genes_por_patologia",
+                   side_effect=AssertionError("No debe reconsultar Apigen")):
+            datos = services.preconfiguracion_estudio(actor=self.medico, paciente_id=resultado.paciente.pk)
+        self.assertEqual(datos, [{
+            "id_patologia": self.fabry.pk,
+            "nombre": "Fabry",
+            "genes_obligatorios": ["GLA"],
+        }])
 
 
 class RelacionCdssConCatalogoTests(TestCase):
