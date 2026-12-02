@@ -322,6 +322,7 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     Pendientes visibles, sin resolver acá: V01 (feature 5), P-01 (feature 6), Tutor y P-29 (feature 10).
 
     Devuelve ResultadoAlta(paciente, contrasena_inicial, creado, familiograma).
+    """
     requiere_rol(actor, MEDICO_TRATANTE)
     valores = _valores_obligatorios(datos)
     sintomas = _sintomas_validados(datos)
@@ -329,7 +330,6 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
         # D-10: la Patología sospechada la obtiene el sistema a partir de los Síntomas; no se escribe a mano.
         raise DatosInvalidos("No se puede indicar una patología sospechada sin síntomas.")
     dni = valores["dni"]
-    """
 
     from . import familia
     persona_con_dni = Persona.objects.filter(dni=dni).first()
