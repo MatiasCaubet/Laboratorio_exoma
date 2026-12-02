@@ -832,6 +832,70 @@ class UsuariosTests(TestCase):
         call_command('check_usuarios_sin_correo', stdout=out)
         self.assertEqual(out.getvalue(), "")
 
+    # --- Cambio de contraseña y dispositivos de confianza (ESC-05) ---
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_cambiar_contrasena_primer_cambio_registra_dispositivo(self):
+        """Primer cambio de contraseña: registra el dispositivo de confianza."""
+        self.user.debe_cambiar_contrasena = True
+        self.user.save()
+        self.client.force_login(self.user)
+        token = _generar_token_dispositivo()
+        self.client.cookies['dispositivo_token'] = token
+
+        response = self.post('cambiar-contrasena', {
+            'password_actual': 'Segura-Exoma-2026!',
+            'password_nueva': 'Nueva-Exoma-2026!',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.debe_cambiar_contrasena)
+        token_hash = _hash_token(token)
+        self.assertTrue(DispositivoConfianza.objects.filter(
+            id_usuario=self.user, token_hash=token_hash, activo=True
+        ).exists())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_cambiar_contrasena_posterior_borra_dispositivos(self):
+        """Cambio posterior de contraseña: borra los dispositivos de confianza."""
+        self.user.debe_cambiar_contrasena = False
+        self.user.save()
+        self.client.force_login(self.user)
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.user, token_hash)
+        self.client.cookies['dispositivo_token'] = token
+
+        response = self.post('cambiar-contrasena', {
+            'password_actual': 'Segura-Exoma-2026!',
+            'password_nueva': 'Nueva-Exoma-2026!',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(DispositivoConfianza.objects.filter(
+            id_usuario=self.user, token_hash=token_hash, activo=True
+        ).exists())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=False)
+    def test_cambiar_contrasena_2fa_deshabilitado_no_toca_dispositivos(self):
+        """2FA deshabilitado: no se toca ningún dispositivo de confianza."""
+        self.user.debe_cambiar_contrasena = True
+        self.user.save()
+        self.client.force_login(self.user)
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.user, token_hash)
+        self.client.cookies['dispositivo_token'] = token
+
+        response = self.post('cambiar-contrasena', {
+            'password_actual': 'Segura-Exoma-2026!',
+            'password_nueva': 'Nueva-Exoma-2026!',
+        })
+        self.assertEqual(response.status_code, 200)
+        # El dispositivo preexistente sigue activo: no se registró de nuevo ni se borró.
+        self.assertTrue(DispositivoConfianza.objects.filter(
+            id_usuario=self.user, token_hash=token_hash, activo=True
+        ).exists())
+
 
 class SemillasTests(TestCase):
     def test_idempotencia_y_catalogos(self):

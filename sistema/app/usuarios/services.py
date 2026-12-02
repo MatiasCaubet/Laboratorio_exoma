@@ -60,6 +60,17 @@ def cambiar_contrasena(usuario: Usuario, password_actual: str, password_nueva: s
     return actualizado
 
 
+def manejar_dispositivos_cambio_contrasena(usuario: Usuario, token_hash: str, es_primer_cambio: bool):
+    """ESC-05: al cambiar contraseña, registra el dispositivo solo en el primer cambio;
+    en cambios posteriores borra los dispositivos de confianza (mismo criterio que
+    el cambio de correo en actualizar_perfil: todos los activos)."""
+    if es_primer_cambio:
+        registrar_dispositivo_confianza(usuario, token_hash)
+        renovar_fecha_ultimo_uso(usuario, token_hash)
+    else:
+        borrar_dispositivos_confianza(usuario)
+
+
 def listar_especialidades():
     """Devuelve todas las especialidades ordenadas por nombre."""
     return Especialidad.objects.all().order_by('nombre')

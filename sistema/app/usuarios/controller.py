@@ -279,18 +279,19 @@ def me(request):
 def cambiar_contrasena(request, payload: schemas.CambiarContrasenaIn):
     if check_csrf(request) is not None:
         raise HttpError(403, "CSRF inválido o ausente")
+    # Primer cambio vs cambio posterior (flag debe_cambiar_contrasena)
+    es_primer_cambio = request.auth.debe_cambiar_contrasena
     try:
         user = services.cambiar_contrasena(request.auth, payload.password_actual, payload.password_nueva)
     except ValidationError as exc:
         return 422, {"detail": " ".join(exc.messages)}
     update_session_auth_hash(request, user)
-    # ESC-05: registrar dispositivo de confianza al completar cambio de contraseña
+    # ESC-05: manejar dispositivo de confianza al cambiar contraseña
     if services._segundo_factor_habilitado():
         token = request.COOKIES.get('dispositivo_token')
         if token:
             token_hash = services._hash_token(token)
-            services.registrar_dispositivo_confianza(user, token_hash)
-            services.renovar_fecha_ultimo_uso(user, token_hash)
+            services.manejar_dispositivos_cambio_contrasena(user, token_hash, es_primer_cambio)
     return 200, {}
 
 
