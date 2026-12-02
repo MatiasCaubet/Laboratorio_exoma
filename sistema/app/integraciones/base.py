@@ -139,6 +139,13 @@ class ClienteHttpBase:
                 with self._cliente() as cliente:
                     ultima = cliente.request(metodo, url, **kwargs)
             except httpx.HTTPError as exc:
+                # Log temporal de diagnóstico (no incluye secretos, cuerpos ni códigos 2FA)
+                url_final = getattr(getattr(exc, "request", None), "url", url)
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                print(
+                    f"[DEBUG 2FA integración] tipo_excepcion={type(exc).__name__}, "
+                    f"status={status}, url_final={url_final}, servicio={self.servicio}"
+                )
                 if intento + 1 < intentos:
                     time.sleep(self.espera_reintento)
                     continue
