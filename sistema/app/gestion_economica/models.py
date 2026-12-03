@@ -249,6 +249,12 @@ class Solicitud(Auditable):
                 condition=models.Q(estado__in=[c[0] for c in SolicitudEstado.choices]),
                 name='solicitud_estado_valido',
             ),
+            # Una sola solicitud pendiente o en_reclamo por Estudio (bloqueo previo a D-32, Feature 8).
+            models.UniqueConstraint(
+                fields=['referencia_externa'],
+                condition=models.Q(estado__in=['pendiente', 'en_reclamo']),
+                name='una_solicitud_pendiente_o_en_reclamo_por_estudio',
+            ),
         ]
 
     def __str__(self):

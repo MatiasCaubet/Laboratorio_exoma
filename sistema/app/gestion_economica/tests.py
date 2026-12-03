@@ -1583,6 +1583,17 @@ class SolicitudModeloYSchemasTests(TestCase):
         payload = ReclamoIn()
         self.assertIsInstance(payload, ReclamoIn)
 
+    def test_restriccion_unica_pendiente_o_en_reclamo_por_estudio(self):
+        from .models import Solicitud
+        restricciones = Solicitud._meta.constraints
+        nombres = {getattr(c, 'name', None) for c in restricciones}
+        self.assertIn('una_solicitud_pendiente_o_en_reclamo_por_estudio', nombres)
+        unica_condicional = [
+            c for c in restricciones
+            if getattr(c, 'name', None) == 'una_solicitud_pendiente_o_en_reclamo_por_estudio'
+        ][0]
+        self.assertEqual(unica_condicional.fields, ('referencia_externa',))
+
     def test_solicitud_out_serializa_campos(self):
         from .schemas import SolicitudOut
         data = {
