@@ -434,6 +434,83 @@ class ApiLogisticaTests(BaseLogistica):
         self.assertTrue(r.json()["retiro_fedex_simulado"])
         self.assertEqual(r.json()["origen"], [{"transportista": "trans-1 Prueba", "cantidad": 10}])
 
+    def test_esc19_http_orden_propia_fecha_y_paradas_ordenadas(self):
+        centro_extra = CentroDeExtraccion.objects.create(
+            ubicacion="Segundo centro", id_provincia=self.centro1.id_provincia)
+        Recorre.objects.create(
+            id_orden_del_dia=OrdenDelDia.objects.get(id_usuario=self.t1, fecha=timezone.localdate()),
+            id_centro_de_extraccion=centro_extra, posicion=2)
+        primera, segunda = self.muestra(), self.muestra(centro_extra)
+        t = self.cliente(self.t1)
+        hoy = timezone.localdate()
+        id_orden_t1 = OrdenDelDia.objects.get(id_usuario=self.t1, fecha=hoy).pk
+        self.assertNotEqual(id_orden_t1, OrdenDelDia.objects.get(id_usuario=self.t2, fecha=hoy).pk)
+        for sufijo in ("", f"?fecha={hoy.isoformat()}"):
+            with self.subTest(consulta=sufijo or "fecha por defecto"):
+                respuesta = t.get(f"/api/logistica/orden-del-dia{sufijo}")
+                self.assertEqual(respuesta.status_code, 200)
+                cuerpo = respuesta.json()
+                self.assertEqual(cuerpo["id_orden"], id_orden_t1)
+                self.assertEqual(cuerpo["fecha"], hoy.isoformat())
+                self.assertEqual(cuerpo["en_transporte"], 0)
+                self.assertEqual([p["posicion"] for p in cuerpo["paradas"]], [1, 2])
+                self.assertEqual([p["id_centro"] for p in cuerpo["paradas"]], [self.centro1.pk, centro_extra.pk])
+                self.assertEqual(cuerpo["paradas"][0]["muestras_para_retirar"], [primera.pk])
+                self.assertEqual(cuerpo["paradas"][1]["muestras_para_retirar"], [segunda.pk])
+                for parada in cuerpo["paradas"]:
+                    self.assertEqual(set(parada), {"posicion", "id_centro", "centro", "muestras_para_retirar", "recogidas"})
+        self.assertEqual(t.get("/api/logistica/orden-del-dia?fecha=fecha-invalida").status_code, 422)
+
+    def test_esc19_http_recogida_parcial_conserva_restantes_y_no_arma(self):
+        elegida, pendiente = self.muestra(), self.muestra()
+        t = self.cliente(self.t1)
+        respuesta = t.post("/api/logistica/recogidas", {"id_centro": self.centro1.pk, "muestras": [elegida.pk]},
+                           content_type="application/json")
+        self.assertEqual(respuesta.status_code, 201)
+        self.assertEqual(len(respuesta.json()), 1)
+        self.assertEqual(respuesta.json()[0]["id_muestra"], elegida.pk)
+        self.assertEqual(respuesta.json()[0]["estado_logistico"], Muestra.EstadoLogistico.EN_TRANSPORTE)
+        self.assertIsNotNone(respuesta.json()[0]["fecha_recogida"])
+        self.assertIsNone(respuesta.json()[0]["fecha_llegada_central"])
+        elegida.refresh_from_db()
+        pendiente.refresh_from_db()
+        self.assertEqual(elegida.id_transportista, self.t1)
+        self.assertEqual(elegida.estado_logistico, Muestra.EstadoLogistico.EN_TRANSPORTE)
+        self.assertEqual(pendiente.estado_logistico, Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+        self.assertEqual(elegida.id_turno.id_estudio.estado, EstadoEstudio.LISTO_PARA_RETIRAR)
+        self.assertEqual(SampleSet.objects.count(), 0)
+        orden = t.get("/api/logistica/orden-del-dia").json()
+        self.assertEqual(orden["en_transporte"], 1)
+        self.assertEqual(orden["paradas"][0]["muestras_para_retirar"], [pendiente.pk])
+        self.assertEqual(orden["paradas"][0]["recogidas"], 1)
+
+    def test_esc19_http_errores_de_recogida_y_lista_mixta_atomica(self):
+        valida, repetida = self.muestra(), self.muestra()
+        t = self.cliente(self.t1)
+        inicial = t.post("/api/logistica/recogidas", {"id_centro": self.centro1.pk, "muestras": [repetida.pk]},
+                         content_type="application/json")
+        self.assertEqual(inicial.status_code, 201)
+        mixta = t.post("/api/logistica/recogidas", {"id_centro": self.centro1.pk, "muestras": [valida.pk, repetida.pk]},
+                       content_type="application/json")
+        self.assertEqual(mixta.status_code, 409)
+        valida.refresh_from_db()
+        self.assertEqual(valida.estado_logistico, Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+        self.assertIsNone(valida.id_transportista)
+        self.assertIsNone(valida.fecha_recogida)
+        ajena = self.muestra(self.centro2)
+        otro_centro = t.post("/api/logistica/recogidas", {"id_centro": self.centro1.pk, "muestras": [ajena.pk]},
+                             content_type="application/json")
+        self.assertEqual(otro_centro.status_code, 400)
+        centro_fuera = t.post("/api/logistica/recogidas", {"id_centro": self.centro2.pk, "muestras": [ajena.pk]},
+                              content_type="application/json")
+        self.assertEqual(centro_fuera.status_code, 404)
+        repeticion = t.post("/api/logistica/recogidas", {"id_centro": self.centro1.pk, "muestras": [repetida.pk]},
+                            content_type="application/json")
+        self.assertEqual(repeticion.status_code, 409)
+        ajena.refresh_from_db()
+        self.assertEqual(ajena.estado_logistico, Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+        self.assertIsNone(ajena.id_transportista)
+
     def test_filtro_por_etapa_y_resumen_no_dependen_de_la_pagina(self):
         # El lote autorizado es el más antiguo; quedan más de 20 lotes más nuevos sin autorizar.
         autorizado = SampleSet.objects.create(fecha_listo_envio=timezone.now(),
