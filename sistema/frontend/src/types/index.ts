@@ -680,6 +680,8 @@ export interface Codigo2FAIn {
 export interface Codigo2FAOut {
   exito: boolean;
   mensaje: string;
+  expira_en_segundos?: number;
+  reenvio_en_segundos?: number;
 }
 
 /** Reenvío de código 2FA: sin campos de entrada, el token viaja en cookie HttpOnly */
@@ -687,6 +689,13 @@ export type ReenviarCodigoIn = void;
 
 export interface Requiere2FAOut {
   requiere_2fa: boolean;
+}
+
+/** Respuesta de login cuando requiere 2FA: espejo del backend con vencimientos opcionales. */
+export interface Requiere2FAResponse {
+  requiere_2fa: boolean;
+  expira_en_segundos?: number;
+  reenvio_en_segundos?: number;
 }
 
 export interface DispositivoConfianzaOut {

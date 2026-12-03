@@ -6,6 +6,10 @@ interface AuthContextType {
   loading: boolean;
   /** Indica que el login fue exitoso pero falta validar 2FA (cualquier rol con login real, dispositivo no reconocido). */
   requiere2fa: boolean;
+  /** Instante absoluto (ms) en que vence el código 2FA, o null si el backend no lo informó. */
+  vencimiento2fa: number | null;
+  /** Instante absoluto (ms) en que vuelve a estar disponible el reenvío, o null si el backend no lo informó. */
+  reenvioDisponible2fa: number | null;
   dispositivosConfianza: DispositivoConfianzaOut[];
   login: (username: string, password: string) => Promise<void>;
   registerMedico: (data: {
@@ -39,6 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Usuario | null>(null);
   const [loading, setLoading] = useState(true);
   const [requiere2fa, setRequiere2fa] = useState(false);
+  const [vencimiento2fa, setVencimiento2fa] = useState<number | null>(null);
+  const [reenvioDisponible2fa, setReenvioDisponible2fa] = useState<number | null>(null);
   const [dispositivosConfianza, setDispositivosConfianza] = useState<DispositivoConfianzaOut[]>([]);
   // refreshUser es estable (sin dependencias): la carga inicial corre una sola vez.
   const refreshUser = useCallback(async () => {
@@ -64,13 +70,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const respuesta = await login({ login: username, password });
     // Si el backend devuelve requiere_2fa, no hay sesión completa aún; el usuario
     // debe validar el código en /login/2fa antes de acceder a páginas protegidas.
-    if ((respuesta as { requiere_2fa?: boolean }).requiere_2fa === true) {
+    if ('requiere_2fa' in respuesta) {
       setRequiere2fa(true);
       setUser(null);
+      setVencimiento2fa(respuesta.expira_en_segundos !== undefined
+        ? Date.now() + respuesta.expira_en_segundos * 1000
+        : null);
+      setReenvioDisponible2fa(respuesta.reenvio_en_segundos !== undefined
+        ? Date.now() + respuesta.reenvio_en_segundos * 1000
+        : null);
       return { requiere2fa: true };
     }
-    setUser(respuesta as Usuario);
+    setUser(respuesta);
     setRequiere2fa(false);
+    setVencimiento2fa(null);
+    setReenvioDisponible2fa(null);
     return { requiere2fa: false };
   }, []);
 
@@ -113,7 +127,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const handleReenviarCodigo2FA = useCallback(async () => {
-    await reenviarCodigo2FA();
+    const respuesta = await reenviarCodigo2FA();
+    setVencimiento2fa(respuesta.expira_en_segundos !== undefined
+      ? Date.now() + respuesta.expira_en_segundos * 1000
+      : null);
+    setReenvioDisponible2fa(respuesta.reenvio_en_segundos !== undefined
+      ? Date.now() + respuesta.reenvio_en_segundos * 1000
+      : null);
   }, []);
 
   const handleListarDispositivosConfianza = useCallback(async () => {
@@ -134,6 +154,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setUser(null);
       setRequiere2fa(false);
+      setVencimiento2fa(null);
+      setReenvioDisponible2fa(null);
       setDispositivosConfianza([]);
       setLoading(false);
       // Redirigir a login
@@ -145,6 +167,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user,
     loading,
     requiere2fa,
+    vencimiento2fa,
+    reenvioDisponible2fa,
     dispositivosConfianza,
     login: handleLogin,
     registerMedico: handleRegisterMedico,
@@ -157,7 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     revocarDispositivoConfianza: handleRevocarDispositivoConfianza,
     logout: handleLogout,
     refreshUser,
-  }), [user, loading, requiere2fa, dispositivosConfianza, handleLogin, handleRegisterMedico, handleObtenerPerfil, handleActualizarPerfil, handleCambiarContrasena, handleValidarCodigo2FA, handleReenviarCodigo2FA, handleListarDispositivosConfianza, handleRevocarDispositivoConfianza, handleLogout, refreshUser]);
+  }), [user, loading, requiere2fa, vencimiento2fa, reenvioDisponible2fa, dispositivosConfianza, handleLogin, handleRegisterMedico, handleObtenerPerfil, handleActualizarPerfil, handleCambiarContrasena, handleValidarCodigo2FA, handleReenviarCodigo2FA, handleListarDispositivosConfianza, handleRevocarDispositivoConfianza, handleLogout, refreshUser]);
 
   return (
     <AuthContext.Provider value={value}>

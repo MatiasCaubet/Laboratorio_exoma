@@ -4,8 +4,6 @@ import { useAuth } from '@/hooks/useAuth';
 import { Card, SectionHeader, Input, Button, Alert } from '@/components/ui';
 
 const CODIGO_LONGITUD = 6;
-const EXPIRACION_MINUTOS = 15;
-const REENVIO_INTERVALO_SEGUNDOS = 300; // 5 min
 
 /**
  * Valida que el código sea exactamente 6 dígitos ASCII (0-9).
@@ -15,14 +13,29 @@ function esCodigoValido(codigo: string): boolean {
   return /^[0-9]{6}$/.test(codigo);
 }
 
+function formatearMMSS(msRestantes: number): string {
+  const totalSegundos = Math.max(0, Math.floor(msRestantes / 1000));
+  const minutos = Math.floor(totalSegundos / 60);
+  const segundos = totalSegundos % 60;
+  return `${minutos}:${segundos.toString().padStart(2, '0')}`;
+}
+
 export function Verificar2FA() {
-  const { user, requiere2fa, validarCodigo2FA, reenviarCodigo2FA } = useAuth();
+  const {
+    user,
+    requiere2fa,
+    validarCodigo2FA,
+    reenviarCodigo2FA,
+    vencimiento2fa,
+    reenvioDisponible2fa,
+  } = useAuth();
   const navigate = useNavigate();
 
   const [codigo, setCodigo] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [segundosRestantes, setSegundosRestantes] = useState(REENVIO_INTERVALO_SEGUNDOS);
+  // Único reloj de un segundo del que se derivan expiración y reenvío.
+  const [ahora, setAhora] = useState<number>(() => Date.now());
 
   // Si no hay sesión pendiente de 2FA, redirigir al login o al home del usuario
   useEffect(() => {
@@ -42,17 +55,35 @@ export function Verificar2FA() {
     }
   }, [user, requiere2fa, navigate]);
 
-  // Temporizador de reenvío (5 min)
+  // Avanza el reloj un tick por segundo.
   useEffect(() => {
-    if (segundosRestantes > 0) {
-      const timer = setInterval(() => {
-        setSegundosRestantes((s) => s - 1);
-      }, 1000);
-      return () => clearInterval(timer);
-    }
-  }, [segundosRestantes]);
+    const timer = setInterval(() => setAhora(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
-  const puedeReenviar = segundosRestantes === 0;
+  // Expiración del código: se deriva de `ahora` y el vencimiento absoluto del backend.
+  let textoExpiracion: string | null = null;
+  if (vencimiento2fa !== null) {
+    const restante = vencimiento2fa - ahora;
+    if (restante <= 0) {
+      textoExpiracion = 'El código venció. Pedí uno nuevo.';
+    } else {
+      const minutos = Math.floor(restante / 60000);
+      const segundos = Math.floor((restante % 60000) / 1000);
+      textoExpiracion = `Código válido por ${minutos} min ${segundos} s`;
+    }
+  }
+
+  // Botón de reenvío: se deriva de `ahora` y el instante de disponibilidad del backend.
+  let textoReenvio = 'Reenviar código';
+  let reenvioHabilitado = true;
+  if (reenvioDisponible2fa !== null) {
+    const restante = reenvioDisponible2fa - ahora;
+    if (restante > 0) {
+      textoReenvio = `Reenviar en ${formatearMMSS(restante)}`;
+      reenvioHabilitado = false;
+    }
+  }
 
   const manejarCambioCodigo = (e: React.ChangeEvent<HTMLInputElement>) => {
     const valor = e.target.value.replace(/\D/g, ''); // solo dígitos
@@ -83,21 +114,16 @@ export function Verificar2FA() {
   };
 
   const manejarReenviar = async () => {
-    if (!puedeReenviar) return;
+    if (!reenvioHabilitado) return;
     setError('');
     try {
       await reenviarCodigo2FA();
-      setSegundosRestantes(REENVIO_INTERVALO_SEGUNDOS);
+      // useAuth actualiza reenvioDisponible2fa con la respuesta del backend
     } catch (err) {
       const mensaje = err instanceof Error ? err.message : 'Error reenviando el código';
       setError(mensaje);
     }
   };
-
-  const minutosExpiracion = Math.floor(EXPIRACION_MINUTOS);
-  const segundosExpiracion = Math.floor(
-    (EXPIRACION_MINUTOS * 60 - segundosRestantes) % 60,
-  );
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
@@ -123,7 +149,7 @@ export function Verificar2FA() {
             required
             disabled={isSubmitting}
             autoFocus
-            helperText={`Solo dígitos (0-9). El código expira en ${EXPIRACION_MINUTOS} minutos.`}
+            helperText="Solo dígitos (0-9)."
           />
           {error && <Alert variant="danger">{error}</Alert>}
           <Button
@@ -141,23 +167,25 @@ export function Verificar2FA() {
             variant="ghost"
             size="sm"
             onClick={manejarReenviar}
-            disabled={!puedeReenviar || isSubmitting}
+            disabled={!reenvioHabilitado || isSubmitting}
           >
-            {puedeReenviar ? 'Reenviar código' : `Reenviar en ${segundosRestantes}s`}
+            {textoReenvio}
           </Button>
-          <p style={{
-            margin: 0,
-            color: 'var(--color-text-muted)',
-            fontSize: 'var(--text-sm)',
-          }}>
-            Código válido por {minutosExpiracion} min. {segundosExpiracion}s restantes.
-          </p>
+          {textoExpiracion !== null && (
+            <p style={{
+              margin: 0,
+              color: 'var(--color-text-muted)',
+              fontSize: 'var(--text-sm)',
+            }}>
+              {textoExpiracion}
+            </p>
+          )}
           <p style={{
             margin: 0,
             color: 'var(--color-text-muted)',
             fontSize: 'var(--text-xs)',
           }}>
-            Si no recibís el código, revisá tu bandeja de spam o reenvialo tras 5 minutos.
+            Si no recibís el código, revisá tu bandeja de spam o reenvialo cuando esté disponible.
           </p>
         </div>
       </Card>

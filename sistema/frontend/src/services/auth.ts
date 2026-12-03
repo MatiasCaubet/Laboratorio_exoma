@@ -1,7 +1,7 @@
 import { api } from './api';
-import type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload, Codigo2FAOut, DispositivoConfianzaOut } from '@/types';
+import type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload, Codigo2FAOut, DispositivoConfianzaOut, Requiere2FAResponse } from '@/types';
 
-export type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload, Codigo2FAOut, DispositivoConfianzaOut };
+export type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload, Codigo2FAOut, DispositivoConfianzaOut, Requiere2FAResponse };
 
 export interface LoginPayload {
   login: string;
@@ -13,8 +13,8 @@ export interface CambiarContrasenaPayload {
   password_nueva: string;
 }
 
-export async function login(payload: LoginPayload): Promise<Usuario> {
-  return api.post<Usuario>('/usuarios/login', payload, { skipAuthRedirect: true });
+export async function login(payload: LoginPayload): Promise<Usuario | Requiere2FAResponse> {
+  return api.post<Usuario | Requiere2FAResponse>('/usuarios/login', payload, { skipAuthRedirect: true });
 }
 
 export async function logout(): Promise<void> {
