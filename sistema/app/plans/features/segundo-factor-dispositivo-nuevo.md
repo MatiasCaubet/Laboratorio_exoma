@@ -43,8 +43,8 @@
   - Los endpoints `/login/2fa/*` **dependen de la sesión pendiente** (cookie `dispositivo_token` + `Intento2FA` vigente y no usado), no son públicos genéricos
   - `POST /cambiar-contrasena`: `check_csrf` + ESC-05: primer cambio (`debe_cambiar_contrasena=True`) registra el dispositivo; cambios posteriores borran todos los dispositivos activos (incluido el actual, supuesto provisorio P-51)
   - `PATCH /perfil`: borrar dispositivos de confianza cuando cambia el email
-- [ ] Integrar en flujo de login frontend: tras `POST /login` 200 con `requiere_2fa=true`, navegar a `/login/2fa` (token solo en cookie HttpOnly)
-- [ ] Frontend: nueva pantalla `Verificar2FA.tsx` (input código, botón reenviar con timer 5 min, contador expiración 15 min, mensaje "puede tardar unos minutos", aviso "usa el último código recibido" tras reenvío)
+- [x] Integrar en flujo de login frontend: tras `POST /login` 200 con `requiere_2fa=true`, navegar a `/login/2fa` (token solo en cookie HttpOnly) — **existe en `Login.tsx` (navigate a `/login/2fa` cuando `requiere2fa`)**
+- [x] Frontend: nueva pantalla `Verificar2FA.tsx` (input código, botón reenviar con timer 5 min, contador expiración 15 min, mensaje "puede tardar unos minutos", aviso "usa el último código recibido" tras reenvío) — **existe en `Verificar2FA.tsx`**
 - [x] Tests backend: casos ESC-75 (código válido → dispositivo confianza + sesión autenticada), ESC-76 (código inválido/vencido/intentos agotados/tope hora/bloqueo), reenvío rate-limited, tope códigos/hora, bloqueo temporal, flujo completo login→2FA→autenticado, primer acceso (registra dispositivo al completar cambio contraseña), sin correo (login directo), cambio contraseña/correo posterior (borra dispositivos), envío fallido no cuenta tope, listar dispositivos, revocar dispositivo, CSRF 403 en /login/2fa/*
 - [ ] Tests frontend: renderizado, validación cliente, flujo completo login+2FA, mensaje expiración/reenvío
 - [x] Revisión técnica `revisor-backend` → APROBADO
@@ -70,7 +70,6 @@
 - sistema/frontend/src/pages/index.ts — exportación de `Verificar2FA`
 - sistema/frontend/src/routes/routes.tsx — ruta `GET /login/2fa` (pública)
 - sistema/frontend/src/pages/Verificar2FA.tsx — nueva pantalla verificación
-- sistema/frontend/src/hooks/useAuth.ts — gestionar estado `requiere_2fa`, paso intermedio (token solo en cookie HttpOnly)
 - sistema/frontend/src/services/api.ts — llamadas a endpoints 2FA
 - sistema/frontend/src/components/ui/ — reutilizar Input, Button, Alert, Timer
 
@@ -90,13 +89,18 @@
 | **P-44** | Alcance del 2FA por rol: ¿solo Paciente o todos los roles? | **2FA para todos los roles con login real** (Médico tratante, Paciente, Administrativo, Bioinformático, Transportista, Gerente médico) — Confirmado por el PO (verbal, 2026-12-02) | Análisis §2.9, §3, zona 24; D-22; esta feature t-3-12-5 |
 | **P-45** | Pacientes sin correo (caso gris 24): ¿saltar 2FA y login directo? | **Todo Usuario sin correo entra por login normal (200) con logger.warning que menciona check_usuarios_sin_correo**; caso gris 24 pendiente del PO — supuesto provisorio | Análisis zona 24; P-29; LEL S04 Firme vs `Persona.correo` nullable (models.py:12); modelo no registra quién dio de alta al Paciente (C11) |
 | **P-46** | Vigencia del dispositivo de confianza | **30 días deslizante** (renueva en login exitoso con 2FA válido); configurable `SEGUNDO_FACTOR_VIGENCIA_DIAS` | Equilibrio usabilidad/seguridad; práctica común |
-| **P-47** | Parámetros del código: longitud, expiración, límite intentos, límite reenvíos, tope códigos/hora, bloqueo temporal | **6 dígitos (constante); 15 min expiración (API asincrónica ≥1 min); 5 intentos válidos (constante); 1 reenvío/5 min, máx 3 reenvíos por intento (constantes); tope 10 códigos/hora por usuario (`SEGUNDO_FACTOR_TOPE_HORA`); bloqueo 15 min tras agotar intentos o tope hora (`SEGUNDO_FACTOR_BLOQUEO_MIN`)** | API notificaciones asincrónica (cola compartida); mitiga replay/fuerza bruta; evita spam |
-| **P-48** | Primer acceso Paciente (ESC-05): ¿cuándo registrar dispositivo? | **Registrar dispositivo al completar el cambio de contraseña inicial (ESC-05)**, no al hacer login con la contraseña inicial. ESC-05 **no borra** el dispositivo; cambio posterior de contraseña o correo **sí borra** todos los dispositivos | ESC-05 obliga cambio contraseña; 2FA es capa adicional; no penalizar primer acceso; rotación credenciales = revocar confianza. Se distingue usando `debe_cambiar_contrasena` (confirmado: nombre real en modelo Usuario) |
+| **P-47** | Parámetros del código: longitud, expiración, límite intentos, límite reenvíos, tope códigos/hora, bloqueo temporal | **6 dígitos (constante); 15 min expiración (API asincrónica ≥1 min); 5 intentos válidos (constante); 1 reenvío/5 min, máx 3 reenvíos por intento (constantes); tope 10 códigos/hora por usuario (`SEGUNDO_FACTOR_TOPE_HORA`); bloqueo 15 min tras agotar intentos o tope hora (`SEGUNDO_FACTOR_BLOQUEO_MIN`). Regla A: el primer reenvío también espera el intervalo desde `fecha_creacion` (no es inmediato).** | API notificaciones asincrónica (cola compartida); mitiga replay/fuerza bruta; evita spam |
+| **P-48** | Primer acceso Paciente (ESC-05): ¿cuándo registrar dispositivo? | **Registrar dispositivo al validar el código en `/login/2fa/validar` y al completar el cambio de contraseña inicial (ESC-05)**, no al hacer login con la contraseña inicial. El primer acceso con dispositivo nuevo va al flujo 2FA (requiere_2fa=true); el dispositivo se registra al completar el 2FA o al completar ESC-05. ESC-05 **no borra** el dispositivo; cambio posterior de contraseña o correo **sí borra** todos los dispositivos | ESC-05 obliga cambio contraseña; 2FA es capa adicional; no penalizar primer acceso; rotación credenciales = revocar confianza. Se distingue usando `debe_cambiar_contrasena` (confirmado: nombre real en modelo Usuario) |
 | **P-49** | Comportamiento ante caída del servicio de notificaciones | **Falla cerrado (503)** sin iniciar sesión. El único interruptor de emergencia es `SEGUNDO_FACTOR_HABILITADO=False` (decisión del operador, no automática) | Servicio de otro grupo (Gmail compartido); no hay fallback automático; apagar 2FA es decisión operativa |
+| **P-53** | Campos nuevos en respuesta 2FA: tiempos restantes para contadores del frontend | **Supuesto provisional (A definir con PO):** `expira_en_segundos` y `reenvio_en_segundos` se agregan a `Requiere2FAOut` y `Codigo2FAOut` (`usuarios/schemas.py:78-79,90-91`). Sirven para que el frontend muestre el contador de expiración del código (15 min) y el contador hasta el próximo reenvío permitido (intervalo de reenvío). Se devuelven en `POST /login` y `POST /login/2fa/reenviar`. | t-3-12-5; plan de feature `segundo-factor-dispositivo-nuevo.md`; `usuarios/schemas.py`, `usuarios/controller.py` (registro 2026-12-02) |
 
-P-50, P-51 y P-52 están registrados en DECISIONES.md y ese archivo prevalece ante cualquier diferencia.
+P-50, P-51, P-52 y P-53 están registrados en DECISIONES.md y ese archivo prevalece ante cualquier diferencia.
 
 > **Nota:** Estas son decisiones del PO pendientes. Los supuestos provisorios arriba permiten avanzar con el plan técnico; el PO debe confirmar/modificar cada una. Los pasos de ESC-75/76 y decisiones PO **no bloquean** la implementación con los supuestos provisorios.
+
+> **Nota (comportamiento al recargar la pantalla de código):** recargar `/login/2fa` reinicia el login. Al recargar, el estado de React se pierde y `me()` no tiene sesión Django válida (solo existe la cookie `dispositivo_token` sin `auth_login`), por lo que el usuario vuelve a la pantalla de login para ingresar usuario y contraseña nuevamente.
+
+> **Nota (combinación expiración menor que intervalo de reenvío):** `SEGUNDO_FACTOR_CODIGO_EXPIRACION_MIN` debe ser mayor que `SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN`. Si la expiración del código es menor que el intervalo de reenvío, el código puede vencer antes de que esté disponible el siguiente reenvío, dejando al usuario sin poder validar ni reenviar (obligado a reiniciar el login). **No existe chequeo de arranque que valide esta relación** (ver `usuarios/checks.py`, solo E001/E002/E003); registrar como mejora pendiente, no se asume validación automática.
 
 ### Detalles de implementación (criterios técnicos derivados, no decisiones del PO)
 
@@ -175,7 +179,7 @@ POST /login (credenciales)
                                 └─ POST /login/2fa/reenviar (cookie)
                                      ├─ Intento2FA no existe / vencido / usado → 400 "Sesión 2FA inválida o expirada"
                                      ├─ Bloqueado → 403 "Acceso bloqueado temporalmente"
-                                     ├─ **Primer reenvío: inmediato (sin espera de 5 min)**
+                                     ├─ **Primer reenvío: espera el intervalo desde fecha_creacion (regla A, no es inmediato)**
                                      ├─ Reenvío posterior: rate limit 5 min (ultimo_reenvio) / máx 3 reenvíos (reenvios >= 3) → 400 "Reenvío no disponible"
                                      ├─ **Intento vencido: se puede reenviar si está dentro de ventana de 60 min desde su creación**
                                      ├─ Tope códigos/hora → 429
@@ -208,7 +212,7 @@ POST /login (credenciales)
 - **Esquemas de error:** `config/errores.py` (CT-O1) — distinción 400/422/403/404/503 consistente.
 - **Autenticación Ninja `django_auth` + CSRF** (`usuarios/controller.py` líneas 44–52, 55–58): patrón probado en login/logout/registro.
 - **`usuarios.services.requiere_rol`** (líneas 13–16): control de acceso por rol reutilizable.
-- **Frontend `useAuth` hook** (`frontend/src/hooks/useAuth.ts`): manejo de sesión, login, logout, `me()` — extender con estado `requiere_2fa`.
+- **Frontend `useAuth` hook** (`frontend/src/hooks/useAuth.tsx`): manejo de sesión, login, logout, `me()` — extender con estado `requiere_2fa`.
 - **Componentes UI** (`frontend/src/components/ui/`): `Input`, `PasswordInput`, `Button`, `Alert`, `Timer` — design system consistente.
 
 ### Riesgos identificados
