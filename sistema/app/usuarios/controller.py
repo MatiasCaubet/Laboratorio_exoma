@@ -118,7 +118,17 @@ def login(request, payload: schemas.LoginIn):
         return 503, {"detail": "Error enviando código 2FA"}
 
     # Setea cookie HttpOnly con token de dispositivo (SIN auth_login)
-    response_data = schemas.Requiere2FAOut(requiere_2fa=True)
+    ahora = timezone.now()
+    expira_en_segundos = services._segundos_restantes(intento.expiracion, ahora)
+    reenvio_en_segundos = services._segundos_restantes(
+        (intento.ultimo_reenvio or intento.fecha_creacion) + timedelta(minutes=services._reenvio_intervalo_min()),
+        ahora,
+    )
+    response_data = schemas.Requiere2FAOut(
+        requiere_2fa=True,
+        expira_en_segundos=expira_en_segundos,
+        reenvio_en_segundos=reenvio_en_segundos,
+    )
     # Usar HttpResponse para poder setear cookie
     from django.http import HttpResponse
     response = HttpResponse(
@@ -249,8 +259,19 @@ def reenviar_codigo_2fa(request, payload: schemas.ReenviarCodigoIn):
         
         # Persistir cambios del intento
         intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
-        
-        return 200, schemas.Codigo2FAOut(exito=True, mensaje="Código reenviado")
+
+        ahora = timezone.now()
+        expira_en_segundos = services._segundos_restantes(intento_reenv.expiracion, ahora)
+        reenvio_en_segundos = services._segundos_restantes(
+            (intento_reenv.ultimo_reenvio or intento_reenv.fecha_creacion) + timedelta(minutes=services._reenvio_intervalo_min()),
+            ahora,
+        )
+        return 200, schemas.Codigo2FAOut(
+            exito=True,
+            mensaje="Código reenviado",
+            expira_en_segundos=expira_en_segundos,
+            reenvio_en_segundos=reenvio_en_segundos,
+        )
     
     # Mapear códigos de error a HTTP status
     if codigo_error in (services.CodigoError2FA.REENVIO_NO_DISPONIBLE,

@@ -75,6 +75,8 @@ class Codigo2FAOut(Schema):
     """Respuesta de validación 2FA."""
     exito: bool
     mensaje: str
+    expira_en_segundos: Optional[int] = None
+    reenvio_en_segundos: Optional[int] = None
 
 
 class ReenviarCodigoIn(Schema):
@@ -85,6 +87,8 @@ class ReenviarCodigoIn(Schema):
 class Requiere2FAOut(Schema):
     """Respuesta de login cuando se requiere 2FA."""
     requiere_2fa: bool
+    expira_en_segundos: Optional[int] = None
+    reenvio_en_segundos: Optional[int] = None
 
 
 class DispositivoConfianzaOut(Schema):

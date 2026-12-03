@@ -13,6 +13,7 @@ from estudios.models import Estudio
 from gestion_economica.models import ObraSocial
 import hashlib
 import hmac
+import math
 import secrets
 from django.conf import settings
 
@@ -339,6 +340,11 @@ def _bloqueo_min() -> int:
     return _obtener_config_2fa('SEGUNDO_FACTOR_BLOQUEO_MIN', 15)
 
 
+def _segundos_restantes(futuro, ahora) -> int:
+    """Segundos enteros entre `ahora` y `futuro`, mínimo 0, redondeado hacia arriba."""
+    return max(0, int(math.ceil((futuro - ahora).total_seconds())))
+
+
 @transaction.atomic
 def _marcar_intentos_anteriores_usados(usuario: Usuario, token_hash: str) -> None:
     """Marca usado=True los Intento2FA previos sin usar del mismo (usuario, token_hash)."""
@@ -541,8 +547,9 @@ def reenviar_codigo_2fa(usuario: Usuario, token_hash: str) -> tuple[bool, Codigo
         minutos = int((intento.bloqueado_hasta - ahora).total_seconds() / 60) + 1
         return False, CodigoError2FA.BLOQUEO_TEMPORAL, f"Acceso bloqueado temporalmente, intente en {minutos} minutos", intento, None
 
-    # Rate limit reenvío: 5 min SOLO si ya hubo un ultimo_reenvio (primer reenvío permitido inmediato)
-    if intento.ultimo_reenvio and intento.ultimo_reenvio > ahora - timedelta(minutes=_reenvio_intervalo_min()):
+    # Rate limit reenvío: intervalo desde ultimo_reenvio, o desde fecha_creacion si no hubo reenvíos (regla A: el primer reenvío ya no es inmediato).
+    referencia_reenvio = intento.ultimo_reenvio or intento.fecha_creacion
+    if referencia_reenvio > ahora - timedelta(minutes=_reenvio_intervalo_min()):
         return False, CodigoError2FA.REENVIO_NO_DISPONIBLE, "Reenvío no disponible, espere unos minutos", intento, None
 
     # Máx 3 reenvíos por intento original
