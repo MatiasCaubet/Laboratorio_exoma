@@ -1016,6 +1016,23 @@ class SegundoFactorTests(TestCase):
         intento.refresh_from_db()
         self.assertIsNotNone(intento.bloqueado_hasta)
 
+    def test_validar_codigo_2fa_bloqueo_despues_codigo_correcto(self):
+        """Tras bloqueo por 5 errores, un código correcto devuelve BLOQUEO_TEMPORAL."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        # 5 intentos fallidos -> bloqueo (INTENTOS_AGOTADOS + bloqueado_hasta)
+        for _ in range(5):
+            ok, codigo_error, msg, _ = validar_codigo_2fa(self.usuario, token_hash, "000000")
+            self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.INTENTOS_AGOTADOS)
+        intento.refresh_from_db()
+        self.assertIsNotNone(intento.bloqueado_hasta)
+        # Código correcto tras bloqueo: BLOQUEO_TEMPORAL (sin validar HMAC)
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.BLOQUEO_TEMPORAL)
+        self.assertIn("bloqueado", msg.lower())
+
     def test_validar_codigo_2fa_vencido(self):
         """Intento vencido retorna mensaje para volver a iniciar sesión."""
         from django.utils import timezone
