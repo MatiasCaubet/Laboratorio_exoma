@@ -144,15 +144,16 @@ Frontend:
 
 ## Checklist de pasos (commits chicos)
 
-1. **Commit 1 — Modelo `Solicitud` y schemas:** agregar modelo `Solicitud` (con migración 0008 en su propio commit) y schemas `SolicitudOut`, `CrearSolicitudIn`, `ReclamoIn`, `AutorizarSolicitudIn`, `RechazarSolicitudIn`.
-2. **Commit 2 — Servicio `crear_solicitud` + endpoint `POST /solicitudes`:** PACIENTE crea solicitud, valida pertenencia y unicidad de pendiente.
-3. **Commit 3 — Servicio `desistir_solicitud` + endpoint `POST /solicitudes/{id}/desistir`:** cierre local, sin llamada externa.
-4. **Commit 4 — Servicios `autorizar_solicitud` y `rechazar_solicitud` + endpoints `POST /solicitudes/{id}/autorizar` y `POST /solicitudes/{id}/rechazar`:** ADMINISTRATIVO, invoca URLs de simulación vía adaptador obras_sociales, guarda porcentaje de cobertura / motivo, delega en `registrar_decision_autorizacion` para escribir `Autorizacion`/`RegistroFinanciero`/`estudio.id_obra_social`/`modalidad_economica`. Test de `habilitacion_vigente` (D-28).
-5. **Commit 5 — Servicio `presentar_demanda` + endpoint `POST /solicitudes/{id}/demanda`:** ADMINISTRATIVO, PDF hasta 5 MB, solo si rechazada.
-6. **Commit 6 — Endpoint `GET /solicitudes/estudio/{id}`:** consulta por referencia_externa.
-7. **Commit 7 — Adaptador `obras_sociales`:** agregar `crear_solicitud`, `consultar_urls_simulacion`, `autorizar_solicitud`, `rechazar_solicitud`, `desistir_solicitud`, `presentar_demanda_con_pdf` (stub y cliente HTTP), actualizar comentario de `protocolo.py`.
-8. **Commit 8 — Frontend:** tipos, servicios, hooks, pantallas `SolicitudObraSocial.tsx` y `ReclamoObraSocial.tsx`, conexión en `Paciente_Presupuesto.tsx` y `Presupuestos.tsx` (admin).
-9. **Commit 9 — Tests y verificación:** tests backend, build/lint/typecheck frontend, recorrido manual contra SQLite.
+1. **Commit 1 — Modelo `Solicitud` y schemas:** agregar modelo `Solicitud` en `models.py` (sin migración todavía) y schemas `SolicitudOut`, `CrearSolicitudIn`, `ReclamoIn`, `AutorizarSolicitudIn`, `RechazarSolicitudIn`.
+2. **Commit 2 — Migración 0008:** generar y commitear la migración de la tabla `solicitud` (0008), separada del modelo y los schemas.
+3. **Commit 3 — Adaptador `obras_sociales`:** agregar `crear_solicitud`, `consultar_urls_simulacion`, `autorizar_solicitud`, `rechazar_solicitud`, `desistir_solicitud`, `presentar_demanda_con_pdf` a `protocolo.py`, `stub.py` y `cliente_http.py`; actualizar comentario de `protocolo.py`. Va antes de los servicios que lo usan.
+4. **Commit 4 — Servicio `crear_solicitud` + endpoint `POST /solicitudes`:** PACIENTE crea solicitud, valida pertenencia y unicidad de pendiente. Usa `crear_solicitud` del adaptador.
+5. **Commit 5 — Servicio `desistir_solicitud` + endpoint `POST /solicitudes/{id}/desistir`:** cierre local, sin llamada externa.
+6. **Commit 6 — Servicios `autorizar_solicitud` y `rechazar_solicitud` + endpoints `POST /solicitudes/{id}/autorizar` y `POST /solicitudes/{id}/rechazar`:** ADMINISTRATIVO. Validar primero (estado `pendiente`, no `desistida` — ver P-56), después invocar URL de simulación vía adaptador, y luego todas las escrituras locales (`Solicitud`, `Autorizacion`, `RegistroFinanciero`, `estudio`) en una sola transacción. Si la llamada externa falla, no se modifica nada local y se devuelve error claro; si la escritura local falla, no queda la solicitud marcada como resuelta. Delegar en `registrar_decision_autorizacion` para escribir `Autorizacion`/`RegistroFinanciero`/`estudio.id_obra_social`/`modalidad_economica`. Test de `habilitacion_vigente` (D-28).
+7. **Commit 7 — Servicio `presentar_demanda` + endpoint `POST /solicitudes/{id}/demanda`:** ADMINISTRATIVO, PDF hasta 5 MB, solo si rechazada. Usa `presentar_demanda_con_pdf` del adaptador.
+8. **Commit 8 — Endpoint `GET /solicitudes/estudio/{id}`:** consulta por referencia_externa.
+9. **Commit 9 — Frontend:** tipos, servicios, hooks, pantallas `SolicitudObraSocial.tsx` y `ReclamoObraSocial.tsx`, conexión en `Paciente_Presupuesto.tsx` y `Presupuestos.tsx` (admin).
+10. **Commit 10 — Tests y verificación:** tests backend, build/lint/typecheck frontend, recorrido manual contra SQLite.
 
 ---
 
