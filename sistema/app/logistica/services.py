@@ -185,27 +185,31 @@ def _csv_del_lote(lote) -> str:
     return salida.getvalue()
 
 
-@transaction.atomic
 def solicitar_autorizacion_ministerio(*, id_lote: int, cliente=None):
-    """El sistema genera el CSV, lo envía al Ministerio y asocia el PDF de Autorización (V13; sin actor humano)."""
-    lote = _lote(id_lote, bloquear=True)
+    """Genera y envía el CSV fuera de la transacción y rechequea idempotencia al guardar (V13)."""
+    lote = _lote(id_lote)
     if lote.fecha_autorizacion_ministerio is not None:
-        return lote                       # idempotente: on_commit y el comando de reintento no duplican
+        return lote
     if lote.fecha_listo_envio is None:
         raise TransicionInvalida("El lote todavía no está en condiciones de envío.")
     contenido = _csv_del_lote(lote)
     autorizacion = (cliente or obtener_cliente("ministerio")).solicitar_autorizacion(
         referencia_sample_set=f"SS-{lote.pk:04d}", csv=contenido)
-    lote.archivo_csv.save(f"sample-set-{lote.pk}.csv", ContentFile(contenido.encode("utf-8")), save=False)
-    lote.pdf_autorizacion_ministerio.save(f"autorizacion-sample-set-{lote.pk}.pdf",
-                                          ContentFile(autorizacion.pdf), save=False)
     try:
-        lote.fecha_autorizacion_ministerio = timezone.now()
-        lote.save(update_fields=["archivo_csv", "pdf_autorizacion_ministerio", "fecha_autorizacion_ministerio",
-                                 "fecha_actualizacion"])
+        with transaction.atomic():
+            lote = _lote(id_lote, bloquear=True)
+            if lote.fecha_autorizacion_ministerio is not None:
+                return lote
+            lote.archivo_csv.save(f"sample-set-{lote.pk}.csv", ContentFile(contenido.encode("utf-8")), save=False)
+            lote.pdf_autorizacion_ministerio.save(
+                f"autorizacion-sample-set-{lote.pk}.pdf", ContentFile(autorizacion.pdf), save=False)
+            lote.fecha_autorizacion_ministerio = timezone.now()
+            lote.save(update_fields=["archivo_csv", "pdf_autorizacion_ministerio", "fecha_autorizacion_ministerio",
+                                     "fecha_actualizacion"])
     except Exception:
         lote.archivo_csv.delete(save=False)
         lote.pdf_autorizacion_ministerio.delete(save=False)
+        logger.error("La autorización de un lote quedó emitida pero no pudo registrarse localmente (id %s).", id_lote)
         raise
     return lote
 
@@ -276,11 +280,10 @@ def _validar_url_de_estado(url: str) -> None:
         raise IntegracionRechazada("FedEx devolvió una URL de estado inválida.", servicio="FedEx")
 
 
-@transaction.atomic
 def programar_retiro(*, actor, id_lote: int, fecha_hora: datetime, lugar: str, cliente=None):
-    """ESC-21 / V14 / D-24: lote sellado, día y hora de 9 a 18 y lugar; FedEx devuelve id y URL de estado."""
+    """ESC-21 / D-24: valida antes de llamar a FedEx y persiste con un segundo control de unicidad."""
     requiere_rol(actor, ADMINISTRATIVO)
-    lote = _lote(id_lote, bloquear=True)
+    lote = _lote(id_lote)
     if not lote.sellado:
         raise TransicionInvalida("Solo se programa el retiro de un Sample set sellado.")
     if lote.id_retiro_fedex:
@@ -290,40 +293,54 @@ def programar_retiro(*, actor, id_lote: int, fecha_hora: datetime, lugar: str, c
         raise DatosInvalidos("Indicá el lugar del retiro.")
     _validar_franja(fecha_hora)
     retiro = (cliente or obtener_cliente("fedex")).programar_retiro(lugar=lugar, fecha_programada=fecha_hora)
-    _validar_url_de_estado(retiro.url_seguimiento)
-    lote.id_retiro_fedex = retiro.id
-    lote.url_retiro_fedex = retiro.url_seguimiento
-    lote.fecha_hora_retiro_fedex = retiro.fecha_programada
-    lote.retiro_fedex_simulado = retiro.simulado          # skill §11: la marca llega al frontend
-    lote.save(update_fields=["id_retiro_fedex", "url_retiro_fedex", "fecha_hora_retiro_fedex",
-                             "retiro_fedex_simulado", "fecha_actualizacion"])
+    try:
+        _validar_url_de_estado(retiro.url_seguimiento)
+        with transaction.atomic():
+            lote = _lote(id_lote, bloquear=True)
+            if lote.id_retiro_fedex:
+                logger.error("Se creó un retiro externo mientras otro se registraba para el mismo lote (id %s).", id_lote)
+                raise TransicionInvalida("El lote ya tiene un retiro programado.")
+            lote.id_retiro_fedex = retiro.id
+            lote.url_retiro_fedex = retiro.url_seguimiento
+            lote.fecha_hora_retiro_fedex = retiro.fecha_programada
+            lote.retiro_fedex_simulado = retiro.simulado
+            lote.save(update_fields=["id_retiro_fedex", "url_retiro_fedex", "fecha_hora_retiro_fedex",
+                                     "retiro_fedex_simulado", "fecha_actualizacion"])
+    except Exception:
+        logger.error("El retiro externo %s requiere revisión porque no pudo registrarse localmente (lote %s).",
+                     getattr(retiro, "id", "desconocido"), id_lote)
+        raise
     return _lote_para_salida(lote.pk)
 
 
-@transaction.atomic
 def actualizar_retiro_fedex(*, id_lote: int, cliente=None) -> str:
-    """D-24 / ESC-22: con estado RETIRADO, lote, Muestras y Estudios pasan a «En viaje a la Facility de
-    secuenciación». CT: RETIRADO indica que se alcanzó la fecha, no confirma el retiro físico."""
-    lote = _lote(id_lote, bloquear=True)
+    """Consulta FedEx fuera de la transacción y aplica la transición solo si sigue pendiente (D-24)."""
+    lote = _lote(id_lote)
     if not lote.id_retiro_fedex or lote.localizacion == EN_VIAJE:
         return lote.localizacion
     estado = (cliente or obtener_cliente("fedex")).consultar_estado(lote.id_retiro_fedex)
     if estado.estado != ESTADO_RETIRADO:
         return estado.estado
-    estudios = set()
-    for muestra in queries.muestras_de_lote(lote):
-        _transicionar_muestra(id_muestra=muestra.pk, estado_esperado=Muestra.EstadoLogistico.RECIBIDA, destino=EN_VIAJE)
-        estudios.add(muestra.id_turno.id_estudio_id)
-    for id_estudio in sorted(estudios):
-        estudio = estudios_services.obtener_estudio(id_estudio)
-        if estudio.estado == EstadoEstudio.LISTO_PARA_RETIRAR:
-            estudios_services._transicionar_estudio(id_estudio=id_estudio, estado_esperado=EstadoEstudio.LISTO_PARA_RETIRAR,
-                                                    destino=EstadoEstudio.EN_VIAJE)
-        elif estudio.estado != EstadoEstudio.EN_VIAJE:
-            logger.warning("Estudio %s en estado inesperado al retirar el lote %s.", id_estudio, lote.pk)
-    lote.localizacion = EN_VIAJE
-    lote.save(update_fields=["localizacion", "fecha_actualizacion"])
-    _registrar_estado_lote(lote)
+    with transaction.atomic():
+        lote = _lote(id_lote, bloquear=True)
+        if not lote.id_retiro_fedex or lote.localizacion == EN_VIAJE:
+            return lote.localizacion
+        estudios = set()
+        for muestra in queries.muestras_de_lote(lote):
+            _transicionar_muestra(id_muestra=muestra.pk, estado_esperado=Muestra.EstadoLogistico.RECIBIDA,
+                                  destino=EN_VIAJE)
+            estudios.add(muestra.id_turno.id_estudio_id)
+        for id_estudio in sorted(estudios):
+            estudio = estudios_services.obtener_estudio(id_estudio)
+            if estudio.estado == EstadoEstudio.LISTO_PARA_RETIRAR:
+                estudios_services._transicionar_estudio(
+                    id_estudio=id_estudio, estado_esperado=EstadoEstudio.LISTO_PARA_RETIRAR,
+                    destino=EstadoEstudio.EN_VIAJE)
+            elif estudio.estado != EstadoEstudio.EN_VIAJE:
+                logger.warning("Estudio %s en estado inesperado al retirar el lote %s.", id_estudio, lote.pk)
+        lote.localizacion = EN_VIAJE
+        lote.save(update_fields=["localizacion", "fecha_actualizacion"])
+        _registrar_estado_lote(lote)
     return estado.estado
 
 

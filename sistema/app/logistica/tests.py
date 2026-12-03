@@ -5,6 +5,7 @@ Los tests de concurrencia real (CT-04/CT-05) requieren PostgreSQL y se omiten en
 """
 import os
 import shutil
+from contextlib import contextmanager
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
@@ -27,7 +28,7 @@ from config.factories import estudio as crear_estudio, usuario
 from estudios.estados import EstadoEstudio
 from estudios.models import Investiga, Patologia
 from extracciones.models import CentroDeExtraccion, Muestra, Provincia, Turno
-from integraciones.fedex.protocolo import RetiroProgramado
+from integraciones.fedex.protocolo import EstadoRetiro, RetiroProgramado
 from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE, TRANSPORTISTA
 
 from . import queries, services
@@ -283,6 +284,74 @@ class EnvioTests(BaseLogistica):
                                              lugar="LP")
         self.assertTrue(devuelto.retiro_fedex_simulado)
         self.assertEqual(devuelto.cantidad, 10)
+
+    def test_fedex_se_llama_fuera_de_la_transaccion_local(self):
+        lote = self.lote_autorizado()
+        services.registrar_sellado(actor=self.admin, id_lote=lote.pk)
+        estado = {"activa": False, "externa_durante_atomic": None}
+
+        @contextmanager
+        def atomic_simulada():
+            estado["activa"] = True
+            try:
+                yield
+            finally:
+                estado["activa"] = False
+
+        cliente = mock.Mock()
+        cliente.programar_retiro.side_effect = lambda **kwargs: (
+            estado.__setitem__("externa_durante_atomic", estado["activa"])
+            or RetiroProgramado(id="R-1", lugar="LP", fecha_programada=self.retiro_valido(),
+                                url_seguimiento="https://fedex.example/R-1")
+        )
+        with mock.patch("logistica.services.transaction.atomic", side_effect=lambda: atomic_simulada()):
+            services.programar_retiro(actor=self.admin, id_lote=lote.pk, fecha_hora=self.retiro_valido(),
+                                      lugar="LP", cliente=cliente)
+        self.assertFalse(estado["externa_durante_atomic"])
+
+    def test_actualizar_retiro_consulta_estado_fuera_de_la_transaccion_local(self):
+        lote = self.lote_autorizado()
+        services.registrar_sellado(actor=self.admin, id_lote=lote.pk)
+        services.programar_retiro(actor=self.admin, id_lote=lote.pk, fecha_hora=self.retiro_valido(), lugar="LP")
+        estado = {"activa": False, "externa_durante_atomic": None}
+
+        @contextmanager
+        def atomic_simulada():
+            estado["activa"] = True
+            try:
+                yield
+            finally:
+                estado["activa"] = False
+
+        cliente = mock.Mock()
+        cliente.consultar_estado.side_effect = lambda id_retiro: (
+            estado.__setitem__("externa_durante_atomic", estado["activa"])
+            or EstadoRetiro(id=id_retiro, estado="RETIRADO", fecha_programada=self.retiro_valido())
+        )
+        with mock.patch("logistica.services.transaction.atomic", side_effect=lambda: atomic_simulada()):
+            services.actualizar_retiro_fedex(id_lote=lote.pk, cliente=cliente)
+        self.assertFalse(estado["externa_durante_atomic"])
+
+    def test_ministerio_se_llama_fuera_de_la_transaccion_local(self):
+        lote = self.lote_autorizado()
+        estado = {"activa": False, "externa_durante_atomic": None}
+
+        @contextmanager
+        def atomic_simulada():
+            estado["activa"] = True
+            try:
+                yield
+            finally:
+                estado["activa"] = False
+
+        cliente = mock.Mock()
+        cliente.solicitar_autorizacion.side_effect = lambda **kwargs: (
+            estado.__setitem__("externa_durante_atomic", estado["activa"])
+            or mock.Mock(pdf=b"PDF")
+        )
+        with mock.patch("logistica.services.transaction.atomic", side_effect=lambda: atomic_simulada()):
+            services.solicitar_autorizacion_ministerio(id_lote=lote.pk, cliente=cliente)
+        self.assertFalse(estado["externa_durante_atomic"])
 
     def test_d24_url_de_estado_no_https_es_error_de_integracion(self):
         lote = self.lote_autorizado()

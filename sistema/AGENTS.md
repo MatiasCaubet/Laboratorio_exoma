@@ -23,7 +23,7 @@ sistema/
 │   ├── AGENTS.md, CLAUDE.md                           # documento hijo técnico (§10) y su puntero
 │   ├── docs/integraciones/snomed/                     # Contrato e instructivo de la API SNOMED externa, D-09. Código en tag archivo-api-snomed
 │   └── docs/guias/, plans/                            # guías y planes del backend. Skills en .claude/skills/
-├── frontend/                                          # React + Vite (decisión del 2026-11-07); sin inicializar
+├── frontend/                                          # React + Vite + TypeScript, inicializado con páginas, componentes y servicios
 └── historial/                                         # versiones anteriores de documentos operativos y WBS
 ```
 
