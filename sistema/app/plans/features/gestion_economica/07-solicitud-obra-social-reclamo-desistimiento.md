@@ -111,7 +111,7 @@ Actualmente solo expone `listar_obras_sociales` (`protocolo.py`, `stub.py`, `cli
 
 | Operación | Endpoint simulado | Detalle |
 |-----------|-------------------|---------|
-| `crear_solicitud(obra_social, numero_afiliado, referencia_externa)` | `POST /solicitudes` | Crea solicitud en el módulo; devuelve id de solicitud externa y URLs de simulación (autorizar/rechazar). Las URLs se toman de esta respuesta; no hay endpoint separado para consultarlas (ver API Grupo 9). |
+| `crear_solicitud(obra_social_id, paciente_nombre, fecha, referencia_externa)` | `POST /solicitudes` | Crea solicitud en el módulo; devuelve id de solicitud externa y URLs de simulación (autorizar/rechazar). `numero_afiliado` NO se envía a la API: se guarda solo en `Solicitud.numero_afiliado` del core. Las URLs se toman de esta respuesta; no hay endpoint separado para consultarlas (ver API Grupo 9). |
 | `autorizar_solicitud(url_autorizar)` | `POST /simulacion/{token}/autorizar` | Invoca la URL de simulación de autorizar devuelta al crear la solicitud; devuelve el porcentaje de cobertura. |
 | `rechazar_solicitud(url_rechazar, motivo)` | `POST /simulacion/{token}/rechazar` | Invoca la URL de simulación de rechazar devuelta al crear la solicitud, con el motivo. |
 | `presentar_demanda_con_pdf(id_solicitud, pdf)` | `POST /solicitudes/{id}/demanda` | Administrativo presenta el reclamo con PDF (hasta 5 MB). |
