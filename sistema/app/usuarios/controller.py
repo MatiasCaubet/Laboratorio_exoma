@@ -162,10 +162,14 @@ def validar_codigo_2fa(request, payload: schemas.Codigo2FAIn):
     from usuarios.models import Intento2FA
     from django.utils import timezone
     try:
-        intento = Intento2FA.objects.select_for_update().get(
-            token_hash=token_hash,
-            usado=False,
+        intento = (
+            Intento2FA.objects.select_for_update()
+            .filter(token_hash=token_hash, usado=False)
+            .order_by('-fecha_creacion')
+            .first()
         )
+        if intento is None:
+            raise Intento2FA.DoesNotExist
     except Intento2FA.DoesNotExist:
         return 400, {"detail": "Sesión 2FA inválida o expirada. Vuelva a iniciar sesión."}
     
@@ -219,10 +223,14 @@ def reenviar_codigo_2fa(request, payload: schemas.ReenviarCodigoIn):
     # Buscar el intento para obtener el usuario (no usado, mismo token_hash)
     from usuarios.models import Intento2FA
     try:
-        intento = Intento2FA.objects.select_for_update().get(
-            token_hash=token_hash,
-            usado=False,
+        intento = (
+            Intento2FA.objects.select_for_update()
+            .filter(token_hash=token_hash, usado=False)
+            .order_by('-fecha_creacion')
+            .first()
         )
+        if intento is None:
+            raise Intento2FA.DoesNotExist
     except Intento2FA.DoesNotExist:
         return 400, {"detail": "Sesión 2FA inválida o expirada. Vuelva a iniciar sesión."}
     
