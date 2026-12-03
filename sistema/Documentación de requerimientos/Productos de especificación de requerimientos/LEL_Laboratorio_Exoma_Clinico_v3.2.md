@@ -681,20 +681,21 @@ Trazabilidad: [F3: seg. 124, 126] [F4: §§5-6]
 
 ### S21 Módulo de obras sociales
 
-Tipo: Sujeto | Estado de consolidación: Firme como consulta; liquidación parcial pendiente
+Tipo: Sujeto | Estado de consolidación: Propuesto (pendiente de confirmación específica del PO en D-31 a D-37; depende de P-54, P-55 y P-56)
 
 **Noción**
 
-Servicio externo que informa las Obras sociales y sus porcentajes de cobertura. La consulta de su información no sustituye la autorización telefónica registrada por el Administrativo del laboratorio central.
-
+Servicio externo que informa las Obras sociales y sus porcentajes de cobertura, expone URLs de simulación para autorizar o rechazar una solicitud, y recibe la presentación de demandas de reclamo en PDF. El Paciente crea la solicitud de cobertura (obra social + número de afiliado, referencia_externa = id del Estudio); el Administrativo del laboratorio central registra la decisión Autorizada o Rechazada (el rechazo lleva motivo) y presenta el reclamo con PDF (hasta 5 MB) ante la Obra social. El % de cobertura informado por el módulo se aplica al cobro: primero el % de la obra social sobre el importe, y sobre el resto se aplica el cupón (D-36).
 
 **Impactos**
 
 - I1. Módulo de obras sociales informa las Obras sociales disponibles.
 - I2. Módulo de obras sociales informa los porcentajes de cobertura de las Obras sociales.
-Pendiente: P-06: La aplicación de una cobertura parcial al pago y al turno continúa sin definición.
+- I3. Módulo de obras sociales expone URLs de simulación (autorizar/rechazar) para cada solicitud creada por el Paciente.
+- I4. Módulo de obras sociales recibe la presentación de la demanda de reclamo con PDF (hasta 5 MB) por parte del Administrativo del laboratorio central.
+- I5. El % de cobertura informado se aplica al cobro según D-36: primero % de obra social, luego cupón sobre el resto.
 
-Trazabilidad: [F3: seg. 022, 045, 078]
+Trazabilidad: [F3: seg. 022, 045, 078] [D-20, D-25, D-31, D-36]
 
 
 ### S22 API de patologías a partir de síntomas
