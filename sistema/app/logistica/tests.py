@@ -29,6 +29,7 @@ from estudios.estados import EstadoEstudio
 from estudios.models import Investiga, Patologia
 from extracciones.models import CentroDeExtraccion, Muestra, Provincia, Turno
 from integraciones.fedex.protocolo import EstadoRetiro, RetiroProgramado
+from integraciones.simuladores import AutorizacionMinisterio
 from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE, TRANSPORTISTA
 
 from . import queries, services
@@ -214,9 +215,11 @@ class ArmadoTests(BaseLogistica):
         self.assertIsNone(insuficiente.id_sample_set_id)
         self.assertEqual(SampleSet.objects.get().muestras.count(), 2)
 
-    def test_falla_del_ministerio_reintento_e_idempotencia(self):
+    def test_falla_garantizada_sin_emision_reintenta_y_autoriza(self):
+        # IntegracionRechazada indica que el proveedor rechazó la solicitud: no hay emisión
+        # que preservar, así que se libera la marca y el reintento puede volver a invocar.
         with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion",
-                        side_effect=IntegracionNoDisponible("caído")):
+                        side_effect=IntegracionRechazada("rechazado", servicio="ministerio")):
             self.traer(self.t1, self.centro1, [self.muestra() for _ in range(10)])
         lote = SampleSet.objects.get()
         self.assertIsNotNone(lote.fecha_listo_envio)
@@ -230,6 +233,63 @@ class ArmadoTests(BaseLogistica):
         cliente.solicitar_autorizacion.assert_not_called()
         lote.refresh_from_db()
         self.assertEqual(lote.fecha_autorizacion_ministerio, primera)
+
+    def test_timeout_no_reenvia_ciego(self):
+        # Timeout / red / 5xx dejan el resultado incierto: se conserva la marca y no se reenvía.
+        with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion",
+                        side_effect=IntegracionNoDisponible("timeout")):
+            self.traer(self.t1, self.centro1, [self.muestra() for _ in range(10)])
+        lote = SampleSet.objects.get()
+        self.assertIsNotNone(lote.fecha_listo_envio)
+        self.assertIsNone(lote.fecha_autorizacion_ministerio)
+        self.assertTrue(lote.archivo_csv)
+        # Limpiar la marca para probar que una nueva emisión no se dispara ante falla incierta.
+        SampleSet.objects.filter(pk=lote.pk).update(archivo_csv=None)
+        cliente = mock.Mock()
+        cliente.solicitar_autorizacion.side_effect = IntegracionNoDisponible("timeout")
+        with self.assertLogs("logistica", level="WARNING") as logs:
+            with self.assertRaises(IntegracionNoDisponible):
+                services.solicitar_autorizacion_ministerio(id_lote=lote.pk, cliente=cliente)
+        self.assertIn("incierta", "\n".join(logs.output))
+        cliente.solicitar_autorizacion.assert_called_once()
+        # Un segundo intento no reenvía: encuentra la marca y concilia sin PDF.
+        cliente2 = mock.Mock()
+        services.solicitar_autorizacion_ministerio(id_lote=lote.pk, cliente=cliente2)
+        cliente2.solicitar_autorizacion.assert_not_called()
+        lote_db = SampleSet.objects.get(pk=lote.pk)
+        self.assertTrue(lote_db.archivo_csv)
+
+    def test_exito_ministerio_y_falla_local_no_reenvia_al_conciliar(self):
+        # Lote limpio, listo para envío, sin CSV ni autorización.
+        with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion",
+                        side_effect=IntegracionNoDisponible("caído")):
+            self.traer(self.t1, self.centro1, [self.muestra() for _ in range(10)])
+        lote = SampleSet.objects.get()
+        self.assertIsNotNone(lote.fecha_listo_envio)
+        SampleSet.objects.filter(pk=lote.pk).update(archivo_csv=None, fecha_autorizacion_ministerio=None)
+        cliente = mock.Mock()
+        emitida = {"valor": False}
+        guardar = SampleSet.save
+
+        def fallar_guardado_tras_emision(instancia, *args, **kwargs):
+            if emitida["valor"]:
+                raise RuntimeError("falla local simulada")
+            return guardar(instancia, *args, **kwargs)
+
+        cliente.solicitar_autorizacion.side_effect = lambda **kwargs: (
+            emitida.__setitem__("valor", True)
+            or AutorizacionMinisterio(referencia_sample_set=f"SS-{lote.pk:04d}", pdf=b"%PDF-autorizacion"))
+        with mock.patch.object(SampleSet, "save", new=fallar_guardado_tras_emision):
+            with self.assertLogs("logistica", level="ERROR") as logs:
+                with self.assertRaisesRegex(RuntimeError, "falla local simulada"):
+                    services.solicitar_autorizacion_ministerio(id_lote=lote.pk, cliente=cliente)
+        self.assertIn(f"SS-{lote.pk:04d}", "\n".join(logs.output))
+        services.solicitar_autorizacion_ministerio(id_lote=lote.pk, cliente=cliente)
+        self.assertEqual(cliente.solicitar_autorizacion.call_count, 1)
+        lote_db = SampleSet.objects.get(pk=lote.pk)
+        self.assertIsNotNone(lote_db.fecha_autorizacion_ministerio)
+        self.assertTrue(lote_db.archivo_csv)
+        self.assertTrue(lote_db.pdf_autorizacion_ministerio)
 
     def test_reintento_no_reevalua_pompe(self):
         with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion",
@@ -592,6 +652,77 @@ class ApiLogisticaTests(BaseLogistica):
                                     {"fecha_hora": fuera, "lugar": "LP"}).status_code, 422)
 
 
+@override_settings(MEDIA_ROOT=MEDIA_TMP)
+class LlegadaConcurrenteTests(TransactionTestCase):
+    """CT-04/05 de la operación completa; requiere bloqueos reales de PostgreSQL."""
+
+    def setUp(self):
+        self.medico = usuario("conc-llegada-medico", MEDICO_TRATANTE)
+        self.t1 = usuario("conc-llegada-t1", TRANSPORTISTA)
+        self.t2 = usuario("conc-llegada-t2", TRANSPORTISTA)
+        self.centro1 = CentroDeExtraccion.objects.create(
+            ubicacion="Centro concurrencia A",
+            id_provincia=Provincia.objects.create(nombre="Provincia concurrencia A", id_usuario=self.t1))
+        self.centro2 = CentroDeExtraccion.objects.create(
+            ubicacion="Centro concurrencia B",
+            id_provincia=Provincia.objects.create(nombre="Provincia concurrencia B", id_usuario=self.t2))
+        self.lote = SampleSet.objects.create()
+        base = datetime(2026, 12, 1, 9, tzinfo=ZONA)
+        for actor, centro, prefijo in ((self.t1, self.centro1, "a"), (self.t2, self.centro2, "b")):
+            for indice in range(5):
+                est = crear_estudio(EstadoEstudio.LISTO_PARA_RETIRAR, medico=self.medico,
+                                    paciente_usuario=usuario(f"conc-llegada-{prefijo}-{indice}", PACIENTE))
+                turno = Turno.objects.create(id_estudio=est, id_centro_de_extraccion=centro,
+                                             fecha_hora=base + timedelta(minutes=15 * indice))
+                Muestra.objects.create(id_turno=turno, id_transportista=actor,
+                                       estado_logistico=Muestra.EstadoLogistico.EN_TRANSPORTE,
+                                       fecha_recogida=timezone.now())
+
+    def test_ct05_dos_llegadas_concurrentes_completan_un_lote(self):
+        if connection.vendor != 'postgresql':
+            self.skipTest('Dos llegadas con bloqueos reales requieren PostgreSQL aislado')
+        barrera_armado = Barrier(2)
+        armado = services._armar_sample_sets
+
+        def armado_sincronizado():
+            # Ambas llegadas ya transicionaron E08→E09; no se reemplaza la lógica de armado.
+            barrera_armado.wait(timeout=10)
+            return armado()
+
+        def llegar(actor):
+            close_old_connections()
+            try:
+                services.registrar_llegada(actor=actor)
+                return None
+            except Exception as exc:  # se informa la excepción real de cualquier conexión
+                return exc
+            finally:
+                close_old_connections()
+
+        with mock.patch("logistica.services._armar_sample_sets", new=armado_sincronizado):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                resultados = list(pool.map(llegar, (self.t1, self.t2)))
+        self.assertEqual(resultados, [None, None])
+        muestras = list(Muestra.objects.order_by("pk"))
+        self.assertEqual(len(muestras), 10)
+        self.assertTrue(all(m.estado_logistico == Muestra.EstadoLogistico.RECIBIDA for m in muestras))
+        self.assertTrue(all(m.fecha_llegada_central is not None for m in muestras))
+        self.assertTrue(all(m.id_sample_set_id == self.lote.pk for m in muestras))
+        self.assertEqual(SampleSet.objects.count(), 1)
+        self.lote.refresh_from_db()
+        self.assertEqual(self.lote.muestras.count(), 10)
+        self.assertEqual(self.lote.muestras.filter(id_transportista=self.t1).count(), 5)
+        self.assertEqual(self.lote.muestras.filter(id_transportista=self.t2).count(), 5)
+        self.assertEqual(self.lote.estado_cantidad, SampleSet.EstadoCantidad.COMPLETO)
+        self.assertIsNotNone(self.lote.fecha_listo_envio)
+        self.assertIsNotNone(self.lote.fecha_autorizacion_ministerio)
+        self.assertFalse(self.lote.sellado)
+        self.assertNotEqual(self.lote.localizacion, Muestra.EstadoLogistico.EN_VIAJE_FACILITY)
+        with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion") as duplicada:
+            services._solicitar_autorizaciones([self.lote.pk])
+        duplicada.assert_not_called()
+
+
 class IntegridadLotesTests(TransactionTestCase):
     def setUp(self):
         e = crear_estudio()
@@ -692,7 +823,7 @@ class IntegridadLotesTests(TransactionTestCase):
                                  id_centro=self.turno.id_centro_de_extraccion_id, fecha_hora=fecha,
                                  es_feriado=lambda _: False)
                 return True
-            except ErrorDeDominio:
+            except (ErrorDeDominio, TransicionInvalida):
                 return False
             finally:
                 close_old_connections()

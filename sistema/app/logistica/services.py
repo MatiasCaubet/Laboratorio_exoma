@@ -185,31 +185,107 @@ def _csv_del_lote(lote) -> str:
     return salida.getvalue()
 
 
+def _nombre_pdf_ministerio(lote) -> str:
+    return lote.pdf_autorizacion_ministerio.field.generate_filename(
+        lote, f"autorizacion-sample-set-{lote.pk}.pdf")
+
+
+def _conciliar_autorizacion_almacenada(lote):
+    """CT: una solicitud previa no se reemite; recupera una respuesta que ya quedó en storage."""
+    nombre_pdf = lote.pdf_autorizacion_ministerio.name or _nombre_pdf_ministerio(lote)
+    if not lote.pdf_autorizacion_ministerio.storage.exists(nombre_pdf):
+        logger.warning("La autorización %s sigue pendiente de conciliación local; no se reenvía al Ministerio.",
+                       f"SS-{lote.pk:04d}")
+        return lote
+    try:
+        with transaction.atomic():
+            lote = _lote(lote.pk, bloquear=True)
+            if lote.fecha_autorizacion_ministerio is not None:
+                return lote
+            lote.pdf_autorizacion_ministerio.name = nombre_pdf
+            lote.fecha_autorizacion_ministerio = timezone.now()
+            lote.save(update_fields=["pdf_autorizacion_ministerio", "fecha_autorizacion_ministerio",
+                                     "fecha_actualizacion"])
+    except Exception:
+        logger.error("La autorización %s quedó emitida pero no pudo conciliarse localmente.", f"SS-{lote.pk:04d}")
+        raise
+    return lote
+
+
+def _es_falla_garantizada_sin_emision(exc) -> bool:
+    """Solo un rechazo explícito del proveedor o un error local antes de enviar garantiza
+    que el Ministerio no procesó la solicitud. Timeout, red, 5xx o excepciones inesperadas
+    dejan el resultado incierto y conservan la marca para conciliación."""
+    return isinstance(exc, (IntegracionRechazada, ErrorDeDominio))
+
+
+def _descartar_solicitud_ministerio(id_lote: int) -> None:
+    """Libera la marca solo cuando el flujo garantiza que no se invocó al tercero o que no hubo emisión."""
+    try:
+        with transaction.atomic():
+            lote = _lote(id_lote, bloquear=True)
+            if lote.fecha_autorizacion_ministerio is not None:
+                return
+            archivo = lote.archivo_csv
+            lote.archivo_csv = None
+            lote.save(update_fields=["archivo_csv", "fecha_actualizacion"])
+        if archivo:
+            archivo.delete(save=False)
+    except Exception:
+        # Si la marca no puede liberarse, una llamada posterior solo intentará conciliar y no reemitirá.
+        logger.exception("No se pudo liberar la solicitud del Ministerio para el lote %s.", id_lote)
+
+
 def solicitar_autorizacion_ministerio(*, id_lote: int, cliente=None):
-    """Genera y envía el CSV fuera de la transacción y rechequea idempotencia al guardar (V13)."""
+    """V13: registra la solicitud, emite fuera de `atomic` y concilia sin reenvíos ciegos."""
     lote = _lote(id_lote)
     if lote.fecha_autorizacion_ministerio is not None:
         return lote
     if lote.fecha_listo_envio is None:
         raise TransicionInvalida("El lote todavía no está en condiciones de envío.")
+    if lote.archivo_csv:
+        return _conciliar_autorizacion_almacenada(lote)
     contenido = _csv_del_lote(lote)
-    autorizacion = (cliente or obtener_cliente("ministerio")).solicitar_autorizacion(
-        referencia_sample_set=f"SS-{lote.pk:04d}", csv=contenido)
+    with transaction.atomic():
+        lote = _lote(id_lote, bloquear=True)
+        if lote.fecha_autorizacion_ministerio is not None:
+            return lote
+        if lote.archivo_csv:
+            return _conciliar_autorizacion_almacenada(lote)
+        # CT: el CSV persistido marca una solicitud iniciada. Su presencia impide reemitir ante un resultado local
+        # todavía no conciliado; no es un estado nuevo del dominio.
+        lote.archivo_csv.save(f"sample-set-{lote.pk}.csv", ContentFile(contenido.encode("utf-8")), save=False)
+        lote.save(update_fields=["archivo_csv", "fecha_actualizacion"])
     try:
+        autorizacion = (cliente or obtener_cliente("ministerio")).solicitar_autorizacion(
+            referencia_sample_set=f"SS-{lote.pk:04d}", csv=contenido)
+    except Exception as exc:
+        if _es_falla_garantizada_sin_emision(exc):
+            _descartar_solicitud_ministerio(id_lote)
+        else:
+            # Resultado incierto (timeout, red, 5xx u otra excepción): el Ministerio pudo haber
+            # procesado la solicitud. Se conserva la marca y no se reenvía automáticamente.
+            logger.warning("La emisión al Ministerio resultó incierta para el lote %s; "
+                           "se conserva la solicitud pendiente de conciliación sin reenviar.",
+                           f"SS-{id_lote:04d}")
+        raise
+    try:
+        # Storage queda fuera de la transacción de base; si falla el guardado posterior, ambos archivos y la marca
+        # se conservan para conciliar por la referencia estable SS-<id>, sin otra emisión automática.
+        lote.pdf_autorizacion_ministerio.save(
+            f"autorizacion-sample-set-{lote.pk}.pdf", ContentFile(autorizacion.pdf), save=False)
+        nombre_pdf = lote.pdf_autorizacion_ministerio.name
         with transaction.atomic():
             lote = _lote(id_lote, bloquear=True)
             if lote.fecha_autorizacion_ministerio is not None:
                 return lote
-            lote.archivo_csv.save(f"sample-set-{lote.pk}.csv", ContentFile(contenido.encode("utf-8")), save=False)
-            lote.pdf_autorizacion_ministerio.save(
-                f"autorizacion-sample-set-{lote.pk}.pdf", ContentFile(autorizacion.pdf), save=False)
+            lote.pdf_autorizacion_ministerio.name = nombre_pdf
             lote.fecha_autorizacion_ministerio = timezone.now()
-            lote.save(update_fields=["archivo_csv", "pdf_autorizacion_ministerio", "fecha_autorizacion_ministerio",
+            lote.save(update_fields=["pdf_autorizacion_ministerio", "fecha_autorizacion_ministerio",
                                      "fecha_actualizacion"])
     except Exception:
-        lote.archivo_csv.delete(save=False)
-        lote.pdf_autorizacion_ministerio.delete(save=False)
-        logger.error("La autorización de un lote quedó emitida pero no pudo registrarse localmente (id %s).", id_lote)
+        logger.error("La autorización %s quedó emitida pero no pudo registrarse localmente; no se reenviará.",
+                     f"SS-{id_lote:04d}")
         raise
     return lote
 
