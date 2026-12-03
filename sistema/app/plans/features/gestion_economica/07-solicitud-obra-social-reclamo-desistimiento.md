@@ -48,34 +48,43 @@ El modelo `Autorizacion` (`gestion_economica/models.py` línea 98) **no tiene** 
 
 ## Alcance backend
 
-### Modelos (sin migraciones en esta tarea)
+### Modelos (migración 0008 en su propio commit)
 - **Nuevo modelo `Solicitud`** (tabla propia, 0..1 por Estudio, sin estados nuevos en Estudio):
   - `id` PK
   - `referencia_externa` = `id_estudio` (FK a `estudios.Estudio`)
+  - `id_solicitud_externa`: id de la solicitud en la API externa de obras sociales (guardado tras crear la solicitud en el módulo)
   - `id_obra_social` (FK a `gestion_economica.ObraSocial`)
   - `numero_afiliado` (CharField)
   - `estado`: `pendiente` / `autorizada` / `rechazada` / `desistida` / `en_reclamo`
   - `urls_simulacion`: JSONField o dos campos (`url_autorizar`, `url_rechazar`)
+  - `porcentaje_cobertura`: porcentaje devuelto por el módulo al autorizar (D-25, D-26)
+  - `motivo_rechazo`: motivo del rechazo (D-25)
   - `fecha_creacion`, `fecha_actualizacion` (Auditable)
   - Restricción: una sola solicitud `pendiente` o `en_reclamo` por Estudio (para bloqueo de pagos D-32, implementado en Feature 8).
 
 ### Servicios (`gestion_economica/services.py`)
 - `crear_solicitud(actor, id_estudio, id_obra_social, numero_afiliado) -> Solicitud`: PACIENTE, pertenencia del estudio, valida que no exista solicitud pendiente/en_reclamo, crea fila `Solicitud` con estado `pendiente`, guarda URLs de simulación.
 - `desistir_solicitud(actor, id_solicitud) -> None`: PACIENTE, valida pertenencia, cambia estado localmente a `desistida` (sin endpoint externo de cancelar).
+- `autorizar_solicitud(actor, id_solicitud) -> Solicitud`: ADMINISTRATIVO, valida que la solicitud esté `pendiente`, invoca URL de simulación de autorizar vía adaptador de obras sociales, guarda el porcentaje de cobertura que devuelve la API, pasa la Solicitud a `autorizada`. Delega en la lógica compartida de `registrar_decision_autorizacion` para escribir `Autorizacion`, `RegistroFinanciero` y `estudio.id_obra_social` / `modalidad_economica`.
+- `rechazar_solicitud(actor, id_solicitud, motivo) -> Solicitud`: ADMINISTRATIVO, valida que la solicitud esté `pendiente`, invoca URL de simulación de rechazar, guarda el motivo, pasa la Solicitud a `rechazada`. Delega en la lógica compartida de `registrar_decision_autorizacion` para escribir `Autorizacion`, `RegistroFinanciero` y `estudio.id_obra_social` / `modalidad_economica`.
 - `presentar_demanda(actor, id_solicitud, pdf) -> None`: ADMINISTRATIVO, valida que la solicitud esté `rechazada`, cambia estado a `en_reclamo`, guarda el PDF (hasta 5 MB).
 - `obtener_solicitud_estudio(actor, id_estudio) -> Solicitud | None`: PACIENTE/ADMINISTRATIVO, consulta por `referencia_externa`.
 
 ### Endpoints (`gestion_economica/controller.py`)
 - `POST /solicitudes` (PACIENTE): body `{id_estudio, id_obra_social, numero_afiliado}`, response `SolicitudOut`. Errores 401/403/404/409 (ya existe solicitud pendiente).
 - `POST /solicitudes/{id_solicitud}/desistir` (PACIENTE): response 200. Errores 401/403/404/409 (solicitud no en estado desistible).
+- `POST /solicitudes/{id_solicitud}/autorizar` (ADMINISTRATIVO): response `SolicitudOut`. Errores 401/403/404/409 (solicitud no en estado `pendiente` o ya desistida — ver P-56).
+- `POST /solicitudes/{id_solicitud}/rechazar` (ADMINISTRATIVO): body `{motivo}`, response `SolicitudOut`. Errores 401/403/404/409 (solicitud no en estado `pendiente` o ya desistida — ver P-56).
 - `POST /solicitudes/{id_solicitud}/demanda` (ADMINISTRATIVO): body con archivo PDF (hasta 5 MB), response 200. Errores 401/403/404/409 (solicitud no rechazada).
 - `GET /solicitudes/estudio/{id_estudio}` (PACIENTE, ADMINISTRATIVO): response `SolicitudOut | 404`.
 
 ### Validaciones
 - PACIENTE solo puede crear/desistir solicitudes de sus propios estudios.
 - No se permite crear solicitud si ya existe una `pendiente` o `en_reclamo` para ese estudio (bloqueo previo a D-32, implementado en Feature 8).
+- `POST /solicitudes/{id}/autorizar` y `POST /solicitudes/{id}/rechazar` solo si la solicitud está `pendiente` (no `desistida` — ver P-56).
 - `POST /solicitudes/{id}/demanda` solo si la solicitud está `rechazada`.
 - PDF: tamaño máximo 5 MB, tipo `application/pdf`.
+- La delegación en `registrar_decision_autorizacion` (función interna compartida) es el único camino que escribe `Autorizacion`, `RegistroFinanciero` y `estudio.id_obra_social` / `modalidad_economica`, tanto para el flujo viejo como para el nuevo.
 
 ---
 
@@ -98,16 +107,18 @@ El modelo `Autorizacion` (`gestion_economica/models.py` línea 98) **no tiene** 
 
 ## Cambios en el adaptador `integraciones/obras_sociales/`
 
-Actualmente solo expone `listar_obras_sociales` (`protocolo.py`, `stub.py`, `cliente_http.py`). Se deben agregar (solo documentación en esta tarea, no código):
+Actualmente solo expone `listar_obras_sociales` (`protocolo.py`, `stub.py`, `cliente_http.py`). Se agregan:
 
 | Operación | Endpoint simulado | Detalle |
 |-----------|-------------------|---------|
-| `crear_solicitud(obra_social, numero_afiliado, referencia_externa)` | `POST /solicitudes` | Crea solicitud en el módulo; devuelve id y URLs de simulación (autorizar/rechazar). |
+| `crear_solicitud(obra_social, numero_afiliado, referencia_externa)` | `POST /solicitudes` | Crea solicitud en el módulo; devuelve id de solicitud externa y URLs de simulación (autorizar/rechazar). |
 | `consultar_urls_simulacion(id_solicitud)` | `GET /solicitudes/{id}` | Devuelve URLs de simulación para autorizar/rechazar. |
+| `autorizar_solicitud(id_solicitud)` | `POST /solicitudes/{id}/autorizar` | Invoca la URL de simulación de autorizar; devuelve el porcentaje de cobertura. |
+| `rechazar_solicitud(id_solicitud, motivo)` | `POST /solicitudes/{id}/rechazar` | Invoca la URL de simulación de rechazar con el motivo. |
 | `desistir_solicitud(id_solicitud)` | (cierre local) | La API no tiene "cancelar" (D-33); el cierre es solo local en el core. |
 | `presentar_demanda_con_pdf(id_solicitud, pdf)` | `POST /solicitudes/{id}/demanda` | Administrativo presenta el reclamo con PDF (hasta 5 MB). |
 
-El comentario actual de `protocolo.py` ("No se exponen: alta de solicitud (P-32), URLs de simulación... ni demandas en PDF") queda desactualizado al cerrar P-32 y P-25.
+El comentario actual de `protocolo.py` ("No se exponen: alta de solicitud (P-32), URLs de simulación para autorizar o rechazar ni demandas en PDF") queda desactualizado al cerrar P-32, P-25 y al agregar autorizar/rechazar.
 
 ---
 
@@ -117,9 +128,13 @@ Backend (`gestion_economica/tests.py`):
 - `test_crear_solicitud_exitoso`: paciente crea solicitud → fila `Solicitud` con estado `pendiente`, URLs de simulación guardadas.
 - `test_crear_solicitud_ya_existe_pendiente`: segunda solicitud mientras hay una pendiente → 409.
 - `test_desistir_solicitud`: solicitud pendiente → estado `desistida` localmente, sin llamada externa.
+- `test_autorizar_solicitud_exitoso`: administrativo autoriza solicitud pendiente → estado `autorizada`, porcentaje de cobertura guardado, se escribe `Autorizacion`/`RegistroFinanciero` y `estudio.id_obra_social`/`modalidad_economica`.
+- `test_rechazar_solicitud_exitoso`: administrativo rechaza solicitud pendiente → estado `rechazada`, motivo guardado.
+- `test_autorizar_o_rechazar_solicitud_desistida_409`: solicitud desistida → acciones del Administrativo bloqueadas (ver P-56).
 - `test_presentar_demanda_con_pdf`: solicitud rechazada + PDF válido → estado `en_reclamo`; PDF > 5 MB → 400/422.
 - `test_presentar_demanda_solicitud_no_rechazada`: 409.
 - `test_obtener_solicitud_estudio`: devuelve la solicitud de un estudio.
+- `test_autorizacion_flujo_nuevo_habilita_turno`: solicitud autorizada por el flujo nuevo habilita `habilitacion_vigente` para D-28 (reserva de turno), sin tocar el estado del Estudio.
 
 Frontend:
 - Build/lint/typecheck OK.
@@ -129,13 +144,15 @@ Frontend:
 
 ## Checklist de pasos (commits chicos)
 
-1. **Commit 1 — Modelo `Solicitud` y schemas:** agregar modelo `Solicitud` (sin migrar en esta tarea; solo definir en `models.py` como especificación) y schemas `SolicitudOut`, `CrearSolicitudIn`, `ReclamoIn`.
+1. **Commit 1 — Modelo `Solicitud` y schemas:** agregar modelo `Solicitud` (con migración 0008 en su propio commit) y schemas `SolicitudOut`, `CrearSolicitudIn`, `ReclamoIn`, `AutorizarSolicitudIn`, `RechazarSolicitudIn`.
 2. **Commit 2 — Servicio `crear_solicitud` + endpoint `POST /solicitudes`:** PACIENTE crea solicitud, valida pertenencia y unicidad de pendiente.
 3. **Commit 3 — Servicio `desistir_solicitud` + endpoint `POST /solicitudes/{id}/desistir`:** cierre local, sin llamada externa.
-4. **Commit 4 — Servicio `presentar_demanda` + endpoint `POST /solicitudes/{id}/demanda`:** ADMINISTRATIVO, PDF hasta 5 MB, solo si rechazada.
-5. **Commit 5 — Endpoint `GET /solicitudes/estudio/{id}`:** consulta por referencia_externa.
-6. **Commit 6 — Frontend:** tipos, servicios, hooks, pantallas `SolicitudObraSocial.tsx` y `ReclamoObraSocial.tsx`, conexión en `Paciente_Presupuesto.tsx` y `Presupuestos.tsx` (admin).
-7. **Commit 7 — Tests y verificación:** tests backend, build/lint/typecheck frontend, recorrido manual contra SQLite.
+4. **Commit 4 — Servicios `autorizar_solicitud` y `rechazar_solicitud` + endpoints `POST /solicitudes/{id}/autorizar` y `POST /solicitudes/{id}/rechazar`:** ADMINISTRATIVO, invoca URLs de simulación vía adaptador obras_sociales, guarda porcentaje de cobertura / motivo, delega en `registrar_decision_autorizacion` para escribir `Autorizacion`/`RegistroFinanciero`/`estudio.id_obra_social`/`modalidad_economica`. Test de `habilitacion_vigente` (D-28).
+5. **Commit 5 — Servicio `presentar_demanda` + endpoint `POST /solicitudes/{id}/demanda`:** ADMINISTRATIVO, PDF hasta 5 MB, solo si rechazada.
+6. **Commit 6 — Endpoint `GET /solicitudes/estudio/{id}`:** consulta por referencia_externa.
+7. **Commit 7 — Adaptador `obras_sociales`:** agregar `crear_solicitud`, `consultar_urls_simulacion`, `autorizar_solicitud`, `rechazar_solicitud`, `desistir_solicitud`, `presentar_demanda_con_pdf` (stub y cliente HTTP), actualizar comentario de `protocolo.py`.
+8. **Commit 8 — Frontend:** tipos, servicios, hooks, pantallas `SolicitudObraSocial.tsx` y `ReclamoObraSocial.tsx`, conexión en `Paciente_Presupuesto.tsx` y `Presupuestos.tsx` (admin).
+9. **Commit 9 — Tests y verificación:** tests backend, build/lint/typecheck frontend, recorrido manual contra SQLite.
 
 ---
 
@@ -155,7 +172,8 @@ Frontend:
 - El PDF (hasta 5 MB) solo viaja en el reclamo (demanda), nunca en la solicitud inicial.
 - No hay endpoint de "cancelar" en el módulo; el desistimiento es cierre local (D-33).
 - `P-54` (fecha de referencia del plazo de vencimiento) está abierto y no afecta a esta feature.
-- `P-56` (a definir, pendiente del PO): después de desistir, ¿el Paciente puede crear una nueva solicitud para el mismo Estudio? ¿Qué pasa si el Administrativo intenta Autorizar o Rechazar una solicitud ya desistida? Propuesta a confirmar: se permite una nueva solicitud, y las acciones del Administrativo sobre una solicitud desistida se bloquean. No se elige una opción todavía; se documenta como "a definir" en esta feature.
+- `P-56` (pendiente del PO, PROPUESTO): después de desistir, el Paciente puede crear una nueva solicitud para el mismo Estudio; las acciones del Administrativo sobre una solicitud desistida se bloquean. Implementado aislado en una validación fácil de cambiar, con comentario que referencia P-56.
+- Pendiente abierto para el PO (PROPUESTO, no resuelto): ¿se retira el endpoint viejo `POST /autorizaciones` (decisión sin solicitud previa) cuando exista el flujo nuevo de `Solicitud`? Se mantienen ambos flujos por ahora, sin romper tests existentes.
 
 ---
 
