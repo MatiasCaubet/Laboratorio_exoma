@@ -143,6 +143,42 @@ class ComandoOrdenTests(BaseLogistica):
                      "--centros", str(self.centro1.pk), "--feriado", "no", stdout=StringIO())
         self.assertTrue(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=lunes).exists())
 
+    def test_p26_comando_conserva_orden_y_no_reemplaza_la_orden(self):
+        lunes = date(2026, 11, 23)
+        OrdenDelDia.objects.filter(id_usuario=self.t1).delete()
+        centro_extra = CentroDeExtraccion.objects.create(
+            ubicacion="Segundo centro de la provincia", id_provincia=self.centro1.id_provincia)
+        salida = StringIO()
+        call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
+                     "--centros", f"{centro_extra.pk},{self.centro1.pk}", "--feriado", "no", stdout=salida)
+        orden = OrdenDelDia.objects.get(id_usuario=self.t1, fecha=lunes)
+        paradas = list(orden.recorre_set.order_by("posicion").values_list("id_centro_de_extraccion_id", "posicion"))
+        self.assertEqual(paradas, [(centro_extra.pk, 1), (self.centro1.pk, 2)])
+        self.assertIn("2 paradas", salida.getvalue())
+        with self.assertRaises(CommandError):
+            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
+                         "--centros", str(self.centro1.pk), "--feriado", "no", stdout=StringIO())
+        self.assertEqual(orden.recorre_set.count(), 2)
+        self.assertEqual(list(orden.recorre_set.order_by("posicion").values_list(
+            "id_centro_de_extraccion_id", "posicion")), paradas)
+
+    def test_p26_argumentos_invalidos_no_crean_orden(self):
+        lunes = date(2026, 11, 23)
+        OrdenDelDia.objects.filter(id_usuario=self.t1).delete()
+        casos = ("", "abc", f"{self.centro1.pk},{self.centro1.pk}")
+        for centros in casos:
+            with self.subTest(centros=centros):
+                with self.assertRaises(CommandError):
+                    call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
+                                 "--centros", centros, "--feriado", "no", stdout=StringIO())
+        with self.assertRaises(CommandError):
+            call_command("cargar_orden_del_dia", "--transportista", "medico-l", "--fecha", lunes.isoformat(),
+                         "--centros", str(self.centro1.pk), "--feriado", "no", stdout=StringIO())
+        with self.assertRaises(CommandError):
+            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
+                         "--centros", str(self.centro1.pk), stdout=StringIO())
+        self.assertFalse(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=lunes).exists())
+
 
 class ArmadoTests(BaseLogistica):
     def test_esc20_llegada_arma_lote_de_10_y_autoriza(self):
@@ -299,6 +335,19 @@ class ArmadoTests(BaseLogistica):
         with mock.patch("logistica.services.timezone.localdate", return_value=despues):
             call_command("reintentar_autorizaciones_ministerio", stdout=StringIO())
         self.assertIsNotNone(SampleSet.objects.get().fecha_autorizacion_ministerio)
+
+    def test_ministerio_continua_tras_error_inesperado_y_reporta_seleccionados(self):
+        primero = SampleSet.objects.create(fecha_listo_envio=timezone.now())
+        segundo = SampleSet.objects.create(fecha_listo_envio=timezone.now())
+        salida = StringIO()
+        with mock.patch("logistica.services.solicitar_autorizacion_ministerio",
+                        side_effect=[RuntimeError("falla inesperada"), mock.DEFAULT]) as solicitar:
+            with self.assertLogs("logistica", level="ERROR"):
+                call_command("reintentar_autorizaciones_ministerio", stdout=salida)
+        self.assertEqual([llamada.kwargs["id_lote"] for llamada in solicitar.call_args_list],
+                         [primero.pk, segundo.pk])
+        self.assertIn("Lotes seleccionados para reintento: 2", salida.getvalue())
+        self.assertNotIn("autorizados", salida.getvalue().lower())
 
 
 class EnvioTests(BaseLogistica):
@@ -496,6 +545,32 @@ class EnvioTests(BaseLogistica):
         for m in lote.muestras.select_related("id_turno__id_estudio"):
             self.assertEqual(m.estado_logistico, Muestra.EstadoLogistico.EN_VIAJE_FACILITY)
             self.assertEqual(m.id_turno.id_estudio.estado, EstadoEstudio.EN_VIAJE)
+
+    def test_consulta_procesa_todos_y_falla_al_final_si_hay_errores(self):
+        lotes = [SampleSet.objects.create(id_retiro_fedex=f"R-{indice}") for indice in range(3)]
+        salida, errores = StringIO(), StringIO()
+
+        def actualizar(*, id_lote, cliente=None):
+            if id_lote == lotes[0].pk:
+                raise IntegracionNoDisponible("caído")
+            if id_lote == lotes[1].pk:
+                raise RuntimeError("detalle interno")
+            return "PROGRAMADO"
+
+        ruta = "logistica.management.commands.consultar_retiros_fedex.services.actualizar_retiro_fedex"
+        with mock.patch(ruta, side_effect=actualizar) as actualizar_mock:
+            with self.assertLogs("logistica.management.commands.consultar_retiros_fedex", level="ERROR"):
+                with self.assertRaises(CommandError) as ctx:
+                    call_command("consultar_retiros_fedex", stdout=salida, stderr=errores)
+        self.assertEqual([llamada.kwargs["id_lote"] for llamada in actualizar_mock.call_args_list],
+                         [lote.pk for lote in lotes])
+        self.assertIn("2 lote(s) con error", str(ctx.exception))
+        self.assertIn(f"Lote {lotes[2].pk}: PROGRAMADO.", salida.getvalue())
+        self.assertNotIn("PROGRAMADO", salida.getvalue().replace(f"Lote {lotes[2].pk}: PROGRAMADO.", ""))
+        self.assertIn(f"Lote {lotes[0].pk}: FedEx no disponible (caído).", errores.getvalue())
+        self.assertIn(f"Lote {lotes[1].pk}: error inesperado; se continúa con los restantes.", errores.getvalue())
+        self.assertNotIn("detalle interno", errores.getvalue())
+        self.assertEqual(list(SampleSet.objects.order_by("pk").values_list("localizacion", flat=True)), ["", "", ""])
 
 
 class ApiLogisticaTests(BaseLogistica):
