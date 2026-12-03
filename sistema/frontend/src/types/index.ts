@@ -150,9 +150,9 @@ export interface AvisoMuestra {
   recibido: string;
   centro: string;
   provincia: string;
-  estudio: number;
-  volumen_ml: number | null;
-  insuficiente: boolean;
+  estudio: string;
+  volumen_ml: string | null;
+  insuficiente: boolean | null;
   estado_logistico: string;
   remuestreo: boolean;
 }
@@ -552,8 +552,6 @@ export interface VariantesDisponibles {
 export interface Page<T> {
   items: T[];
   count: number;
-  page: number;
-  page_size: number;
 }
 
 // Alias para compatibilidad con servicios existentes
