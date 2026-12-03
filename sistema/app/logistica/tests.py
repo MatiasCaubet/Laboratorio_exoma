@@ -369,6 +369,42 @@ class EnvioTests(BaseLogistica):
                                       lugar="LP", cliente=cliente)
         self.assertFalse(estado["externa_durante_atomic"])
 
+    def test_falla_local_tras_crear_retiro_no_lo_duplica_al_reintentar(self):
+        lote = self.lote_autorizado()
+        services.registrar_sellado(actor=self.admin, id_lote=lote.pk)
+        emitida = {"valor": False}
+        cliente = mock.Mock()
+
+        def crear_externo(**kwargs):
+            emitida["valor"] = True
+            return RetiroProgramado(id="R-externo-1", lugar="LP", fecha_programada=self.retiro_valido(),
+                                    url_seguimiento="https://fedex.example/R-externo-1")
+
+        cliente.programar_retiro.side_effect = crear_externo
+        guardar = SampleSet.save
+
+        def fallar_guardado_tras_emision(instancia, *args, **kwargs):
+            if emitida["valor"]:
+                raise RuntimeError("falla local simulada")
+            return guardar(instancia, *args, **kwargs)
+
+        with mock.patch.object(SampleSet, "save", new=fallar_guardado_tras_emision):
+            with self.assertLogs("logistica", level="ERROR") as logs:
+                with self.assertRaisesRegex(RuntimeError, "falla local simulada"):
+                    services.programar_retiro(actor=self.admin, id_lote=lote.pk,
+                                              fecha_hora=self.retiro_valido(), lugar="LP", cliente=cliente)
+        self.assertIn("R-externo-1", "\n".join(logs.output))
+        self.assertEqual(cliente.programar_retiro.call_count, 1)
+        lote.refresh_from_db()
+        self.assertIsNotNone(lote.fecha_hora_retiro_fedex)
+        self.assertIsNone(lote.id_retiro_fedex)
+        self.assertIsNone(lote.url_retiro_fedex)
+        reintento = mock.Mock()
+        with self.assertRaises(TransicionInvalida):
+            services.programar_retiro(actor=self.admin, id_lote=lote.pk,
+                                      fecha_hora=self.retiro_valido(), lugar="LP", cliente=reintento)
+        reintento.programar_retiro.assert_not_called()
+
     def test_actualizar_retiro_consulta_estado_fuera_de_la_transaccion_local(self):
         lote = self.lote_autorizado()
         services.registrar_sellado(actor=self.admin, id_lote=lote.pk)
@@ -418,6 +454,8 @@ class EnvioTests(BaseLogistica):
         services.registrar_sellado(actor=self.admin, id_lote=lote.pk)
         for url in ("javascript:alert(1)", "http://fedex.example/retiros/1", ""):
             with self.subTest(url=url):
+                # Cada subcaso parte de una solicitud independiente; en producción la marca no se libera.
+                SampleSet.objects.filter(pk=lote.pk).update(fecha_hora_retiro_fedex=None)
                 cliente = mock.Mock()
                 cliente.programar_retiro.return_value = RetiroProgramado(
                     id="R-1", lugar="LP", fecha_programada=self.retiro_valido(), url_seguimiento=url)
@@ -427,6 +465,12 @@ class EnvioTests(BaseLogistica):
                 lote.refresh_from_db()
                 self.assertIsNone(lote.id_retiro_fedex)
                 self.assertIsNone(lote.url_retiro_fedex)
+                self.assertIsNotNone(lote.fecha_hora_retiro_fedex)
+                reintento = mock.Mock()
+                with self.assertRaises(TransicionInvalida):
+                    services.programar_retiro(actor=self.admin, id_lote=lote.pk,
+                                              fecha_hora=self.retiro_valido(), lugar="LP", cliente=reintento)
+                reintento.programar_retiro.assert_not_called()
 
     def test_error_inesperado_del_ministerio_no_se_propaga_tras_el_commit(self):
         with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion",

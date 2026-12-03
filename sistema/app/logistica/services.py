@@ -356,18 +356,31 @@ def _validar_url_de_estado(url: str) -> None:
         raise IntegracionRechazada("FedEx devolvió una URL de estado inválida.", servicio="FedEx")
 
 
-def programar_retiro(*, actor, id_lote: int, fecha_hora: datetime, lugar: str, cliente=None):
-    """ESC-21 / D-24: valida antes de llamar a FedEx y persiste con un segundo control de unicidad."""
-    requiere_rol(actor, ADMINISTRATIVO)
-    lote = _lote(id_lote)
+def _validar_lote_para_retiro(lote) -> None:
     if not lote.sellado:
         raise TransicionInvalida("Solo se programa el retiro de un Sample set sellado.")
     if lote.id_retiro_fedex:
         raise TransicionInvalida("El lote ya tiene un retiro programado.")
+    if lote.fecha_hora_retiro_fedex is not None:
+        # CT: la fecha persistida antes de llamar al proveedor marca una solicitud iniciada. Si el resultado
+        # externo o el guardado posterior quedó incierto, reintentar podría duplicar el recurso en FedEx.
+        raise TransicionInvalida("El lote tiene una solicitud de retiro pendiente de conciliación.")
+
+
+def programar_retiro(*, actor, id_lote: int, fecha_hora: datetime, lugar: str, cliente=None):
+    """ESC-21 / D-24: registra la intención antes de FedEx y no reemite ante una conciliación pendiente."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    lote = _lote(id_lote)
+    _validar_lote_para_retiro(lote)
     lugar = (lugar or "").strip()
     if not lugar:
         raise DatosInvalidos("Indicá el lugar del retiro.")
     _validar_franja(fecha_hora)
+    with transaction.atomic():
+        lote = _lote(id_lote, bloquear=True)
+        _validar_lote_para_retiro(lote)
+        lote.fecha_hora_retiro_fedex = fecha_hora
+        lote.save(update_fields=["fecha_hora_retiro_fedex", "fecha_actualizacion"])
     retiro = (cliente or obtener_cliente("fedex")).programar_retiro(lugar=lugar, fecha_programada=fecha_hora)
     try:
         _validar_url_de_estado(retiro.url_seguimiento)

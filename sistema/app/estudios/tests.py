@@ -162,7 +162,7 @@ class ProxySintomasApiTests(TestCase):
 
 
 class ListarEstudiosApiTests(TestCase):
-    """GET /api/estudios/ — listado paginado con filtro por estado. Solo ADMINISTRATIVO."""
+    """GET /api/estudios/administrativo — listado paginado con filtro por estado. Solo ADMINISTRATIVO."""
 
     def setUp(self):
         import uuid
@@ -213,6 +213,12 @@ class ListarEstudiosApiTests(TestCase):
 
         self.estudio_creado = crear_estudio('Creado', f'{uid}-creado')
         self.estudio_por_pagar = crear_estudio('Por pagar', f'{uid}-porpagar')
+        # Dos en viaje prueban que count es el total filtrado y no la cantidad de la página.
+        crear_estudio(EstadoEstudio.EN_VIAJE, f'{uid}-viaje-1')
+        crear_estudio(EstadoEstudio.EN_VIAJE, f'{uid}-viaje-2')
+        crear_estudio(EstadoEstudio.PROCESANDO, f'{uid}-procesando')
+        crear_estudio(EstadoEstudio.DATOS_RECIBIDOS, f'{uid}-datos')
+        crear_estudio(EstadoEstudio.EN_ANALISIS, f'{uid}-analisis')
 
     def get(self, user, **params):
         from django.test import Client
@@ -255,14 +261,32 @@ class ListarEstudiosApiTests(TestCase):
         for item in cuerpo['items']:
             self.assertEqual(item['estado'], 'Por pagar')
 
+    def test_d02_seguimiento_facility_filtra_estados_y_cuenta_fuera_de_pagina(self):
+        esperados = {
+            EstadoEstudio.EN_VIAJE: 2,
+            EstadoEstudio.PROCESANDO: 1,
+            EstadoEstudio.DATOS_RECIBIDOS: 1,
+            EstadoEstudio.EN_ANALISIS: 1,
+        }
+        for estado, cantidad in esperados.items():
+            with self.subTest(estado=estado):
+                r = self.get(self.admin, estado=estado, pagina=1, por_pagina=1)
+                self.assertEqual(r.status_code, 200)
+                cuerpo = r.json()
+                self.assertEqual(cuerpo['count'], cantidad)
+                self.assertEqual(len(cuerpo['items']), 1)
+                self.assertTrue(all(item['estado'] == estado for item in cuerpo['items']))
+        # Un estado sin Estudios devuelve cero; Creado y Por pagar quedan fuera de los cuatro filtros.
+        r = self.get(self.admin, estado=EstadoEstudio.INFORMADO, pagina=1, por_pagina=1)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {'items': [], 'count': 0, 'page': 1, 'page_size': 1})
+
     def test_medico_no_puede_listar(self):
         r = self.get(self.medico, estado='Creado')
         self.assertEqual(r.status_code, 403)
 
     def test_sin_sesion_401(self):
-        from django.test import Client
-        cliente = Client()
-        r = cliente.get('/api/estudios/', {'estado': 'Creado'})
+        r = self.get(None, estado='Creado')
         self.assertEqual(r.status_code, 401)
 
     def test_paginacion_pagina_2(self):
