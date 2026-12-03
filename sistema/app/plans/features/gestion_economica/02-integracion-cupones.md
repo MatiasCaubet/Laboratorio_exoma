@@ -186,6 +186,7 @@
 - **Estados cadena:** `disponible` → `medico` → `paciente` → `usado`. Vencimiento 30 días desde creación.
 - **CT-06/07:** `@transaction.atomic` + `select_for_update()` en **todos** los servicios que mutan `Cupon` (asignar médico, asignar paciente, canjear). No usar `update()`/`bulk_update()`.
 - **P-07:** Vencimiento 30 días implementado (contrato real). Límites cantidad, fijo adicional, obra social: **no implementar** hasta definición; registrar como CT pendiente.
+- **D-36 (cálculo de importe):** el cupón se aplica sobre el resto tras el % de cobertura de la obra social. En esta feature el cupón solo cambia de estado a `usado`; el cálculo del importe neto con D-36 ocurre en Feature 3 (`registrar_pago_particular`) y Feature 5 (preferencia MP). No cambiar el flujo de canje de esta feature.
 - **409 Paciente duplicado en grupo:** Validar en servicio `asignar_cupon_a_paciente` consultando BD local (cupones del mismo gerente/grupo con `id_paciente` y `estado!="disponible"`) **antes** de llamar integración.
 - **config/test_settings.py:** Ya fuerza `INTEGRACION_VOUCHERS_MODO=stub` → tests unitarios no tocan red. Tests HTTP en `integraciones/tests.py` usan `MockTransport` con `entorno("vouchers", modo="http")`.
 - **ninja-react-contract:** schemas backend = fuente de verdad → `src/types/index.ts` espejo `camelCase`.
