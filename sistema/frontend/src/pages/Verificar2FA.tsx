@@ -34,6 +34,7 @@ export function Verificar2FA() {
   const [codigo, setCodigo] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [reenvioExitoso, setReenvioExitoso] = useState(false);
   // Único reloj de un segundo del que se derivan expiración y reenvío.
   const [ahora, setAhora] = useState<number>(() => Date.now());
 
@@ -89,6 +90,7 @@ export function Verificar2FA() {
     const valor = e.target.value.replace(/\D/g, ''); // solo dígitos
     setCodigo(valor.slice(0, CODIGO_LONGITUD));
     setError('');
+    setReenvioExitoso(false);
   };
 
   const manejarEnvio = async (e: React.FormEvent) => {
@@ -118,6 +120,7 @@ export function Verificar2FA() {
     setError('');
     try {
       await reenviarCodigo2FA();
+      setReenvioExitoso(true);
       // useAuth actualiza reenvioDisponible2fa con la respuesta del backend
     } catch (err) {
       const mensaje = err instanceof Error ? err.message : 'Error reenviando el código';
@@ -151,6 +154,16 @@ export function Verificar2FA() {
             autoFocus
             helperText="Solo dígitos (0-9)."
           />
+          <Alert variant="info">
+            El código puede tardar unos minutos en llegar. Revisá también la
+            carpeta de spam.
+          </Alert>
+          {reenvioExitoso && (
+            <Alert variant="info">
+              Enviamos un código nuevo. Usá el último que recibas: los
+              anteriores dejan de valer.
+            </Alert>
+          )}
           {error && <Alert variant="danger">{error}</Alert>}
           <Button
             variant="primary"
