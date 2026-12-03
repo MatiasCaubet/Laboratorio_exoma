@@ -27,7 +27,7 @@
 
 **Skills aplicadas:** `django-ninja-api`, `ninja-react-contract`, `api-error-handling`, `pytest-ninja`, `react-feature-ui`.
 
-**Estado:** implementado; **pendiente de verificación en ejecución** (tests de `pacientes`, suite completa, `makemigrations --check`, typecheck, lint y build). Las revisiones por subagente no se hacen: el usuario no usa Claude Code.
+**Estado:** implementado y **verificado en ejecución por el usuario (2026-12-02)**: tests de `pacientes`, suite completa, `makemigrations --check`, typecheck, lint y build, todos en verde. El usuario informó el resultado sin pegar las salidas, por lo que no se registran cifras. Pendientes: el recorrido manual y el cierre en el WBS. Las revisiones por subagente no se hacen: el usuario no usa Claude Code.
 
 ## Checklist de pasos
 - [x] Decisiones de flujo y de compatibilidad aprobadas por el usuario (2026-11-30).
@@ -36,9 +36,9 @@
 - [x] `pacientes/controller.py`: `POST /api/pacientes/patologias-sugeridas/`.
 - [x] `pacientes/tests_patologias.py` (nuevo, 41 tests) y `tests_sintomas.py` adaptado (el alta con síntomas ahora consulta al CDSS, simulado).
 - [x] Frontend: `types/index.ts`, `services/pacientes.ts`, `pages/medico/AltaPaciente.tsx`.
-- [ ] Tests de `pacientes` y suite completa en verde (pegar la salida).
-- [ ] `makemigrations --check --dry-run`: sin cambios.
-- [ ] Frontend: typecheck, lint y build en verde.
+- [x] Tests de `pacientes` y suite completa en verde (verificado por el usuario, 2026-12-02; sin cifras registradas).
+- [x] `makemigrations --check --dry-run`: sin cambios (verificado por el usuario, 2026-12-02).
+- [x] Frontend: typecheck, lint y build en verde (verificado por el usuario, 2026-12-02).
 - [ ] Recorrido manual con el stub (`247398009` → Fabry; otro síntoma → «no compatible») y, si el equipo lo acuerda, con el CDSS real.
 - [ ] Cierre de seguimiento (WBS t-3-4).
 
@@ -87,5 +87,5 @@ Mapeo (`RelacionCdssConCatalogoTests`): normalización, nombre exacto, código c
 
 ## Cierre de seguimiento
 - [x] Documentación de la feature y `06-pacientes.md` actualizados.
-- [ ] Verificación en ejecución y cierre de la feature.
+- [x] Verificación en ejecución (2026-12-02).
 - [ ] WBS compartido sincronizado (t-3-4), sin cambiar responsables ni plazos.

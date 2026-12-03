@@ -24,9 +24,9 @@ No se puede certificar la conformidad formal, porque faltan `download.pdf` y EBN
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` (backend), `react-feature-ui` y `ninja-react-contract` (frontend).
 
-**Estado:** en curso. Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Decisiones de §3 tomadas el 2026-11-28 (provisorias, registradas en DECISIONES v1.12; no resuelven los P-xx). Feature 1 (alta, datos personales) implementada y verificada (2026-11-29). Feature 2 (Síntomas del Paciente en el alta, SNOMED) implementada y verificada (2026-11-29): tests de pacientes, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Las revisiones de `revisor-backend` y `revisor-calidad` no se realizan: el usuario no usa Claude Code (2026-11-29). Feature 3 (Patología sospechada por el CDSS, P-19 provisorio) implementada (2026-11-30): pendiente de verificación en ejecución (tests, `makemigrations --check`, typecheck, lint y build). Features 7 y 8 (Información familiar y Familiograma, integración con el Módulo de familiograma) implementadas el 2026-12-01 a pedido del usuario: ver `plans/features/pacientes/plan-familiograma.md`. Features 5, 6, 9 y 10 sin empezar.
+**Estado:** en curso. Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Decisiones de §3 tomadas el 2026-11-28 (provisorias, registradas en DECISIONES v1.12; no resuelven los P-xx). Feature 1 (alta, datos personales) implementada y verificada (2026-11-29). Feature 2 (Síntomas del Paciente en el alta, SNOMED) implementada y verificada (2026-11-29): tests de pacientes, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Las revisiones de `revisor-backend` y `revisor-calidad` no se realizan: el usuario no usa Claude Code (2026-11-29). Feature 3 (Patología sospechada por el CDSS, P-19 provisorio) implementada (2026-11-30): tests de `pacientes`, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Features 7 y 8 (Información familiar y Familiograma, integración con el Módulo de familiograma) implementadas el 2026-12-01 a pedido del usuario: ver `plans/features/pacientes/plan-familiograma.md`. Feature 4 (catálogo clínico inicial) implementada el 2026-12-02: ver plans/features/pacientes/plan-catalogo-clinico.md. Pendientes su verificación en el repositorio y el archivo del equipo médico. Features 5, 6, 9 y 10 sin empezar.
 
-**Numeración de features:** este plan no las numera. Se adopta la inferida de los planes de feature: 1 = alta (datos personales), 2 = Síntomas SNOMED, 3 = CDSS y P-19, 5 = V01, 6 = P-01, 7 = Información familiar, 8 = Familiograma, 9 = credenciales por correo, 10 = Tutor y P-29. La feature 4 queda por precisar: propuesta en el último ítem de la checklist, pendiente de aprobación del usuario.
+**Numeración de features:** este plan no las numera. Se adopta la inferida de los planes de feature: 1 = alta (datos personales), 2 = Síntomas SNOMED, 3 = CDSS y P-19, 5 = V01, 6 = P-01, 7 = Información familiar, 8 = Familiograma, 9 = credenciales por correo, 10 = Tutor y P-29. 4 = catálogo clínico inicial para V01 (aprobada por el usuario el 2026-11-30, ver la checklist).
 
 ## Contexto
 Hoy `pacientes` tiene:
@@ -116,7 +116,7 @@ Las opciones las propuso `analista-requerimientos`. Ninguna está decidida.
 - El campo del prototipo «Padre, madre o tutor (menor de 18 años)» choca con P-29 y D-22.
 - El Familiograma PDF de O22 y ESC-04 choca con el SVG del módulo (P-34).
 - `Sintoma.sctid` como clave primaria depende de P-33.
-- «Exactamente un cardinal» (ajuste 19) choca con la estrategia de varios cardinales del CDSS (P-28).
+- «Exactamente un cardinal» (ajuste 19) choca con la estrategia de varios cardinales del CDSS (P-28). Criterio provisorio del usuario (2026-12-02): a lo sumo un Cardinal; el ajuste 19 prevalece. P-28 sigue abierto.
 - En `familiar`, DNI y correo admiten nulo. Es CT (ajuste 15).
 - La privacidad de los datos de familiares sigue abierta (Análisis §5, zona 25).
 
@@ -135,8 +135,16 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
 - [x] Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21).
 - [x] Feature 1 — Alta de Paciente (datos personales): implementada y verificada (32 tests de `pacientes`, suite completa 393 OK con 13 omitidos, `makemigrations --check` sin cambios, frontend typecheck/lint/build OK; 2026-11-29). Las revisiones por subagente no se hicieron: el usuario no usa Claude Code (`plans/features/pacientes/plan-alta-paciente.md`).
 - [x] Feature 2 — Síntomas del Paciente en el alta (SNOMED, P-33): implementada y verificada (tests de `pacientes` y suite completa OK, `makemigrations --check` sin cambios, frontend typecheck/lint/build OK; 2026-11-29). Sin revisiones por subagente (el usuario no usa Claude Code) (`plans/features/pacientes/plan-sintomas-paciente.md`).
-- [x] Feature 3 — Patología sospechada por el CDSS (D-10, D-23, P-19 provisorio): implementada (2026-11-30), pendiente de verificación en ejecución (`plans/features/pacientes/plan-patologia-sospechada.md`). Vista previa `POST /api/pacientes/patologias-sugeridas/` y alta que revalida contra el CDSS; Diagnóstico presuntivo guardado; sin migración. Sin revisiones por subagente (el usuario no usa Claude Code).
-- [ ] Feature 4 — **propuesta pendiente de aprobación:** catálogo clínico inicial para V01 (decisión provisoria §3.8b, «semillas»): Síntomas con SCTID de SNOMED y su tipo (Cardinal o Secundario) por Patología, cargados con un comando idempotente desde un archivo aportado por el equipo médico. Es el requisito de la feature 5 (V01) y no se inventan datos clínicos.
+- [x] Feature 3 — Patología sospechada por el CDSS (D-10, D-23, P-19 provisorio): implementada y verificada (2026-11-30), pendiente de verificación en ejecución (`plans/features/pacientes/plan-patologia-sospechada.md`). Vista previa `POST /api/pacientes/patologias-sugeridas/` y alta que revalida contra el CDSS; Diagnóstico presuntivo guardado; sin migración. Sin revisiones por subagente (el usuario no usa Claude Code).
+- [ ] Feature 4 — Catálogo clínico inicial para V01 (aprobada por el usuario el 2026-11-30): implementada el 2026-12-02; pendiente de verificación en el repositorio y del archivo del equipo médico.(«semillas»), no resuelta por el PO.
+  - Alcance: un comando idempotente que carga Síntomas con su SCTID de SNOMED (P-33) y su tipo, Cardinal o Secundario, por Patología (`SeCaracteriza`). Es el requisito de la feature 5 (V01, O17–O19, ESC-37).
+  - Los datos clínicos los aporta el equipo médico en un archivo (como el archivo opcional de especialidades y provincias de `cargar_datos_iniciales`). No se inventan Síntomas, SCTID ni clasificaciones.
+  - Respeta el ajuste 19 (a lo sumo un Síntoma Cardinal por Patología, restricción de base) y la unicidad `(id_patologia, id_sintoma)`. «Exactamente un cardinal» sigue en tensión con P-28.
+  - Alcance relacionado: confirmar que los nombres de `Patologia` sembrados (D-01) coinciden con el mapeo del CDSS de la feature 3.
+  - Fuera de alcance: la pantalla Gerente_Catalogo (fase 07) y la validación V01 (feature 5).
+    - Decisión del usuario (2026-12-02): a lo sumo un Síntoma Cardinal por Patología; el ajuste 19 prevalece sobre P-28 (que sigue abierto).
+  - Comando `cargar_catalogo_clinico` (`estudios/`), con `--dry-run`, `--reemplazar` y `--sin-confirmar-snomed`; guía `docs/guias/catalogo_clinico.md`.
+  - Plan propio: `plans/features/pacientes/plan-catalogo-clinico.md`.
 - [x] Features 7 y 8 — Información familiar y Familiograma (D-11, CT-01, P-20 a, P-34 a): implementadas el 2026-12-01 (`plans/features/pacientes/plan-familiograma.md`). La evidencia de tests, build y revisiones está en ese plan.
 - [ ] Servicios en `pacientes/services.py` (restan las features 5, 6, 9 y 10; la consulta al CDSS ya está en la feature 3):
   - `requiere_rol(MEDICO_TRATANTE)`;
@@ -164,6 +172,7 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
 - sistema/app/integraciones/cdss/ y sistema/app/integraciones/familiograma/, si hace falta ajustar el adaptador
 - sistema/app/notificaciones/services.py (evento `EVENTO_CREDENCIALES` y `avisar` con `estudio=None`)
 - sistema/frontend/src/pages/medico/AltaPaciente.tsx, services/ y types/
+- sistema/app/estudios/: catalogo_clinico.py, management/commands/cargar_catalogo_clinico.py y tests_catalogo_clinico.py (feature 4)
 
 ## Cómo se verifica
 - Tests: `poetry run python manage.py test --settings=config.test_settings`, más `makemigrations --check --dry-run`.
