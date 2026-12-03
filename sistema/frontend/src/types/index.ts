@@ -1,4 +1,4 @@
-// Shared types for frontend - Espejo exacto camelCase de schemas backend (ninja-react-contract)
+// Shared types for frontend - Espejo exacto snake_case de schemas backend (ninja-react-contract)
 
 export interface Usuario {
   // Espejo de usuarios/schemas.py UsuarioOut.

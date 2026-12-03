@@ -4,8 +4,10 @@ Integraciones forzadas a stub (FedEx; el Ministerio es simulador) y MEDIA_ROOT t
 Los tests de concurrencia real (CT-04/CT-05) requieren PostgreSQL y se omiten en SQLite.
 """
 import os
+import re
 import shutil
 from contextlib import contextmanager
+from pathlib import Path
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
@@ -17,9 +19,10 @@ from zoneinfo import ZoneInfo
 
 from django.core.management import CommandError, call_command
 from django.db import close_old_connections, connection
-from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
+from config.api import api as ninja_api
 from config.errores import (
     DatosInvalidos, ErrorDeDominio, IntegracionNoDisponible, IntegracionRechazada, RecursoNoEncontrado,
     TransicionInvalida,
@@ -328,8 +331,9 @@ class ArmadoTests(BaseLogistica):
         self.assertTrue(lote_db.pdf_autorizacion_ministerio)
 
     def test_reintento_no_reevalua_pompe(self):
+        # Una nueva emisión solo es válida tras una falla garantizada sin emisión; un timeout conserva la marca.
         with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion",
-                        side_effect=IntegracionNoDisponible("caído")):
+                        side_effect=IntegracionRechazada("rechazado", servicio="ministerio")):
             self.traer(self.t1, self.centro1, [self.muestra(pompe=True)])
         despues = timezone.localdate() + timedelta(days=200)
         with mock.patch("logistica.services.timezone.localdate", return_value=despues):
@@ -769,6 +773,131 @@ class ApiLogisticaTests(BaseLogistica):
         fuera = self.retiro_valido().replace(hour=20).isoformat()
         self.assertEqual(self.pedir(self.admin, "post", "/api/logistica/sample-sets/999/retiro",
                                     {"fecha_hora": fuera, "lugar": "LP"}).status_code, 422)
+
+
+class ContratosNinjaTypeScriptTests(SimpleTestCase):
+    """CT: regresiones estáticas entre el OpenAPI real y los tipos compartidos del frontend."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.schemas = ninja_api.get_openapi_schema()["components"]["schemas"]
+        ruta = Path(__file__).resolve().parents[2] / "frontend" / "src" / "types" / "index.ts"
+        cls.typescript = ruta.read_text(encoding="utf-8")
+
+    @classmethod
+    def campos_ts(cls, interfaz):
+        patron = rf"export interface {re.escape(interfaz)}(?:<[^>]+>)?\s*\{{(?P<cuerpo>.*?)^}}"
+        coincidencia = re.search(patron, cls.typescript, flags=re.MULTILINE | re.DOTALL)
+        if not coincidencia:
+            raise AssertionError(f"No se encontró la interface {interfaz}")
+        cuerpo = re.sub(r"/\*.*?\*/", "", coincidencia.group("cuerpo"), flags=re.DOTALL)
+        campos, buffer, nivel = {}, "", 0
+        for caracter in cuerpo:
+            if caracter == "{":
+                nivel += 1
+            elif caracter == "}":
+                nivel -= 1
+            if caracter == ";" and nivel == 0:
+                declaracion = re.match(r"(\w+)\??\s*:\s*(.*)$", buffer.strip(), flags=re.DOTALL)
+                if declaracion:
+                    campos[declaracion.group(1)] = declaracion.group(2).strip()
+                buffer = ""
+            else:
+                buffer += caracter
+        return campos
+
+    @classmethod
+    def tipo_esperado(cls, propiedad):
+        if "anyOf" in propiedad:
+            return "|".join(sorted({cls.tipo_esperado(variante) for variante in propiedad["anyOf"]}))
+        if "$ref" in propiedad:
+            referencia = propiedad["$ref"].rsplit("/", 1)[-1]
+            if referencia == "OrigenOut":
+                return cls.tipo_esperado(cls.schemas[referencia])
+            interfaces = {
+                "AvisoMuestraOut": "AvisoMuestra",
+                "MuestraRecibidaOut": "MuestraRecibida",
+                "MuestraTransporteOut": "MuestraTransporte",
+                "LlegadaOut": "Llegada",
+                "LoteResumenOut": "LoteResumen",
+                "OrdenDelDiaOut": "OrdenDelDia",
+                "ParadaOut": "ParadaOrden",
+                "SampleSetOut": "SampleSetLote",
+            }
+            return interfaces[referencia]
+        tipo = propiedad.get("type")
+        if tipo == "array":
+            items = propiedad["items"]
+            if "$ref" in items:
+                referencia = items["$ref"].rsplit("/", 1)[-1]
+                if referencia == "OrigenOut":
+                    return f"Array<{cls.tipo_esperado(items)}>"
+                return f"{cls.tipo_esperado(items)}[]"
+            if items.get("type") == "object":
+                return f"Array<{cls.tipo_esperado(items)}>"
+            return f"{cls.tipo_esperado(items)}[]"
+        if tipo == "object":
+            return "{" + ";".join(
+                f"{nombre}:{cls.tipo_esperado(campo)}"
+                for nombre, campo in propiedad["properties"].items()
+            ) + "}"
+        return {"integer": "number", "number": "number", "string": "string",
+                "boolean": "boolean", "null": "null"}[tipo]
+
+    @staticmethod
+    def normalizar(tipo):
+        sin_espacios = "".join(tipo.split())
+        return "|".join(sorted(sin_espacios.split("|")))
+
+    def afirmar_tipo(self, propiedad, tipo_ts):
+        self.assertEqual(self.normalizar(tipo_ts), self.normalizar(self.tipo_esperado(propiedad)))
+
+    def test_ct_schemas_logistica_coinciden_con_typescript(self):
+        contratos = {
+            "AvisoMuestraOut": "AvisoMuestra",
+            "MuestraRecibidaOut": "MuestraRecibida",
+            "MuestraTransporteOut": "MuestraTransporte",
+            "LlegadaOut": "Llegada",
+            "LoteResumenOut": "LoteResumen",
+            "OrdenDelDiaOut": "OrdenDelDia",
+            "ParadaOut": "ParadaOrden",
+            "SampleSetOut": "SampleSetLote",
+        }
+        for schema, interfaz in contratos.items():
+            with self.subTest(schema=schema):
+                propiedades = self.schemas[schema]["properties"]
+                campos = self.campos_ts(interfaz)
+                self.assertEqual(set(campos), set(propiedades))
+                for nombre, propiedad in propiedades.items():
+                    with self.subTest(schema=schema, campo=nombre):
+                        self.afirmar_tipo(propiedad, campos[nombre])
+
+    def test_ct_paginacion_logistica_solo_items_y_count(self):
+        campos_genericos = self.campos_ts("Page")
+        self.assertEqual(set(campos_genericos), {"items", "count"})
+        self.assertEqual(self.normalizar(campos_genericos["items"]), "T[]")
+        self.assertEqual(campos_genericos["count"], "number")
+        elementos = {"PagedMuestraRecibidaOut": "MuestraRecibida[]", "PagedSampleSetOut": "SampleSetLote[]"}
+        for schema, tipo_elemento in elementos.items():
+            with self.subTest(schema=schema):
+                propiedades = self.schemas[schema]["properties"]
+                self.assertEqual(set(propiedades), set(campos_genericos))
+                self.afirmar_tipo(propiedades["count"], "number")
+                self.afirmar_tipo(propiedades["items"], tipo_elemento)
+
+    def test_ct_comparador_rechaza_derivas_de_tipos_y_referencias(self):
+        casos = {
+            "array primitivo incorrecto": ({"type": "array", "items": {"type": "integer"}}, "string[]"),
+            "null indebido": ({"type": "boolean"}, "boolean | null"),
+            "unión adicional": ({"anyOf": [{"type": "integer"}, {"type": "null"}]}, "number | string | null"),
+        }
+        for nombre, (propiedad, tipo_ts) in casos.items():
+            with self.subTest(caso=nombre):
+                with self.assertRaises(AssertionError):
+                    self.afirmar_tipo(propiedad, tipo_ts)
+        with self.assertRaises(AssertionError):
+            self.afirmar_tipo(self.schemas["PagedMuestraRecibidaOut"]["properties"]["items"], "SampleSetLote[]")
 
 
 @override_settings(MEDIA_ROOT=MEDIA_TMP)
