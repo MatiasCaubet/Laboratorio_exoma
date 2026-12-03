@@ -21,3 +21,7 @@ SECRET_KEY = 'solo-pruebas-locales-no-produccion'
 PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
 SESSION_COOKIE_SECURE = False
 CSRF_COOKIE_SECURE = False
+
+# 2FA: intervalo reenvío 0 para tests (sin rate limit); feature flag OFF por defecto
+SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN = 0
+SEGUNDO_FACTOR_HABILITADO = False

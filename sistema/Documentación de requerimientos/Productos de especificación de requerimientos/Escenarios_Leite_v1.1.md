@@ -1821,6 +1821,61 @@ RECURSOS: Solicitud de asignación; unidades de Cupón; disponibilidad
 
 Trazabilidad: Nuevo escenario de esta revisión. D-19; PO-20261021 §10; CT-06/CT-07; LEL O29 y S01.
 
+## ESC-75 · TÍTULO: Paciente confirma código de verificación 2FA para dispositivo nuevo
+
+OBJETIVO: Paciente valida su identidad mediante código de 6 dígitos enviado por correo para acceder desde un dispositivo no reconocido.
+
+CONTEXTO: Paciente inició sesión con credenciales válidas desde un dispositivo no reconocido; El sistema generó un código de verificación de 6 dígitos y lo envió al correo del Paciente; el Paciente no tiene dispositivos de confianza registrados para esta sesión.
+
+Restricción: El código viaja solo por correo electrónico; no se expone en la respuesta JSON ni en ningún canal alternativo. La cookie `dispositivo_token` es HttpOnly y nunca viaja en el cuerpo de la respuesta.
+
+Restricción: El segundo factor aplica solo al rol Paciente y cuando la característica está habilitada (`SEGUNDO_FACTOR_HABILITADO=True`).
+
+ACTORES: Paciente; El sistema
+
+RECURSOS: Código de verificación de 6 dígitos; correo electrónico del Paciente; cookie HttpOnly `dispositivo_token`; Intento2FA
+
+
+**EPISODIOS**
+
+1. Paciente recibe el código de verificación por correo electrónico.
+2. Paciente ingresa el código de 6 dígitos en el sistema.
+3. El sistema verifica el código contra el Intento2FA asociado al dispositivo (token_hash de la cookie).
+4. El sistema registra el dispositivo como de confianza.
+5. El sistema inicia la sesión del Paciente.
+6. El sistema renueva la vigencia deslizante del dispositivo de confianza.
+
+Trazabilidad: Nuevo escenario de esta revisión. t-3-12-5; DECISIONES P-44 a P-49; LEL O29 y S01.
+
+## ESC-76 · TÍTULO: Código 2FA inválido, vencido o intentos agotados
+
+OBJETIVO: El sistema rechaza el acceso cuando el código de verificación es incorrecto, vencido o se agotan los intentos permitidos.
+
+CONTEXTO: Paciente tiene un Intento2FA activo para un dispositivo no reconocido; introduce un código inválido, un código vencido o agota los 5 intentos de validación.
+
+Restricción: El bloqueo temporal no afecta a dispositivos de confianza ya registrados para el mismo Paciente.
+
+Restricción: Cada código incorrecto incrementa los intentos de validación; al llegar al 5to error se activa un bloqueo temporal de 15 minutos.
+
+Restricción: El código vencido no incrementa intentos de validación; el Paciente debe solicitar reenvío.
+
+ACTORES: Paciente; El sistema
+
+RECURSOS: Código de verificación; Intento2FA; bloqueo temporal; reenvío de código
+
+
+**EPISODIOS**
+
+1. Paciente ingresa un código de verificación incorrecto.
+2. El sistema incrementa los intentos de validación del Intento2FA.
+3. El sistema rechaza el código incorrecto.
+4. [Alternativa] Paciente agota los 5 intentos permitidos: El sistema activa un bloqueo temporal de 15 minutos.
+5. [Alternativa] Código vencido: El sistema rechaza el acceso y solicita reenvío del código.
+6. [Alternativa] Paciente solicita reenvío: El sistema genera un nuevo código, renueva la expiración y lo envía por correo.
+7. [Alternativa] Paciente valida el nuevo código recibido: El sistema valida contra el Intento2FA actualizado y, si es correcto, registra el dispositivo de confianza e inicia la sesión.
+
+Trazabilidad: Nuevo escenario de esta revisión. t-3-12-5; DECISIONES P-44 a P-49; LEL O29 y S01.
+
 ## Historial de correcciones documentales
 
 Se conservan todos los escenarios originales. Se corrigen la referencia inexistente a ESC-69 en el antiguo ESC-33, la remisión a ESC-44 en vez de ESC-38, la numeración discontinua de ESC-35 y el actor «Sistema» de ESC-58. Las referencias RT-01/03/04 no definidas en el PDF se sustituyen por los símbolos LEL o D-08 que documentan las reglas. ESC-48 recupera episodios omitidos conforme al impacto existente O41.I3, manteniendo su carácter deseable. ESC-17 retira la atribución no respaldada de la carga de mililitros a un usuario del centro (P-02); ESC-43 conserva la extracción externa sin otorgar acceso al core. Estas correcciones no son nuevas decisiones del PO.

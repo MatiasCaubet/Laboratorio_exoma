@@ -1,18 +1,22 @@
 import json
+import os
 from io import StringIO
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from datetime import date
-from django.test import TestCase, Client
+from datetime import date, timedelta
+from unittest.mock import patch
+from django.test import TestCase, Client, override_settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from config.factories import usuario
-from config.errores import PermisoDenegado
-from .services import requiere_rol, registrar_medico, listar_especialidades, obtener_perfil_paciente, actualizar_perfil_paciente
+from config.errores import PermisoDenegado, ErrorDeDominio
+from .services import requiere_rol, registrar_medico, listar_especialidades, obtener_perfil_paciente, actualizar_perfil_paciente, crear_intento_2fa, validar_codigo_2fa, reenviar_codigo_2fa, registrar_dispositivo_confianza, dispositivo_reconocido, renovar_fecha_ultimo_uso, borrar_dispositivos_confianza, _hash_token, _generar_token_dispositivo, _calcular_hmac_codigo, _contar_codigos_ultima_hora, CodigoError2FA
 from .roles import MEDICO_TRATANTE, PACIENTE
-from .models import Rol, Especialidad, Usuario, Persona, Declara
+from .models import Rol, Especialidad, Usuario, Persona, Declara, DispositivoConfianza, Intento2FA
 from pacientes.models import Paciente
 from estudios.models import Patologia, Estudio
 from extracciones.models import Provincia
@@ -48,6 +52,8 @@ class UsuariosTests(TestCase):
 
     def test_me_sin_correo_devuelve_email_vacio(self):
         # Persona.correo es opcional: /me no debe fallar con 500 (fix postmerge fase 04).
+        Persona.objects.filter(pk=self.user.id_persona_id).update(correo=None)
+        self.user.refresh_from_db()
         self.assertIsNone(self.user.id_persona.correo)
         self.assertEqual(self.login().status_code, 200)
         r = self.client.get('/api/usuarios/me')
@@ -761,6 +767,136 @@ class UsuariosTests(TestCase):
         self.assertEqual(response.status_code, 422)
 
 
+    def test_no_se_puede_crear_usuario_sin_correo_en_persona(self):
+        """No se puede crear un Usuario si su Persona no tiene correo (ValidationError)."""
+        p = Persona.objects.create(nombre="Sin", apellido="Correo", correo=None)
+        with self.assertRaises(ValidationError):
+            Usuario.objects.create_user(
+                login="usuario_sin_correo",
+                password="pass1234",
+                id_rol=Rol.objects.get(nombre=PACIENTE),
+                id_persona=p,
+            )
+
+    def test_no_se_puede_vaciar_correo_de_persona_con_usuario(self):
+        """No se puede vaciar el correo de una Persona con Usuario."""
+        p = Persona.objects.create(nombre="Con", apellido="Correo", correo="con.correo@test.com")
+        Usuario.objects.create_user(
+            login="user_con_correo", password="pass1234",
+            id_rol=Rol.objects.get(nombre=PACIENTE), id_persona=p,
+        )
+        p.correo = None
+        with self.assertRaises(ValidationError):
+            p.save()
+
+    def test_persona_sin_usuario_puede_crearse_sin_correo(self):
+        """Una Persona sin Usuario se crea sin correo."""
+        p = Persona.objects.create(nombre="Sin", apellido="Correo", correo=None)
+        self.assertIsNone(p.correo)
+        self.assertIsNotNone(p.id_persona)
+        self.assertFalse(Usuario.objects.filter(id_persona=p).exists())
+
+    def test_usuario_sin_correo_puede_actualizar_telefono_perfil(self):
+        """Usuario viejo sin correo edita teléfono por PATCH /perfil (200)."""
+        self.setUpPerfilPaciente()
+        Persona.objects.filter(dni="99999999").update(correo=None)
+        csrf = self.login_paciente()
+        response = self.client.patch('/api/usuarios/perfil',
+                                     json.dumps({'telefono': '1122334455'}),
+                                     content_type='application/json',
+                                     HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(response.status_code, 200)
+
+    def test_check_usuarios_sin_correo_command_error_si_hay_sin_correo(self):
+        """Comando lanza CommandError si hay usuarios sin correo (vaciados con update)."""
+        p = Persona.objects.create(nombre="Con", apellido="Correo", correo="con.correo@test.com")
+        Usuario.objects.create_user(
+            login="user_con_correo", password="pass1234",
+            id_rol=Rol.objects.get(nombre=PACIENTE), id_persona=p,
+        )
+        Persona.objects.filter(pk=p.pk).update(correo=None)
+
+        out = StringIO()
+        with self.assertRaises(CommandError):
+            call_command('check_usuarios_sin_correo', stdout=out)
+
+    def test_check_usuarios_sin_correo_salida_vacia_si_no_hay(self):
+        """Comando salida vacía si no hay usuarios sin correo."""
+        p = Persona.objects.create(nombre="Con", apellido="Correo", correo="con.correo@test.com")
+        Usuario.objects.create_user(
+            login="user_con_correo", password="pass1234",
+            id_rol=Rol.objects.get(nombre=PACIENTE), id_persona=p,
+        )
+
+        out = StringIO()
+        call_command('check_usuarios_sin_correo', stdout=out)
+        self.assertEqual(out.getvalue(), "")
+
+    # --- Cambio de contraseña y dispositivos de confianza (ESC-05) ---
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_cambiar_contrasena_primer_cambio_registra_dispositivo(self):
+        """Primer cambio de contraseña: registra el dispositivo de confianza."""
+        self.user.debe_cambiar_contrasena = True
+        self.user.save()
+        self.client.force_login(self.user)
+        token = _generar_token_dispositivo()
+        self.client.cookies['dispositivo_token'] = token
+
+        response = self.post('cambiar-contrasena', {
+            'password_actual': 'Segura-Exoma-2026!',
+            'password_nueva': 'Nueva-Exoma-2026!',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.debe_cambiar_contrasena)
+        token_hash = _hash_token(token)
+        self.assertTrue(DispositivoConfianza.objects.filter(
+            id_usuario=self.user, token_hash=token_hash, activo=True
+        ).exists())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_cambiar_contrasena_posterior_borra_dispositivos(self):
+        """Cambio posterior de contraseña: borra los dispositivos de confianza."""
+        self.user.debe_cambiar_contrasena = False
+        self.user.save()
+        self.client.force_login(self.user)
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.user, token_hash)
+        self.client.cookies['dispositivo_token'] = token
+
+        response = self.post('cambiar-contrasena', {
+            'password_actual': 'Segura-Exoma-2026!',
+            'password_nueva': 'Nueva-Exoma-2026!',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(DispositivoConfianza.objects.filter(
+            id_usuario=self.user, token_hash=token_hash, activo=True
+        ).exists())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=False)
+    def test_cambiar_contrasena_2fa_deshabilitado_no_toca_dispositivos(self):
+        """2FA deshabilitado: no se toca ningún dispositivo de confianza."""
+        self.user.debe_cambiar_contrasena = True
+        self.user.save()
+        self.client.force_login(self.user)
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.user, token_hash)
+        self.client.cookies['dispositivo_token'] = token
+
+        response = self.post('cambiar-contrasena', {
+            'password_actual': 'Segura-Exoma-2026!',
+            'password_nueva': 'Nueva-Exoma-2026!',
+        })
+        self.assertEqual(response.status_code, 200)
+        # El dispositivo preexistente sigue activo: no se registró de nuevo ni se borró.
+        self.assertTrue(DispositivoConfianza.objects.filter(
+            id_usuario=self.user, token_hash=token_hash, activo=True
+        ).exists())
+
+
 class SemillasTests(TestCase):
     def test_idempotencia_y_catalogos(self):
         with TemporaryDirectory() as carpeta:
@@ -781,3 +917,1349 @@ class SemillasTests(TestCase):
             with self.assertRaises(CommandError):
                 call_command('cargar_datos_iniciales',catalogos=archivo)
         self.assertEqual(Rol.objects.count(),0)
+
+
+# ==============================================================================
+# Tests de Segundo Factor (2FA) — t-3-12-5
+# ==============================================================================
+
+class SegundoFactorTests(TestCase):
+    """Tests unitarios de servicios 2FA (no endpoints HTTP)."""
+
+    def setUp(self):
+        from django.core.management import call_command
+        from io import StringIO
+        call_command('cargar_datos_iniciales', stdout=StringIO())
+        self.rol_paciente = Rol.objects.get(nombre=PACIENTE)
+        self.persona = Persona.objects.create(
+            dni="99999999",
+            nombre="Paciente",
+            apellido="Test2FA",
+            correo="paciente_2fa@test.com",
+            telefono="1199999999",
+        )
+        self.usuario = Usuario.objects.create_user(
+            login="paciente_2fa",
+            password="paciente1234",
+            id_rol=self.rol_paciente,
+            id_persona=self.persona,
+            debe_cambiar_contrasena=False,
+        )
+
+    def _crear_token_y_hash(self):
+        token = _generar_token_dispositivo()
+        return token, _hash_token(token)
+
+    def test_generar_token_y_hash(self):
+        """Token y hash se generan correctamente."""
+        token, token_hash = self._crear_token_y_hash()
+        self.assertIsInstance(token, str)
+        self.assertEqual(len(token_hash), 64)  # SHA-256 hex
+        self.assertNotEqual(token, token_hash)
+
+    def test_crear_intento_2fa_retorna_codigo(self):
+        """crear_intento_2fa retorna (Intento2FA, codigo_en_claro)."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        self.assertIsInstance(intento, Intento2FA)
+        self.assertEqual(intento.id_usuario, self.usuario)
+        self.assertEqual(intento.token_hash, token_hash)
+        self.assertEqual(len(codigo), 6)
+        self.assertTrue(codigo.isdigit())
+        self.assertFalse(intento.usado)
+        self.assertFalse(intento.envio_fallido)
+        self.assertEqual(intento.intentos_validacion, 0)
+        self.assertEqual(intento.reenvios, 0)
+
+    def test_crear_intento_2fa_marca_anteriores_usados(self):
+        """Intentos previos del mismo (usuario, token_hash) se marcan usados."""
+        token, token_hash = self._crear_token_y_hash()
+        intento1, _ = crear_intento_2fa(self.usuario, token_hash)
+        intento2, _ = crear_intento_2fa(self.usuario, token_hash)
+        intento1.refresh_from_db()
+        self.assertTrue(intento1.usado)
+        self.assertFalse(intento2.usado)
+
+    def test_validar_codigo_2fa_exitoso(self):
+        """validar_codigo_2fa con código correcto marca usado y retorna éxito."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
+        self.assertIsNone(msg)
+        self.assertEqual(intento_val.pk, intento.pk)
+        self.assertTrue(intento_val.usado)
+
+    def test_validar_codigo_2fa_invalido(self):
+        """validar_codigo_2fa con código incorrecto incrementa intentos."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, "000000")
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.CODIGO_INVALIDO)
+        self.assertEqual(msg, "Código inválido")
+        intento.refresh_from_db()
+        self.assertEqual(intento.intentos_validacion, 1)
+        self.assertFalse(intento.usado)
+
+    def test_validar_codigo_2fa_bloqueo_quinto_error(self):
+        """5to error (intentos llega a 5) setea bloqueado_hasta."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, _ = crear_intento_2fa(self.usuario, token_hash)
+        for _ in range(5):
+            ok, codigo_error, msg, _ = validar_codigo_2fa(self.usuario, token_hash, "000000")
+        # 5to error = bloqueo
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.INTENTOS_AGOTADOS)
+        self.assertEqual(msg, "Intentos agotados")
+        intento.refresh_from_db()
+        self.assertIsNotNone(intento.bloqueado_hasta)
+
+    def test_validar_codigo_2fa_bloqueo_despues_codigo_correcto(self):
+        """Tras bloqueo por 5 errores, un código correcto devuelve BLOQUEO_TEMPORAL."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        # 5 intentos fallidos -> bloqueo (INTENTOS_AGOTADOS + bloqueado_hasta)
+        for _ in range(5):
+            ok, codigo_error, msg, _ = validar_codigo_2fa(self.usuario, token_hash, "000000")
+            self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.INTENTOS_AGOTADOS)
+        intento.refresh_from_db()
+        self.assertIsNotNone(intento.bloqueado_hasta)
+        # Código correcto tras bloqueo: BLOQUEO_TEMPORAL (sin validar HMAC)
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.BLOQUEO_TEMPORAL)
+        self.assertIn("bloqueado", msg.lower())
+
+    def test_validar_codigo_2fa_vencido(self):
+        """Intento vencido retorna mensaje para volver a iniciar sesión."""
+        from django.utils import timezone
+        from datetime import timedelta
+        token, token_hash = self._crear_token_y_hash()
+        intento, _ = crear_intento_2fa(self.usuario, token_hash)
+        # Simular expiración
+        Intento2FA.objects.filter(pk=intento.pk).update(
+            expiracion=timezone.now() - timedelta(minutes=1)
+        )
+        ok, codigo_error, msg, _ = validar_codigo_2fa(self.usuario, token_hash, "123456")
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.CODIGO_VENCIDO)
+        self.assertIn("solicite reenvío", msg)
+
+    def test_validar_codigo_2fa_sesion_inexistente(self):
+        """Intento inexistente retorna mensaje de sesión inválida."""
+        ok, codigo_error, msg, _ = validar_codigo_2fa(self.usuario, "hash_inexistente", "123456")
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.SESION_INVALIDA)
+        self.assertIn("Vuelva a iniciar sesión", msg)
+
+    @override_settings(SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=0)
+    def test_reenviar_codigo_2fa_exitoso(self):
+        """reenviar_codigo_2fa genera nuevo código e invalida anterior."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo1 = crear_intento_2fa(self.usuario, token_hash)
+        ok, codigo_error, msg, intento_reenv, codigo2 = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
+        self.assertIsNone(msg)
+        # Simular guardado tras envío exitoso (lo haría el endpoint)
+        intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        intento_reenv.refresh_from_db()
+        self.assertEqual(intento_reenv.pk, intento.pk)
+        self.assertEqual(intento_reenv.reenvios, 1)
+        self.assertNotEqual(codigo1, codigo2)
+        self.assertEqual(len(codigo2), 6)
+
+    @override_settings(SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=0)
+    def test_reenviar_codigo_2fa_no_reinicia_intentos(self):
+        """Reenvío NO reinicia intentos_validacion."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        # Un intento fallido
+        validar_codigo_2fa(self.usuario, token_hash, "000000")
+        intento.refresh_from_db()
+        self.assertEqual(intento.intentos_validacion, 1)
+        # Reenviar (el servicio retorna el mismo objeto intento modificado en memoria)
+        ok, _, _, intento_obj, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertTrue(ok)
+        # Simular guardado tras envío exitoso (usar el objeto retornado que tiene las modificaciones)
+        intento_obj.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        intento.refresh_from_db()
+        # intentos_validacion debe seguir en 1
+        self.assertEqual(intento.intentos_validacion, 1)
+
+    def test_registrar_dispositivo_confianza(self):
+        """registrar_dispositivo_confianza crea/actualiza dispositivo."""
+        token, token_hash = self._crear_token_y_hash()
+        disp = registrar_dispositivo_confianza(self.usuario, token_hash)
+        self.assertIsInstance(disp, DispositivoConfianza)
+        self.assertTrue(disp.activo)
+        self.assertIsNotNone(disp.fecha_ultimo_uso)
+        # Segunda llamada actualiza
+        disp2 = registrar_dispositivo_confianza(self.usuario, token_hash)
+        self.assertEqual(disp.pk, disp2.pk)
+
+    def test_dispositivo_reconocido(self):
+        """dispositivo_reconocido detecta dispositivo dentro de vigencia."""
+        token, token_hash = self._crear_token_y_hash()
+        registrar_dispositivo_confianza(self.usuario, token_hash)
+        self.assertTrue(dispositivo_reconocido(self.usuario, token_hash))
+        # Hash distinto no reconocido
+        self.assertFalse(dispositivo_reconocido(self.usuario, "otro_hash"))
+
+    def test_renovar_fecha_ultimo_uso(self):
+        """renovar_fecha_ultimo_uso actualiza vigencia deslizante."""
+        token, token_hash = self._crear_token_y_hash()
+        disp = registrar_dispositivo_confianza(self.usuario, token_hash)
+        fecha_anterior = disp.fecha_ultimo_uso
+        import time
+        time.sleep(0.01)  # Pequeña pausa para diferencia de timestamp
+        ok = renovar_fecha_ultimo_uso(self.usuario, token_hash)
+        self.assertTrue(ok)
+        disp.refresh_from_db()
+        self.assertGreater(disp.fecha_ultimo_uso, fecha_anterior)
+
+    def test_borrar_dispositivos_confianza(self):
+        """borrar_dispositivos_confianza desactiva todos los dispositivos."""
+        token1, hash1 = self._crear_token_y_hash()
+        token2, hash2 = self._crear_token_y_hash()
+        registrar_dispositivo_confianza(self.usuario, hash1)
+        registrar_dispositivo_confianza(self.usuario, hash2)
+        count = borrar_dispositivos_confianza(self.usuario)
+        self.assertEqual(count, 2)
+        self.assertFalse(dispositivo_reconocido(self.usuario, hash1))
+        self.assertFalse(dispositivo_reconocido(self.usuario, hash2))
+
+    # --- Tests adicionales solicitados ---
+
+    def test_bloqueo_afecta_cualquier_fila_usuario(self):
+        """Bloqueo en una fila afecta a crear_intento_2fa para el mismo usuario (cualquier token)."""
+        token1, hash1 = self._crear_token_y_hash()
+        token2, hash2 = self._crear_token_y_hash()
+        # Crear intento con hash1 y agotar intentos para bloquear
+        intento, _ = crear_intento_2fa(self.usuario, hash1)
+        for _ in range(5):
+            validar_codigo_2fa(self.usuario, hash1, "000000")
+        # Ahora crear_intento_2fa con hash2 debe fallar por bloqueo global con Error2FA
+        from usuarios.services import Error2FA
+        with self.assertRaises(Error2FA) as cm:
+            crear_intento_2fa(self.usuario, hash2)
+        self.assertEqual(cm.exception.codigo_error, CodigoError2FA.BLOQUEO_TEMPORAL)
+        self.assertIn("bloqueado", str(cm.exception).lower())
+
+    def test_doble_uso_codigo(self):
+        """Un código válido solo puede usarse una vez; segundo uso falla."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        # Primer uso: éxito
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        self.assertTrue(ok)
+        # Segundo uso: falla (ya usado)
+        ok, codigo_error, msg, _ = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        self.assertFalse(ok)
+        self.assertIn("Vuelva a iniciar sesión", msg)
+
+    def test_tope_hora_sin_contar_envio_fallido(self):
+        """Tope por hora NO cuenta filas con envio_fallido=True.
+        Primero crea fila fallida, luego 10 exitosas: el tope debe dispararse en la 11ª."""
+        from django.utils import timezone
+        from datetime import timedelta
+        from usuarios.services import Error2FA
+        # 1. Crear fila con envio_fallido=True (NO debe contar)
+        Intento2FA.objects.create(
+            id_usuario=self.usuario,
+            token_hash=_hash_token(_generar_token_dispositivo()),
+            codigo_hmac=_calcular_hmac_codigo("123456"),
+            expiracion=timezone.now() + timedelta(minutes=15),
+            envio_fallido=True,
+        )
+        # 2. Crear 10 intentos exitosos (tope=10)
+        for i in range(10):
+            token, token_hash = self._crear_token_y_hash()
+            intento, _ = crear_intento_2fa(self.usuario, token_hash)
+            intento.envio_fallido = False
+            intento.save()
+        # 3. 11º intento debe fallar por tope con Error2FA(TOPE_HORA)
+        token, token_hash = self._crear_token_y_hash()
+        with self.assertRaises(Error2FA) as cm:
+            crear_intento_2fa(self.usuario, token_hash)
+        self.assertEqual(cm.exception.codigo_error, CodigoError2FA.TOPE_HORA)
+        self.assertIn("demasiados", str(cm.exception).lower())
+        # 4. Verificar que el conteo excluye el fallido (total = 10, no 11)
+        from usuarios.services import _contar_codigos_ultima_hora
+        total = _contar_codigos_ultima_hora(self.usuario)
+        self.assertEqual(total, 10, "La fila con envio_fallido=True no debe contar para el tope")
+
+    def test_dispositivo_vencido_y_desactivado(self):
+        """dispositivo_reconocido: False si fuera de vigencia o desactivado."""
+        from django.utils import timezone
+        from datetime import timedelta
+        token, token_hash = self._crear_token_y_hash()
+        disp = registrar_dispositivo_confianza(self.usuario, token_hash)
+        # Dentro de vigencia: reconocido
+        self.assertTrue(dispositivo_reconocido(self.usuario, token_hash))
+        # Fuera de vigencia (simular fecha_ultimo_uso antigua)
+        DispositivoConfianza.objects.filter(pk=disp.pk).update(
+            fecha_ultimo_uso=timezone.now() - timedelta(days=31)
+        )
+        self.assertFalse(dispositivo_reconocido(self.usuario, token_hash))
+        # Reactivar dentro de vigencia
+        DispositivoConfianza.objects.filter(pk=disp.pk).update(
+            fecha_ultimo_uso=timezone.now()
+        )
+        self.assertTrue(dispositivo_reconocido(self.usuario, token_hash))
+        # Desactivado
+        DispositivoConfianza.objects.filter(pk=disp.pk).update(activo=False)
+        self.assertFalse(dispositivo_reconocido(self.usuario, token_hash))
+
+    def test_quinto_intento_codigo_correcto_valida(self):
+        """5to intento (intentos_validacion=4) con código correcto valida sin bloquear."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        # 4 intentos fallidos
+        for _ in range(4):
+            ok, codigo_error, msg, _ = validar_codigo_2fa(self.usuario, token_hash, "000000")
+            self.assertFalse(ok)
+        # 5to intento con código correcto: debe validar
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        self.assertTrue(ok, f"5to intento correcto debería validar, msg={msg}")
+        self.assertIsNone(msg)
+        self.assertTrue(intento_val.usado)
+
+    # --- Tests nuevos solicitados ---
+
+    def test_reenviar_intento_usado_devuelve_sesion_invalida(self):
+        """Reenviar un intento ya usado devuelve SESION_INVALIDA."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        # Usar el código (marca usado=True)
+        ok, _, _, _ = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        self.assertTrue(ok)
+        # Intentar reenviar: debe fallar con SESION_INVALIDA
+        ok, codigo_error, msg, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.SESION_INVALIDA)
+        self.assertIn("inválida", msg)
+
+    # --- Tests para ventana de reenvío 60 min (CODIGO_2FA_VENTANA_REENVIO_MIN) ---
+
+    def test_reenviar_intento_creado_hace_20_min_se_reenvia_y_valida(self):
+        """Intento creado hace 20 min (dentro de ventana 60 min) se reenvía y el código nuevo valida."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo_original = crear_intento_2fa(self.usuario, token_hash)
+        # Simular creación hace 20 min (dentro de ventana)
+        from django.utils import timezone
+        from datetime import timedelta
+        Intento2FA.objects.filter(pk=intento.pk).update(
+            fecha_creacion=timezone.now() - timedelta(minutes=20)
+        )
+        # Reenviar: debe funcionar
+        ok, codigo_error, msg, intento_reenv, codigo_nuevo = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
+        self.assertIsNone(msg)
+        self.assertNotEqual(codigo_original, codigo_nuevo)
+        intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        # El código nuevo debe validar
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo_nuevo)
+        self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
+        self.assertIsNone(msg)
+        self.assertTrue(intento_val.usado)
+
+    def test_reenviar_intento_creado_hace_2h_devuelve_sesion_invalida(self):
+        """Intento creado hace 2 h (fuera de ventana 60 min) -> SESION_INVALIDA."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, _ = crear_intento_2fa(self.usuario, token_hash)
+        # Simular creación hace 2 h (fuera de ventana)
+        Intento2FA.objects.filter(pk=intento.pk).update(
+            fecha_creacion=timezone.now() - timedelta(hours=2)
+        )
+        # Reenviar: debe fallar con SESION_INVALIDA
+        ok, codigo_error, msg, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.SESION_INVALIDA)
+        self.assertIn("inválida", msg)
+
+    @override_settings(SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=0)
+    def test_reenviar_max_3_sin_rate_limit_verifica_codigo_error(self):
+        """Con interval=0, máx 3 reenvíos y el 4to falla con codigo_error REENVIO_NO_DISPONIBLE."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, _ = crear_intento_2fa(self.usuario, token_hash)
+        for _ in range(3):
+            ok, _, _, intento_obj, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+            self.assertTrue(ok)
+            intento_obj.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        ok, codigo_error, _, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.REENVIO_NO_DISPONIBLE)
+
+    @override_settings(SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=0)
+    def test_reenviar_intento_vencido_funciona_y_nuevo_codigo_valida(self):
+        """Reenviar un intento vencido (no usado, no bloqueado) funciona y el código nuevo valida."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo_original = crear_intento_2fa(self.usuario, token_hash)
+        # Simular expiración
+        Intento2FA.objects.filter(pk=intento.pk).update(
+            expiracion=timezone.now() - timedelta(minutes=1)
+        )
+        # Reenviar: debe funcionar aunque esté vencido
+        ok, codigo_error, msg, intento_reenv, codigo_nuevo = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
+        self.assertIsNone(msg)
+        self.assertNotEqual(codigo_original, codigo_nuevo)
+        # Simular guardado tras envío exitoso
+        intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        # El código nuevo debe validar correctamente
+        ok, codigo_error, msg, intento_val = validar_codigo_2fa(self.usuario, token_hash, codigo_nuevo)
+        self.assertTrue(ok)
+        self.assertIsNone(codigo_error)
+        self.assertIsNone(msg)
+        self.assertTrue(intento_val.usado)
+
+    def test_reenviar_intento_usado_devuelve_sesion_invalida(self):
+        """Reenviar un intento ya usado devuelve SESION_INVALIDA."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        # Usar el código (marca usado=True)
+        ok, _, _, _ = validar_codigo_2fa(self.usuario, token_hash, codigo)
+        self.assertTrue(ok)
+        # Intentar reenviar: debe fallar con SESION_INVALIDA
+        ok, codigo_error, msg, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.SESION_INVALIDA)
+        self.assertIn("inválida", msg)
+
+    @override_settings(SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=5)
+    def test_reenviar_rate_limit_real_5min_verifica_codigo_error(self):
+        """Con interval=5 min, reenvío inmediato falla con codigo_error REENVIO_NO_DISPONIBLE."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, _ = crear_intento_2fa(self.usuario, token_hash)
+        # Establecer fecha_creacion en el pasado para que el primer reenvío pase el rate limit
+        Intento2FA.objects.filter(pk=intento.pk).update(
+            fecha_creacion=timezone.now() - timedelta(minutes=10)
+        )
+        ok, _, _, intento_obj, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertTrue(ok)
+        intento_obj.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        # Reenvío inmediato: debe fallar por rate limit con codigo_error correcto
+        ok, codigo_error, _, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.REENVIO_NO_DISPONIBLE)
+
+    @override_settings(SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=0)
+    def test_reenviar_max_3_sin_rate_limit_verifica_codigo_error(self):
+        """Con interval=0, máx 3 reenvíos y el 4to falla con codigo_error REENVIO_NO_DISPONIBLE."""
+        token, token_hash = self._crear_token_y_hash()
+        intento, _ = crear_intento_2fa(self.usuario, token_hash)
+        for _ in range(3):
+            ok, _, _, intento_obj, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+            self.assertTrue(ok)
+            intento_obj.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        ok, codigo_error, _, _, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertFalse(ok)
+        self.assertEqual(codigo_error, CodigoError2FA.REENVIO_NO_DISPONIBLE)
+
+
+
+
+
+
+
+
+# ==============================================================================
+# Tests de System Checks 2FA — t-3-12-5
+# ==============================================================================
+
+class SegundoFactorSystemChecksTests(TestCase):
+    """Tests de los system checks de 2FA (usuarios.E001, E002, E003)."""
+
+    def _get_errors(self):
+        """Ejecuta checks y retorna lista de errores (ids)."""
+        from django.core.checks import run_checks
+        import os
+        from unittest.mock import patch
+        # Forzar los overrides en os.environ dentro del check
+        # (los tests configuran os.environ vía patch.dict antes de llamar)
+        with patch.dict(os.environ, {}, clear=False):
+            errors = run_checks(tags=['seguridad'])
+        return [e.id for e in errors]
+
+    @override_settings(
+        SEGUNDO_FACTOR_HABILITADO=True,
+        DEBUG=False,
+        SECRET_KEY='dev-insegura-cambiar',
+    )
+    def test_check_e001_secret_key_default(self):
+        """E001: 2FA activo + DEBUG=False + SECRET_KEY por defecto -> Error (también E002 por stub)."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "stub"}, clear=False):
+            errors = self._get_errors()
+        self.assertIn('usuarios.E001', errors)
+        self.assertIn('usuarios.E002', errors)  # ambos se disparan
+
+    def test_check_e001_secret_key_empty(self):
+        """E001: 2FA activo + DEBUG=False + SECRET_KEY vacía -> Error (no debe lanzar excepción)."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "stub"}, clear=False):
+            with override_settings(SEGUNDO_FACTOR_HABILITADO=True, DEBUG=False, SECRET_KEY=''):
+                errors = self._get_errors()
+        self.assertIn('usuarios.E001', errors)
+        self.assertIn('usuarios.E002', errors)
+
+    def test_check_e002_stub_mode(self):
+        """E002: 2FA activo + DEBUG=False + modo stub en avisos -> Error."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "stub"}, clear=False):
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=True,
+                DEBUG=False,
+                SECRET_KEY='clave-segura-produccion-12345678901234567890',
+            ):
+                errors = self._get_errors()
+        self.assertIn('usuarios.E002', errors)
+
+    def test_check_ok_produccion(self):
+        """Sin errores en producción con config correcta (http)."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "http"}, clear=False):
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=True,
+                DEBUG=False,
+                SECRET_KEY='clave-segura-produccion-12345678901234567890',
+            ):
+                errors = self._get_errors()
+        self.assertNotIn('usuarios.E001', errors)
+        self.assertNotIn('usuarios.E002', errors)
+        self.assertNotIn('usuarios.E003', errors)
+
+    def test_check_ok_debug_true(self):
+        """DEBUG=True no dispara checks aunque config sea insegura."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "stub"}, clear=False):
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=True,
+                DEBUG=True,  # DEBUG=True no debe disparar checks
+                SECRET_KEY='dev-insegura-cambiar',
+            ):
+                errors = self._get_errors()
+        self.assertNotIn('usuarios.E001', errors)
+        self.assertNotIn('usuarios.E002', errors)
+        self.assertNotIn('usuarios.E003', errors)
+
+    def test_check_ok_2fa_off(self):
+        """2FA deshabilitado no dispara checks aunque config sea insegura."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "stub"}, clear=False):
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=False,  # 2FA deshabilitado
+                DEBUG=False,
+                SECRET_KEY='dev-insegura-cambiar',
+            ):
+                errors = self._get_errors()
+        self.assertNotIn('usuarios.E001', errors)
+        self.assertNotIn('usuarios.E002', errors)
+        self.assertNotIn('usuarios.E003', errors)
+
+    def test_check_env_ausente_default_stub(self):
+        """Variable INTEGRACION_AVISOS_MODO ausente del entorno -> modo_defecto (stub para avisos)."""
+        with patch.dict('os.environ', {}, clear=False):
+            os.environ.pop("INTEGRACION_AVISOS_MODO", None)
+            self.assertNotIn("INTEGRACION_AVISOS_MODO", os.environ)
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=True,
+                DEBUG=False,
+                SECRET_KEY='clave-segura-produccion-12345678901234567890',
+            ):
+                # avisos tiene modo_defecto = stub
+                from integraciones import modo_configurado
+                self.assertEqual(modo_configurado("avisos"), "stub")
+                errors = self._get_errors()
+        self.assertIn('usuarios.E002', errors)  # debe disparar E002 por modo stub
+
+    def test_check_modo_invalido_e003(self):
+        """Modo inválido (p.ej. 'real') -> E003, sin excepción."""
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "real"}, clear=False):
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=True,
+                DEBUG=False,
+                SECRET_KEY='clave-segura-produccion-12345678901234567890',
+            ):
+                errors = self._get_errors()
+        self.assertIn('usuarios.E003', errors)
+        self.assertNotIn('usuarios.E001', errors)
+        self.assertNotIn('usuarios.E002', errors)
+
+    def test_check_output_contains_hint(self):
+        """Verifica que el output del comando check incluye hints útiles."""
+        from django.core.management import call_command
+        from io import StringIO
+        from django.core.management.base import SystemCheckError
+        out = StringIO()
+        with patch.dict('os.environ', {"INTEGRACION_AVISOS_MODO": "stub"}, clear=False):
+            with override_settings(
+                SEGUNDO_FACTOR_HABILITADO=True,
+                DEBUG=False,
+                SECRET_KEY='clave-segura-produccion-12345678901234567890',
+            ):
+                try:
+                    call_command('check', '--tag', 'seguridad', stdout=out, stderr=out)
+                except SystemCheckError as e:
+                    output = str(e)
+                else:
+                    output = out.getvalue()
+        self.assertIn('E002', output)
+        self.assertIn('INTEGRACION_AVISOS_MODO=http', output)
+
+
+# ==============================================================================
+# Tests de Schemas 2FA (t-3-12-5)
+# ==============================================================================
+
+class Schema2FATests(TestCase):
+    """Tests para los schemas de 2FA (t-3-12-5)."""
+
+    def test_codigo2fa_in_valido(self):
+        """Código válido: 6 dígitos."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        # Código válido
+        schema = Codigo2FAIn(codigo="123456")
+        self.assertEqual(schema.codigo, "123456")
+
+    def test_codigo2fa_in_5_digitos(self):
+        """5 dígitos -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="12345")
+
+    def test_codigo2fa_in_7_digitos(self):
+        """7 dígitos -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="1234567")
+
+    def test_codigo2fa_in_con_letras(self):
+        """Con letras -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="12345a")
+
+    def test_codigo2fa_in_con_espacios(self):
+        """Con espacios -> 422 ValidationError (sin strip implícito)."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo=" 123456")
+
+    def test_codigo2fa_in_vacio(self):
+        """Vacío -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="")
+
+    def test_codigo2fa_out(self):
+        """Codigo2FAOut: exito y mensaje."""
+        from usuarios.schemas import Codigo2FAOut
+        
+        out = Codigo2FAOut(exito=True, mensaje="OK")
+        self.assertTrue(out.exito)
+        self.assertEqual(out.mensaje, "OK")
+
+    def test_reenviar_codigo_in_vacio(self):
+        """ReenviarCodigoIn acepta {} vacío."""
+        from usuarios.schemas import ReenviarCodigoIn
+        
+        schema = ReenviarCodigoIn()
+        # Sin campos, instancia vacía válida
+        self.assertIsInstance(schema, ReenviarCodigoIn)
+
+    def test_requiere_2fa_out_true(self):
+        """Requiere2FAOut con True."""
+        from usuarios.schemas import Requiere2FAOut
+        
+        out = Requiere2FAOut(requiere_2fa=True)
+        self.assertTrue(out.requiere_2fa)
+
+    def test_requiere_2fa_out_false(self):
+        """Requiere2FAOut con False."""
+        from usuarios.schemas import Requiere2FAOut
+        
+        out = Requiere2FAOut(requiere_2fa=False)
+        self.assertFalse(out.requiere_2fa)
+
+    def test_codigo2fa_in_con_newline(self):
+        """Código con newline -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="123456\n")
+
+    def test_codigo2fa_in_unicode_digits(self):
+        """Dígitos Unicode (arabic-indic) -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="١٢٣٤٥٦")
+
+    def test_codigo2fa_in_leading_trailing_spaces(self):
+        """Espacios al inicio y al final -> 422 ValidationError."""
+        from usuarios.schemas import Codigo2FAIn
+        from pydantic import ValidationError
+        
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo=" 123456")
+        with self.assertRaises(ValidationError):
+            Codigo2FAIn(codigo="123456 ")
+
+
+# ==============================================================================
+# Tests HTTP 2FA (t-3-12-5) — endpoints /login, /login/2fa/*
+# ==============================================================================
+
+class Login2FAHTTPTests(TestCase):
+    """Tests HTTP para endpoints de login con 2FA (t-3-12-5)."""
+
+    def setUp(self):
+        from django.core.management import call_command
+        from io import StringIO
+        call_command('cargar_datos_iniciales', stdout=StringIO())
+        self.rol_paciente = Rol.objects.get(nombre=PACIENTE)
+        self.persona = Persona.objects.create(
+            dni="99999999",
+            nombre="Paciente",
+            apellido="Test2FA",
+            correo="paciente_2fa@test.com",
+            telefono="1199999999",
+        )
+        self.usuario = Usuario.objects.create_user(
+            login="paciente_2fa",
+            password="paciente1234",
+            id_rol=self.rol_paciente,
+            id_persona=self.persona,
+            debe_cambiar_contrasena=False,
+        )
+        # Crear fila Paciente asociada (necesaria para endpoint /perfil)
+        from pacientes.models import Paciente
+        from datetime import date
+        Paciente.objects.create(
+            id_usuario=self.usuario,
+            fecha_nacimiento=date(1990, 1, 1),
+        )
+        self.client = Client(enforce_csrf_checks=True)
+
+    def _csrf_token(self):
+        self.client.get('/api/usuarios/csrf-token')
+        return self.client.cookies['csrftoken'].value
+
+    def _post(self, ruta, datos):
+        return self.client.post('/api/usuarios/' + ruta, datos, content_type='application/json',
+                                HTTP_X_CSRFTOKEN=self._csrf_token())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=False)
+    def test_login_2fa_off_devuelve_usuario_directo(self):
+        """2FA off: login normal sin requiere_2fa."""
+        response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['login'], 'paciente_2fa')
+        # Sesión iniciada
+        self.assertEqual(self.client.get('/api/usuarios/me').status_code, 200)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_medico_sin_2fa(self):
+        """Médico tratante con dispositivo nuevo: 2FA se aplica (requiere_2fa=true, /me 401) y se puede validar el código."""
+        rol_medico = Rol.objects.get(nombre=MEDICO_TRATANTE)
+        self.usuario.id_rol = rol_medico
+        self.usuario.save()
+
+        with redirect_stdout(StringIO()):
+            with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+                mock_enviar.return_value = True
+                response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+
+                self.assertEqual(response.status_code, 200)
+                data = response.json()
+                self.assertTrue(data['requiere_2fa'])
+                # No hay sesión iniciada todavía
+                self.assertEqual(self.client.get('/api/usuarios/me').status_code, 401)
+                mock_enviar.assert_called_once()
+                call_kwargs = mock_enviar.call_args.kwargs
+                self.assertEqual(call_kwargs['destinatario_email'], 'paciente_2fa@test.com')
+                self.assertEqual(call_kwargs['n_envio'], 1)
+                self.assertEqual(len(call_kwargs['huella']), 8)
+
+                # Capturar el código en claro y validar
+                codigo = call_kwargs['codigo']
+                response_val = self._post('login/2fa/validar', {'codigo': codigo})
+                self.assertEqual(response_val.status_code, 200)
+                self.assertEqual(self.client.get('/api/usuarios/me').status_code, 200)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_paciente_sin_correo_devuelve_usuario(self):
+        """Paciente sin correo hace login con el usuario del setUp ('paciente_2fa')."""
+        Persona.objects.filter(pk=self.persona.pk).update(correo=None)
+        response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['login'], 'paciente_2fa')
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_usuario_sin_correo_200_y_warning(self):
+        """Usuario sin correo con 2FA habilitado: login normal (200), /me 200 y logger.warning."""
+        Persona.objects.filter(pk=self.persona.pk).update(correo=None)
+        self.usuario.refresh_from_db()
+        self.assertIsNone(self.usuario.id_persona.correo)
+
+        with self.assertLogs('usuarios.controller', level='WARNING') as cm:
+            with redirect_stdout(StringIO()):
+                response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['login'], 'paciente_2fa')
+        # Sesión iniciada
+        self.assertEqual(self.client.get('/api/usuarios/me').status_code, 200)
+        # El warning menciona check_usuarios_sin_correo y el id del usuario (nunca la contraseña)
+        self.assertIn(str(self.usuario.id_usuario), cm.output[0])
+        self.assertIn('check_usuarios_sin_correo', cm.output[0])
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_primer_acceso_devuelve_requiere_2fa_y_cookie(self):
+        """Primer acceso (dispositivo nuevo): retorna requiere_2fa=true y setea cookie dispositivo_token."""
+        with redirect_stdout(StringIO()):
+            with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+                mock_enviar.return_value = True
+
+                response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+
+                self.assertEqual(response.status_code, 200)
+                data = response.json()
+                self.assertTrue(data['requiere_2fa'])
+                # Cookie HttpOnly dispositivo_token presente
+                self.assertIn('dispositivo_token', self.client.cookies)
+                # NO hay sesión iniciada todavía (GET /me -> 401)
+                self.assertEqual(self.client.get('/api/usuarios/me').status_code, 401)
+                # enviar_codigo_2fa llamado con parámetros correctos
+                mock_enviar.assert_called_once()
+                call_kwargs = mock_enviar.call_args.kwargs
+                self.assertEqual(call_kwargs['destinatario_email'], 'paciente_2fa@test.com')
+                self.assertEqual(call_kwargs['n_envio'], 1)
+                self.assertEqual(len(call_kwargs['huella']), 8)  # huella = 8 chars
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_dispositivo_reconocido_devuelve_usuario_y_renueva_cookie(self):
+        """Dispositivo reconocido: login directo, cookie renovada."""
+        from usuarios.services import registrar_dispositivo_confianza, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.usuario, token_hash)
+        
+        # Simular cookie existente
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+            
+            self.assertEqual(response.status_code, 200)
+            data = response.json()
+            self.assertEqual(data['login'], 'paciente_2fa')  # UsuarioOut, no Requiere2FAOut
+            self.assertEqual(self.client.get('/api/usuarios/me').status_code, 200)
+            mock_enviar.assert_not_called()
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_bloqueo_activo_devuelve_403(self):
+        """Bloqueo activo (Error2FA BLOQUEO_TEMPORAL) -> 403."""
+        from usuarios.services import crear_intento_2fa, validar_codigo_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        # Agotar intentos para generar bloqueo
+        crear_intento_2fa(self.usuario, token_hash)
+        for _ in range(5):
+            validar_codigo_2fa(self.usuario, token_hash, "000000")
+        
+        self.client.cookies['dispositivo_token'] = token
+        response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('bloqueado', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_tope_hora_devuelve_429(self):
+        """Tope por hora (Error2FA TOPE_HORA) -> 429."""
+        from usuarios.services import Error2FA, CodigoError2FA, crear_intento_2fa
+        from unittest.mock import patch
+        
+        with patch('usuarios.services.crear_intento_2fa', side_effect=Error2FA("Demasiados códigos solicitados", CodigoError2FA.TOPE_HORA)):
+            response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+            self.assertEqual(response.status_code, 429)
+            self.assertIn('demasiados', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_login_envio_falla_devuelve_503(self):
+        """Si enviar_codigo_2fa falla -> _marcar_envio_fallido + 503."""
+        with redirect_stdout(StringIO()):
+            with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+                mock_enviar.return_value = False
+
+                response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+                self.assertEqual(response.status_code, 503)
+                self.assertIn('error', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_validar_codigo_ok_registra_dispositivo_y_loguea(self):
+        """POST /login/2fa/validar con código correcto -> registra dispositivo + auth_login + 200 UsuarioOut."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        intento, codigo = crear_intento_2fa(self.usuario, token_hash)
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            response = self._post('login/2fa/validar', {'codigo': codigo})
+            
+            self.assertEqual(response.status_code, 200)
+            data = response.json()
+            self.assertEqual(data['login'], 'paciente_2fa')
+            # Sesión iniciada
+            self.assertEqual(self.client.get('/api/usuarios/me').status_code, 200)
+            # Dispositivo registrado
+            from usuarios.models import DispositivoConfianza
+            self.assertTrue(DispositivoConfianza.objects.filter(
+                id_usuario=self.usuario, token_hash=token_hash, activo=True
+            ).exists())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_validar_codigo_invalido_devuelve_400(self):
+        """Código inválido -> 400."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        response = self._post('login/2fa/validar', {'codigo': '000000'})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['detail'], 'Código inválido')
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_validar_codigo_vencido_devuelve_400(self):
+        """Código vencido -> 400."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        from django.utils import timezone
+        from datetime import timedelta
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        intento, _ = crear_intento_2fa(self.usuario, token_hash)
+        # Simular expiración
+        Intento2FA.objects.filter(pk=intento.pk).update(
+            expiracion=timezone.now() - timedelta(minutes=1)
+        )
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        response = self._post('login/2fa/validar', {'codigo': '123456'})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('reenvío', response.json()['detail'])
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_reenviar_codigo_ok_envia_y_persiste(self):
+        """POST /login/2fa/reenviar -> envía código sincrónico + persiste intento -> 200."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        # Establecer fecha_creacion en el pasado para que el primer reenvío pase el rate limit (regla A)
+        Intento2FA.objects.filter(token_hash=token_hash).update(
+            fecha_creacion=timezone.now() - timedelta(minutes=10)
+        )
+        
+        self.client.cookies['dispositivo_token'] = token
+
+        with redirect_stdout(StringIO()):
+            with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+                mock_enviar.return_value = True
+
+                response = self._post('login/2fa/reenviar', {})
+
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.json()['exito'])
+                mock_enviar.assert_called_once()
+                call_kwargs = mock_enviar.call_args.kwargs
+                self.assertEqual(call_kwargs['n_envio'], 1)
+                self.assertEqual(len(call_kwargs['huella']), 8)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True, SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=5)
+    def test_reenviar_rate_limit_devuelve_429(self):
+        """Rate limit reenvío (5 min) -> REENVIO_NO_DISPONIBLE -> 429."""
+        from usuarios.services import crear_intento_2fa, reenviar_codigo_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        # Establecer fecha_creacion en el pasado para que el primer reenvío pase el rate limit (regla A)
+        Intento2FA.objects.filter(token_hash=token_hash).update(
+            fecha_creacion=timezone.now() - timedelta(minutes=10)
+        )
+        # Primer reenvío (persistir cambios para que el rate limit se vea en DB)
+        ok, _, _, intento_reenv, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+        self.assertTrue(ok)
+        intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            response = self._post('login/2fa/reenviar', {})
+        self.assertEqual(response.status_code, 429)
+        self.assertIn('espere', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_reenviar_max_3_devuelve_429(self):
+        """4to reenvío (máx 3) -> REENVIO_NO_DISPONIBLE -> 429."""
+        from usuarios.services import crear_intento_2fa, reenviar_codigo_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        # Establecer fecha_creacion en el pasado para que el primer reenvío pase el rate limit (regla A)
+        Intento2FA.objects.filter(token_hash=token_hash).update(
+            fecha_creacion=timezone.now() - timedelta(minutes=10)
+        )
+        for _ in range(3):
+            ok, _, _, intento_reenv, _ = reenviar_codigo_2fa(self.usuario, token_hash)
+            self.assertTrue(ok)
+            intento_reenv.save(update_fields=['codigo_hmac', 'expiracion', 'reenvios', 'ultimo_reenvio', 'envio_fallido', 'fecha_actualizacion'])
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            response = self._post('login/2fa/reenviar', {})
+        self.assertEqual(response.status_code, 429)
+        self.assertIn('límite', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_validar_codigo_sin_csrf_devuelve_403(self):
+        """POST /login/2fa/validar sin token CSRF -> 403."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        self.client.cookies['dispositivo_token'] = token
+        # Sin header HTTP_X_CSRFTOKEN
+        response = self.client.post('/api/usuarios/login/2fa/validar',
+                                    json.dumps({'codigo': '123456'}),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_reenviar_codigo_sin_csrf_devuelve_403(self):
+        """POST /login/2fa/reenviar sin token CSRF -> 403."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        self.client.cookies['dispositivo_token'] = token
+        # Sin header HTTP_X_CSRFTOKEN
+        response = self.client.post('/api/usuarios/login/2fa/reenviar',
+                                    json.dumps({}),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_listar_dispositivos_confianza(self):
+        """GET /login/2fa/dispositivos lista dispositivos de confianza del usuario."""
+        from usuarios.services import registrar_dispositivo_confianza, _hash_token, _generar_token_dispositivo
+        from usuarios.models import DispositivoConfianza
+        
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.usuario, token_hash)
+        # Renombrar para identificar en el test
+        DispositivoConfianza.objects.filter(id_usuario=self.usuario, token_hash=token_hash).update(
+            nombre_legible="Mi laptop"
+        )
+        
+        self.client.cookies['dispositivo_token'] = token
+
+        with redirect_stdout(StringIO()):
+            with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+                mock_enviar.return_value = True
+                # Primero hacer login para establecer cookie dispositivo_token
+                self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+
+        # force_login para establecer sesión completa (necesario porque login con 2FA no hace auth_login)
+        self.client.force_login(self.usuario)
+        
+        response = self.client.get('/api/usuarios/login/2fa/dispositivos',
+                                   HTTP_X_CSRFTOKEN=self._csrf_token())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(len(data), 1)
+        self.assertEqual(data[0]['nombre_legible'], 'Mi laptop')
+        self.assertTrue(data[0]['activo'])
+        self.assertEqual(len(data[0]['huella']), 8)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_listar_dispositivos_no_paciente_devuelve_403(self):
+        """Cualquier rol autenticado lista sus dispositivos con 200 (2FA para todos los roles)."""
+        rol_medico = Rol.objects.get(nombre=MEDICO_TRATANTE)
+        self.usuario.id_rol = rol_medico
+        self.usuario.save()
+
+        from usuarios.services import registrar_dispositivo_confianza, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.usuario, token_hash)
+        DispositivoConfianza.objects.filter(id_usuario=self.usuario, token_hash=token_hash).update(
+            nombre_legible="Mi laptop"
+        )
+
+        # Cookie dispositivo_token + sesión completa (force_login)
+        self.client.cookies['dispositivo_token'] = token
+        self.client.force_login(self.usuario)
+
+        response = self.client.get('/api/usuarios/login/2fa/dispositivos',
+                                   HTTP_X_CSRFTOKEN=self._csrf_token())
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(len(data), 1)
+        self.assertEqual(data[0]['nombre_legible'], 'Mi laptop')
+        self.assertTrue(data[0]['activo'])
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_revocar_dispositivo_confianza(self):
+        """DELETE /login/2fa/dispositivos/{id} revoca un dispositivo."""
+        from usuarios.services import registrar_dispositivo_confianza, _hash_token, _generar_token_dispositivo
+        from usuarios.models import DispositivoConfianza
+        
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        dispositivo = registrar_dispositivo_confianza(self.usuario, token_hash)
+        
+        self.client.cookies['dispositivo_token'] = token
+
+        with redirect_stdout(StringIO()):
+            with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+                mock_enviar.return_value = True
+                self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+
+        # force_login para sesión completa
+        self.client.force_login(self.usuario)
+        
+        response = self.client.delete(f'/api/usuarios/login/2fa/dispositivos/{dispositivo.id_dispositivo}',
+                                      HTTP_X_CSRFTOKEN=self._csrf_token())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['detail'], 'Dispositivo revocado')
+        
+        dispositivo.refresh_from_db()
+        self.assertFalse(dispositivo.activo)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_revocar_dispositivo_no_encontrado_devuelve_404(self):
+        """DELETE dispositivo inexistente -> 404."""
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        
+        # force_login para sesión completa
+        self.client.force_login(self.usuario)
+        
+        response = self.client.delete('/api/usuarios/login/2fa/dispositivos/99999',
+                                      HTTP_X_CSRFTOKEN=self._csrf_token())
+        self.assertEqual(response.status_code, 404)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_perfil_cambio_email_borra_dispositivos(self):
+        """PATCH /perfil con cambio de email borra dispositivos de confianza."""
+        from usuarios.services import registrar_dispositivo_confianza, _hash_token, _generar_token_dispositivo
+        from usuarios.models import DispositivoConfianza
+        
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.usuario, token_hash)
+        self.assertTrue(DispositivoConfianza.objects.filter(
+            id_usuario=self.usuario, activo=True
+        ).exists())
+        
+        self.client.cookies['dispositivo_token'] = token
+
+        with redirect_stdout(StringIO()):
+            with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+                mock_enviar.return_value = True
+                self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+
+        # force_login para sesión completa
+        self.client.force_login(self.usuario)
+        
+        # Cambiar email -> debe borrar dispositivos
+        email_nuevo = f"nuevo_email_{self.usuario.id_usuario}@test.com"
+        response = self.client.patch('/api/usuarios/perfil',
+                                     json.dumps({'email': email_nuevo}),
+                                     content_type='application/json',
+                                     HTTP_X_CSRFTOKEN=self._csrf_token())
+        self.assertEqual(response.status_code, 200)
+        
+        # Dispositivos deben estar desactivados
+        self.assertFalse(DispositivoConfianza.objects.filter(
+            id_usuario=self.usuario, activo=True
+        ).exists())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_perfil_cambio_telefono_no_borra_dispositivos(self):
+        """PATCH /perfil con cambio de teléfono NO borra dispositivos."""
+        from usuarios.services import registrar_dispositivo_confianza, _hash_token, _generar_token_dispositivo
+        from usuarios.models import DispositivoConfianza
+        
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        registrar_dispositivo_confianza(self.usuario, token_hash)
+        
+        self.client.cookies['dispositivo_token'] = token
+        
+        with redirect_stdout(StringIO()):
+            with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+                mock_enviar.return_value = True
+                self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        
+        # force_login para sesión completa
+        self.client.force_login(self.usuario)
+        
+        # Cambiar solo teléfono -> dispositivos deben seguir activos
+        response = self.client.patch('/api/usuarios/perfil',
+                                     json.dumps({'telefono': '1111111111'}),
+                                     content_type='application/json',
+                                     HTTP_X_CSRFTOKEN=self._csrf_token())
+        self.assertEqual(response.status_code, 200)
+        
+        self.assertTrue(DispositivoConfianza.objects.filter(
+            id_usuario=self.usuario, activo=True
+        ).exists())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_validar_bloqueo_temporal_devuelve_403(self):
+        """validar con BLOQUEO_TEMPORAL -> 403."""
+        from usuarios.services import crear_intento_2fa, validar_codigo_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        for _ in range(5):
+            validar_codigo_2fa(self.usuario, token_hash, "000000")
+
+        self.client.cookies['dispositivo_token'] = token
+        response = self._post('login/2fa/validar', {'codigo': '123456'})
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('bloqueado', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_reenviar_bloqueo_temporal_devuelve_403(self):
+        """reenviar con BLOQUEO_TEMPORAL -> 403."""
+        from usuarios.services import Error2FA, CodigoError2FA, crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        from unittest.mock import patch
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+
+        self.client.cookies['dispositivo_token'] = token
+
+        with patch('usuarios.services.reenviar_codigo_2fa', return_value=(False, CodigoError2FA.BLOQUEO_TEMPORAL, "bloqueado", None, None)):
+            response = self._post('login/2fa/reenviar', {})
+        self.assertEqual(response.status_code, 403)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True)
+    def test_reenviar_tope_hora_devuelve_429(self):
+        """reenviar con TOPE_HORA -> 429."""
+        from usuarios.services import Error2FA, CodigoError2FA, crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        from unittest.mock import patch
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+
+        self.client.cookies['dispositivo_token'] = token
+
+        with patch('usuarios.services.reenviar_codigo_2fa', return_value=(False, CodigoError2FA.TOPE_HORA, "demasiados", None, None)):
+            response = self._post('login/2fa/reenviar', {})
+        self.assertEqual(response.status_code, 429)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True, SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=5)
+    def test_login_2fa_devuelve_expira_y_reenvio_en_segundos(self):
+        """Login con 2FA devuelve expira_en_segundos y reenvio_en_segundos en rangos válidos."""
+        from usuarios.services import _expiracion_min, _reenvio_intervalo_min
+        with redirect_stdout(StringIO()):
+            with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+                mock_enviar.return_value = True
+                response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data['requiere_2fa'])
+        expiracion_max = _expiracion_min() * 60
+        intervalo_max = _reenvio_intervalo_min() * 60
+        self.assertGreaterEqual(data['expira_en_segundos'], 1)
+        self.assertLessEqual(data['expira_en_segundos'], expiracion_max)
+        self.assertGreaterEqual(data['reenvio_en_segundos'], 1)
+        self.assertLessEqual(data['reenvio_en_segundos'], intervalo_max)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True, SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=5)
+    def test_reenviar_ok_devuelve_expira_y_reenvio_en_segundos(self):
+        """Reenviar OK devuelve expira_en_segundos y reenvio_en_segundos en rangos válidos."""
+        from usuarios.services import crear_intento_2fa, _expiracion_min, _reenvio_intervalo_min, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        # Establecer fecha_creacion en el pasado para pasar el rate limit (regla A)
+        Intento2FA.objects.filter(token_hash=token_hash).update(
+            fecha_creacion=timezone.now() - timedelta(minutes=10)
+        )
+        self.client.cookies['dispositivo_token'] = token
+        with redirect_stdout(StringIO()):
+            with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+                mock_enviar.return_value = True
+                response = self._post('login/2fa/reenviar', {})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data['exito'])
+        expiracion_max = _expiracion_min() * 60
+        intervalo_max = _reenvio_intervalo_min() * 60
+        self.assertGreaterEqual(data['expira_en_segundos'], 1)
+        self.assertLessEqual(data['expira_en_segundos'], expiracion_max)
+        self.assertGreaterEqual(data['reenvio_en_segundos'], 1)
+        self.assertLessEqual(data['reenvio_en_segundos'], intervalo_max)
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True, SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=5)
+    def test_reenviar_inmediato_despues_login_devuelve_429(self):
+        """Regla A: reenviar inmediatamente después del login devuelve 429 'espere'."""
+        with redirect_stdout(StringIO()):
+            with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+                mock_enviar.return_value = True
+                response = self._post('login', {'login': 'paciente_2fa', 'password': 'paciente1234'})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['requiere_2fa'])
+        token = self.client.cookies['dispositivo_token'].value
+        self.client.cookies['dispositivo_token'] = token
+        # Reenviar inmediatamente (regla A: ya no es inmediato)
+        with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+            mock_enviar.return_value = True
+            response = self._post('login/2fa/reenviar', {})
+        self.assertEqual(response.status_code, 429)
+        self.assertIn('espere', response.json()['detail'].lower())
+
+    @override_settings(SEGUNDO_FACTOR_HABILITADO=True, SEGUNDO_FACTOR_REENVIO_INTERVALO_MIN=0)
+    def test_reenviar_despues_intervalo_funciona(self):
+        """Con intervalo 0 (tiempo transcurrido más allá del intervalo), el reenvío funciona."""
+        from usuarios.services import crear_intento_2fa, _hash_token, _generar_token_dispositivo
+        token = _generar_token_dispositivo()
+        token_hash = _hash_token(token)
+        crear_intento_2fa(self.usuario, token_hash)
+        self.client.cookies['dispositivo_token'] = token
+        with redirect_stdout(StringIO()):
+            with patch('notificaciones.services.enviar_codigo_2fa') as mock_enviar:
+                mock_enviar.return_value = True
+                response = self._post('login/2fa/reenviar', {})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['exito'])

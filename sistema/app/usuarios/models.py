@@ -1,4 +1,5 @@
 from django.db import models
+from django.core.exceptions import ValidationError
 from config.models import Auditable
 from .roles import ROLES
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
@@ -17,6 +18,16 @@ class Persona(Auditable):
 
     def __str__(self):
         return f"{self.apellido}, {self.nombre}"
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            try:
+                original = Persona.objects.only('correo').get(pk=self.pk)
+                if original.correo and self.correo in (None, '') and Usuario.objects.filter(id_persona=self.pk).exists():
+                    raise ValidationError("No se puede vaciar el correo de un Usuario.")
+            except Persona.DoesNotExist:
+                pass
+        super().save(*args, **kwargs)
 
 
 class Rol(Auditable):
@@ -78,6 +89,12 @@ class Usuario(AbstractBaseUser, Auditable):
     def __str__(self):
         return self.login
 
+    def save(self, *args, **kwargs):
+        if self._state.adding:
+            if not self.id_persona_id or not self.id_persona.correo:
+                raise ValidationError("El usuario debe tener correo registrado.")
+        super().save(*args, **kwargs)
+
     @property
     def email(self) -> str:
         # Persona.correo admite nulo; UsuarioOut.email es str (contrato del frontend).
@@ -119,3 +136,50 @@ class Declara(models.Model):
     class Meta:
         db_table = 'declara'
         unique_together = ('id_usuario', 'id_especialidad')
+
+
+class DispositivoConfianza(Auditable):
+    """Dispositivo de confianza para 2FA (t-3-12-5). Se identifica por hash de token en cookie HttpOnly."""
+    id_dispositivo = models.AutoField(primary_key=True)
+    id_usuario = models.ForeignKey(Usuario, db_column='id_usuario', on_delete=models.CASCADE, related_name='dispositivos_confianza')
+    token_hash = models.CharField(max_length=64)  # SHA-256 hex
+    nombre_legible = models.CharField(max_length=100, default='Dispositivo nuevo')
+    fecha_ultimo_uso = models.DateTimeField(auto_now=True)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = 'dispositivo_confianza'
+        constraints = [
+            models.UniqueConstraint(fields=['id_usuario', 'token_hash'], name='disp_conf_usuario_token_unq')
+        ]
+        indexes = [
+            models.Index(fields=['id_usuario', 'activo'], name='disp_conf_usuario_activo_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.id_usuario} - {self.nombre_legible}"
+
+
+class Intento2FA(Auditable):
+    """Intento de validación 2FA (t-3-12-5). Uno activo por (usuario, token_hash) sin usar y no vencido."""
+    id_intento = models.AutoField(primary_key=True)
+    id_usuario = models.ForeignKey(Usuario, db_column='id_usuario', on_delete=models.CASCADE, related_name='intentos_2fa')
+    token_hash = models.CharField(max_length=64)  # SHA-256 hex, coincide con DispositivoConfianza.token_hash
+    codigo_hmac = models.CharField(max_length=64)  # HMAC-SHA256 hex del código
+    expiracion = models.DateTimeField()
+    intentos_validacion = models.PositiveSmallIntegerField(default=0)
+    reenvios = models.PositiveSmallIntegerField(default=0)
+    ultimo_reenvio = models.DateTimeField(null=True, blank=True)
+    bloqueado_hasta = models.DateTimeField(null=True, blank=True)
+    usado = models.BooleanField(default=False)
+    envio_fallido = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = 'intento_2fa'
+        indexes = [
+            models.Index(fields=['id_usuario', 'usado', 'expiracion'], name='intento2fa_usuario_activo_idx'),
+            models.Index(fields=['id_usuario', 'fecha_creacion'], name='intento2fa_usuario_fecha_idx'),
+        ]
+
+    def __str__(self):
+        return f"Intento2FA {self.id_intento} - {self.id_usuario} - {'usado' if self.usado else 'activo'}"

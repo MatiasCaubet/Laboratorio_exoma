@@ -47,7 +47,7 @@ function Helice() {
 export function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login } = useAuth();
+  const { login, requiere2fa } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -61,8 +61,12 @@ export function Login() {
     setSubmitting(true);
 
     try {
-      await login(username, password);
-      navigate(from, { replace: true });
+      const { requiere2fa } = await login(username, password);
+      if (requiere2fa) {
+        navigate('/login/2fa', { replace: true });
+      } else {
+        navigate(from, { replace: true });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Credenciales inválidas');
     } finally {

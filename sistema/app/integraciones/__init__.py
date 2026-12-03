@@ -62,6 +62,35 @@ def _clase(ruta: str):
     return getattr(import_module(modulo), nombre)
 
 
+def _configuracion_integracion(nombre: str):
+    """Construye la configuración para una integración (lógica compartida con obtener_cliente).
+    Lanza ValueError si la integración no existe, IntegracionNoDisponible si modo inválido.
+    """
+    registro = _REGISTRO.get(nombre)
+    if registro is None:
+        raise ValueError(f"Integración desconocida: {nombre}")
+    if registro.http is None:
+        return None  # Solo stub disponible
+    return leer_configuracion(nombre, timeout_defecto=registro.timeout, extras=registro.extras,
+                              modo_defecto=registro.modo_defecto, url_defecto=registro.url_defecto,
+                              alias_clave=registro.alias_clave)
+
+
+def modo_configurado(nombre: str) -> str:
+    """Devuelve el modo efectivo configurado para una integración ('stub' o 'http').
+    Usa la misma lógica que obtener_cliente: si no hay clase http -> 'stub';
+    si hay http, lee la configuración y devuelve el modo ('stub' o 'http').
+    Lanza ValueError si la integración no existe.
+    Lanza IntegracionNoDisponible si el modo configurado es inválido.
+    """
+    configuracion = _configuracion_integracion(nombre)
+    if configuracion is None:
+        return MODO_STUB
+    if configuracion.modo not in (MODO_STUB, MODO_HTTP):
+        raise IntegracionNoDisponible(f"Modo inválido para la integración {nombre}.", servicio=nombre)
+    return configuracion.modo
+
+
 def obtener_cliente(nombre: str, *, transport=None):
     """Devuelve la implementación configurada. `transport` solo se usa en tests (httpx.MockTransport)."""
     registro = _REGISTRO.get(nombre)
@@ -69,9 +98,7 @@ def obtener_cliente(nombre: str, *, transport=None):
         raise ValueError(f"Integración desconocida: {nombre}")
     if registro.http is None:
         return _clase(registro.stub)()
-    configuracion = leer_configuracion(nombre, timeout_defecto=registro.timeout, extras=registro.extras,
-                                       modo_defecto=registro.modo_defecto, url_defecto=registro.url_defecto,
-                                       alias_clave=registro.alias_clave)
+    configuracion = _configuracion_integracion(nombre)
     if configuracion.modo == MODO_STUB:
         return _clase(registro.stub)()
     if configuracion.modo == MODO_HTTP:
