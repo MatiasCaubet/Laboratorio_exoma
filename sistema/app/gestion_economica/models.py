@@ -203,4 +203,56 @@ class ComprobanteARCA(Auditable):
         db_table = 'comprobante_arca'
 
 
+class SolicitudEstado(models.TextChoices):
+    PENDIENTE = 'pendiente', 'Pendiente'
+    AUTORIZADA = 'autorizada', 'Autorizada'
+    RECHAZADA = 'rechazada', 'Rechazada'
+    DESISTIDA = 'desistida', 'Desistida'
+    EN_RECLAMO = 'en_reclamo', 'En reclamo'
+
+
+class Solicitud(Auditable):
+    """Seguimiento de la solicitud de cobertura de obra social (Feature 7).
+
+    Tabla propia, referencia al Estudio mediante referencia_externa = id_estudio.
+    Sin estados nuevos en Estudio. El ciclo de vida es:
+    pendiente -> autorizada / rechazada / desistida; rechazada -> en_reclamo (reclamo).
+    """
+    id_solicitud = models.AutoField(primary_key=True)
+    referencia_externa = models.ForeignKey(
+        'estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT,
+        help_text='id del Estudio al que se refiere esta solicitud',
+    )
+    id_solicitud_externa = models.CharField(
+        max_length=100, null=True, blank=True,
+        help_text='id de la solicitud en la API externa de obras sociales',
+    )
+    id_obra_social = models.ForeignKey(
+        'gestion_economica.ObraSocial', db_column='id_obra_social', on_delete=models.PROTECT,
+    )
+    numero_afiliado = models.CharField(max_length=100)
+    estado = models.CharField(max_length=50, choices=SolicitudEstado.choices,
+                              default=SolicitudEstado.PENDIENTE)
+    url_autorizar = models.URLField(null=True, blank=True)
+    url_rechazar = models.URLField(null=True, blank=True)
+    porcentaje_cobertura = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        help_text='Porcentaje de cobertura devuelto por el módulo al autorizar.',
+    )
+    motivo_rechazo = models.TextField(null=True, blank=True,
+                                      help_text='Motivo del rechazo (D-25).')
+
+    class Meta:
+        db_table = 'solicitud'
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(estado__in=[c[0] for c in SolicitudEstado.choices]),
+                name='solicitud_estado_valido',
+            ),
+        ]
+
+    def __str__(self):
+        return f"Solicitud {self.id_solicitud}: {self.estado}"
+
+
 

@@ -1533,3 +1533,74 @@ class FacturaConCuponTests(TestCase):
         cupon = Cupon.objects.create(codigo="FAC15", porcentaje_descuento=Decimal("15"), id_usuario=gerente, estado="usado")
         pago = Pago.objects.create(id_estudio=e, importe=Decimal("500"), origen="particular_simulado", id_cupon=cupon)
         self.assertEqual(importe_cobrado_usd(pago), Decimal("425.00"))
+
+
+class SolicitudModeloYSchemasTests(TestCase):
+    """Commit 1: modelo Solicitud y schemas (sin migración todavía; no se crean filas en BD)."""
+
+    def test_modelo_solicitud_tiene_campos_esperados(self):
+        from .models import Solicitud, SolicitudEstado
+        campos = {f.name for f in Solicitud._meta.get_fields()}
+        esperados = {
+            'id_solicitud', 'referencia_externa', 'id_solicitud_externa',
+            'id_obra_social', 'numero_afiliado', 'estado',
+            'url_autorizar', 'url_rechazar', 'porcentaje_cobertura',
+            'motivo_rechazo', 'fecha_creacion', 'fecha_actualizacion',
+        }
+        self.assertTrue(esperados.issubset(campos), f"Faltan campos: {esperados - campos}")
+        self.assertEqual(Solicitud._meta.db_table, 'solicitud')
+        self.assertIn('pendiente', dict(SolicitudEstado.choices))
+        self.assertIn('autorizada', dict(SolicitudEstado.choices))
+        self.assertIn('rechazada', dict(SolicitudEstado.choices))
+        self.assertIn('desistida', dict(SolicitudEstado.choices))
+        self.assertIn('en_reclamo', dict(SolicitudEstado.choices))
+
+    def test_crear_solicitud_in_valido(self):
+        from .schemas import CrearSolicitudIn
+        payload = CrearSolicitudIn(id_estudio=1, id_obra_social=1, numero_afiliado='12345678')
+        self.assertEqual(payload.id_estudio, 1)
+        self.assertEqual(payload.id_obra_social, 1)
+        self.assertEqual(payload.numero_afiliado, '12345678')
+
+    def test_rechazar_solicitud_in_con_motivo(self):
+        from .schemas import RechazarSolicitudIn
+        payload = RechazarSolicitudIn(motivo='No cubre el estudio')
+        self.assertEqual(payload.motivo, 'No cubre el estudio')
+
+    def test_rechazar_solicitud_in_sin_motivo_falla(self):
+        from .schemas import RechazarSolicitudIn
+        from pydantic import ValidationError
+        with self.assertRaises(ValidationError):
+            RechazarSolicitudIn()
+
+    def test_autorizar_solicitud_in_vacio(self):
+        from .schemas import AutorizarSolicitudIn
+        payload = AutorizarSolicitudIn()
+        self.assertIsInstance(payload, AutorizarSolicitudIn)
+
+    def test_reclamo_in_vacio(self):
+        from .schemas import ReclamoIn
+        payload = ReclamoIn()
+        self.assertIsInstance(payload, ReclamoIn)
+
+    def test_solicitud_out_serializa_campos(self):
+        from .schemas import SolicitudOut
+        data = {
+            'id_solicitud': 1,
+            'referencia_externa': 10,
+            'id_solicitud_externa': 'ext-123',
+            'id_obra_social': 1,
+            'numero_afiliado': '12345678',
+            'estado': 'pendiente',
+            'url_autorizar': 'https://example.com/autorizar',
+            'url_rechazar': 'https://example.com/rechazar',
+            'porcentaje_cobertura': None,
+            'motivo_rechazo': None,
+            'fecha_creacion': '2026-01-01T00:00:00',
+            'fecha_actualizacion': '2026-01-01T00:00:00',
+        }
+        out = SolicitudOut(**data)
+        self.assertEqual(out.id_solicitud, 1)
+        self.assertEqual(out.estado, 'pendiente')
+        self.assertIsNone(out.porcentaje_cobertura)
+        self.assertIsNone(out.motivo_rechazo)

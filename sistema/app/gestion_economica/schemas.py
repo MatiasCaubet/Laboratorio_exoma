@@ -249,3 +249,40 @@ class PagoMPOut(Schema):
     mp_preference_id: str
     mp_payment_id: Optional[str] = None
 
+
+class SolicitudOut(Schema):
+    id_solicitud: int
+    referencia_externa: int
+    id_solicitud_externa: Optional[str] = None
+    id_obra_social: int
+    numero_afiliado: str
+    estado: str
+    url_autorizar: Optional[str] = None
+    url_rechazar: Optional[str] = None
+    porcentaje_cobertura: Optional[Decimal] = None
+    motivo_rechazo: Optional[str] = None
+    fecha_creacion: datetime
+    fecha_actualizacion: datetime
+
+
+class CrearSolicitudIn(Schema):
+    id_estudio: int
+    id_obra_social: int
+    numero_afiliado: str
+
+
+class ReclamoIn(Schema):
+    """Payload de POST /solicitudes/{id}/demanda (commit 7).
+    Se define en el commit 1 por trazabilidad del plan 07.
+    """
+    pass
+
+
+class AutorizarSolicitudIn(Schema):
+    """Payload de POST /solicitudes/{id}/autorizar (commit 6). Cuerpo vacío."""
+    pass
+
+
+class RechazarSolicitudIn(Schema):
+    motivo: str
+
