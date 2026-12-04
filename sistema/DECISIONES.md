@@ -1,6 +1,6 @@
 # DECISIONES.md — Registro de decisiones y cuestiones abiertas
 
-**Versión 1.17 · 2026-12-03.** Registra D-31 a D-37 (flujo de obras sociales: solicitud creada por Paciente, bloqueo de pagos, desistimiento, tras rechazo sin reclamo, exclusividad Pago/Autorizada, cálculo de importe con obra social y cupón, vencimiento de habilitación económica), P-54 a P-58 (pendientes nuevos; P-58 abierto para la cátedra/Grupo 9), cierres de P-06, P-25 y P-32, y reescritura de D-20 y D-25.
+**Versión 1.17 · 2026-12-03.** Registra D-31 a D-37 (flujo de obras sociales: solicitud creada por Paciente, bloqueo de pagos, desistimiento, tras rechazo sin reclamo, exclusividad Pago/Autorizada, cálculo de importe con obra social y cupón, vencimiento de habilitación económica), P-54 a P-60 (pendientes nuevos; P-58 abierto para la cátedra/Grupo 9 y P-60 abierto para la resolución de demanda), cierres de P-06, P-25 y P-32, y reescritura de D-20 y D-25.
 
 **Versión 1.16 · 2026-12-02.** Anota en P-28 el criterio provisorio del usuario sobre la cantidad de Síntomas Cardinales por Patología: a lo sumo uno, porque el ajuste 19 es más reciente que P-28. Se aplica al catálogo clínico inicial (fase 06, feature 4). Es una decisión del proyecto, no del PO, y no resuelve P-28. Se conserva v1.15.
 
