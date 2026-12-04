@@ -23,10 +23,23 @@ class CentroDeExtraccion(Auditable):
     """Alta, mantenimiento y dirección: P-27."""
     id_centro = models.AutoField(primary_key=True)
     ubicacion = models.CharField(max_length=255)
+    # CT de mapa (P-27 sigue abierto): par opcional; nunca se deriva de `ubicacion` ni se geocodifica.
+    lat = models.FloatField(null=True, blank=True)
+    lon = models.FloatField(null=True, blank=True)
     id_provincia = models.ForeignKey('extracciones.Provincia', db_column='id_provincia', on_delete=models.PROTECT)
 
     class Meta:
         db_table = 'centro_de_extraccion'
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(lat__isnull=True, lon__isnull=True)
+                    | Q(lat__isnull=False, lon__isnull=False,
+                        lat__gte=-90, lat__lte=90, lon__gte=-180, lon__lte=180)
+                ),
+                name='centro_coordenadas_opcionales_validas',
+            ),
+        ]
 
     def __str__(self):
         return self.ubicacion

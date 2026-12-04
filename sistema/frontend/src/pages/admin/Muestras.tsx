@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Paginador, SectionHeader, StatePill, Table, Skeleton } from '@/components/ui';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, Card, Paginador, SectionHeader, StatePill, Table, Skeleton, Tag } from '@/components/ui';
 import { extraccionesService } from '@/services/extracciones';
 import { TAMANIO_PAGINA } from '@/services/resultados';
 import { codigoLote, codigoMuestra, formatearFechaHora, logisticaService } from '@/services/logistica';
-import type { AvisoMuestra, MuestraRecibida, SampleSetLote } from '@/types';
+import type { AvisoMuestra, EtapaLote, MuestraRecibida, ResumenSampleSets, SampleSetLote } from '@/types';
 
 function envioDelLote(l: SampleSetLote) {
   if (l.localizacion) return l.localizacion;
+  if (l.fecha_hora_retiro_fedex) return `Retiro programado: ${formatearFechaHora(l.fecha_hora_retiro_fedex)}`;
   if (l.sellado) return 'Sample set sellado';
   if (l.fecha_autorizacion_ministerio) return 'Autorizado por el Ministerio';
   if (l.listo_envio) {
@@ -31,6 +32,9 @@ export function Muestras() {
   const [totalLotes, setTotalLotes] = useState(0);
   const [paginaLotes, setPaginaLotes] = useState(1);
   const [cargandoLotes, setCargandoLotes] = useState(false);
+  const [etapaFiltro, setEtapaFiltro] = useState<EtapaLote | ''>('');
+  const [resumen, setResumen] = useState<ResumenSampleSets | null>(null);
+  const solicitudLotes = useRef(0);
   const [avisos, setAvisos] = useState<AvisoMuestra[]>([]);
   const [totalAvisos, setTotalAvisos] = useState(0);
   const [paginaAvisos, setPaginaAvisos] = useState(1);
@@ -39,14 +43,20 @@ export function Muestras() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([logisticaService.muestrasRecibidas(), logisticaService.sampleSets(), extraccionesService.avisos()])
-      .then(([m, l, a]) => {
+    const id = ++solicitudLotes.current;
+    Promise.all([logisticaService.muestrasRecibidas(), logisticaService.sampleSets(), extraccionesService.avisos(),
+                 logisticaService.resumenSampleSets()])
+      .then(([m, l, a, r]) => {
+        // Muestras, Avisos y resumen siempre se aplican; solo los lotes se invalidan si hay otra solicitud vigente.
         setMuestras(m.items);
         setTotalMuestras(m.count);
-        setLotes(l.items);
-        setTotalLotes(l.count);
         setAvisos(a.items);
         setTotalAvisos(a.count);
+        setResumen(r);
+        if (id === solicitudLotes.current) {
+          setLotes(l.items);
+          setTotalLotes(l.count);
+        }
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar las muestras.'))
       .finally(() => setCargando(false));
@@ -67,16 +77,28 @@ export function Muestras() {
       .finally(() => setCargandoMuestras(false));
   };
 
-  const irAPaginaLotes = (numero: number) => {
+  const irAPaginaLotes = (numero: number, etapa?: EtapaLote | '') => {
+    const id = ++solicitudLotes.current;
     setCargandoLotes(true);
-    logisticaService.sampleSets(numero)
+    logisticaService.sampleSets(numero, etapa || undefined)
       .then((l) => {
+        if (id !== solicitudLotes.current) return;
         setLotes(l.items);
         setTotalLotes(l.count);
         setPaginaLotes(numero);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar los sample sets.'))
-      .finally(() => setCargandoLotes(false));
+      .catch((e) => {
+        if (id !== solicitudLotes.current) return;
+        setError(e instanceof Error ? e.message : 'No se pudieron cargar los sample sets.');
+      })
+      .finally(() => {
+        if (id === solicitudLotes.current) setCargandoLotes(false);
+      });
+  };
+
+  const cambiarEtapa = (etapa: EtapaLote | '') => {
+    setEtapaFiltro(etapa);
+    irAPaginaLotes(1, etapa);
   };
   const paginasAvisos = Math.max(1, Math.ceil(totalAvisos / TAMANIO_PAGINA));
 
@@ -174,7 +196,38 @@ export function Muestras() {
       </Card>
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ padding: '16px 20px' }}><SectionHeader title="Sample sets generados" /></div>
+        <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <SectionHeader title="Sample sets generados" />
+          {resumen && (
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: 'var(--text-sm)' }}>
+              <span>Pendiente autorización: {resumen.pendiente_autorizacion}</span>
+              <span>Autorizados: {resumen.autorizados}</span>
+              <span>Sellados: {resumen.sellado}</span>
+              <span>Retiro programado: {resumen.retiro_programado}</span>
+              <span>En viaje: {resumen.en_viaje}</span>
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <label htmlFor="filtro-etapa" style={{ fontSize: 'var(--text-sm)' }}>Filtrar por etapa:</label>
+            <select id="filtro-etapa" className="in" value={etapaFiltro}
+              onChange={(e) => cambiarEtapa(e.target.value as EtapaLote | '')}
+              style={{ maxWidth: '240px' }}>
+              <option value="">Todas</option>
+              <option value="pendiente_autorizacion">Pendiente autorización</option>
+              <option value="autorizados">Autorizados</option>
+              <option value="autorizado">Autorizado (sin sellar)</option>
+              <option value="sellado">Sellado</option>
+              <option value="retiro_programado">Retiro programado</option>
+              <option value="en_viaje">En viaje</option>
+            </select>
+          </div>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
+            <Tag variant="pend">P-02</Tag> Quién registra el volumen: pendiente.
+            <Tag variant="pend">P-24</Tag> Orden entre lotes incompletos: pendiente (CT: primero el más antiguo).
+            <Tag variant="pend">P-37</Tag> Muestra insuficiente: no entra en lote (CT provisorio).
+            <Tag variant="pend">P-17</Tag> Quién comunica Muestra inutilizable: pendiente.
+          </div>
+        </div>
         {!cargando && (
           <Table<SampleSetLote>
             columns={[
@@ -196,7 +249,7 @@ export function Muestras() {
           />
         )}
         <Paginador pagina={paginaLotes} total={totalLotes} tamanio={TAMANIO_PAGINA} cargando={cargandoLotes}
-          unidad="sample sets" onCambiar={irAPaginaLotes} />
+          unidad="sample sets" onCambiar={(n) => irAPaginaLotes(n, etapaFiltro)} />
       </Card>
     </div>
   );

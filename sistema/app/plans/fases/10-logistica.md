@@ -39,12 +39,17 @@ Estado del código: backend, frontend, migración `logistica/0003` y tests (130 
    - Pasar la fila 10 de `plans/plan-global-implementacion.md` a aprobado.
    - Documentar en `docs/guias/modelo_datos.md` los campos nuevos de `SampleSet` y las transiciones de D-24.
    - Agregar a `app/AGENTS.md` los CT de esta fase (lote más antiguo primero, comandos de simulación, stub de FedEx sin estado).
-   - Agregar en `plans/features/plan-logistica-luciano-varalli.md` una nota que remita a este plan.
+   - Agregar en `plans/features/logistica/00-auditoria-y-cierre.md` una nota que remita a este plan.
    - Sincronizar el WBS t-3-8-1 a t-3-8-5 sin cambiar responsables ni plazos.
 5. **Antes de aplicar `logistica/0003` y `logistica/0004` en el Postgres compartido**, avisar al equipo. La 0003 solo agrega campos nulos; la 0004 agrega el booleano NOT NULL `retiro_fedex_simulado` con default `False`.
 
+## Evidencia de auditoría 2026-12-02
+- Contratos TypeScript sincronizados con `logistica/schemas.py`; FedEx y Ministerio se invocan fuera de transacciones, con rechequeo de idempotencia y registro de recursos externos pendientes si falla el guardado local.
+- **499 tests OK, 13 skips**; typecheck, lint y build exitosos. Logística: **39 tests OK, 3 skips**.
+- Recorrido manual en Chrome con SQLite local: recogida de 10 muestras, llegada, lote completo, CSV/PDF 200, sellado y retiro HTTP 201. FedEx real quedó **PROGRAMADO** para `2026-12-03 10:00 -03:00`; no se forzó retiro. La transición final queda pendiente de ejecutar `consultar_retiros_fedex` al alcanzar la fecha.
+
 ## Contexto
-La fase figuraba «en curso», pero solo estaban hechos los modelos y la primitiva de integridad de lotes (`logistica/integridad.py`, trabajo de Luciano Varalli, plan `plans/features/plan-logistica-luciano-varalli.md`). Los 7 servicios lanzaban `NotImplementedError`. Los 4 endpoints no controlaban el rol y usaban fechas como `str`. Había 8 tests en skip. Las pantallas eran maquetas.
+La fase figuraba «en curso», pero solo estaban hechos los modelos y la primitiva de integridad de lotes (`logistica/integridad.py`, trabajo de Luciano Varalli, plan `plans/features/logistica/00-auditoria-y-cierre.md`). Los 7 servicios lanzaban `NotImplementedError`. Los 4 endpoints no controlaban el rol y usaban fechas como `str`. Había 8 tests en skip. Las pantallas eran maquetas.
 
 **Decisiones del usuario (2026-11-17):**
 1. **Sellado.** Lo registra el Administrativo después de la Autorización (D-27; resuelve el actor de P-18).
@@ -257,7 +262,7 @@ Criterios comunes a todos los endpoints:
 - `sistema/app/plans/plan-global-implementacion.md`
 - `sistema/app/docs/guias/modelo_datos.md`
 - `sistema/app/AGENTS.md`
-- `sistema/app/plans/features/plan-logistica-luciano-varalli.md`
+- `sistema/app/plans/features/logistica/00-auditoria-y-cierre.md`
 
 ## Cómo se verifica
 **Tests en `logistica/tests.py`**

@@ -1,4 +1,4 @@
-// Shared types for frontend - Espejo exacto camelCase de schemas backend (ninja-react-contract)
+// Shared types for frontend - Espejo exacto snake_case de schemas backend (ninja-react-contract)
 
 export interface Usuario {
   // Espejo de usuarios/schemas.py UsuarioOut.
@@ -96,7 +96,7 @@ export interface SampleSet {
 
 export interface SampleSetLote {
   id_sample_set: number;
-  localizacion: string | null;
+  localizacion: string;
   url_retiro_fedex: string | null;
   sellado: boolean;
   fecha_autorizacion_ministerio: string | null;
@@ -106,7 +106,7 @@ export interface SampleSetLote {
   origen: Array<{ transportista: string; cantidad: number }>;
   estado_cantidad: string;
   pompe_urgente: boolean;
-  sample_sets: SampleSet[];
+  fecha_creacion: string;
   /** true si la URL de estado la devolvió el stub de FedEx (skill §11). */
   retiro_fedex_simulado: boolean;
   /** V13 / E19: en condiciones de envío (completo o Pompe urgente); el lote ya no admite Muestras. */
@@ -150,33 +150,31 @@ export interface AvisoMuestra {
   recibido: string;
   centro: string;
   provincia: string;
-  estudio: number;
-  volumen_ml: number | null;
-  insuficiente: boolean;
+  estudio: string;
+  volumen_ml: string | null;
+  insuficiente: boolean | null;
   estado_logistico: string;
   remuestreo: boolean;
 }
 
 export interface MuestraRecibida {
   id_muestra: number;
-  estudio: number;
+  estudio: string;
   paciente: string;
   centro: string;
   transportista: string | null;
-  fecha_llegada_central: string;
-  volumen_ml: number | null;
-  insuficiente: boolean;
+  fecha_llegada_central: string | null;
+  volumen_ml: string | null;
+  insuficiente: boolean | null;
   pompe_urgente: boolean;
   id_sample_set: number | null;
 }
 
 export interface MuestraTransporte {
-  id_muestra: string;
-  estudio_id: number;
-  centro: string;
-  volumen_ml: number;
-  estado: string;
-  fecha_recogida: string;
+  id_muestra: number;
+  estado_logistico: string;
+  fecha_recogida: string | null;
+  fecha_llegada_central: string | null;
 }
 
 // ============================================================
@@ -450,21 +448,34 @@ export interface TurnoExtraccion {
 }
 
 export interface ParadaOrden {
+  id_recorre: number;
   id_centro: number;
   posicion: number;
   centro: string;
+  lat: number | null;
+  lon: number | null;
   muestras_para_retirar: number[];
   recogidas: number;
 }
 
 export interface OrdenDelDia {
+  id_orden: number;
   fecha: string;
   paradas: ParadaOrden[];
   en_transporte: number;
+  /** null = no aplicada; true = stub; false = respuesta HTTP de optimización previa. */
+  optimizacion_simulada: boolean | null;
+}
+
+export interface LoteResumen {
+  id_sample_set: number;
+  cantidad: number;
+  estado_cantidad: string;
 }
 
 export interface Llegada {
-  recibidas: number[];
+  recibidas: MuestraTransporte[];
+  lotes: LoteResumen[];
 }
 
 export interface EstudioBandeja {
@@ -546,8 +557,6 @@ export interface VariantesDisponibles {
 export interface Page<T> {
   items: T[];
   count: number;
-  page: number;
-  page_size: number;
 }
 
 // Alias para compatibilidad con servicios existentes

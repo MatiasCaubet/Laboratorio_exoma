@@ -1,6 +1,18 @@
 # AGENTS.md — Backend Django sistema/app/
+**Versión:** 1.18 · **Fecha:** 2026-12-03 · v1.18 agrega coordenadas opcionales de Centros, optimización previa a la Orden y mapa Leaflet de solo lectura, sin reoptimizar una Orden persistida ni cerrar P-11/P-26/P-27. Se conserva v1.17.
+
+**Versión:** 1.17 · **Fecha:** 2026-12-03 · v1.17 agrega regresiones OpenAPI↔TypeScript y evidencia fresca de las cuatro pruebas de concurrencia en PostgreSQL desechable; además corrige la convención documental de contratos a snake_case, `{items,count}` y Decimal como string. Se conserva v1.16.
+
+**Versión:** 1.16 · **Fecha:** 2026-12-03 · v1.16 registra la continuidad por lote y el cierre con error de `consultar_retiros_fedex`, y aclara la salida de candidatos del reintento de Ministerio. Se conserva v1.15.
+
+**Versión:** 1.15 · **Fecha:** 2026-12-03 · v1.15 agrega la marca persistente de solicitud de retiro FedEx para impedir reemisiones tras un resultado incierto o una falla de guardado local, y el seguimiento administrativo de Estudios por los cuatro estados N-01. Se conserva v1.14.
+
+**Versión:** 1.14 · **Fecha:** 2026-12-03 · v1.14 precisa la conciliación de Autorizaciones del Ministerio tras un éxito externo con falla de persistencia local y agrega evidencia de concurrencia de llegadas. Se conserva v1.13.
+
+**Versión:** 1.13 · **Fecha:** 2026-12-02 · v1.13 agrega a «Criterios técnicos derivados» la conciliación de efectos externos fuera de transacciones en Logística y la corrección de contratos TypeScript de Ninja. Se conserva v1.12.
 
 **Versión:** 1.12 · **Fecha:** 2026-12-02 · v1.12 agrega a «Criterios técnicos derivados» los del catálogo clínico inicial (fase 06, feature 4: comando `cargar_catalogo_clinico`) y la guía `docs/guias/catalogo_clinico.md`; no cambia reglas de dominio. Se conserva v1.11.
+
 
 **Versión:** 1.11 · **Fecha:** 2026-12-02 · v1.11 registra el criterio técnico para conservar la instantánea de Genes por Diagnóstico presuntivo requerida por D-30; no cambia reglas de dominio. Se conserva v1.10.
 
@@ -42,7 +54,7 @@ La arquitectura, la estructura interna de un módulo, la distribución funcional
 - La API SNOMED es externa, desarrollada por nuestro equipo (decisión D-09). Código completo en tag `archivo-api-snomed`. Contrato e instructivo en `sistema/app/docs/integraciones/snomed/`. No modificar ni tomar como referencia de convenciones.
 - `sistema/Documentación de requerimientos/` — documentación de requerimientos, solo leer.
 - `sistema/historial/` — versiones anteriores, solo referencia.
-- `sistema/frontend/` — React + Vite (padre §2 y `Estructura_Repositorio_Exoma.md`); se inicializa en la fase del frontend, no desde este backend.
+- `sistema/frontend/` — React + Vite + TypeScript ya inicializado; modificar solo dentro de la feature correspondiente y siguiendo las skills de UI y contrato.
 
 ## Flujo de lectura
 Antes de implementar o revisar código del backend:
@@ -86,6 +98,8 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
 - **Frontend:** la tecnología (React + Vite) la fija el padre (§2 y `Estructura_Repositorio_Exoma.md`). Para el backend implica una API JSON bajo `/api/` consumida por una SPA separada. El uso de TypeScript está pendiente de confirmar por el equipo.
 - **Integraciones:** cada API externa tiene un cliente HTTP y un stub intercambiables, que se eligen con `INTEGRACION_<API>_MODO`. Las claves solo las usa el backend. Instrucción del usuario del 2026-11-07; el detalle está en `docs/guias/integraciones.md`.
 - **Base de datos:** no se ejecuta `migrate` contra la base PostgreSQL compartida sin aviso del equipo.
+- **Efectos externos en Logística (2026-12-02; precisiones Ministerio y FedEx 2026-12-03):** FedEx y Ministerio se invocan fuera de la transacción local, tras validar los datos. Al persistir se rechequean idempotencia y retiro único. Si el guardado local falla, se registra el identificador externo para revisión; no se presenta el rollback como si el recurso externo no existiera. En FedEx, `fecha_hora_retiro_fedex` se persiste antes de llamar al proveedor como marca técnica de solicitud iniciada: si no hay `id_retiro_fedex` pero sí esa marca, la solicitud queda pendiente de conciliación y no se vuelve a emitir; la UI no vuelve a mostrar el formulario. En Ministerio, el CSV persistido marca una solicitud iniciada: ante falla de registro local con respuesta ya obtenida, se conservan la marca y la respuesta en storage para conciliar sin reenviar; ante timeout, red, 5xx u otra excepción cuyo resultado sea incierto, se conserva la marca y no se reenvía automáticamente. Solo se libera la marca de Ministerio ante una falla que garantice que no hubo emisión (rechazo explícito del proveedor o error de validación local antes de enviar). Los contratos TypeScript de Logística se sincronizan con `logistica/schemas.py`.
+- **Seguimiento Facility del Administrativo (2026-12-03):** `Admin_Envios` muestra cuatro cantidades globales de Estudios, calculadas con el listado administrativo existente filtrado por los valores N-01 de `EstadoEstudio`, con `por_pagina=1` y `count` independiente de la página. Es presentación de solo lectura: no agrega actividades de bandeja, datos clínicos, acciones administrativas ni E13→E14 (P-03).
 - **Framework de API:** Django Ninja (el usuario lo ratificó el 2026-11-11 al descartar Django REST Framework). Las convenciones de uso están en `.claude/skills/django-ninja-api/`.
 - **Autenticación de la API:** sesión de Django + CSRF con `django_auth` de Ninja, y helper `requiere_rol(...)` en `usuarios/services.py`, según `plans/fases/01-base-tecnica.md`. No es requisito del PO. Uso en `.claude/skills/django-ninja-api/SKILL.md` §6.
 - **Usuarios (2026-11-21, corrección post-review):**
@@ -103,7 +117,10 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   Detalle en `plans/features/usuarios/correccion-postreview-usuarios.md`.
 - **Logística (fase 10, 2026-11-21):**
   - Varios lotes incompletos: se llena primero el más antiguo. Es criterio provisorio y P-24 sigue abierto.
-  - Comandos de simulación: `cargar_orden_del_dia` (P-26), `consultar_retiros_fedex` (D-24: «retirado» cuando llega la fecha) y `reintentar_autorizaciones_ministerio` (zona 17).
+  - Comandos de simulación: `cargar_orden_del_dia` (P-26), `consultar_retiros_fedex` (D-24: «retirado» cuando llega la fecha) y `reintentar_autorizaciones_ministerio` (zona 17). No son cron/Celery; la optimización solo se ejecuta con `--optimizar` antes de crear la Orden (v1.17), sin resolver P-26.
+  - Continuidad de FedEx (2026-12-03, CT): `consultar_retiros_fedex` informa errores de integración e inesperados por lote en `stderr` y procesa los restantes; al final eleva `CommandError` si hubo alguno. El detalle de una excepción inesperada queda en el log, no en la salida. `reintentar_autorizaciones_ministerio` informa «Lotes seleccionados para reintento», no autorizaciones exitosas.
+  - Contratos y concurrencia (2026-12-03, CT): `ContratosNinjaTypeScriptTests` compara el OpenAPI real con las interfaces TypeScript (snake_case, Decimal como string y paginación `{items,count}`). Las cuatro pruebas de concurrencia se ejecutaron en PostgreSQL desechable con toda Logística en 53 OK/0 skips; SQLite conserva cuatro skips explícitos. Un reintento con nueva emisión de Ministerio solo se prueba con falla garantizada sin emisión, nunca con timeout.
+  - Mapa y recorridos (2026-12-03, CT; P-11/P-26/P-27 abiertos): `CentroDeExtraccion.lat/lon` son un par opcional validado, nunca derivado de `ubicacion` ni geocodificado. `cargar_orden_del_dia --optimizar` exige coordenadas explícitas de origen/destino y de todas las paradas, invoca el proveedor fuera de la transacción y solo después persiste posiciones; una falla no crea ni modifica la Orden. `optimizacion_simulada` es null si no se aplicó, true con stub y false con HTTP. Los GET no vuelven a optimizar. La identidad se conserva por `Recorre.id` y ocurrencias por coordenada, incluidos duplicados. Leaflet muestra solo puntos conocidos y secuencia esquemática, sin geometría vial, distancia, duración, ETA, GPS ni asociación con FedEx.
   - El stub de FedEx no guarda estado, así que funciona entre procesos.
   - La URL de estado de FedEx se acepta solo con https (502 si no) y la UI solo la enlaza en ese caso.
   - Las etapas del filtro `GET /api/logistica/sample-sets?etapa=` y el resumen por etapa no son estados de dominio.

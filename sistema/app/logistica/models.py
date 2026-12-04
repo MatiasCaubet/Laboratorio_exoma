@@ -7,6 +7,8 @@ class OrdenDelDia(Auditable):
     transportista (validación de servicio). Quién la arma y cuándo queda fija: P-26."""
     id_orden = models.AutoField(primary_key=True)
     fecha = models.DateField()
+    # CT de optimización previa (P-11/P-26): null=no aplicada; true=stub; false=respuesta HTTP.
+    optimizacion_simulada = models.BooleanField(null=True, blank=True)
     # 'recibe': el Transportista.
     id_usuario = models.ForeignKey(
         'usuarios.Usuario', db_column='id_usuario', on_delete=models.PROTECT,

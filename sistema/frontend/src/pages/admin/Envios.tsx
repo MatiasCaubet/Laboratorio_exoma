@@ -1,10 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Paginador, SectionHeader, StatePill, Table, Tag, Skeleton } from '@/components/ui';
 import { codigoLote, esUrlSegura, formatearFechaHora, logisticaService } from '@/services/logistica';
+import { listarEstudiosAdministrativo } from '@/services/estudios';
 import { TAMANIO_PAGINA } from '@/services/resultados';
 import type { EtapaLote, ResumenSampleSets, SampleSetLote } from '@/types';
 
 const EN_VIAJE = 'En viaje a la Facility de secuenciación';
+const SITUACIONES_FACILITY = [
+  { estado: EN_VIAJE, detalle: 'Al registrarse el retiro', variante: 'bd' },
+  { estado: 'Siendo procesado en la Facility de secuenciación', detalle: 'P-03 · Señal pendiente', variante: 'pend' },
+  { estado: 'Datos crudos recibidos desde la Facility de secuenciación', detalle: 'Fuente: Facility de secuenciación', variante: 'src' },
+  { estado: 'En análisis de un bioinformático', detalle: 'Al tomarlo un bioinformático', variante: 'bd' },
+] as const;
+
+type SituacionFacility = typeof SITUACIONES_FACILITY[number]['estado'];
+type ConteosFacility = Record<SituacionFacility, number>;
+
+async function contarEstudiosFacility(): Promise<ConteosFacility> {
+  const conteos = await Promise.all(SITUACIONES_FACILITY.map(async ({ estado }) => {
+    const pagina = await listarEstudiosAdministrativo({ estado, pagina: 1, por_pagina: 1 });
+    return [estado, pagina.count] as const;
+  }));
+  return Object.fromEntries(conteos) as ConteosFacility;
+}
 
 function etapa(l: SampleSetLote) {
   if (l.localizacion === EN_VIAJE) return EN_VIAJE;
@@ -25,6 +43,7 @@ export function Envios() {
   const [total, setTotal] = useState(0);
   const [pagina, setPagina] = useState(1);
   const [resumen, setResumen] = useState<ResumenSampleSets | null>(null);
+  const [conteosFacility, setConteosFacility] = useState<ConteosFacility | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -33,12 +52,17 @@ export function Envios() {
 
   // El filtro por etapa y los contadores los resuelve el servidor: no dependen de la página cargada.
   const cargar = useCallback((numero: number) =>
-    Promise.all([logisticaService.sampleSets(numero, 'autorizados'), logisticaService.resumenSampleSets()])
-      .then(([p, r]) => {
+    Promise.all([
+      logisticaService.sampleSets(numero, 'autorizados'),
+      logisticaService.resumenSampleSets(),
+      contarEstudiosFacility(),
+    ])
+      .then(([p, r, conteos]) => {
         setLotes(p.items);
         setTotal(p.count);
         setPagina(numero);
         setResumen(r);
+        setConteosFacility(conteos);
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar los envíos.'))
       .finally(() => setCargando(false)), []);
@@ -47,7 +71,7 @@ export function Envios() {
     void cargar(1);
   }, [cargar]);
 
-  const accion = async (id: number, operacion: () => Promise<unknown>, exito: string) => {
+  const accion = async (id: number, operacion: () => Promise<unknown>, exito: string, recargarTrasError = false) => {
     setOcupado(id);
     setError(null);
     setAviso(null);
@@ -56,7 +80,10 @@ export function Envios() {
       setAviso(exito);
       await cargar(pagina);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo completar la operación.');
+      const mensaje = e instanceof Error ? e.message : 'No se pudo completar la operación.';
+      if (recargarTrasError) await cargar(pagina);
+      // Conserva el error de la operación aunque también falle la recarga posterior.
+      setError(mensaje);
     } finally {
       setOcupado(null);
     }
@@ -70,7 +97,7 @@ export function Envios() {
     const { fecha, hora, lugar } = form(id);
     // Hora argentina explícita (UTC−3); el backend valida la franja de 9 a 18 (V14).
     const fechaHora = `${fecha}T${hora}:00-03:00`;
-    void accion(id, () => logisticaService.programarRetiro(id, fechaHora, lugar), `Retiro de ${codigoLote(id)} programado.`);
+    void accion(id, () => logisticaService.programarRetiro(id, fechaHora, lugar), `Retiro de ${codigoLote(id)} programado.`, true);
   };
 
   const CONTADORES: { nombre: string; clave: EtapaLote }[] = [
@@ -99,7 +126,12 @@ export function Envios() {
       {aviso && <Alert variant="info" role="status">{aviso}</Alert>}
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ padding: '16px 20px' }}><SectionHeader title="Sample sets para envío" /></div>
+        <div style={{ padding: '16px 20px' }}>
+          <SectionHeader
+            title="Sample sets para envío"
+            subtitle="P-23 · Intervención administrativa pendiente. Zona 17 · Fallos externos sin acción manual."
+          />
+        </div>
         {cargando ? <Skeleton etiqueta="Cargando" /> : (
           <Table<SampleSetLote>
             columns={[
@@ -126,7 +158,7 @@ export function Envios() {
                       </Button>
                     );
                   }
-                  if (!l.url_retiro_fedex) {
+                  if (!l.fecha_hora_retiro_fedex) {
                     const f = form(l.id_sample_set);
                     return (
                       <form style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'flex-end' }}
@@ -145,11 +177,15 @@ export function Envios() {
                   }
                   return (
                     <span style={{ fontSize: 'var(--text-sm)' }}>
-                      Retiro {formatearFechaHora(l.fecha_hora_retiro_fedex)} ·{' '}
-                      {esUrlSegura(l.url_retiro_fedex)
-                        ? <a href={l.url_retiro_fedex} target="_blank" rel="noreferrer">URL de estado (FedEx)</a>
-                        : 'URL de estado no disponible'}
-                      {l.retiro_fedex_simulado && <> <Tag variant="api">Simulado</Tag></>}
+                      {l.url_retiro_fedex ? (
+                        <>
+                          Retiro {formatearFechaHora(l.fecha_hora_retiro_fedex)} ·{' '}
+                          {esUrlSegura(l.url_retiro_fedex)
+                            ? <a href={l.url_retiro_fedex} target="_blank" rel="noreferrer">URL de estado (FedEx)</a>
+                            : 'URL de estado no disponible'}
+                          {l.retiro_fedex_simulado && <> <Tag variant="api">Simulado</Tag></>}
+                        </>
+                      ) : 'Solicitud de retiro pendiente de conciliación.'}
                     </span>
                   );
                 },
@@ -163,6 +199,21 @@ export function Envios() {
         <Paginador pagina={pagina} total={total} tamanio={TAMANIO_PAGINA} cargando={cargando}
           unidad="sample sets" onCambiar={(n) => { setCargando(true); void cargar(n); }} />
       </Card>
+
+      <div style={{ marginTop: 'var(--space-lg)' }}>
+        <SectionHeader title="Seguimiento en la Facility de secuenciación (estudios)" />
+      </div>
+      <div className="grid-3" style={{ marginTop: 'var(--space-md)' }}>
+        {SITUACIONES_FACILITY.map(({ estado, detalle, variante }) => (
+          <Card key={estado}>
+            <span className="sec">{estado}</span>
+            <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 600 }}>
+              {conteosFacility ? conteosFacility[estado] : '—'}
+            </div>
+            <Tag variant={variante}>{detalle}</Tag>
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }

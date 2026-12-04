@@ -4,7 +4,10 @@ Integraciones forzadas a stub (FedEx; el Ministerio es simulador) y MEDIA_ROOT t
 Los tests de concurrencia real (CT-04/CT-05) requieren PostgreSQL y se omiten en SQLite.
 """
 import os
+import re
 import shutil
+from contextlib import contextmanager
+from pathlib import Path
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
@@ -15,10 +18,11 @@ from unittest import mock
 from zoneinfo import ZoneInfo
 
 from django.core.management import CommandError, call_command
-from django.db import close_old_connections, connection
-from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.db import IntegrityError, close_old_connections, connection, transaction
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
+from config.api import api as ninja_api
 from config.errores import (
     DatosInvalidos, ErrorDeDominio, IntegracionNoDisponible, IntegracionRechazada, RecursoNoEncontrado,
     TransicionInvalida,
@@ -27,7 +31,9 @@ from config.factories import estudio as crear_estudio, usuario
 from estudios.estados import EstadoEstudio
 from estudios.models import Investiga, Patologia
 from extracciones.models import CentroDeExtraccion, Muestra, Provincia, Turno
-from integraciones.fedex.protocolo import RetiroProgramado
+from integraciones.fedex.protocolo import EstadoRetiro, RetiroProgramado
+from integraciones.recorridos.protocolo import Coordenada, RecorridoOptimizado
+from integraciones.simuladores import AutorizacionMinisterio
 from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE, TRANSPORTISTA
 
 from . import queries, services
@@ -141,6 +147,170 @@ class ComandoOrdenTests(BaseLogistica):
                      "--centros", str(self.centro1.pk), "--feriado", "no", stdout=StringIO())
         self.assertTrue(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=lunes).exists())
 
+    def test_p26_comando_conserva_orden_y_no_reemplaza_la_orden(self):
+        lunes = date(2026, 11, 23)
+        OrdenDelDia.objects.filter(id_usuario=self.t1).delete()
+        centro_extra = CentroDeExtraccion.objects.create(
+            ubicacion="Segundo centro de la provincia", id_provincia=self.centro1.id_provincia)
+        salida = StringIO()
+        call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
+                     "--centros", f"{centro_extra.pk},{self.centro1.pk}", "--feriado", "no", stdout=salida)
+        orden = OrdenDelDia.objects.get(id_usuario=self.t1, fecha=lunes)
+        paradas = list(orden.recorre_set.order_by("posicion").values_list("id_centro_de_extraccion_id", "posicion"))
+        self.assertEqual(paradas, [(centro_extra.pk, 1), (self.centro1.pk, 2)])
+        self.assertIn("2 paradas", salida.getvalue())
+        with self.assertRaises(CommandError):
+            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
+                         "--centros", str(self.centro1.pk), "--feriado", "no", stdout=StringIO())
+        self.assertEqual(orden.recorre_set.count(), 2)
+        self.assertEqual(list(orden.recorre_set.order_by("posicion").values_list(
+            "id_centro_de_extraccion_id", "posicion")), paradas)
+
+    def test_p26_argumentos_invalidos_no_crean_orden(self):
+        lunes = date(2026, 11, 23)
+        OrdenDelDia.objects.filter(id_usuario=self.t1).delete()
+        casos = ("", "abc", f"{self.centro1.pk},{self.centro1.pk}")
+        for centros in casos:
+            with self.subTest(centros=centros):
+                with self.assertRaises(CommandError):
+                    call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
+                                 "--centros", centros, "--feriado", "no", stdout=StringIO())
+        with self.assertRaises(CommandError):
+            call_command("cargar_orden_del_dia", "--transportista", "medico-l", "--fecha", lunes.isoformat(),
+                         "--centros", str(self.centro1.pk), "--feriado", "no", stdout=StringIO())
+        with self.assertRaises(CommandError):
+            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
+                         "--centros", str(self.centro1.pk), stdout=StringIO())
+        self.assertFalse(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=lunes).exists())
+
+
+class RecorridosOrdenTests(BaseLogistica):
+    def preparar_centros(self):
+        centro_a = self.centro1
+        centro_b = CentroDeExtraccion.objects.create(
+            ubicacion="Centro B recorridos", id_provincia=self.centro1.id_provincia)
+        centro_c = CentroDeExtraccion.objects.create(
+            ubicacion="Centro C recorridos", id_provincia=self.centro1.id_provincia)
+        for centro in (centro_a, centro_b):
+            centro.lat, centro.lon = -34.9, -58.0
+            centro.save(update_fields=["lat", "lon", "fecha_actualizacion"])
+        centro_c.lat, centro_c.lon = -35.1, -58.2
+        centro_c.save(update_fields=["lat", "lon", "fecha_actualizacion"])
+        self.origen = Coordenada(-34.5, -57.8)
+        self.destino = Coordenada(-34.6, -58.1)
+        return centro_a, centro_b, centro_c
+
+    def argumentos_optimizacion(self):
+        return ["--origen-lat", str(self.origen.lat), "--origen-lon", str(self.origen.lon),
+                "--destino-lat", str(self.destino.lat), "--destino-lon", str(self.destino.lon)]
+
+    def test_p11_servicio_conserva_identidad_duplicados_y_extremos(self):
+        centro_a, centro_b, centro_c = self.preparar_centros()
+        cliente = mock.Mock()
+        cliente.optimizar.return_value = RecorridoOptimizado(coordenadas=[
+            self.origen,
+            Coordenada(centro_c.lat, centro_c.lon),
+            Coordenada(centro_a.lat, centro_a.lon),
+            Coordenada(centro_b.lat, centro_b.lon),
+            self.destino,
+        ], simulado=False)
+        with mock.patch("logistica.services.obtener_cliente", return_value=cliente):
+            ids, simulado = services.optimizar_paradas_para_orden(
+                centros=[centro_a, centro_b, centro_c], origen=self.origen, destino=self.destino)
+        self.assertEqual(ids, [centro_c.pk, centro_a.pk, centro_b.pk])
+        self.assertFalse(simulado)
+        enviadas = cliente.optimizar.call_args.args[0]
+        self.assertEqual((enviadas[0], enviadas[-1]), (self.origen, self.destino))
+        self.assertEqual([c.lat for c in enviadas[1:-1]], [centro_a.lat, centro_b.lat, centro_c.lat])
+
+    def test_p11_coordenadas_incompletas_o_invalidas_no_llaman_proveedor(self):
+        centro_a, centro_b, centro_c = self.preparar_centros()
+        centro_b.lat = None
+        cliente = mock.Mock()
+        with mock.patch("logistica.services.obtener_cliente", return_value=cliente):
+            with self.assertRaises(ErrorDeDominio):
+                services.optimizar_paradas_para_orden(
+                    centros=[centro_a, centro_b, centro_c], origen=self.origen, destino=self.destino)
+            for valor in (float("nan"), float("inf"), float("-inf")):
+                with self.subTest(valor=valor):
+                    with self.assertRaises(ErrorDeDominio):
+                        services.optimizar_paradas_para_orden(
+                            centros=[centro_a, centro_c], origen=Coordenada(valor, self.origen.lon),
+                            destino=self.destino)
+        cliente.optimizar.assert_not_called()
+
+    def test_p27_constraint_coordenadas_forman_par_y_rango(self):
+        with transaction.atomic():
+            with self.assertRaises(IntegrityError):
+                CentroDeExtraccion.objects.create(
+                    ubicacion="Par incompleto", id_provincia=self.centro1.id_provincia, lat=-34.0)
+        with transaction.atomic():
+            with self.assertRaises(IntegrityError):
+                CentroDeExtraccion.objects.create(
+                    ubicacion="Fuera de rango", id_provincia=self.centro1.id_provincia, lat=91, lon=0)
+
+    def test_p11_comando_optimiza_antes_de_persistir_y_get_no_reoptimiza(self):
+        centro_a, centro_b, centro_c = self.preparar_centros()
+        cliente = mock.Mock()
+        cliente.optimizar.return_value = RecorridoOptimizado(coordenadas=[
+            self.origen,
+            Coordenada(centro_c.lat, centro_c.lon),
+            Coordenada(centro_a.lat, centro_a.lon),
+            Coordenada(centro_b.lat, centro_b.lon),
+            self.destino,
+        ], simulado=False)
+        fecha = date(2026, 11, 23)
+        with mock.patch("logistica.services.obtener_cliente", return_value=cliente):
+            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", fecha.isoformat(),
+                         "--centros", f"{centro_a.pk},{centro_b.pk},{centro_c.pk}", "--feriado", "no",
+                         "--optimizar", *self.argumentos_optimizacion(), stdout=StringIO())
+            primera = services.orden_del_dia(actor=self.t1, fecha=fecha)
+            segunda = services.orden_del_dia(actor=self.t1, fecha=fecha)
+        self.assertEqual(cliente.optimizar.call_count, 1)
+        orden = OrdenDelDia.objects.get(id_usuario=self.t1, fecha=fecha)
+        self.assertFalse(orden.optimizacion_simulada)
+        posiciones = list(orden.recorre_set.order_by("posicion").values_list("id_centro_de_extraccion_id", flat=True))
+        self.assertEqual(posiciones, [centro_c.pk, centro_a.pk, centro_b.pk])
+        self.assertEqual(primera, segunda)
+        self.assertFalse(primera["optimizacion_simulada"])
+        self.assertEqual([p["id_centro"] for p in primera["paradas"]], posiciones)
+        self.assertTrue(all(p["id_recorre"] for p in primera["paradas"]))
+        self.assertTrue(all(p["lat"] is not None and p["lon"] is not None for p in primera["paradas"]))
+
+    def test_p11_comando_stub_conserva_orden_y_marca_simulada(self):
+        centro_a, centro_b, centro_c = self.preparar_centros()
+        fecha = date(2026, 11, 23)
+        salida = StringIO()
+        with mock.patch.dict(os.environ, {"INTEGRACION_RECORRIDOS_MODO": "stub"}):
+            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", fecha.isoformat(),
+                         "--centros", f"{centro_a.pk},{centro_b.pk},{centro_c.pk}", "--feriado", "no",
+                         "--optimizar", *self.argumentos_optimizacion(), stdout=salida)
+        orden = OrdenDelDia.objects.get(id_usuario=self.t1, fecha=fecha)
+        self.assertTrue(orden.optimizacion_simulada)
+        self.assertEqual(list(orden.recorre_set.order_by("posicion").values_list(
+            "id_centro_de_extraccion_id", flat=True)), [centro_a.pk, centro_b.pk, centro_c.pk])
+        self.assertIn("Optimización previa simulada=True", salida.getvalue())
+
+    def test_p11_falla_proveedor_no_crea_orden_y_existente_no_reoptimiza(self):
+        centro_a, centro_b, centro_c = self.preparar_centros()
+        fecha = date(2026, 11, 23)
+        cliente = mock.Mock()
+        cliente.optimizar.side_effect = IntegracionNoDisponible("caído")
+        with mock.patch("logistica.services.obtener_cliente", return_value=cliente):
+            with self.assertRaises(IntegracionNoDisponible):
+                call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", fecha.isoformat(),
+                             "--centros", f"{centro_a.pk},{centro_b.pk},{centro_c.pk}", "--feriado", "no",
+                             "--optimizar", *self.argumentos_optimizacion(), stdout=StringIO())
+        self.assertFalse(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=fecha).exists())
+        OrdenDelDia.objects.create(id_usuario=self.t1, fecha=fecha)
+        cliente.optimizar.reset_mock()
+        with mock.patch("logistica.services.obtener_cliente", return_value=cliente):
+            with self.assertRaises(CommandError):
+                call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", fecha.isoformat(),
+                             "--centros", str(centro_a.pk), "--feriado", "no", "--optimizar",
+                             *self.argumentos_optimizacion(), stdout=StringIO())
+        cliente.optimizar.assert_not_called()
+
 
 class ArmadoTests(BaseLogistica):
     def test_esc20_llegada_arma_lote_de_10_y_autoriza(self):
@@ -213,9 +383,11 @@ class ArmadoTests(BaseLogistica):
         self.assertIsNone(insuficiente.id_sample_set_id)
         self.assertEqual(SampleSet.objects.get().muestras.count(), 2)
 
-    def test_falla_del_ministerio_reintento_e_idempotencia(self):
+    def test_falla_garantizada_sin_emision_reintenta_y_autoriza(self):
+        # IntegracionRechazada indica que el proveedor rechazó la solicitud: no hay emisión
+        # que preservar, así que se libera la marca y el reintento puede volver a invocar.
         with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion",
-                        side_effect=IntegracionNoDisponible("caído")):
+                        side_effect=IntegracionRechazada("rechazado", servicio="ministerio")):
             self.traer(self.t1, self.centro1, [self.muestra() for _ in range(10)])
         lote = SampleSet.objects.get()
         self.assertIsNotNone(lote.fecha_listo_envio)
@@ -230,14 +402,85 @@ class ArmadoTests(BaseLogistica):
         lote.refresh_from_db()
         self.assertEqual(lote.fecha_autorizacion_ministerio, primera)
 
-    def test_reintento_no_reevalua_pompe(self):
+    def test_timeout_no_reenvia_ciego(self):
+        # Timeout / red / 5xx dejan el resultado incierto: se conserva la marca y no se reenvía.
+        with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion",
+                        side_effect=IntegracionNoDisponible("timeout")):
+            self.traer(self.t1, self.centro1, [self.muestra() for _ in range(10)])
+        lote = SampleSet.objects.get()
+        self.assertIsNotNone(lote.fecha_listo_envio)
+        self.assertIsNone(lote.fecha_autorizacion_ministerio)
+        self.assertTrue(lote.archivo_csv)
+        # Limpiar la marca para probar que una nueva emisión no se dispara ante falla incierta.
+        SampleSet.objects.filter(pk=lote.pk).update(archivo_csv=None)
+        cliente = mock.Mock()
+        cliente.solicitar_autorizacion.side_effect = IntegracionNoDisponible("timeout")
+        with self.assertLogs("logistica", level="WARNING") as logs:
+            with self.assertRaises(IntegracionNoDisponible):
+                services.solicitar_autorizacion_ministerio(id_lote=lote.pk, cliente=cliente)
+        self.assertIn("incierta", "\n".join(logs.output))
+        cliente.solicitar_autorizacion.assert_called_once()
+        # Un segundo intento no reenvía: encuentra la marca y concilia sin PDF.
+        cliente2 = mock.Mock()
+        services.solicitar_autorizacion_ministerio(id_lote=lote.pk, cliente=cliente2)
+        cliente2.solicitar_autorizacion.assert_not_called()
+        lote_db = SampleSet.objects.get(pk=lote.pk)
+        self.assertTrue(lote_db.archivo_csv)
+
+    def test_exito_ministerio_y_falla_local_no_reenvia_al_conciliar(self):
+        # Lote limpio, listo para envío, sin CSV ni autorización.
         with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion",
                         side_effect=IntegracionNoDisponible("caído")):
+            self.traer(self.t1, self.centro1, [self.muestra() for _ in range(10)])
+        lote = SampleSet.objects.get()
+        self.assertIsNotNone(lote.fecha_listo_envio)
+        SampleSet.objects.filter(pk=lote.pk).update(archivo_csv=None, fecha_autorizacion_ministerio=None)
+        cliente = mock.Mock()
+        emitida = {"valor": False}
+        guardar = SampleSet.save
+
+        def fallar_guardado_tras_emision(instancia, *args, **kwargs):
+            if emitida["valor"]:
+                raise RuntimeError("falla local simulada")
+            return guardar(instancia, *args, **kwargs)
+
+        cliente.solicitar_autorizacion.side_effect = lambda **kwargs: (
+            emitida.__setitem__("valor", True)
+            or AutorizacionMinisterio(referencia_sample_set=f"SS-{lote.pk:04d}", pdf=b"%PDF-autorizacion"))
+        with mock.patch.object(SampleSet, "save", new=fallar_guardado_tras_emision):
+            with self.assertLogs("logistica", level="ERROR") as logs:
+                with self.assertRaisesRegex(RuntimeError, "falla local simulada"):
+                    services.solicitar_autorizacion_ministerio(id_lote=lote.pk, cliente=cliente)
+        self.assertIn(f"SS-{lote.pk:04d}", "\n".join(logs.output))
+        services.solicitar_autorizacion_ministerio(id_lote=lote.pk, cliente=cliente)
+        self.assertEqual(cliente.solicitar_autorizacion.call_count, 1)
+        lote_db = SampleSet.objects.get(pk=lote.pk)
+        self.assertIsNotNone(lote_db.fecha_autorizacion_ministerio)
+        self.assertTrue(lote_db.archivo_csv)
+        self.assertTrue(lote_db.pdf_autorizacion_ministerio)
+
+    def test_reintento_no_reevalua_pompe(self):
+        # Una nueva emisión solo es válida tras una falla garantizada sin emisión; un timeout conserva la marca.
+        with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion",
+                        side_effect=IntegracionRechazada("rechazado", servicio="ministerio")):
             self.traer(self.t1, self.centro1, [self.muestra(pompe=True)])
         despues = timezone.localdate() + timedelta(days=200)
         with mock.patch("logistica.services.timezone.localdate", return_value=despues):
             call_command("reintentar_autorizaciones_ministerio", stdout=StringIO())
         self.assertIsNotNone(SampleSet.objects.get().fecha_autorizacion_ministerio)
+
+    def test_ministerio_continua_tras_error_inesperado_y_reporta_seleccionados(self):
+        primero = SampleSet.objects.create(fecha_listo_envio=timezone.now())
+        segundo = SampleSet.objects.create(fecha_listo_envio=timezone.now())
+        salida = StringIO()
+        with mock.patch("logistica.services.solicitar_autorizacion_ministerio",
+                        side_effect=[RuntimeError("falla inesperada"), mock.DEFAULT]) as solicitar:
+            with self.assertLogs("logistica", level="ERROR"):
+                call_command("reintentar_autorizaciones_ministerio", stdout=salida)
+        self.assertEqual([llamada.kwargs["id_lote"] for llamada in solicitar.call_args_list],
+                         [primero.pk, segundo.pk])
+        self.assertIn("Lotes seleccionados para reintento: 2", salida.getvalue())
+        self.assertNotIn("autorizados", salida.getvalue().lower())
 
 
 class EnvioTests(BaseLogistica):
@@ -284,11 +527,117 @@ class EnvioTests(BaseLogistica):
         self.assertTrue(devuelto.retiro_fedex_simulado)
         self.assertEqual(devuelto.cantidad, 10)
 
+    def test_fedex_se_llama_fuera_de_la_transaccion_local(self):
+        lote = self.lote_autorizado()
+        services.registrar_sellado(actor=self.admin, id_lote=lote.pk)
+        estado = {"activa": False, "externa_durante_atomic": None}
+
+        @contextmanager
+        def atomic_simulada():
+            estado["activa"] = True
+            try:
+                yield
+            finally:
+                estado["activa"] = False
+
+        cliente = mock.Mock()
+        cliente.programar_retiro.side_effect = lambda **kwargs: (
+            estado.__setitem__("externa_durante_atomic", estado["activa"])
+            or RetiroProgramado(id="R-1", lugar="LP", fecha_programada=self.retiro_valido(),
+                                url_seguimiento="https://fedex.example/R-1")
+        )
+        with mock.patch("logistica.services.transaction.atomic", side_effect=lambda: atomic_simulada()):
+            services.programar_retiro(actor=self.admin, id_lote=lote.pk, fecha_hora=self.retiro_valido(),
+                                      lugar="LP", cliente=cliente)
+        self.assertFalse(estado["externa_durante_atomic"])
+
+    def test_falla_local_tras_crear_retiro_no_lo_duplica_al_reintentar(self):
+        lote = self.lote_autorizado()
+        services.registrar_sellado(actor=self.admin, id_lote=lote.pk)
+        emitida = {"valor": False}
+        cliente = mock.Mock()
+
+        def crear_externo(**kwargs):
+            emitida["valor"] = True
+            return RetiroProgramado(id="R-externo-1", lugar="LP", fecha_programada=self.retiro_valido(),
+                                    url_seguimiento="https://fedex.example/R-externo-1")
+
+        cliente.programar_retiro.side_effect = crear_externo
+        guardar = SampleSet.save
+
+        def fallar_guardado_tras_emision(instancia, *args, **kwargs):
+            if emitida["valor"]:
+                raise RuntimeError("falla local simulada")
+            return guardar(instancia, *args, **kwargs)
+
+        with mock.patch.object(SampleSet, "save", new=fallar_guardado_tras_emision):
+            with self.assertLogs("logistica", level="ERROR") as logs:
+                with self.assertRaisesRegex(RuntimeError, "falla local simulada"):
+                    services.programar_retiro(actor=self.admin, id_lote=lote.pk,
+                                              fecha_hora=self.retiro_valido(), lugar="LP", cliente=cliente)
+        self.assertIn("R-externo-1", "\n".join(logs.output))
+        self.assertEqual(cliente.programar_retiro.call_count, 1)
+        lote.refresh_from_db()
+        self.assertIsNotNone(lote.fecha_hora_retiro_fedex)
+        self.assertIsNone(lote.id_retiro_fedex)
+        self.assertIsNone(lote.url_retiro_fedex)
+        reintento = mock.Mock()
+        with self.assertRaises(TransicionInvalida):
+            services.programar_retiro(actor=self.admin, id_lote=lote.pk,
+                                      fecha_hora=self.retiro_valido(), lugar="LP", cliente=reintento)
+        reintento.programar_retiro.assert_not_called()
+
+    def test_actualizar_retiro_consulta_estado_fuera_de_la_transaccion_local(self):
+        lote = self.lote_autorizado()
+        services.registrar_sellado(actor=self.admin, id_lote=lote.pk)
+        services.programar_retiro(actor=self.admin, id_lote=lote.pk, fecha_hora=self.retiro_valido(), lugar="LP")
+        estado = {"activa": False, "externa_durante_atomic": None}
+
+        @contextmanager
+        def atomic_simulada():
+            estado["activa"] = True
+            try:
+                yield
+            finally:
+                estado["activa"] = False
+
+        cliente = mock.Mock()
+        cliente.consultar_estado.side_effect = lambda id_retiro: (
+            estado.__setitem__("externa_durante_atomic", estado["activa"])
+            or EstadoRetiro(id=id_retiro, estado="RETIRADO", fecha_programada=self.retiro_valido())
+        )
+        with mock.patch("logistica.services.transaction.atomic", side_effect=lambda: atomic_simulada()):
+            services.actualizar_retiro_fedex(id_lote=lote.pk, cliente=cliente)
+        self.assertFalse(estado["externa_durante_atomic"])
+
+    def test_ministerio_se_llama_fuera_de_la_transaccion_local(self):
+        lote = self.lote_autorizado()
+        estado = {"activa": False, "externa_durante_atomic": None}
+
+        @contextmanager
+        def atomic_simulada():
+            estado["activa"] = True
+            try:
+                yield
+            finally:
+                estado["activa"] = False
+
+        cliente = mock.Mock()
+        cliente.solicitar_autorizacion.side_effect = lambda **kwargs: (
+            estado.__setitem__("externa_durante_atomic", estado["activa"])
+            or mock.Mock(pdf=b"PDF")
+        )
+        with mock.patch("logistica.services.transaction.atomic", side_effect=lambda: atomic_simulada()):
+            services.solicitar_autorizacion_ministerio(id_lote=lote.pk, cliente=cliente)
+        self.assertFalse(estado["externa_durante_atomic"])
+
     def test_d24_url_de_estado_no_https_es_error_de_integracion(self):
         lote = self.lote_autorizado()
         services.registrar_sellado(actor=self.admin, id_lote=lote.pk)
         for url in ("javascript:alert(1)", "http://fedex.example/retiros/1", ""):
             with self.subTest(url=url):
+                # Cada subcaso parte de una solicitud independiente; en producción la marca no se libera.
+                SampleSet.objects.filter(pk=lote.pk).update(fecha_hora_retiro_fedex=None)
                 cliente = mock.Mock()
                 cliente.programar_retiro.return_value = RetiroProgramado(
                     id="R-1", lugar="LP", fecha_programada=self.retiro_valido(), url_seguimiento=url)
@@ -298,6 +647,12 @@ class EnvioTests(BaseLogistica):
                 lote.refresh_from_db()
                 self.assertIsNone(lote.id_retiro_fedex)
                 self.assertIsNone(lote.url_retiro_fedex)
+                self.assertIsNotNone(lote.fecha_hora_retiro_fedex)
+                reintento = mock.Mock()
+                with self.assertRaises(TransicionInvalida):
+                    services.programar_retiro(actor=self.admin, id_lote=lote.pk,
+                                              fecha_hora=self.retiro_valido(), lugar="LP", cliente=reintento)
+                reintento.programar_retiro.assert_not_called()
 
     def test_error_inesperado_del_ministerio_no_se_propaga_tras_el_commit(self):
         with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion",
@@ -323,6 +678,32 @@ class EnvioTests(BaseLogistica):
         for m in lote.muestras.select_related("id_turno__id_estudio"):
             self.assertEqual(m.estado_logistico, Muestra.EstadoLogistico.EN_VIAJE_FACILITY)
             self.assertEqual(m.id_turno.id_estudio.estado, EstadoEstudio.EN_VIAJE)
+
+    def test_consulta_procesa_todos_y_falla_al_final_si_hay_errores(self):
+        lotes = [SampleSet.objects.create(id_retiro_fedex=f"R-{indice}") for indice in range(3)]
+        salida, errores = StringIO(), StringIO()
+
+        def actualizar(*, id_lote, cliente=None):
+            if id_lote == lotes[0].pk:
+                raise IntegracionNoDisponible("caído")
+            if id_lote == lotes[1].pk:
+                raise RuntimeError("detalle interno")
+            return "PROGRAMADO"
+
+        ruta = "logistica.management.commands.consultar_retiros_fedex.services.actualizar_retiro_fedex"
+        with mock.patch(ruta, side_effect=actualizar) as actualizar_mock:
+            with self.assertLogs("logistica.management.commands.consultar_retiros_fedex", level="ERROR"):
+                with self.assertRaises(CommandError) as ctx:
+                    call_command("consultar_retiros_fedex", stdout=salida, stderr=errores)
+        self.assertEqual([llamada.kwargs["id_lote"] for llamada in actualizar_mock.call_args_list],
+                         [lote.pk for lote in lotes])
+        self.assertIn("2 lote(s) con error", str(ctx.exception))
+        self.assertIn(f"Lote {lotes[2].pk}: PROGRAMADO.", salida.getvalue())
+        self.assertNotIn("PROGRAMADO", salida.getvalue().replace(f"Lote {lotes[2].pk}: PROGRAMADO.", ""))
+        self.assertIn(f"Lote {lotes[0].pk}: FedEx no disponible (caído).", errores.getvalue())
+        self.assertIn(f"Lote {lotes[1].pk}: error inesperado; se continúa con los restantes.", errores.getvalue())
+        self.assertNotIn("detalle interno", errores.getvalue())
+        self.assertEqual(list(SampleSet.objects.order_by("pk").values_list("localizacion", flat=True)), ["", "", ""])
 
 
 class ApiLogisticaTests(BaseLogistica):
@@ -364,6 +745,85 @@ class ApiLogisticaTests(BaseLogistica):
         self.assertTrue(r.json()["url_retiro_fedex"])
         self.assertTrue(r.json()["retiro_fedex_simulado"])
         self.assertEqual(r.json()["origen"], [{"transportista": "trans-1 Prueba", "cantidad": 10}])
+
+    def test_esc19_http_orden_propia_fecha_y_paradas_ordenadas(self):
+        centro_extra = CentroDeExtraccion.objects.create(
+            ubicacion="Segundo centro", id_provincia=self.centro1.id_provincia)
+        Recorre.objects.create(
+            id_orden_del_dia=OrdenDelDia.objects.get(id_usuario=self.t1, fecha=timezone.localdate()),
+            id_centro_de_extraccion=centro_extra, posicion=2)
+        primera, segunda = self.muestra(), self.muestra(centro_extra)
+        t = self.cliente(self.t1)
+        hoy = timezone.localdate()
+        id_orden_t1 = OrdenDelDia.objects.get(id_usuario=self.t1, fecha=hoy).pk
+        self.assertNotEqual(id_orden_t1, OrdenDelDia.objects.get(id_usuario=self.t2, fecha=hoy).pk)
+        for sufijo in ("", f"?fecha={hoy.isoformat()}"):
+            with self.subTest(consulta=sufijo or "fecha por defecto"):
+                respuesta = t.get(f"/api/logistica/orden-del-dia{sufijo}")
+                self.assertEqual(respuesta.status_code, 200)
+                cuerpo = respuesta.json()
+                self.assertEqual(cuerpo["id_orden"], id_orden_t1)
+                self.assertEqual(cuerpo["fecha"], hoy.isoformat())
+                self.assertEqual(cuerpo["en_transporte"], 0)
+                self.assertEqual([p["posicion"] for p in cuerpo["paradas"]], [1, 2])
+                self.assertEqual([p["id_centro"] for p in cuerpo["paradas"]], [self.centro1.pk, centro_extra.pk])
+                self.assertEqual(cuerpo["paradas"][0]["muestras_para_retirar"], [primera.pk])
+                self.assertEqual(cuerpo["paradas"][1]["muestras_para_retirar"], [segunda.pk])
+                self.assertIsNone(cuerpo["optimizacion_simulada"])
+                for parada in cuerpo["paradas"]:
+                    self.assertEqual(set(parada), {"id_recorre", "posicion", "id_centro", "centro", "lat", "lon",
+                                                  "muestras_para_retirar", "recogidas"})
+        self.assertEqual(t.get("/api/logistica/orden-del-dia?fecha=fecha-invalida").status_code, 422)
+
+    def test_esc19_http_recogida_parcial_conserva_restantes_y_no_arma(self):
+        elegida, pendiente = self.muestra(), self.muestra()
+        t = self.cliente(self.t1)
+        respuesta = t.post("/api/logistica/recogidas", {"id_centro": self.centro1.pk, "muestras": [elegida.pk]},
+                           content_type="application/json")
+        self.assertEqual(respuesta.status_code, 201)
+        self.assertEqual(len(respuesta.json()), 1)
+        self.assertEqual(respuesta.json()[0]["id_muestra"], elegida.pk)
+        self.assertEqual(respuesta.json()[0]["estado_logistico"], Muestra.EstadoLogistico.EN_TRANSPORTE)
+        self.assertIsNotNone(respuesta.json()[0]["fecha_recogida"])
+        self.assertIsNone(respuesta.json()[0]["fecha_llegada_central"])
+        elegida.refresh_from_db()
+        pendiente.refresh_from_db()
+        self.assertEqual(elegida.id_transportista, self.t1)
+        self.assertEqual(elegida.estado_logistico, Muestra.EstadoLogistico.EN_TRANSPORTE)
+        self.assertEqual(pendiente.estado_logistico, Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+        self.assertEqual(elegida.id_turno.id_estudio.estado, EstadoEstudio.LISTO_PARA_RETIRAR)
+        self.assertEqual(SampleSet.objects.count(), 0)
+        orden = t.get("/api/logistica/orden-del-dia").json()
+        self.assertEqual(orden["en_transporte"], 1)
+        self.assertEqual(orden["paradas"][0]["muestras_para_retirar"], [pendiente.pk])
+        self.assertEqual(orden["paradas"][0]["recogidas"], 1)
+
+    def test_esc19_http_errores_de_recogida_y_lista_mixta_atomica(self):
+        valida, repetida = self.muestra(), self.muestra()
+        t = self.cliente(self.t1)
+        inicial = t.post("/api/logistica/recogidas", {"id_centro": self.centro1.pk, "muestras": [repetida.pk]},
+                         content_type="application/json")
+        self.assertEqual(inicial.status_code, 201)
+        mixta = t.post("/api/logistica/recogidas", {"id_centro": self.centro1.pk, "muestras": [valida.pk, repetida.pk]},
+                       content_type="application/json")
+        self.assertEqual(mixta.status_code, 409)
+        valida.refresh_from_db()
+        self.assertEqual(valida.estado_logistico, Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+        self.assertIsNone(valida.id_transportista)
+        self.assertIsNone(valida.fecha_recogida)
+        ajena = self.muestra(self.centro2)
+        otro_centro = t.post("/api/logistica/recogidas", {"id_centro": self.centro1.pk, "muestras": [ajena.pk]},
+                             content_type="application/json")
+        self.assertEqual(otro_centro.status_code, 400)
+        centro_fuera = t.post("/api/logistica/recogidas", {"id_centro": self.centro2.pk, "muestras": [ajena.pk]},
+                              content_type="application/json")
+        self.assertEqual(centro_fuera.status_code, 404)
+        repeticion = t.post("/api/logistica/recogidas", {"id_centro": self.centro1.pk, "muestras": [repetida.pk]},
+                            content_type="application/json")
+        self.assertEqual(repeticion.status_code, 409)
+        ajena.refresh_from_db()
+        self.assertEqual(ajena.estado_logistico, Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+        self.assertIsNone(ajena.id_transportista)
 
     def test_filtro_por_etapa_y_resumen_no_dependen_de_la_pagina(self):
         # El lote autorizado es el más antiguo; quedan más de 20 lotes más nuevos sin autorizar.
@@ -444,6 +904,202 @@ class ApiLogisticaTests(BaseLogistica):
         fuera = self.retiro_valido().replace(hour=20).isoformat()
         self.assertEqual(self.pedir(self.admin, "post", "/api/logistica/sample-sets/999/retiro",
                                     {"fecha_hora": fuera, "lugar": "LP"}).status_code, 422)
+
+
+class ContratosNinjaTypeScriptTests(SimpleTestCase):
+    """CT: regresiones estáticas entre el OpenAPI real y los tipos compartidos del frontend."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.schemas = ninja_api.get_openapi_schema()["components"]["schemas"]
+        ruta = Path(__file__).resolve().parents[2] / "frontend" / "src" / "types" / "index.ts"
+        cls.typescript = ruta.read_text(encoding="utf-8")
+
+    @classmethod
+    def campos_ts(cls, interfaz):
+        patron = rf"export interface {re.escape(interfaz)}(?:<[^>]+>)?\s*\{{(?P<cuerpo>.*?)^}}"
+        coincidencia = re.search(patron, cls.typescript, flags=re.MULTILINE | re.DOTALL)
+        if not coincidencia:
+            raise AssertionError(f"No se encontró la interface {interfaz}")
+        cuerpo = re.sub(r"/\*.*?\*/", "", coincidencia.group("cuerpo"), flags=re.DOTALL)
+        campos, buffer, nivel = {}, "", 0
+        for caracter in cuerpo:
+            if caracter == "{":
+                nivel += 1
+            elif caracter == "}":
+                nivel -= 1
+            if caracter == ";" and nivel == 0:
+                declaracion = re.match(r"(\w+)\??\s*:\s*(.*)$", buffer.strip(), flags=re.DOTALL)
+                if declaracion:
+                    campos[declaracion.group(1)] = declaracion.group(2).strip()
+                buffer = ""
+            else:
+                buffer += caracter
+        return campos
+
+    @classmethod
+    def tipo_esperado(cls, propiedad):
+        if "anyOf" in propiedad:
+            return "|".join(sorted({cls.tipo_esperado(variante) for variante in propiedad["anyOf"]}))
+        if "$ref" in propiedad:
+            referencia = propiedad["$ref"].rsplit("/", 1)[-1]
+            if referencia == "OrigenOut":
+                return cls.tipo_esperado(cls.schemas[referencia])
+            interfaces = {
+                "AvisoMuestraOut": "AvisoMuestra",
+                "MuestraRecibidaOut": "MuestraRecibida",
+                "MuestraTransporteOut": "MuestraTransporte",
+                "LlegadaOut": "Llegada",
+                "LoteResumenOut": "LoteResumen",
+                "OrdenDelDiaOut": "OrdenDelDia",
+                "ParadaOut": "ParadaOrden",
+                "SampleSetOut": "SampleSetLote",
+            }
+            return interfaces[referencia]
+        tipo = propiedad.get("type")
+        if tipo == "array":
+            items = propiedad["items"]
+            if "$ref" in items:
+                referencia = items["$ref"].rsplit("/", 1)[-1]
+                if referencia == "OrigenOut":
+                    return f"Array<{cls.tipo_esperado(items)}>"
+                return f"{cls.tipo_esperado(items)}[]"
+            if items.get("type") == "object":
+                return f"Array<{cls.tipo_esperado(items)}>"
+            return f"{cls.tipo_esperado(items)}[]"
+        if tipo == "object":
+            return "{" + ";".join(
+                f"{nombre}:{cls.tipo_esperado(campo)}"
+                for nombre, campo in propiedad["properties"].items()
+            ) + "}"
+        return {"integer": "number", "number": "number", "string": "string",
+                "boolean": "boolean", "null": "null"}[tipo]
+
+    @staticmethod
+    def normalizar(tipo):
+        sin_espacios = "".join(tipo.split())
+        return "|".join(sorted(sin_espacios.split("|")))
+
+    def afirmar_tipo(self, propiedad, tipo_ts):
+        self.assertEqual(self.normalizar(tipo_ts), self.normalizar(self.tipo_esperado(propiedad)))
+
+    def test_ct_schemas_logistica_coinciden_con_typescript(self):
+        contratos = {
+            "AvisoMuestraOut": "AvisoMuestra",
+            "MuestraRecibidaOut": "MuestraRecibida",
+            "MuestraTransporteOut": "MuestraTransporte",
+            "LlegadaOut": "Llegada",
+            "LoteResumenOut": "LoteResumen",
+            "OrdenDelDiaOut": "OrdenDelDia",
+            "ParadaOut": "ParadaOrden",
+            "SampleSetOut": "SampleSetLote",
+        }
+        for schema, interfaz in contratos.items():
+            with self.subTest(schema=schema):
+                propiedades = self.schemas[schema]["properties"]
+                campos = self.campos_ts(interfaz)
+                self.assertEqual(set(campos), set(propiedades))
+                for nombre, propiedad in propiedades.items():
+                    with self.subTest(schema=schema, campo=nombre):
+                        self.afirmar_tipo(propiedad, campos[nombre])
+
+    def test_ct_paginacion_logistica_solo_items_y_count(self):
+        campos_genericos = self.campos_ts("Page")
+        self.assertEqual(set(campos_genericos), {"items", "count"})
+        self.assertEqual(self.normalizar(campos_genericos["items"]), "T[]")
+        self.assertEqual(campos_genericos["count"], "number")
+        elementos = {"PagedMuestraRecibidaOut": "MuestraRecibida[]", "PagedSampleSetOut": "SampleSetLote[]"}
+        for schema, tipo_elemento in elementos.items():
+            with self.subTest(schema=schema):
+                propiedades = self.schemas[schema]["properties"]
+                self.assertEqual(set(propiedades), set(campos_genericos))
+                self.afirmar_tipo(propiedades["count"], "number")
+                self.afirmar_tipo(propiedades["items"], tipo_elemento)
+
+    def test_ct_comparador_rechaza_derivas_de_tipos_y_referencias(self):
+        casos = {
+            "array primitivo incorrecto": ({"type": "array", "items": {"type": "integer"}}, "string[]"),
+            "null indebido": ({"type": "boolean"}, "boolean | null"),
+            "unión adicional": ({"anyOf": [{"type": "integer"}, {"type": "null"}]}, "number | string | null"),
+        }
+        for nombre, (propiedad, tipo_ts) in casos.items():
+            with self.subTest(caso=nombre):
+                with self.assertRaises(AssertionError):
+                    self.afirmar_tipo(propiedad, tipo_ts)
+        with self.assertRaises(AssertionError):
+            self.afirmar_tipo(self.schemas["PagedMuestraRecibidaOut"]["properties"]["items"], "SampleSetLote[]")
+
+
+@override_settings(MEDIA_ROOT=MEDIA_TMP)
+class LlegadaConcurrenteTests(TransactionTestCase):
+    """CT-04/05 de la operación completa; requiere bloqueos reales de PostgreSQL."""
+
+    def setUp(self):
+        self.medico = usuario("conc-llegada-medico", MEDICO_TRATANTE)
+        self.t1 = usuario("conc-llegada-t1", TRANSPORTISTA)
+        self.t2 = usuario("conc-llegada-t2", TRANSPORTISTA)
+        self.centro1 = CentroDeExtraccion.objects.create(
+            ubicacion="Centro concurrencia A",
+            id_provincia=Provincia.objects.create(nombre="Provincia concurrencia A", id_usuario=self.t1))
+        self.centro2 = CentroDeExtraccion.objects.create(
+            ubicacion="Centro concurrencia B",
+            id_provincia=Provincia.objects.create(nombre="Provincia concurrencia B", id_usuario=self.t2))
+        self.lote = SampleSet.objects.create()
+        base = datetime(2026, 12, 1, 9, tzinfo=ZONA)
+        for actor, centro, prefijo in ((self.t1, self.centro1, "a"), (self.t2, self.centro2, "b")):
+            for indice in range(5):
+                est = crear_estudio(EstadoEstudio.LISTO_PARA_RETIRAR, medico=self.medico,
+                                    paciente_usuario=usuario(f"conc-llegada-{prefijo}-{indice}", PACIENTE))
+                turno = Turno.objects.create(id_estudio=est, id_centro_de_extraccion=centro,
+                                             fecha_hora=base + timedelta(minutes=15 * indice))
+                Muestra.objects.create(id_turno=turno, id_transportista=actor,
+                                       estado_logistico=Muestra.EstadoLogistico.EN_TRANSPORTE,
+                                       fecha_recogida=timezone.now())
+
+    def test_ct05_dos_llegadas_concurrentes_completan_un_lote(self):
+        if connection.vendor != 'postgresql':
+            self.skipTest('Dos llegadas con bloqueos reales requieren PostgreSQL aislado')
+        barrera_armado = Barrier(2)
+        armado = services._armar_sample_sets
+
+        def armado_sincronizado():
+            # Ambas llegadas ya transicionaron E08→E09; no se reemplaza la lógica de armado.
+            barrera_armado.wait(timeout=10)
+            return armado()
+
+        def llegar(actor):
+            close_old_connections()
+            try:
+                services.registrar_llegada(actor=actor)
+                return None
+            except Exception as exc:  # se informa la excepción real de cualquier conexión
+                return exc
+            finally:
+                close_old_connections()
+
+        with mock.patch("logistica.services._armar_sample_sets", new=armado_sincronizado):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                resultados = list(pool.map(llegar, (self.t1, self.t2)))
+        self.assertEqual(resultados, [None, None])
+        muestras = list(Muestra.objects.order_by("pk"))
+        self.assertEqual(len(muestras), 10)
+        self.assertTrue(all(m.estado_logistico == Muestra.EstadoLogistico.RECIBIDA for m in muestras))
+        self.assertTrue(all(m.fecha_llegada_central is not None for m in muestras))
+        self.assertTrue(all(m.id_sample_set_id == self.lote.pk for m in muestras))
+        self.assertEqual(SampleSet.objects.count(), 1)
+        self.lote.refresh_from_db()
+        self.assertEqual(self.lote.muestras.count(), 10)
+        self.assertEqual(self.lote.muestras.filter(id_transportista=self.t1).count(), 5)
+        self.assertEqual(self.lote.muestras.filter(id_transportista=self.t2).count(), 5)
+        self.assertEqual(self.lote.estado_cantidad, SampleSet.EstadoCantidad.COMPLETO)
+        self.assertIsNotNone(self.lote.fecha_listo_envio)
+        self.assertIsNotNone(self.lote.fecha_autorizacion_ministerio)
+        self.assertFalse(self.lote.sellado)
+        self.assertNotEqual(self.lote.localizacion, Muestra.EstadoLogistico.EN_VIAJE_FACILITY)
+        with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion") as duplicada:
+            services._solicitar_autorizaciones([self.lote.pk])
+        duplicada.assert_not_called()
 
 
 class IntegridadLotesTests(TransactionTestCase):
@@ -546,7 +1202,7 @@ class IntegridadLotesTests(TransactionTestCase):
                                  id_centro=self.turno.id_centro_de_extraccion_id, fecha_hora=fecha,
                                  es_feriado=lambda _: False)
                 return True
-            except ErrorDeDominio:
+            except (ErrorDeDominio, TransicionInvalida):
                 return False
             finally:
                 close_old_connections()
