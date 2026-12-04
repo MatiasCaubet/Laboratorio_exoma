@@ -1184,7 +1184,7 @@ def crear_solicitud(actor, id_estudio: int, id_obra_social: str,
 def desistir_solicitud(actor, id_solicitud: int) -> Solicitud:
     """PACIENTE desiste de una solicitud (cierre local, sin llamada externa; D-33).
 
-    Criterio PROVISORIO (P-56 pendiente del PO): se puede desistir si el estado
+    Criterio PROVISORIO (P-59 pendiente del PO): se puede desistir si el estado
     es pendiente o en_reclamo. Autorizada, rechazada o desistida:
     ConflictoDeDominio (409) con mensaje claro. No toca el Estudio ni invoca
     el adaptador (la API no tiene "cancelar"; el cierre es solo local).
