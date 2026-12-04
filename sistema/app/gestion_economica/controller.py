@@ -4,7 +4,9 @@ from django.http import HttpRequest
 from typing import List, Optional
 
 from . import schemas, services
-from config.errores import ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado
+from config.errores import (ConflictoDeDominio, ErrorDeDominio,
+                            IntegracionNoDisponible, RecursoNoEncontrado,
+                            PermisoDenegado)
 
 router = Router(tags=["gestion_economica"], auth=django_auth)
 webhook_router = Router(tags=["gestion_economica"], auth=None)
@@ -129,6 +131,27 @@ def listar_obras_sociales(
         return services.listar_obras_sociales_catalogo(request.user, buscar, pagina, por_pagina)
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
+
+
+@router.post("/solicitudes", response=schemas.SolicitudOutPaciente)
+def crear_solicitud_endpoint(request: HttpRequest, payload: schemas.CrearSolicitudIn):
+    """PACIENTE crea una solicitud de cobertura de obra social (D-31).
+    Devuelve el esquema sin URLs de simulación (solo el Administrativo las ve)."""
+    solicitud = services.crear_solicitud(
+        request.user, payload.id_estudio, payload.id_obra_social, payload.numero_afiliado
+    )
+    return {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
 
 
 @router.post("/autorizaciones", response=schemas.AutorizacionOut)

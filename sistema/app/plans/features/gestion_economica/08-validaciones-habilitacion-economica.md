@@ -62,7 +62,7 @@ Consulta a `analista-requerimientos` resuelta para el alcance de validaciones tr
 ### Validaciones
 - D-32: antes de permitir pago (tarjeta, MP, tarjeta simulada), consultar `Solicitud` por `referencia_externa = id_estudio`; si estado es `pendiente` o `en_reclamo`, bloquear con mensaje claro.
 - D-35: al crear `Pago`, validar que no exista `Autorizacion` con `resultado='Autorizada'` para ese estudio; al registrar `Autorizada`, validar que no exista `Pago` para ese estudio.
-- D-36: si el estudio tiene `id_obra_social` (obra social autorizada), obtener `% cobertura` del catálogo y aplicarlo primero; luego cupón si aplica.
+- D-36: el % de cobertura se toma de `Solicitud.porcentaje_cobertura` (el que devuelve la API al autorizar, D-25), NO de `ObraSocial.porcentage_cobertura` (solo el informado del catálogo, que puede ser nulo). Si `Solicitud.porcentaje_cobertura` es NULL, no se aplica cobertura de obra social (no se inventa un 0). Luego se aplica el cupón si corresponde.
 
 ---
 

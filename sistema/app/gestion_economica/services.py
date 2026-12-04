@@ -6,17 +6,22 @@ from typing import Optional
 from django.conf import settings
 from django.db import transaction, models
 from django.utils import timezone
+from zoneinfo import ZoneInfo
 import types
 
-from config.errores import ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado
+from config.errores import (ConflictoDeDominio, ErrorDeDominio,
+                            IntegracionNoDisponible, RecursoNoEncontrado,
+                            PermisoDenegado)
 from usuarios.services import requiere_rol
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.models import Estudio
 from estudios.estados import EstadoEstudio
-from .models import Presupuesto, Autorizacion, ObraSocial, RegistroFinanciero, Cupon, Pago, ComprobanteARCA
+from .models import (Presupuesto, Autorizacion, ObraSocial, RegistroFinanciero,
+                     Cupon, Pago, ComprobanteARCA, Solicitud, SolicitudEstado)
 from . import schemas
 from .integridad import _registrar_cobertura
 from pacientes.models import Paciente
+from integraciones import obtener_cliente
 
 
 @transaction.atomic
@@ -1007,3 +1012,170 @@ def obtener_registro_financiero(actor, id_estudio: int):
         models.Q(pago__id_estudio=id_estudio) | models.Q(autorizacion__id_estudio=id_estudio)
     ).first()
     return rf
+
+
+def fecha_para_solicitud_externa() -> str:
+    """Fecha actual en America/Argentina/Buenos_Aires, formato YYYY-MM-DD.
+
+    Criterio tecnico PROVISORIO (P-54, P-58): pendiente de confirmacion
+    de la catedra o del Grupo 9 sobre el significado real de "fecha" en
+    POST /solicitudes del modulo de obras sociales (GenLab §10.4).
+    """
+    tz_arg = ZoneInfo("America/Argentina/Buenos_Aires")
+    return timezone.localtime(timezone.now(), tz_arg).date().isoformat()
+
+
+def obtener_o_crear_obra_social_local(id_externo: str) -> ObraSocial:
+    """Resuelve el id externo del catálogo de obras sociales a la fila local ObraSocial.
+
+    Lee el listado del catálogo vía el adaptador paginando (GenLab §10.3: solo hay
+    listado, no consulta por id) y filtra localmente por id. Recorre las páginas hasta
+    encontrar el id o agotar el catálogo, con un tope de 100 páginas para no quedar en
+    un bucle. Si no existe en el catálogo, lanza ErrorDeDominio sin llamar a la API de
+    solicitudes.
+    Hace update_or_create por id_externo dentro de transaction.atomic (apoyándose en la
+    unicidad de la base ante pedidos simultáneos). Devuelve la fila local, que es la FK
+    de Solicitud.
+    """
+    from integraciones import obtener_cliente
+    cliente = obtener_cliente("obras_sociales")
+    pagina = 1
+    tope_paginas = 100
+    while pagina <= tope_paginas:
+        catalogo = cliente.listar_obras_sociales(pagina=pagina, por_pagina=100)
+        entrada = next((o for o in catalogo.obras_sociales if o.id == id_externo), None)
+        if entrada is not None:
+            break
+        if pagina >= catalogo.total_paginas:
+            pagina = tope_paginas + 1  # forzar salida del bucle
+        else:
+            pagina += 1
+    else:
+        entrada = None
+    if entrada is None:
+        raise ErrorDeDominio(
+            f"La obra social con id '{id_externo}' no existe en el catálogo del módulo de obras sociales."
+        )
+    defaults = {"nombre": entrada.nombre}
+    if entrada.porcentaje_cobertura_informado is not None:
+        defaults["porcentaje_cobertura"] = entrada.porcentaje_cobertura_informado
+    obra_social, creado = ObraSocial.objects.update_or_create(
+        id_externo=id_externo,
+        defaults=defaults,
+    )
+    return obra_social
+
+
+def crear_solicitud(actor, id_estudio: int, id_obra_social: str,
+                    numero_afiliado: str) -> Solicitud:
+    """PACIENTE crea una solicitud de cobertura de obra social.
+
+    Valida: pertenencia del estudio al paciente, estado del estudio,
+    existencia de la obra social, numero_afiliado no vacio y unicidad
+    de solicitud pendiente/en_reclamo por estudio.
+
+    Resuelve la obra social (consulta al catálogo y update_or_create) ANTES
+    de abrir la transacción con el Estudio bloqueado. Dentro del atomic quedan
+    solo: select_for_update del Estudio, revalidación de pertenencia/estado/
+    unicidad, la llamada de crear al adaptador y el guardado local.
+
+    Si el adaptador falla, no se guarda nada local y se propaga el error.
+    Si la API responde bien pero el guardado local falla, queda una
+    solicitud huérfana en el modulo (no hay cancelar): limitacion conocida.
+
+    D-35 (Feature 8): la exclusividad con un Pago ya registrado se
+    validara aqui; por ahora solo queda anotada como comentario.
+    """
+    requiere_rol(actor, PACIENTE)
+
+    # Resolver el id externo del catálogo a la fila local ObraSocial (fuera
+    # de la transacción con el Estudio bloqueado: es una consulta de lectura
+    # externa que no debe retener el lock).
+    obra_social = obtener_o_crear_obra_social_local(id_obra_social)
+
+    # Si la fila local no tiene id_externo, no se puede llamar a la API
+    if not obra_social.id_externo:
+        raise ErrorDeDominio(
+            f"La obra social '{obra_social.nombre}' no tiene id de catálogo externo asignado."
+        )
+
+    # Validar numero_afiliado no vacio (sin inventar formato)
+    if not numero_afiliado or not numero_afiliado.strip():
+        raise ErrorDeDominio("El número de afiliado es obligatorio.")
+
+    # Dentro de la transacción con el Estudio bloqueado: select_for_update,
+    # revalidaciones, llamada al adaptador y guardado local.
+    with transaction.atomic():
+        # Obtener el Estudio con bloqueo para evitar condiciones de carrera
+        try:
+            estudio = Estudio.objects.select_for_update().get(pk=id_estudio)
+        except Estudio.DoesNotExist as exc:
+            raise RecursoNoEncontrado("Estudio no encontrado.") from exc
+
+        # Validar pertenencia del estudio al Paciente autenticado
+        try:
+            paciente = Paciente.objects.get(id_usuario=actor)
+        except Paciente.DoesNotExist as exc:
+            raise PermisoDenegado("Usuario sin perfil de paciente asociado.") from exc
+
+        if estudio.id_paciente_id != paciente.id_paciente:
+            raise PermisoDenegado("El estudio no pertenece a este paciente.")
+
+        # Validar estado del Estudio: Creado o Pendiente de autorización
+        # (criterio tecnico PROVISORIO: los mismos estados que acepta
+        # registrar_decision_autorizacion)
+        if estudio.estado not in [EstadoEstudio.CREADO, EstadoEstudio.PENDIENTE_AUTORIZACION]:
+            raise ErrorDeDominio(
+                f"El estudio no está en un estado que permita crear una solicitud de obra social "
+                f"(estado actual: {estudio.estado})."
+            )
+
+        # Validar que no exista otra solicitud pendiente o en_reclamo para este estudio
+        solicitud_existente = Solicitud.objects.filter(
+            referencia_externa=estudio,
+            estado__in=['pendiente', 'en_reclamo']
+        ).exists()
+        if solicitud_existente:
+            raise ConflictoDeDominio("Ya existe una solicitud pendiente o en reclamo para este estudio.")
+
+        # Armar paciente_nombre: "nombre apellido" desde Paciente.id_persona
+        # (Paciente.id_usuario.id_persona es el acceso válido al objeto Persona).
+        try:
+            persona = paciente.id_usuario.id_persona
+        except AttributeError as exc:
+            raise ErrorDeDominio("El paciente no tiene datos de persona asociados.") from exc
+        paciente_nombre = f"{persona.nombre or ''} {persona.apellido or ''}".strip()
+        if not paciente_nombre:
+            raise ErrorDeDominio("No se pudo obtener el nombre del paciente.")
+
+        fecha = fecha_para_solicitud_externa()
+
+        # Llamar al adaptador dentro de la transacción, enviando el id externo del catálogo
+        try:
+            cliente = obtener_cliente("obras_sociales")
+            solicitud_externa = cliente.crear_solicitud(
+                obra_social_id=obra_social.id_externo,
+                paciente_nombre=paciente_nombre,
+                fecha=fecha,
+                referencia_externa=str(estudio.id_estudio),
+            )
+        except (IntegracionNoDisponible, ConflictoDeDominio, ErrorDeDominio):
+            # No se guarda nada local; se propaga el error mapeado
+            raise
+
+        # Guardar la Solicitud localmente
+        solicitud = Solicitud.objects.create(
+            referencia_externa=estudio,
+            id_solicitud_externa=solicitud_externa.id,
+            id_obra_social=obra_social,
+            numero_afiliado=numero_afiliado.strip(),
+            estado=SolicitudEstado.PENDIENTE,
+            url_autorizar=solicitud_externa.urls_simulacion.get("autorizar", ""),
+            url_rechazar=solicitud_externa.urls_simulacion.get("rechazar", ""),
+        )
+
+    # TODO (D-35, Feature 8): validar exclusividad con un Pago ya registrado
+    # para este estudio (un Estudio no puede tener a la vez un Pago y una
+    # Autorizada). Pendiente de implementar en Feature 8.
+
+    return solicitud

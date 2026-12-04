@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-from django.test import TestCase
+from django.test import TestCase, Client
 from django.db import IntegrityError, transaction
 from decimal import Decimal
 from config.factories import estudio, usuario
@@ -29,6 +29,7 @@ from .services import (
     listar_cupones_gerente,
     listar_cupones_medico,
     crear_solicitud,
+    obtener_o_crear_obra_social_local,
 )
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
@@ -1628,7 +1629,9 @@ class SolicitudModeloYSchemasTests(TestCase):
 
 
 class SolicitudServicioTests(TestCase):
-    """Commit 4: servicio crear_solicitud con adaptador stub."""
+    """Commit 4: servicio crear_solicitud con adaptador stub real."""
+
+    ID_EXTERNO_OS = "sim-os-001"
 
     def setUp(self):
         obras_sociales_stub.reiniciar()
@@ -1646,37 +1649,23 @@ class SolicitudServicioTests(TestCase):
         self.estudio_otro.id_paciente.id_persona_id = self.otro_paciente.id_persona_id
         self.estudio_otro.id_paciente.save()
         self.obra_social = ObraSocial.objects.create(
-            nombre='OSDE', porcentaje_cobertura=Decimal('80'))
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo='sim-os-001')
 
     def _llamar_servicio(self, id_estudio=None, id_obra_social=None,
                          numero_afiliado='12345678'):
-        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
-            mock_cliente = MagicMock()
-            mock_cliente.crear_solicitud.return_value = SolicitudExterna(
-                id='ext-123',
-                estado='pendiente',
-                urls_simulacion={
-                    'autorizar': 'http://x/autorizar',
-                    'rechazar': 'http://x/rechazar',
-                },
-                paciente_nombre='Ana Pérez',
-                fecha='2026-11-02',
-                referencia_externa='estudio-123',
-                obra_social={'id': 'sim-os-001', 'nombre': 'OSDE'},
-            )
-            mock_obtener.return_value = mock_cliente
-            return crear_solicitud(
-                self.paciente,
-                id_estudio or self.estudio.id_estudio,
-                id_obra_social or self.obra_social.id_obra_social,
-                numero_afiliado,
-            )
+        return crear_solicitud(
+            self.paciente,
+            id_estudio or self.estudio.id_estudio,
+            id_obra_social or self.ID_EXTERNO_OS,
+            numero_afiliado,
+        )
 
     def test_crear_solicitud_exitoso(self):
         solicitud = self._llamar_servicio()
         self.assertEqual(solicitud.estado, SolicitudEstado.PENDIENTE)
         self.assertEqual(solicitud.numero_afiliado, '12345678')
-        self.assertEqual(solicitud.id_obra_social_id, self.obra_social.id_obra_social)
+        self.assertEqual(solicitud.id_obra_social.id_externo, self.ID_EXTERNO_OS)
         self.assertEqual(solicitud.referencia_externa_id, self.estudio.id_estudio)
         self.assertIsNotNone(solicitud.id_solicitud_externa)
         self.assertIsNotNone(solicitud.url_autorizar)
@@ -1689,14 +1678,14 @@ class SolicitudServicioTests(TestCase):
             crear_solicitud(
                 self.paciente,
                 self.estudio_otro.id_estudio,
-                self.obra_social.id_obra_social,
+                self.ID_EXTERNO_OS,
                 '12345678',
             )
         self.assertEqual(Solicitud.objects.count(), 0)
 
     def test_crear_solicitud_obra_social_inexistente(self):
         with self.assertRaises(ErrorDeDominio):
-            self._llamar_servicio(id_obra_social=999999)
+            self._llamar_servicio(id_obra_social="sim-os-inexistente")
         self.assertEqual(Solicitud.objects.count(), 0)
 
     def test_crear_solicitud_numero_afiliado_vacio(self):
@@ -1706,7 +1695,7 @@ class SolicitudServicioTests(TestCase):
                     crear_solicitud(
                         self.paciente,
                         self.estudio.id_estudio,
-                        self.obra_social.id_obra_social,
+                        self.ID_EXTERNO_OS,
                         valor,
                     )
         self.assertEqual(Solicitud.objects.count(), 0)
@@ -1759,10 +1748,88 @@ class SolicitudServicioTests(TestCase):
                 crear_solicitud(
                     self.paciente,
                     self.estudio.id_estudio,
-                    self.obra_social.id_obra_social,
+                    self.ID_EXTERNO_OS,
                     '12345678',
                 )
         self.assertEqual(Solicitud.objects.count(), 0)
+
+    def test_obtener_obra_social_pagina_dos(self):
+        """Catálogo mayor que una página: la OS buscada está en la segunda página."""
+        from integraciones.obras_sociales.protocolo import PaginaObrasSociales, ObraSocialCatalogo
+        pagina1 = PaginaObrasSociales(
+            obras_sociales=[
+                ObraSocialCatalogo(id="sim-os-003", rnos_codigo="DEMO-003", nombre="Galeno",
+                                   sigla=None, porcentaje_cobertura_informado=Decimal("70"))],
+            pagina=1, por_pagina=1, total=2, total_paginas=2, simulado=True)
+        pagina2 = PaginaObrasSociales(
+            obras_sociales=[
+                ObraSocialCatalogo(id=self.ID_EXTERNO_OS, rnos_codigo="DEMO-001", nombre="OSDE",
+                                   sigla="OSDE", porcentaje_cobertura_informado=Decimal("80"))],
+            pagina=2, por_pagina=1, total=2, total_paginas=2, simulado=True)
+        with patch('integraciones.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.listar_obras_sociales.side_effect = [pagina1, pagina2]
+            mock_obtener.return_value = mock_cliente
+            obra = obtener_o_crear_obra_social_local(self.ID_EXTERNO_OS)
+        self.assertEqual(obra.id_externo, self.ID_EXTERNO_OS)
+        self.assertEqual(mock_cliente.listar_obras_sociales.call_count, 2)
+
+    def test_obtener_obra_social_no_existe_agota_paginas(self):
+        """Catálogo paginado: id inexistente recorre todas las páginas y falla."""
+        from integraciones.obras_sociales.protocolo import PaginaObrasSociales, ObraSocialCatalogo
+        pagina = PaginaObrasSociales(
+            obras_sociales=[
+                ObraSocialCatalogo(id="sim-os-003", rnos_codigo="DEMO-003", nombre="Galeno",
+                                   sigla=None, porcentaje_cobertura_informado=Decimal("70"))],
+            pagina=1, por_pagina=100, total=1, total_paginas=1, simulado=True)
+        with patch('integraciones.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.listar_obras_sociales.return_value = pagina
+            mock_obtener.return_value = mock_cliente
+            with self.assertRaises(ErrorDeDominio):
+                obtener_o_crear_obra_social_local("sim-os-inexistente")
+
+
+
+    def test_obtener_obra_social_sin_porcentaje_queda_null(self):
+        """Commit 0010 pendiente: fila local se crea con porcentaje_cobertura=NULL
+        cuando el catalogo no informa porcentaje (no se inventa un 0)."""
+        from integraciones.obras_sociales.protocolo import (
+            ObraSocialCatalogo, PaginaObrasSociales)
+        pagina = PaginaObrasSociales(
+            obras_sociales=[
+                ObraSocialCatalogo(id="sim-os-sin-porc", rnos_codigo="DEMO-002",
+                                   nombre="Sin Porcentaje", sigla=None,
+                                   porcentaje_cobertura_informado=None)],
+            pagina=1, por_pagina=100, total=1, total_paginas=1, simulado=True)
+        with patch('integraciones.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.listar_obras_sociales.return_value = pagina
+            mock_obtener.return_value = mock_cliente
+            obra = obtener_o_crear_obra_social_local("sim-os-sin-porc")
+        self.assertEqual(obra.id_externo, "sim-os-sin-porc")
+        self.assertIsNone(obra.porcentaje_cobertura)
+
+    def test_no_se_pisa_porcentaje_existente_para_obra_social_sin_informar(self):
+        """Commit 0010 pendiente: si el catalogo no informa porcentaje,
+        no se pisa el valor existente ni se convierte en 0."""
+        from integraciones.obras_sociales.protocolo import (
+            ObraSocialCatalogo, PaginaObrasSociales)
+        ObraSocial.objects.create(
+            nombre='Sin Porcentaje', porcentaje_cobertura=Decimal('80'),
+            id_externo='sim-os-sin-porc')
+        pagina = PaginaObrasSociales(
+            obras_sociales=[
+                ObraSocialCatalogo(id="sim-os-sin-porc", rnos_codigo="DEMO-002",
+                                   nombre="Sin Porcentaje", sigla=None,
+                                   porcentaje_cobertura_informado=None)],
+            pagina=1, por_pagina=100, total=1, total_paginas=1, simulado=True)
+        with patch('integraciones.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.listar_obras_sociales.return_value = pagina
+            mock_obtener.return_value = mock_cliente
+            obra = obtener_o_crear_obra_social_local("sim-os-sin-porc")
+        self.assertEqual(obra.porcentaje_cobertura, Decimal('80'))
 
 
 class ObraSocialModelTests(TestCase):
@@ -1799,3 +1866,107 @@ class ObraSocialModelTests(TestCase):
         self.assertIsNone(os.porcentaje_cobertura)
         recargada = ObraSocial.objects.get(pk=os.id_obra_social)
         self.assertIsNone(recargada.porcentaje_cobertura)
+
+
+class SolicitudEndpointTests(TestCase):
+    """Commit 4: tests del endpoint POST /solicitudes."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.paciente = usuario(f'paciente-ep-{sufijo}', PACIENTE)
+        self.medico = usuario(f'medico-ep-{sufijo}', MEDICO_TRATANTE)
+        self.admin = usuario(f'admin-ep-{sufijo}', ADMINISTRATIVO)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+
+    def _post(self, cliente, payload):
+        return cliente.post('/api/gestion-economica/solicitudes', data=payload, content_type='application/json')
+
+    def test_endpoint_alta_correcta_paciente_sin_urls(self):
+        """Paciente crea solicitud: 201, respuesta SIN url_autorizar ni url_rechazar."""
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        resp = self._post(cliente, {
+            'id_estudio': self.estudio.id_estudio,
+            'id_obra_social': self.ID_EXTERNO_OS,
+            'numero_afiliado': '12345678',
+        })
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['estado'], 'pendiente')
+        self.assertEqual(cuerpo['numero_afiliado'], '12345678')
+        self.assertIsNotNone(cuerpo['id_solicitud_externa'])
+        # El Paciente NO recibe URLs de simulación
+        self.assertNotIn('url_autorizar', cuerpo)
+        self.assertNotIn('url_rechazar', cuerpo)
+        self.assertEqual(Solicitud.objects.count(), 1)
+
+    def test_endpoint_rol_equivocado_403(self):
+        """MEDICO_TRATANTE no puede crear solicitud: 403."""
+        cliente = Client()
+        cliente.force_login(self.medico)
+        resp = self._post(cliente, {
+            'id_estudio': self.estudio.id_estudio,
+            'id_obra_social': self.ID_EXTERNO_OS,
+            'numero_afiliado': '12345678',
+        })
+        self.assertEqual(resp.status_code, 403, resp.content)
+        self.assertEqual(Solicitud.objects.count(), 0)
+
+    def test_endpoint_estudio_de_otro_paciente_403(self):
+        """PACIENTE con estudio de otro paciente: 403."""
+        otro_paciente = usuario(f'paciente-otro-ep-{uuid4().hex[:8]}', PACIENTE)
+        estudio_otro = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=otro_paciente)
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        resp = self._post(cliente, {
+            'id_estudio': estudio_otro.id_estudio,
+            'id_obra_social': self.ID_EXTERNO_OS,
+            'numero_afiliado': '12345678',
+        })
+        self.assertEqual(resp.status_code, 403, resp.content)
+        self.assertEqual(Solicitud.objects.count(), 0)
+
+    def test_endpoint_error_adaptador_mapeado_http(self):
+        """Adaptador falla: el endpoint devuelve error HTTP mapeado (503)."""
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.crear_solicitud.side_effect = IntegracionNoDisponible(
+                'API externa caída')
+            mock_obtener.return_value = mock_cliente
+            cliente = Client()
+            cliente.force_login(self.paciente)
+            resp = self._post(cliente, {
+                'id_estudio': self.estudio.id_estudio,
+                'id_obra_social': self.ID_EXTERNO_OS,
+                'numero_afiliado': '12345678',
+            })
+        self.assertEqual(resp.status_code, 503, resp.content)
+        self.assertEqual(Solicitud.objects.count(), 0)
+
+    def test_endpoint_conflicto_dominio_sin_fila_local(self):
+        """ConflictoDeDominio al crear: no queda fila local."""
+        # Crear solicitud previa
+        crear_solicitud(
+            self.paciente, self.estudio.id_estudio,
+            self.ID_EXTERNO_OS, '12345678')
+        self.assertEqual(Solicitud.objects.count(), 1)
+        # Segundo intento debe fallar con 409
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        resp = self._post(cliente, {
+            'id_estudio': self.estudio.id_estudio,
+            'id_obra_social': self.ID_EXTERNO_OS,
+            'numero_afiliado': '87654321',
+        })
+        self.assertEqual(resp.status_code, 409, resp.content)
+        self.assertEqual(Solicitud.objects.count(), 1)

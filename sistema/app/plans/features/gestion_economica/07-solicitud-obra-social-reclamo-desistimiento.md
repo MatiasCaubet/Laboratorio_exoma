@@ -85,7 +85,17 @@ El modelo `Autorizacion` (`gestion_economica/models.py` línea 98) **no tiene** 
 - `POST /solicitudes/{id}/demanda` solo si la solicitud está `rechazada`.
 - PDF: tamaño máximo 5 MB, tipo `application/pdf`.
 - La delegación en `registrar_decision_autorizacion` (función interna compartida) es el único camino que escribe `Autorizacion`, `RegistroFinanciero` y `estudio.id_obra_social` / `modalidad_economica`, tanto para el flujo viejo como para el nuevo.
-- La llamada HTTP al adaptador de obras sociales corre dentro de `transaction.atomic` con `select_for_update` sobre el Estudio; el lock de la base dura mientras la respuesta externa llegue (el tiempo de espera del cliente HTTP).
+- La resolución de la obra social (consulta al catálogo y update_or_create local) ocurre
+  ANTES de abrir la transacción con el Estudio bloqueado. Dentro de `transaction.atomic`
+  con `select_for_update` sobre el Estudio quedan solo: revalidación de pertenencia/
+  estado/unicidad, la llamada HTTP de crear al adaptador y el guardado local de la
+  Solicitud. El lock de la base dura mientras la respuesta externa llegue (el tiempo de
+  espera del cliente HTTP).
+- Para el commit 6: el porcentaje aplicado al cobro es el que devuelve la API al
+  autorizar (D-25), no el informado del catálogo. Verificar de dónde lo lee
+  `registrar_decision_autorizacion`. Si el catálogo no informa porcentaje, la fila local
+  queda con `porcentaje_cobertura=NULL` (no se inventa un 0 y no se pisa un valor
+  existente).
 
 ---
 
@@ -180,6 +190,7 @@ Cada commit de código (modelo, migración, adaptador, servicios, endpoints) inc
 - Pendiente abierto para el PO (PROPUESTO, no resuelto): ¿se retira el endpoint viejo `POST /autorizaciones` (decisión sin solicitud previa) cuando exista el flujo nuevo de `Solicitud`? Se mantienen ambos flujos por ahora, sin romper tests existentes.
 - Verificación manual pendiente contra la API real (Grupo 9): crear dos solicitudes con la misma `referencia_externa` (id del Estudio) y confirmar si la API las acepta o responde 409. Esto afecta a P-56 (nueva solicitud tras desistir). No consta documentado en GenLab §10.4.
 - Caso abierto por P-10: un Estudio en `Por pagar` tras el retorno de D-16 (sexta inasistencia) — ¿permite crear solicitud de obra social? Queda sin definir.
+- Mejora posible (no implementada): verificar la pertenencia del Estudio al Paciente ANTES de resolver la obra social (consulta al catálogo). Actualmente la pertenencia se valida dentro del `transaction.atomic`, tras `obtener_o_crear_obra_social_local`. Moverla antes evitaría consultar el catálogo para estudios ajenos al paciente.
 
 ---
 

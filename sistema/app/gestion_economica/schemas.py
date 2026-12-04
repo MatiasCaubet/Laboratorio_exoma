@@ -250,7 +250,22 @@ class PagoMPOut(Schema):
     mp_payment_id: Optional[str] = None
 
 
+class SolicitudOutPaciente(Schema):
+    """Esquema de salida para el Paciente: SIN url_autorizar ni url_rechazar."""
+    id_solicitud: int
+    referencia_externa: int
+    id_solicitud_externa: Optional[str] = None
+    id_obra_social: int
+    numero_afiliado: str
+    estado: str
+    porcentaje_cobertura: Optional[Decimal] = None
+    motivo_rechazo: Optional[str] = None
+    fecha_creacion: datetime
+    fecha_actualizacion: datetime
+
+
 class SolicitudOut(Schema):
+    """Esquema de salida para el Administrativo: CON url_autorizar y url_rechazar."""
     id_solicitud: int
     referencia_externa: int
     id_solicitud_externa: Optional[str] = None
