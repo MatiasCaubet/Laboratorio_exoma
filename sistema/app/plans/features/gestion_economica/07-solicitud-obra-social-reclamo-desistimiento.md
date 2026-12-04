@@ -177,6 +177,8 @@ Cada commit de código (modelo, migración, adaptador, servicios, endpoints) inc
 - `P-54` (fecha de referencia del plazo de vencimiento) está abierto y no afecta a esta feature.
 - `P-56` (pendiente del PO, PROPUESTO): después de desistir, el Paciente puede crear una nueva solicitud para el mismo Estudio; las acciones del Administrativo sobre una solicitud desistida se bloquean. Implementado aislado en una validación fácil de cambiar, con comentario que referencia P-56.
 - Pendiente abierto para el PO (PROPUESTO, no resuelto): ¿se retira el endpoint viejo `POST /autorizaciones` (decisión sin solicitud previa) cuando exista el flujo nuevo de `Solicitud`? Se mantienen ambos flujos por ahora, sin romper tests existentes.
+- Verificación manual pendiente contra la API real (Grupo 9): crear dos solicitudes con la misma `referencia_externa` (id del Estudio) y confirmar si la API las acepta o responde 409. Esto afecta a P-56 (nueva solicitud tras desistir). No consta documentado en GenLab §10.4.
+- Caso abierto por P-10: un Estudio en `Por pagar` tras el retorno de D-16 (sexta inasistencia) — ¿permite crear solicitud de obra social? Queda sin definir.
 
 ---
 
