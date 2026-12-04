@@ -67,12 +67,18 @@ class ClienteHttpObrasSociales(ClienteHttpBase):
     def encabezados(self) -> dict[str, str]:
         return {"x-api-key": self.configuracion.clave}
 
+    def _cliente(self) -> httpx.Client:
+        """Cliente HTTP sin seguir redirecciones: el x-api-key solo viaja en la request
+        original, nunca en una redirección a otro host."""
+        return httpx.Client(timeout=self.configuracion.timeout, transport=self._transport,
+                            headers=self.encabezados(), follow_redirects=False)
+
     def _validar_url_mismo_host(self, url: str) -> None:
-        """Valida que la URL de simulación pertenezca al mismo host que la base_url
-        configurada; de lo contrario no se envía la petición (ni el x-api-key)."""
-        host_configurado = urlparse(self.configuracion.url).hostname
-        host_url = urlparse(url).hostname
-        if host_configurado and host_url and host_configurado != host_url:
+        """Valida que la URL de simulación pertenezca al mismo host (netloc: esquema+host+puerto)
+        que la base_url configurada; de lo contrario no se envía la petición (ni el x-api-key)."""
+        netloc_configurado = urlparse(self.configuracion.url).netloc
+        netloc_url = urlparse(url).netloc
+        if netloc_configurado and netloc_url and netloc_configurado != netloc_url:
             raise IntegracionNoDisponible(
                 f"La URL de simulación {url} no pertenece al host configurado {self.configuracion.url}.",
                 servicio=self.servicio,

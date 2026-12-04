@@ -743,6 +743,54 @@ class ObrasSocialesTests(SimpleTestCase):
                     url_rechazar="https://otro.host/simulacion/tok/rechazar", motivo="m")
         self.assertEqual(len(registro.pedidos), 0)
 
+    def test_http_autorizar_netloc_mismo_puerto_ok(self):
+        """Mismo netloc (esquema+host+puerto): se envía la petición con x-api-key."""
+        registro = Registro(httpx.Response(200, json={"estado": "autorizada", "porcentaje_cobertura": 40}))
+        with entorno("obras_sociales", modo="http"):
+            resultado = obtener_cliente("obras_sociales", transport=registro.transport).autorizar_solicitud(
+                url_autorizar=f"{URL}/simulacion/tok/autorizar")
+        self.assertEqual(resultado.estado, "autorizada")
+        self.assertEqual(len(registro.pedidos), 1)
+        self.assertEqual(registro.pedidos[0].headers["x-api-key"], "clave-de-prueba")
+
+    def test_http_autorizar_netloc_puerto_diferente_rechazado(self):
+        """Mismo host pero puerto diferente: netloc distinto, se rechaza sin llamar."""
+        registro = Registro()
+        with entorno("obras_sociales", modo="http"):
+            with self.assertRaises(IntegracionNoDisponible):
+                obtener_cliente("obras_sociales", transport=registro.transport).autorizar_solicitud(
+                    url_autorizar="https://proveedor.test:8080/simulacion/tok/autorizar")
+        self.assertEqual(len(registro.pedidos), 0)
+
+    def test_http_autorizar_no_sigue_redirecciones(self):
+        """follow_redirects=False: ante un 302 no se sigue la redirección ni se reenvía x-api-key."""
+        registro = Registro(httpx.Response(302, headers={"location": "https://otro.host/destino"}))
+        with entorno("obras_sociales", modo="http"):
+            with self.assertRaises(IntegracionRechazada):
+                obtener_cliente("obras_sociales", transport=registro.transport).autorizar_solicitud(
+                    url_autorizar=f"{URL}/simulacion/tok/autorizar")
+        self.assertEqual(len(registro.pedidos), 1)
+        self.assertEqual(registro.pedidos[0].headers["x-api-key"], "clave-de-prueba")
+        self.assertEqual(registro.pedidos[0].url.host, "proveedor.test")
+
+    def test_http_presentar_demanda_extension_no_pdf_sin_red(self):
+        """Extensión no .pdf: se rechaza localmente sin hacer la petición HTTP."""
+        with entorno("obras_sociales", modo="http"):
+            cliente = obtener_cliente("obras_sociales")
+            with self.assertRaises(ErrorDeDominio):
+                cliente.presentar_demanda_con_pdf(id_solicitud="1",
+                                                  pdf_bytes=b"%PDF-1.4\n%%EOF",
+                                                  nombre_archivo="demanda.txt")
+
+    def test_http_presentar_demanda_firma_invalida_sin_red(self):
+        """Firma no %PDF-: se rechaza localmente sin hacer la petición HTTP."""
+        with entorno("obras_sociales", modo="http"):
+            cliente = obtener_cliente("obras_sociales")
+            with self.assertRaises(ErrorDeDominio):
+                cliente.presentar_demanda_con_pdf(id_solicitud="1",
+                                                  pdf_bytes=b"no es un pdf",
+                                                  nombre_archivo="demanda.pdf")
+
     def test_http_presentar_demanda_con_pdf_exito(self):
         registro = Registro(httpx.Response(201, json={
             "estado": "demanda_en_curso", "demandas_presentadas": 1, "resuelta_at": None}))
