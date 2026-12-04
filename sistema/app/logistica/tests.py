@@ -906,6 +906,68 @@ class ApiLogisticaTests(BaseLogistica):
                                     {"fecha_hora": fuera, "lugar": "LP"}).status_code, 422)
 
 
+class HistorialRecorridosTests(BaseLogistica):
+    """CT (P-54): historial de Órdenes del día del Transportista, de solo lectura."""
+    cliente = ApiLogisticaTests.cliente
+    pedir = ApiLogisticaTests.pedir
+
+    def orden_pasada(self, transportista, dias, centros):
+        orden = OrdenDelDia.objects.create(id_usuario=transportista, fecha=timezone.localdate() - timedelta(days=dias))
+        for posicion, centro in enumerate(centros, start=1):
+            Recorre.objects.create(id_orden_del_dia=orden, id_centro_de_extraccion=centro, posicion=posicion)
+        return orden
+
+    def recogida_el(self, transportista, dias, *, llegada):
+        m = self.muestra()
+        dia = timezone.localdate() - timedelta(days=dias)
+        m.id_transportista = transportista
+        m.fecha_recogida = datetime(dia.year, dia.month, dia.day, 10, 0, tzinfo=ZONA)
+        if llegada:
+            m.estado_logistico = Muestra.EstadoLogistico.RECIBIDA
+            m.fecha_llegada_central = m.fecha_recogida + timedelta(hours=3)
+        else:
+            m.estado_logistico = Muestra.EstadoLogistico.EN_TRANSPORTE
+        m.save()
+        return m
+
+    def test_historial_excluye_hoy_ordena_y_cuenta_por_fecha(self):
+        otro = CentroDeExtraccion.objects.create(ubicacion="Centro Berisso", id_provincia=self.centro1.id_provincia)
+        ayer = self.orden_pasada(self.t1, 1, [otro, self.centro1])
+        antes = self.orden_pasada(self.t1, 3, [self.centro1])
+        self.recogida_el(self.t1, 1, llegada=True)
+        self.recogida_el(self.t1, 1, llegada=False)
+        self.recogida_el(self.t2, 1, llegada=True)          # de otro Transportista: no cuenta
+        respuesta = self.pedir(self.t1, "get", "/api/logistica/historial")
+        self.assertEqual(respuesta.status_code, 200)
+        datos = respuesta.json()
+        self.assertEqual(datos["count"], 2)
+        self.assertEqual([o["id_orden"] for o in datos["items"]], [ayer.pk, antes.pk])
+        primero = datos["items"][0]
+        self.assertEqual(primero["paradas"], [{"posicion": 1, "centro": "Centro Berisso"},
+                                              {"posicion": 2, "centro": "Centro La Plata"}])
+        self.assertEqual((primero["muestras_recogidas"], primero["muestras_con_llegada"]), (2, 1))
+        self.assertEqual((datos["items"][1]["muestras_recogidas"], datos["items"][1]["muestras_con_llegada"]), (0, 0))
+        self.assertEqual(set(primero), {"id_orden", "fecha", "paradas", "muestras_recogidas", "muestras_con_llegada"})
+
+    def test_historial_solo_propio(self):
+        self.orden_pasada(self.t2, 1, [self.centro2])
+        datos = self.pedir(self.t1, "get", "/api/logistica/historial").json()
+        self.assertEqual(datos["count"], 0)
+
+    def test_historial_permisos(self):
+        self.assertEqual(self.pedir(None, "get", "/api/logistica/historial").status_code, 401)
+        for actor in (self.admin, self.medico):
+            with self.subTest(actor=actor.login):
+                self.assertEqual(self.pedir(actor, "get", "/api/logistica/historial").status_code, 403)
+
+    def test_historial_paginado(self):
+        for dias in range(1, 23):
+            self.orden_pasada(self.t1, dias, [self.centro1])
+        pagina2 = self.pedir(self.t1, "get", "/api/logistica/historial?page=2").json()
+        self.assertEqual(pagina2["count"], 22)
+        self.assertEqual(len(pagina2["items"]), 2)
+
+
 class ContratosNinjaTypeScriptTests(SimpleTestCase):
     """CT: regresiones estáticas entre el OpenAPI real y los tipos compartidos del frontend."""
 
@@ -955,6 +1017,8 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
                 "OrdenDelDiaOut": "OrdenDelDia",
                 "ParadaOut": "ParadaOrden",
                 "SampleSetOut": "SampleSetLote",
+                "ParadaHistorialOut": "ParadaHistorial",
+                "RecorridoHistorialOut": "RecorridoHistorial",
             }
             return interfaces[referencia]
         tipo = propiedad.get("type")
@@ -994,6 +1058,8 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
             "OrdenDelDiaOut": "OrdenDelDia",
             "ParadaOut": "ParadaOrden",
             "SampleSetOut": "SampleSetLote",
+            "ParadaHistorialOut": "ParadaHistorial",
+            "RecorridoHistorialOut": "RecorridoHistorial",
         }
         for schema, interfaz in contratos.items():
             with self.subTest(schema=schema):

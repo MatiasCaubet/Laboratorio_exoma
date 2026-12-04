@@ -116,7 +116,7 @@ La fase figuraba «en curso», pero solo estaban hechos los modelos y la primiti
 - Callback de FedEx.
 - Carga de ml (P-02).
 - Muestra inutilizable (P-17).
-- Historial del Transportista.
+- Historial del Transportista: incorporado el 2026-12-04 como criterio provisorio de P-54 (sigue abierto), de solo lectura; ver `features/logistica/08-historial-y-textos.md`.
 
 ## 2. Backend
 
@@ -201,6 +201,7 @@ Criterios comunes a todos los endpoints:
 | Endpoint | Acceso | Estado y concurrencia | Errores | Tests | Trazabilidad |
 |---|---|---|---|---|---|
 | GET `/orden-del-dia` | Transportista; solo la propia | Lectura | 401, 403, 404 | `test_esc19_*`, flujo HTTP, matriz | O34 I3, ESC-19, P-26 |
+| GET `/historial` | Transportista; solo las propias, anteriores a hoy | Lectura paginada | 401, 403 | `HistorialRecorridosTests` | CT, P-54 (plan `features/logistica/08-historial-y-textos.md`) |
 | POST `/recogidas` | Transportista; Centro de su Orden de hoy | `atomic` + `select_for_update` en `_transicionar_muestra` | 401, 403, 404, 400, 409, 422 | `test_esc19_*`, `test_recogida_parcial_ct`, `test_muestra_de_otro_centro_400`, matriz | V10, E07→E08 |
 | POST `/llegadas` | Transportista; sus Muestras | `atomic`; armado bajo bloqueo del lote; autorización `on_commit` | 401, 403, 409 | `test_esc20_*`, `test_esc44_*`, `test_esc45_*`, `test_esc71_*`, `test_esc72_*`, `test_p24_*`, `test_p37_*`, matriz | V11–V13, D-18, D-08 |
 | GET `/muestras-recibidas` | Administrativo | Lectura | 401, 403 | flujo HTTP, matriz | V12 paso 5 |

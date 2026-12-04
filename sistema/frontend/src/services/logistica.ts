@@ -1,6 +1,6 @@
 // Llamadas del módulo logística (fase 10). Contrato: sistema/app/logistica/controller.py.
 import { api } from './api';
-import type { EtapaLote, Llegada, MuestraRecibida, MuestraTransporte, OrdenDelDia, Pagina, ResumenSampleSets, SampleSetLote } from '@/types';
+import type { EtapaLote, Llegada, MuestraRecibida, MuestraTransporte, OrdenDelDia, Pagina, RecorridoHistorial, ResumenSampleSets, SampleSetLote } from '@/types';
 
 const BASE = '/logistica';
 
@@ -9,6 +9,7 @@ export const codigoMuestra = (id: number) => `M-${String(id).padStart(4, '0')}`;
 
 export const logisticaService = {
   ordenDelDia: (fecha?: string) => api.get<OrdenDelDia>(`${BASE}/orden-del-dia${fecha ? `?fecha=${fecha}` : ''}`),
+  historial: (pagina = 1) => api.get<Pagina<RecorridoHistorial>>(`${BASE}/historial?page=${pagina}`),
   registrarRecogida: (idCentro: number, muestras: number[]) =>
     api.post<MuestraTransporte[]>(`${BASE}/recogidas`, { id_centro: idCentro, muestras }),
   registrarLlegada: () => api.post<Llegada>(`${BASE}/llegadas`, {}),
