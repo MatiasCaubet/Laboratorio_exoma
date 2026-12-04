@@ -1,16 +1,18 @@
 # AGENTS.md — Backend Django sistema/app/
+**Versión:** 1.18 · **Fecha:** 2026-12-03 · v1.18 agrega coordenadas opcionales de Centros, optimización previa a la Orden y mapa Leaflet de solo lectura, sin reoptimizar una Orden persistida ni cerrar P-11/P-26/P-27. Se conserva v1.17.
 
-**Versión:** 1.17 · **Fecha:** 2026-12-03 · v1.17 agrega coordenadas opcionales de Centros, optimización previa a la Orden y mapa Leaflet de solo lectura, sin reoptimizar una Orden persistida ni cerrar P-11/P-26/P-27. Se conserva v1.16.
+**Versión:** 1.17 · **Fecha:** 2026-12-03 · v1.17 agrega regresiones OpenAPI↔TypeScript y evidencia fresca de las cuatro pruebas de concurrencia en PostgreSQL desechable; además corrige la convención documental de contratos a snake_case, `{items,count}` y Decimal como string. Se conserva v1.16.
 
-**Versión:** 1.16 · **Fecha:** 2026-12-03 · v1.16 agrega regresiones OpenAPI↔TypeScript y evidencia fresca de las cuatro pruebas de concurrencia en PostgreSQL desechable; además corrige la convención documental de contratos a snake_case, `{items,count}` y Decimal como string. Se conserva v1.15.
+**Versión:** 1.16 · **Fecha:** 2026-12-03 · v1.16 registra la continuidad por lote y el cierre con error de `consultar_retiros_fedex`, y aclara la salida de candidatos del reintento de Ministerio. Se conserva v1.15.
 
-**Versión:** 1.15 · **Fecha:** 2026-12-03 · v1.15 registra la continuidad por lote y el cierre con error de `consultar_retiros_fedex`, y aclara la salida de candidatos del reintento de Ministerio. Se conserva v1.14.
+**Versión:** 1.15 · **Fecha:** 2026-12-03 · v1.15 agrega la marca persistente de solicitud de retiro FedEx para impedir reemisiones tras un resultado incierto o una falla de guardado local, y el seguimiento administrativo de Estudios por los cuatro estados N-01. Se conserva v1.14.
 
-**Versión:** 1.14 · **Fecha:** 2026-12-03 · v1.14 agrega la marca persistente de solicitud de retiro FedEx para impedir reemisiones tras un resultado incierto o una falla de guardado local, y el seguimiento administrativo de Estudios por los cuatro estados N-01. Se conserva v1.13.
+**Versión:** 1.14 · **Fecha:** 2026-12-03 · v1.14 precisa la conciliación de Autorizaciones del Ministerio tras un éxito externo con falla de persistencia local y agrega evidencia de concurrencia de llegadas. Se conserva v1.13.
 
-**Versión:** 1.13 · **Fecha:** 2026-12-03 · v1.13 precisa la conciliación de Autorizaciones del Ministerio tras un éxito externo con falla de persistencia local y agrega evidencia de concurrencia de llegadas. Se conserva v1.12.
+**Versión:** 1.13 · **Fecha:** 2026-12-02 · v1.13 agrega a «Criterios técnicos derivados» la conciliación de efectos externos fuera de transacciones en Logística y la corrección de contratos TypeScript de Ninja. Se conserva v1.12.
 
-**Versión:** 1.12 · **Fecha:** 2026-12-02 · v1.12 agrega a «Criterios técnicos derivados» la conciliación de efectos externos fuera de transacciones en Logística y la corrección de contratos TypeScript de Ninja. Se conserva v1.11.
+**Versión:** 1.12 · **Fecha:** 2026-12-02 · v1.12 agrega a «Criterios técnicos derivados» los del catálogo clínico inicial (fase 06, feature 4: comando `cargar_catalogo_clinico`) y la guía `docs/guias/catalogo_clinico.md`; no cambia reglas de dominio. Se conserva v1.11.
+
 
 **Versión:** 1.11 · **Fecha:** 2026-12-02 · v1.11 registra el criterio técnico para conservar la instantánea de Genes por Diagnóstico presuntivo requerida por D-30; no cambia reglas de dominio. Se conserva v1.10.
 
@@ -82,6 +84,7 @@ Documentación técnica en `sistema/app/docs/guias/`:
 - `docs/guias/correccion.md` — criterio de corrección
 - `docs/guias/modelo_datos.md` — modelo de datos v1.3 conciliado con el nivel 0 (insumo para los models)
 - `docs/guias/integraciones.md` — APIs externas, simuladores internos y patrón stub/HTTP
+- `docs/guias/catalogo_clinico.md` — carga inicial de Síntomas Cardinales y Secundarios por Patología (feature 4 de la fase 06): formato del archivo, comando y errores
 
 ## Skills del backend
 Instrucciones reutilizables en `.claude/skills/`, en la raíz del repositorio (convención y listado: `docs/guias/skills.md`). Se aplican en la implementación y sirven de criterio técnico en la revisión y la corrección:
@@ -185,6 +188,15 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
 
   Detalle en `plans/features/pacientes/plan-familiograma.md`.
   
+- **Pacientes, catálogo clínico inicial (fase 06, feature 4, 2026-12-02):**
+  - El comando `cargar_catalogo_clinico <archivo.json>` (`estudios/management/commands/`, lógica en `estudios/catalogo_clinico.py`) carga los Síntomas (SCTID de SNOMED, P-33) y su tipo, Cardinal o Secundario, de cada Patología ya sembrada (`se_caracteriza`). Es el insumo de V01 (D-23). Los datos los aporta el equipo médico en un archivo: el código, los tests y la documentación no traen ningún Síntoma, SCTID ni clasificación reales. La plantilla de formato solo tiene marcadores y el comando la rechaza sin completar.
+  - **A lo sumo un Síntoma Cardinal por Patología** (decisión del usuario del 2026-12-02: el ajuste 19 prevalece sobre la estrategia de varios cardinales del CDSS, P-28, que sigue abierto). Dos o más en una Patología: se rechaza el archivo entero (422). Cero: se carga con una advertencia, porque `validar_catalogo_clinico` exige exactamente uno.
+  - Es idempotente y no pisa lo configurado: una Patología con un catálogo distinto (p. ej. el del Gerente médico) es un conflicto (409) y no se modifica ninguna de la corrida; `--reemplazar` lo sustituye de forma explícita. Un Síntoma ya existente nunca se modifica.
+  - Por defecto confirma en SNOMED los SCTID que faltan localmente y guarda lo que SNOMED devuelve (reutiliza `_registrar_sintomas_snomed`, igual que el catálogo del Gerente). `--sin-confirmar-snomed` es solo para desarrollo sin red y se aparta de P-33. `--dry-run` valida y compara sin consultar ni escribir.
+  - Todo o nada: la llamada a SNOMED va fuera de la transacción; las relaciones se escriben en una sola transacción. No registra Genes (vienen de Apigen en el alta del Paciente, D-30) ni evalúa V01 (feature 5). Un test de contrato comprueba que las Patologías sembradas (D-01) coincidan con los mapeos por nombre del CDSS y de Apigen.
+
+  Detalle en `plans/features/pacientes/plan-catalogo-clinico.md` y `docs/guias/catalogo_clinico.md`.
+
 - **Pendientes técnicos:**
   - Protección contra intentos repetidos de **login** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.
   - Protección contra intentos repetidos de **cambiar-contraseña** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.

@@ -74,7 +74,16 @@ async function request<T>(
   }
 
   if (response.status === 403) {
-    throw new ApiError(403, 'Sin permiso');
+    let detail = 'Sin permiso';
+    try {
+      const cuerpo = await response.json();
+      if (cuerpo && typeof cuerpo.detail === 'string') {
+        detail = cuerpo.detail;
+      }
+    } catch {
+      // Se usa el respaldo 'Sin permiso' si no se puede leer el cuerpo.
+    }
+    throw new ApiError(403, detail);
   }
 
   if (!response.ok) {

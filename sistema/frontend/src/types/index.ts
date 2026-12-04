@@ -678,6 +678,44 @@ export interface AvisoInterno {
 }
 
 // ============================================================
+// Feature 12: Segundo Factor (2FA) por email - Paciente
+// Espejo de usuarios/schemas.py
+// ============================================================
+
+export interface Codigo2FAIn {
+  codigo: string; // exactamente 6 dígitos (0-9)
+}
+
+export interface Codigo2FAOut {
+  exito: boolean;
+  mensaje: string;
+  expira_en_segundos?: number;
+  reenvio_en_segundos?: number;
+}
+
+/** Reenvío de código 2FA: sin campos de entrada, el token viaja en cookie HttpOnly */
+export type ReenviarCodigoIn = void;
+
+export interface Requiere2FAOut {
+  requiere_2fa: boolean;
+}
+
+/** Respuesta de login cuando requiere 2FA: espejo del backend con vencimientos opcionales. */
+export interface Requiere2FAResponse {
+  requiere_2fa: boolean;
+  expira_en_segundos?: number;
+  reenvio_en_segundos?: number;
+}
+
+export interface DispositivoConfianzaOut {
+  id_dispositivo: number;
+  nombre_legible: string;
+  fecha_ultimo_uso: string;
+  activo: boolean;
+  huella: string; // últimos 8 chars del token_hash, no el hash completo
+}
+
+// ============================================================
 // Fase 06: Pacientes (espejo de pacientes/schemas.py)
 // ============================================================
 

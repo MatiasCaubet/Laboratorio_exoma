@@ -1,7 +1,7 @@
 import { api } from './api';
-import type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload } from '@/types';
+import type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload, Codigo2FAOut, DispositivoConfianzaOut, Requiere2FAResponse } from '@/types';
 
-export type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload };
+export type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload, Codigo2FAOut, DispositivoConfianzaOut, Requiere2FAResponse };
 
 export interface LoginPayload {
   login: string;
@@ -13,8 +13,8 @@ export interface CambiarContrasenaPayload {
   password_nueva: string;
 }
 
-export async function login(payload: LoginPayload): Promise<Usuario> {
-  return api.post<Usuario>('/usuarios/login', payload, { skipAuthRedirect: true });
+export async function login(payload: LoginPayload): Promise<Usuario | Requiere2FAResponse> {
+  return api.post<Usuario | Requiere2FAResponse>('/usuarios/login', payload, { skipAuthRedirect: true });
 }
 
 export async function logout(): Promise<void> {
@@ -48,4 +48,28 @@ export async function obtenerPerfil(): Promise<PerfilPaciente> {
 
 export async function actualizarPerfil(payload: ActualizarPerfilPayload): Promise<PerfilPaciente> {
   return api.patch<PerfilPaciente>('/usuarios/perfil', payload);
+}
+
+// ============================================================
+// Segundo Factor (2FA) - t-3-12-5
+// ============================================================
+
+export interface ValidarCodigo2FAIn {
+  codigo: string;
+}
+
+export async function validarCodigo2FA(codigo: string): Promise<Usuario> {
+  return api.post<Usuario>('/usuarios/login/2fa/validar', { codigo });
+}
+
+export async function reenviarCodigo2FA(): Promise<Codigo2FAOut> {
+  return api.post<Codigo2FAOut>('/usuarios/login/2fa/reenviar', {});
+}
+
+export async function listarDispositivosConfianza(): Promise<DispositivoConfianzaOut[]> {
+  return api.get<DispositivoConfianzaOut[]>('/usuarios/login/2fa/dispositivos');
+}
+
+export async function revocarDispositivoConfianza(idDispositivo: number): Promise<void> {
+  return api.delete<void>(`/usuarios/login/2fa/dispositivos/${idDispositivo}`);
 }

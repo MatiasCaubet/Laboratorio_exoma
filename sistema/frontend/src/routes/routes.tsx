@@ -4,6 +4,7 @@ import { RequireAuth, PublicOnly } from './guards';
 import { Login } from '@/pages/Login';
 import { RegistroMedico } from '@/pages/RegistroMedico';
 import { CambiarContrasena } from '@/pages/CambiarContrasena';
+import { Verificar2FA } from '@/pages/Verificar2FA';
 import { Avisos } from '@/pages/Avisos';
 import { MiPerfil } from '@/pages/MiPerfil';
 
@@ -49,6 +50,7 @@ export const router = createBrowserRouter([
     element: <Shell />,
     children: [
       { path: 'login', element: <PublicOnly><Login /></PublicOnly> },
+      { path: 'login/2fa', element: <PublicOnly><Verificar2FA /></PublicOnly> },
       { path: 'registro/medico', element: <PublicOnly><RegistroMedico /></PublicOnly> },
       {
         path: '/',
