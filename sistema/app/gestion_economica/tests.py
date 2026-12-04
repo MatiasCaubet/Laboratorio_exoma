@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 from django.test import TestCase, Client, override_settings
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from decimal import Decimal
@@ -38,9 +39,10 @@ from .services import (
     rechazar_solicitud,
     cargar_reclamo,
     presentar_reclamo,
+    descargar_reclamo,
     obtener_o_crear_obra_social_local,
 )
-from .controller import cargar_reclamo_endpoint, presentar_reclamo_endpoint
+from .controller import cargar_reclamo_endpoint, presentar_reclamo_endpoint, descargar_reclamo_endpoint
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
 from integraciones import obtener_cliente
@@ -3304,3 +3306,272 @@ class SolicitudPresentarReclamoEndpointTests(TestCase):
         solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
         self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
         self.assertIsNotNone(solicitud.demanda_presentada_en)
+
+
+# ---------------------------------------------------------------------------
+# Commit 7e: servicio descargar_reclamo y endpoint GET
+# /solicitudes/{id}/reclamo/archivo
+# ---------------------------------------------------------------------------
+
+class SolicitudDescargarReclamoServicioTests(TestCase):
+    """Commit 7e: servicio descargar_reclamo (PACIENTE dueño / ADMINISTRATIVO)."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.paciente = usuario(f'paciente-dr-{sufijo}', PACIENTE)
+        self.paciente_otro = usuario(f'paciente-dr-otro-{sufijo}', PACIENTE)
+        self.admin = usuario(f'admin-dr-{sufijo}', ADMINISTRATIVO)
+        self.medico = usuario(f'medico-dr-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        self.estudio_otro = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=self.paciente_otro)
+        self.estudio_otro.id_paciente.id_persona_id = self.paciente_otro.id_persona_id
+        self.estudio_otro.id_paciente.save()
+        self.obra_social = ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        self.solicitud = crear_solicitud(
+            self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS,
+            '12345678')
+        self.solicitud.estado = SolicitudEstado.RECHAZADA
+        self.solicitud.motivo_rechazo = 'Sin cobertura'
+        self.solicitud.save(
+            update_fields=['estado', 'motivo_rechazo', 'fecha_actualizacion'])
+        cargar_reclamo(
+            self.paciente, self.solicitud.id_solicitud,
+            SimpleUploadedFile(
+                "reclamo.pdf", b"%PDF-1.4 contenido de reclamo",
+                content_type='application/pdf'))
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertTrue(bool(self.solicitud.archivo_demanda))
+
+    def test_descargar_reclamo_paciente_dueno(self):
+        """Paciente dueño puede descargar el PDF del reclamo."""
+        contenido = descargar_reclamo(self.paciente, self.solicitud.id_solicitud)
+        self.assertEqual(contenido, b"%PDF-1.4 contenido de reclamo")
+
+    def test_descargar_reclamo_admin(self):
+        """ADMINISTRATIVO puede descargar el PDF de cualquier solicitud."""
+        contenido = descargar_reclamo(self.admin, self.solicitud.id_solicitud)
+        self.assertEqual(contenido, b"%PDF-1.4 contenido de reclamo")
+
+    def test_descargar_reclamo_medico_403(self):
+        """Médico tratante no puede descargar: 403."""
+        with self.assertRaises(PermisoDenegado):
+            descargar_reclamo(self.medico, self.solicitud.id_solicitud)
+
+    def test_descargar_reclamo_paciente_otro_403(self):
+        """Paciente de otro dueño no puede descargar: 403."""
+        solicitud_otro = Solicitud.objects.create(
+            referencia_externa=self.estudio_otro,
+            id_obra_social=self.obra_social,
+            numero_afiliado='87654321',
+            estado=SolicitudEstado.RECHAZADA,
+        )
+        solicitud_otro.archivo_demanda.save(
+            'reclamo.pdf',
+            ContentFile(b'%PDF-1.4 contenido de otro'),
+            save=False,
+        )
+        solicitud_otro.save(update_fields=['archivo_demanda', 'fecha_actualizacion'])
+        self.solicitud_otro = solicitud_otro
+        with self.assertRaises(PermisoDenegado):
+            descargar_reclamo(self.paciente, solicitud_otro.id_solicitud)
+
+    def test_descargar_reclamo_sin_archivo_404(self):
+        """Solicitud en_reclamo sin archivo: 404 claro."""
+        self.solicitud.archivo_demanda.delete(save=False)
+        self.solicitud.save(update_fields=['archivo_demanda', 'fecha_actualizacion'])
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertFalse(bool(self.solicitud.archivo_demanda))
+        with self.assertRaises(RecursoNoEncontrado):
+            descargar_reclamo(self.paciente, self.solicitud.id_solicitud)
+
+    def test_descargar_reclamo_inexistente_404(self):
+        """Solicitud inexistente: 404."""
+        with self.assertRaises(RecursoNoEncontrado):
+            descargar_reclamo(self.paciente, 999999)
+
+    def test_descargar_reclamo_archivo_borrado_disco_error_claro(self):
+        """Archivo borrado de disco: error claro (ErrorDeDominio), no traceback."""
+        archivo_path = self.solicitud.archivo_demanda.path
+        import os as _os
+        _os.remove(archivo_path)
+        self.assertFalse(_os.path.exists(archivo_path))
+        with self.assertRaises(ErrorDeDominio) as ctx:
+            descargar_reclamo(self.paciente, self.solicitud.id_solicitud)
+        self.assertIn('no está disponible', str(ctx.exception))
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
+
+
+class SolicitudDescargarReclamoEndpointTests(TestCase):
+    """Commit 7e: tests del endpoint GET /solicitudes/{id}/reclamo/archivo."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def tearDown(self):
+        for solicitud in Solicitud.objects.all():
+            if solicitud.archivo_demanda:
+                try:
+                    solicitud.archivo_demanda.delete(save=False)
+                except (ValueError, OSError):
+                    pass
+        super().tearDown()
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.admin = usuario(f'admin-drp-{sufijo}', ADMINISTRATIVO)
+        self.paciente = usuario(f'paciente-drp-{sufijo}', PACIENTE)
+        self.medico = usuario(f'medico-drp-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        self.solicitud = crear_solicitud(
+            self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS,
+            '12345678')
+        self.solicitud.estado = SolicitudEstado.RECHAZADA
+        self.solicitud.motivo_rechazo = 'Sin cobertura'
+        self.solicitud.save(
+            update_fields=['estado', 'motivo_rechazo', 'fecha_actualizacion'])
+        cargar_reclamo(
+            self.paciente, self.solicitud.id_solicitud,
+            SimpleUploadedFile(
+                "reclamo.pdf", b"%PDF-1.4 contenido de reclamo",
+                content_type='application/pdf'))
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertTrue(bool(self.solicitud.archivo_demanda))
+
+    def _cliente_autenticado_admin(self):
+        cliente = Client()
+        cliente.force_login(self.admin)
+        cliente.get('/api/gestion-economica/solicitudes/')
+        csrf_cookie = cliente.cookies.get('csrftoken')
+        csrf_token = csrf_cookie.value if csrf_cookie else ''
+        return cliente, csrf_token
+
+    def _cliente_autenticado_paciente(self):
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        cliente.get('/api/gestion-economica/solicitudes/')
+        csrf_cookie = cliente.cookies.get('csrftoken')
+        csrf_token = csrf_cookie.value if csrf_cookie else ''
+        return cliente, csrf_token
+
+    def _get_archivo(self, cliente, csrf_token, id_solicitud=None):
+        return cliente.get(
+            f'/api/gestion-economica/solicitudes/{id_solicitud or self.solicitud.id_solicitud}/reclamo/archivo',
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+
+    def test_endpoint_descargar_reclamo_exitoso(self):
+        """Cliente real GET descargar: 200, application/pdf, attachment,
+        nombre fijo "reclamo.pdf", X-Content-Type-Options: nosniff, sin ruta
+        ni "media/" en la URL."""
+        cliente, csrf = self._cliente_autenticado_paciente()
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            resp = self._get_archivo(cliente, csrf)
+            self.assertEqual(mock_obtener.call_count, 0)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp['Content-Type'], 'application/pdf')
+        self.assertIn('attachment; filename="reclamo.pdf"',
+                      resp['Content-Disposition'])
+        self.assertEqual(resp['X-Content-Type-Options'], 'nosniff')
+        self.assertEqual(resp.content, b"%PDF-1.4 contenido de reclamo")
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
+
+    def test_endpoint_descargar_reclamo_admin(self):
+        """Administrador puede descargar el PDF de cualquier solicitud."""
+        paciente_otro = usuario(f'paciente-admin-{uuid4().hex[:8]}', PACIENTE)
+        estudio_otro = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=paciente_otro)
+        estudio_otro.id_paciente.id_persona_id = paciente_otro.id_persona_id
+        estudio_otro.id_paciente.save()
+        solicitud_otro = crear_solicitud(
+            paciente_otro, estudio_otro.id_estudio, self.ID_EXTERNO_OS,
+            '87654321')
+        solicitud_otro.estado = SolicitudEstado.RECHAZADA
+        solicitud_otro.motivo_rechazo = 'Sin cobertura'
+        solicitud_otro.save(
+            update_fields=['estado', 'motivo_rechazo', 'fecha_actualizacion'])
+        cargar_reclamo(
+            paciente_otro, solicitud_otro.id_solicitud,
+            SimpleUploadedFile(
+                "reclamo.pdf", b"%PDF-1.4 contenido otro",
+                content_type='application/pdf'))
+        cliente, csrf = self._cliente_autenticado_admin()
+        resp = self._get_archivo(cliente, csrf, solicitud_otro.id_solicitud)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.content, b"%PDF-1.4 contenido otro")
+
+    def test_endpoint_descargar_reclamo_medico_403(self):
+        """Médico tratante no puede descargar: 403."""
+        cliente, csrf = self._cliente_autenticado_medico()
+        resp = self._get_archivo(cliente, csrf)
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def _cliente_autenticado_medico(self):
+        cliente = Client()
+        cliente.force_login(self.medico)
+        cliente.get('/api/gestion-economica/solicitudes/')
+        csrf_cookie = cliente.cookies.get('csrftoken')
+        csrf_token = csrf_cookie.value if csrf_cookie else ''
+        return cliente, csrf_token
+
+    def test_endpoint_descargar_reclamo_paciente_otro_403(self):
+        """Paciente de otro dueño no puede descargar: 403."""
+        otro_paciente = usuario(
+            f'paciente-drp-otro-{uuid4().hex[:8]}', PACIENTE)
+        estudio_otro = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=otro_paciente)
+        estudio_otro.id_paciente.id_persona_id = otro_paciente.id_persona_id
+        estudio_otro.id_paciente.save()
+        solicitud_otro = crear_solicitud(
+            otro_paciente, estudio_otro.id_estudio, self.ID_EXTERNO_OS,
+            '111222333')
+        solicitud_otro.estado = SolicitudEstado.RECHAZADA
+        solicitud_otro.motivo_rechazo = 'Sin cobertura'
+        solicitud_otro.save(
+            update_fields=['estado', 'motivo_rechazo', 'fecha_actualizacion'])
+        cargar_reclamo(
+            otro_paciente, solicitud_otro.id_solicitud,
+            SimpleUploadedFile(
+                "reclamo.pdf", b"%PDF-1.4 contenido otro",
+                content_type='application/pdf'))
+        cliente, csrf = self._cliente_autenticado_paciente()
+        resp = self._get_archivo(cliente, csrf, solicitud_otro.id_solicitud)
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def test_endpoint_descargar_reclamo_sin_archivo_404(self):
+        """Solicitud sin archivo: 404."""
+        self.solicitud.archivo_demanda.delete(save=False)
+        self.solicitud.save(update_fields=['archivo_demanda', 'fecha_actualizacion'])
+        cliente, csrf = self._cliente_autenticado_paciente()
+        resp = self._get_archivo(cliente, csrf)
+        self.assertEqual(resp.status_code, 404, resp.content)
+
+    def test_endpoint_descargar_reclamo_inexistente_404(self):
+        """Solicitud inexistente: 404."""
+        cliente, csrf = self._cliente_autenticado_paciente()
+        resp = self._get_archivo(cliente, csrf, 999999)
+        self.assertEqual(resp.status_code, 404, resp.content)

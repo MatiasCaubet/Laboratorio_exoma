@@ -1639,3 +1639,52 @@ def cargar_reclamo(actor, id_solicitud: int, pdf) -> Solicitud:
         raise
 
     return solicitud
+
+
+def descargar_reclamo(actor, id_solicitud: int) -> bytes:
+    """ADMINISTRATIVO o PACIENTE dueño descarga el PDF del reclamo.
+
+    Orden de operaciones:
+    1. requiere_rol(PACIENTE, ADMINISTRATIVO).
+    2. Buscar la Solicitud por id_solicitud (404 si no existe).
+    3. Validar pertenencia: PACIENTE debe ser dueño del Estudio
+       (estudio.id_paciente.id_usuario_id == actor.pk); ADMINISTRATIVO puede
+       descargar cualquier solicitud. Otro rol: 403. Paciente de otro dueño: 403.
+    4. Validar que archivo_demanda exista (404 claro si no hay archivo).
+    5. Leer el archivo con archivo_demanda.open("rb").
+    6. Si el archivo falta en disco (OSError/FileNotFoundError), error claro
+       (ErrorDeDominio), nunca un traceback crudo.
+    """
+    requiere_rol(actor, PACIENTE, ADMINISTRATIVO)
+
+    try:
+        solicitud = Solicitud.objects.get(pk=id_solicitud)
+    except Solicitud.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
+
+    estudio = solicitud.referencia_externa
+    if estudio is None:
+        raise ErrorDeDominio("La solicitud no referencia un Estudio válido.")
+
+    # Validar pertenencia del estudio al Paciente autenticado.
+    # Solo los Pacientes tienen perfil de Paciente; los Administrativos
+    # pueden descargar cualquier solicitud.
+    try:
+        paciente = Paciente.objects.get(id_usuario=actor)
+    except Paciente.DoesNotExist:
+        paciente = None
+    if paciente is not None and estudio.id_paciente_id != paciente.id_paciente:
+        raise PermisoDenegado("La solicitud no pertenece a este paciente.")
+
+    # Debe haber un archivo de reclamo cargado.
+    if not solicitud.archivo_demanda:
+        raise RecursoNoEncontrado("La solicitud no tiene un archivo de reclamo.")
+
+    # Leer el archivo guardado.
+    try:
+        with solicitud.archivo_demanda.open("rb") as f:
+            return f.read()
+    except (OSError, FileNotFoundError) as exc:
+        raise ErrorDeDominio(
+            "El archivo del reclamo no está disponible en el servidor."
+        ) from exc

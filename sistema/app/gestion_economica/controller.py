@@ -1,6 +1,6 @@
 from ninja import File, Query, Router, UploadedFile
 from ninja.security import django_auth
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from typing import List, Optional
 
 from . import schemas, services
@@ -260,6 +260,23 @@ def cargar_reclamo_endpoint(request: HttpRequest, id_solicitud: int,
         "fecha_creacion": solicitud.fecha_creacion,
         "fecha_actualizacion": solicitud.fecha_actualizacion,
     }
+
+
+@router.get("/solicitudes/{id_solicitud}/reclamo/archivo")
+def descargar_reclamo_endpoint(request: HttpRequest, id_solicitud: int):
+    """PACIENTE dueño o ADMINISTRATIVO descarga el PDF del reclamo (D-20, P-61).
+
+    Endpoint sin cuerpo. Devuelve el PDF como attachment con nombre fijo
+    ("reclamo.pdf") y cabecera X-Content-Type-Options: nosniff.
+    Nunca expone la ruta interna ni la URL del archivo.
+    Sin ruta pública de media: no se toca urls.py ni se agregan rutas MEDIA.
+    Errores: 403 rol/no pertenece, 404 inexistente o sin archivo.
+    """
+    contenido = services.descargar_reclamo(request.user, id_solicitud)
+    respuesta = HttpResponse(contenido, content_type="application/pdf")
+    respuesta["Content-Disposition"] = 'attachment; filename="reclamo.pdf"'
+    respuesta["X-Content-Type-Options"] = "nosniff"
+    return respuesta
 
 
 @router.post("/solicitudes/{id_solicitud}/reclamo/presentar", response=schemas.SolicitudOut)
