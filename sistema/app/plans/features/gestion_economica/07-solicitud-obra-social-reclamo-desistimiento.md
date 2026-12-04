@@ -8,7 +8,7 @@
 - **D-31:** el Paciente crea la solicitud (POST /solicitudes, `referencia_externa` = id del Estudio) enviando obra social + número de afiliado. Se guardan su id y las URLs de simulación (autorizar/rechazar). El PDF NO es parte de la solicitud inicial, solo del reclamo. Cierra P-32.
 - **D-33:** el Paciente puede desistir de la solicitud, lo que la cierra del lado del sistema y habilita el pago. La API no tiene "cancelar", por eso el cierre es solo local.
 - **D-34:** tras un rechazo sin reclamo, se habilita pagar o volver a reclamar.
-- **D-20:** tras un rechazo, el Paciente puede reclamar cargando un PDF (hasta 5 MB). El Administrativo lo presenta a la obra social (POST /solicitudes/{id}/demanda). El reclamo puede repetirse, de a uno. Cierra P-25.
+- **D-20:** tras un rechazo, el Paciente puede reclamar cargando un PDF (hasta 5 MB) vía POST /solicitudes/{id}/reclamo (multipart), pasando la solicitud a `en_reclamo`; el Administrativo lo presenta a la obra social después (POST /solicitudes/{id}/reclamo/presentar). El reclamo puede repetirse, de a uno. Cierra P-25.
 - **D-25:** el Administrativo registra la decisión con Autorizar y Rechazar (URLs de simulación). El rechazo lleva motivo.
 
 Consulta a `analista-requerimientos` resuelta para el alcance de solicitud/reclamo/desistimiento.
@@ -23,7 +23,7 @@ Consulta a `analista-requerimientos` resuelta para el alcance de solicitud/recla
 
 | ID | Qué implementa |
 |----|----------------|
-| D-20 | Reclamo con PDF (hasta 5 MB) presentado por Administrativo (POST /solicitudes/{id}/demanda); repetición de a uno. |
+| D-20 | Reclamo con PDF (hasta 5 MB): el Paciente lo carga vía POST /solicitudes/{id}/reclamo (multipart) y la solicitud pasa a `en_reclamo`; el Administrativo lo presenta vía POST /solicitudes/{id}/reclamo/presentar; repetición de a uno. |
 | D-25 | Decisión Autorizar/Rechazar por Administrativo usando URLs de simulación; rechazo con motivo. |
 | D-31 | Creación de solicitud por Paciente (obra social + número de afiliado); referencia_externa = id Estudio; se guardan id y URLs de simulación; PDF solo del reclamo. |
 | D-33 | Desistimiento del Paciente cierra la solicitud localmente y habilita el pago. |
@@ -48,8 +48,8 @@ El modelo `Autorizacion` (`gestion_economica/models.py` línea 98) **no tiene** 
 
 ## Alcance backend
 
-### Modelos (migración 0008 en su propio commit)
-- **Nuevo modelo `Solicitud`** (tabla propia, 0..1 por Estudio, sin estados nuevos en Estudio):
+### Modelos (migración 0008 en su propio commit; migración 0011 en el commit 7b)
+- **Nuevo modelo `Solicitud`** (tabla propia; varias solicitudes por Estudio, a lo sumo una `pendiente` o `en_reclamo`, sin estados nuevos en Estudio):
   - `id` PK
   - `referencia_externa` = `id_estudio` (FK a `estudios.Estudio`)
   - `id_solicitud_externa`: id de la solicitud en la API externa de obras sociales (guardado tras crear la solicitud en el módulo)
@@ -59,33 +59,44 @@ El modelo `Autorizacion` (`gestion_economica/models.py` línea 98) **no tiene** 
   - `urls_simulacion`: JSONField o dos campos (`url_autorizar`, `url_rechazar`)
   - `porcentaje_cobertura`: porcentaje devuelto por el módulo al autorizar (D-25, D-26)
   - `motivo_rechazo`: motivo del rechazo (D-25)
+  - `archivo_demanda`: `FileField` privado (`upload_to='solicitudes/demandas/'`), PDF cargado por el Paciente (commit 7b)
+  - `demanda_presentada_en`: `DateTimeField(null=True, blank=True)`; fecha en que el Administrativo presentó la demanda (commit 7d)
   - `fecha_creacion`, `fecha_actualizacion` (Auditable)
   - Restricción: una sola solicitud `pendiente` o `en_reclamo` por Estudio (para bloqueo de pagos D-32, implementado en Feature 8).
 
 ### Servicios (`gestion_economica/services.py`)
 - `crear_solicitud(actor, id_estudio, id_obra_social, numero_afiliado) -> Solicitud`: PACIENTE, `id_obra_social` es el id del catálogo externo del módulo de obras sociales (str, p. ej. "sim-os-001"), resuelto a la fila local `ObraSocial` mediante `obtener_o_crear_obra_social_local`. Valida pertenencia del estudio, unicidad de solicitud pendiente/en_reclamo, crea fila `Solicitud` con estado `pendiente`, guarda URLs de simulación.
 - `desistir_solicitud(actor, id_solicitud) -> None`: PACIENTE, valida pertenencia, cambia estado localmente a `desistida` (sin endpoint externo de cancelar).
-- `autorizar_solicitud(actor, id_solicitud) -> Solicitud`: ADMINISTRATIVO, valida que la solicitud esté `pendiente`, invoca URL de simulación de autorizar vía adaptador de obras sociales, guarda el porcentaje de cobertura que devuelve la API, pasa la Solicitud a `autorizada`. Delega en la lógica compartida de `registrar_decision_autorizacion` para escribir `Autorizacion`, `RegistroFinanciero` y `estudio.id_obra_social` / `modalidad_economica`.
-- `rechazar_solicitud(actor, id_solicitud, motivo) -> Solicitud`: ADMINISTRATIVO, valida que la solicitud esté `pendiente`, invoca URL de simulación de rechazar, guarda el motivo, pasa la Solicitud a `rechazada`. Delega en la lógica compartida de `registrar_decision_autorizacion` para escribir `Autorizacion`, `RegistroFinanciero` y `estudio.id_obra_social` / `modalidad_economica`.
-- `presentar_demanda(actor, id_solicitud, pdf) -> None`: ADMINISTRATIVO, valida que la solicitud esté `rechazada`, cambia estado a `en_reclamo`, guarda el PDF (hasta 5 MB).
+- `autorizar_solicitud(actor, id_solicitud) -> Solicitud`: ADMINISTRATIVO, valida que la solicitud esté `pendiente`, invoca URL de simulación de autorizar vía adaptador de obras sociales, guarda el porcentaje de cobertura que devuelve la API, pasa la Solicitud a `autorizada`. Delega en `_registrar_decision_autorizacion_interno` para escribir `Autorizacion`, `RegistroFinanciero` y `estudio.id_obra_social` / `modalidad_economica`.
+- `rechazar_solicitud(actor, id_solicitud, motivo) -> Solicitud`: ADMINISTRATIVO, valida que la solicitud esté `pendiente`, invoca URL de simulación de rechazar, guarda el motivo, pasa la Solicitud a `rechazada`. Delega en `_registrar_decision_autorizacion_interno`.
+- `cargar_reclamo(actor, id_solicitud, pdf) -> Solicitud`: PACIENTE, valida pertenencia y que la solicitud esté `rechazada`, valida el PDF (extensión `.pdf`, firma `%PDF-`, máximo 5 MB leído con tope sin cargar en memoria archivos grandes), guarda el archivo con `ContentFile` y `save=False` en `archivo_demanda` (nombre generado por el servidor, nunca el del cliente), pasa la solicitud a `en_reclamo`. Limpia el archivo si falla la transacción. **NO llama al adaptador.**
+- `presentar_reclamo(actor, id_solicitud) -> Solicitud`: ADMINISTRATIVO, valida que la solicitud esté `en_reclamo` y que `demanda_presentada_en` sea nula, lee el archivo guardado, llama a `presentar_demanda_con_pdf(id_solicitud_externa, pdf)` del adaptador. Si la API responde 409 o falla, nada local. Si responde bien, guarda `demanda_presentada_en`. Limitación documentada: si falla el guardado local tras la llamada ya hecha a la API, la solicitud ya está presentada en el módulo pero no se refleja localmente (sin compensación inventada).
+- `descargar_reclamo(actor, id_solicitud) -> archivo`: PACIENTE dueño o ADMINISTRATIVO, devuelve el PDF guardado como attachment. Nunca expone la ruta del archivo.
 - `obtener_solicitud_estudio(actor, id_estudio) -> Solicitud | None`: PACIENTE/ADMINISTRATIVO, consulta por `referencia_externa`.
 
 ### Endpoints (`gestion_economica/controller.py`)
 - `POST /solicitudes` (PACIENTE): body `{id_estudio, id_obra_social, numero_afiliado}` con `id_obra_social` = id del catálogo externo del módulo de obras sociales (str, p. ej. "sim-os-001"), response `SolicitudOut`. Errores 401/403/404/409 (ya existe solicitud pendiente).
 - `POST /solicitudes/{id_solicitud}/desistir` (PACIENTE): response 200 con `SolicitudOutPaciente`. Errores 401/403/404/409 (solicitud no en estado desistible).
-- Criterio PROVISORIO de estados desistibles (P-56 pendiente del PO): se puede desistir si el estado es `pendiente` o `en_reclamo`. `autorizada`, `rechazada` o `desistida` → 409 con mensaje claro. En `en_reclamo` la demanda sigue viva en la API (no tiene "cancelar"), por eso el cierre es solo local (D-33). Documentado como criterio provisorio, fácil de cambiar cuando el PO defina el ciclo de vida definitivo.
-- `POST /solicitudes/{id_solicitud}/autorizar` (ADMINISTRATIVO): response `SolicitudOut`. Errores 401/403/404/409 (solicitud no en estado `pendiente` o ya desistida — ver P-56).
-- `POST /solicitudes/{id_solicitud}/rechazar` (ADMINISTRATIVO): body `{motivo}`, response `SolicitudOut`. Errores 401/403/404/409 (solicitud no en estado `pendiente` o ya desistida — ver P-56).
-- `POST /solicitudes/{id_solicitud}/demanda` (ADMINISTRATIVO): body con archivo PDF (hasta 5 MB), response 200. Errores 401/403/404/409 (solicitud no rechazada).
+- Criterio PROVISORIO de estados desistibles (P-59 pendiente del PO): se puede desistir si el estado es `pendiente` o `en_reclamo`. `autorizada`, `rechazada` o `desistida` → 409 con mensaje claro. En `en_reclamo` la demanda sigue viva en la API (no tiene "cancelar"), por eso el cierre es solo local (D-33). Documentado como criterio provisorio, fácil de cambiar cuando el PO defina el ciclo de vida definitivo.
+- `POST /solicitudes/{id_solicitud}/autorizar` (ADMINISTRATIVO): response `SolicitudOut`. Errores 401/403/404/409 (solicitud no en estado `pendiente` o ya desistida — ver P-56/P-59).
+- `POST /solicitudes/{id_solicitud}/rechazar` (ADMINISTRATIVO): body `{motivo}`, response `SolicitudOut`. Errores 401/403/404/409 (solicitud no en estado `pendiente` o ya desistida — ver P-56/P-59).
+- `POST /solicitudes/{id_solicitud}/reclamo` (PACIENTE, multipart con el PDF): pasa la solicitud a `en_reclamo` y guarda el PDF. Errores 401/403/404/409 (solicitud no rechazada, o ya existe otra solicitud pendiente/en_reclamo del mismo Estudio). Response `SolicitudOutPaciente` con `reclamo_cargado=True` y `demanda_presentada_en`; **nunca la ruta del archivo**.
+- `POST /solicitudes/{id_solicitud}/reclamo/presentar` (ADMINISTRATIVO): llama al adaptador `presentar_demanda_con_pdf` con `id_solicitud_externa`; si responde bien, guarda `demanda_presentada_en`. Errores 401/403/404/409 (solicitud no en `en_reclamo`, o `demanda_presentada_en` ya seteada, o 409 de la API).
+- `GET /solicitudes/{id_solicitud}/reclamo/archivo` (PACIENTE dueño, ADMINISTRATIVO): devuelve el PDF como attachment. Control de acceso por endpoint, sin ruta pública (settings ya lo prohíbe). El Médico tratante NO tiene acceso (P-61).
 - `GET /solicitudes/estudio/{id_estudio}` (PACIENTE, ADMINISTRATIVO): response `SolicitudOut | 404`.
 
+### Qué expone `SolicitudOutPaciente`
+- `reclamo_cargado` (bool): `True` si `archivo_demanda` tiene un archivo guardado.
+- `demanda_presentada_en`: `datetime | None`, fecha en que el Administrativo presentó la demanda.
+- **Nunca** la ruta ni URL del archivo.
+
 ### Validaciones
-- PACIENTE solo puede crear/desistir solicitudes de sus propios estudios.
+- PACIENTE solo puede crear/desistir/reclamar solicitudes de sus propios estudios.
 - No se permite crear solicitud si ya existe una `pendiente` o `en_reclamo` para ese estudio (bloqueo previo a D-32, implementado en Feature 8).
-- `POST /solicitudes/{id}/autorizar` y `POST /solicitudes/{id}/rechazar` solo si la solicitud está `pendiente` (no `desistida` — ver P-56).
-- `POST /solicitudes/{id}/demanda` solo si la solicitud está `rechazada`.
-- PDF: tamaño máximo 5 MB, tipo `application/pdf`.
-- La delegación en `registrar_decision_autorizacion` (función interna compartida) es el único camino que escribe `Autorizacion`, `RegistroFinanciero` y `estudio.id_obra_social` / `modalidad_economica`, tanto para el flujo viejo como para el nuevo.
+- `POST /solicitudes/{id}/autorizar` y `POST /solicitudes/{id}/rechazar` solo si la solicitud está `pendiente` (no `desistida` — ver P-56/P-59).
+- `POST /solicitudes/{id}/reclamo` solo si la solicitud está `rechazada` y no existe otra solicitud del mismo Estudio en `pendiente` o `en_reclamo` (409 claro, nunca un `IntegrityError` de la base).
+- `POST /solicitudes/{id}/reclamo/presentar` solo si la solicitud está `en_reclamo` y `demanda_presentada_en` es nula.
+- PDF: tamaño máximo 5 MB, extensión `.pdf`, firma `%PDF-` (validado leyendo con tope, sin cargar en memoria archivos mucho mayores).
 - La resolución de la obra social (consulta al catálogo y update_or_create local) ocurre
   ANTES de abrir la transacción con el Estudio bloqueado. Dentro de `transaction.atomic`
   con `select_for_update` sobre el Estudio quedan solo: revalidación de pertenencia/
@@ -94,9 +105,13 @@ El modelo `Autorizacion` (`gestion_economica/models.py` línea 98) **no tiene** 
   espera del cliente HTTP).
 - Para el commit 6: el porcentaje aplicado al cobro es el que devuelve la API al
   autorizar (D-25), no el informado del catálogo. Verificar de dónde lo lee
-  `registrar_decision_autorizacion`. Si el catálogo no informa porcentaje, la fila local
+  `_registrar_decision_autorizacion_interno`. Si el catálogo no informa porcentaje, la fila local
   queda con `porcentaje_cobertura=NULL` (no se inventa un 0 y no se pisa un valor
   existente).
+- La delegación en `_registrar_decision_autorizacion_interno` (función interna compartida) es el único camino que escribe `Autorizacion`, `RegistroFinanciero` y `estudio.id_obra_social` / `modalidad_economica`, tanto para el flujo viejo como para el nuevo.
+- El lock es `select_for_update` sobre la Solicitud y luego sobre el Estudio (mismo orden que `desistir_solicitud` y `autorizar_solicitud`/`rechazar_solicitud`, para evitar deadlocks). Nota: en tests (SQLite) `select_for_update` es un no-op; el lock solo opera de forma real en PostgreSQL. No se declara concurrencia real cubierta por tests sobre SQLite.
+- Un segundo reclamo (cuando P-60 lo permita) reinicia `demanda_presentada_en` a nulo y reemplaza el archivo.
+- Limitación documentada (commit 7d): si la llamada al adaptador ya se hizo y luego falla el guardado local, la solicitud ya está presentada en el módulo pero no se refleja localmente; no se inventa compensación.
 
 ---
 
@@ -104,15 +119,15 @@ El modelo `Autorizacion` (`gestion_economica/models.py` línea 98) **no tiene** 
 
 ### Pantalla Paciente (`sistema/frontend/src/pages/paciente/`)
 - **Nueva: `SolicitudObraSocial.tsx`**: select de obras sociales (GET /obras-sociales), input número de afiliado, botón "Solicitar cobertura" (POST /solicitudes). Muestra estado de la solicitud (pendiente/autorizada/rechazada/desistida/en_reclamo). Si rechazada y sin reclamo: botón "Reclamar" (abre pantalla de reclamo). Si pendiente: botón "Desistir".
-- **Nueva: `ReclamoObraSocial.tsx`**: carga de PDF (hasta 5 MB), botón "Presentar reclamo" (POST /solicitudes/{id}/demanda). Texto informativo de que el reclamo se presenta ante la obra social.
+- **Nueva: `ReclamoObraSocial.tsx`**: carga de PDF (hasta 5 MB), botón "Cargar PDF de reclamo" (POST /solicitudes/{id}/reclamo, multipart). Texto informativo de que el reclamo queda en `en_reclamo` y lo presenta el Administrativo ante la obra social después.
 - `Paciente_Presupuesto.tsx`: enlace a la pantalla de solicitud; mostrar estado de autorización desde GET /autorizaciones (ya existente).
 
 ### Pantalla Administrativo (`sistema/frontend/src/pages/admin/`)
-- `Presupuestos.tsx`: tabla de solicitudes pendientes/en_reclamo; botón "Presentar demanda" con carga de PDF para solicitudes rechazadas; botones Autorizar/Rechazar usando URLs de simulación (Feature 1).
+- `Presupuestos.tsx`: lista de reclamos cargados sin presentar (solicitudes en `en_reclamo`), descarga del PDF de cada reclamo y botón "Presentar" para que el Administrativo lo presente ante la obra social (el Administrativo NO sube PDF); botones Autorizar/Rechazar usando URLs de simulación (Feature 1).
 
 ### Tipos y servicios
-- `src/types/index.ts`: `Solicitud`, `SolicitudOut`, `CrearSolicitudPayload`, `ReclamoPayload`.
-- `src/services/gestionEconomica.ts`: `crearSolicitud()`, `desistirSolicitud()`, `presentarDemanda()`, `obtenerSolicitudEstudio()`.
+- `src/types/index.ts`: `Solicitud`, `SolicitudOut`, `CrearSolicitudPayload`.
+- `src/services/gestionEconomica.ts`: `crearSolicitud()`, `desistirSolicitud()`, `cargarReclamo()`, `presentarReclamo()`, `descargarReclamoArchivo()`, `obtenerSolicitudEstudio()`.
 - `src/hooks/useGestionEconomica.ts`: wrappers con `useAuth`.
 
 ---
@@ -142,15 +157,16 @@ Backend (`gestion_economica/tests.py`):
 - `test_desistir_solicitud`: solicitud pendiente → estado `desistida` localmente, sin llamada externa.
 - `test_autorizar_solicitud_exitoso`: administrativo autoriza solicitud pendiente → estado `autorizada`, porcentaje de cobertura guardado, se escribe `Autorizacion`/`RegistroFinanciero` y `estudio.id_obra_social`/`modalidad_economica`.
 - `test_rechazar_solicitud_exitoso`: administrativo rechaza solicitud pendiente → estado `rechazada`, motivo guardado.
-- `test_autorizar_o_rechazar_solicitud_desistida_409`: solicitud desistida → acciones del Administrativo bloqueadas (ver P-56).
-- `test_presentar_demanda_con_pdf`: solicitud rechazada + PDF válido → estado `en_reclamo`; PDF > 5 MB → 400/422.
-- `test_presentar_demanda_solicitud_no_rechazada`: 409.
-- `test_obtener_solicitud_estudio`: devuelve la solicitud de un estudio.
+- `test_autorizar_o_rechazar_solicitud_desistida_409`: solicitud desistida → acciones del Administrativo bloqueadas (ver P-56/P-59).
 - `test_autorizacion_flujo_nuevo_habilita_turno`: solicitud autorizada por el flujo nuevo habilita `habilitacion_vigente` para D-28 (reserva de turno), sin tocar el estado del Estudio.
+- **Commit 7c — `cargar_reclamo`:** solicitud rechazada + PDF válido → estado `en_reclamo`, `archivo_demanda` guardado, `reclamo_cargado=True`; PDF inválido (extensión, firma, >5 MB) → error sin guardar; solicitud de otro Paciente → 403; solicitud inexistente → 404; rol equivocado → 403; otra solicitud pendiente/en_reclamo del mismo Estudio → 409 claro (nunca IntegrityError); adaptador no se invoca (`call_count == 0`).
+- **Commit 7d — `presentar_reclamo`:** solicitud en `en_reclamo` con PDF cargado → `demanda_presentada_en` seteado; adaptador invocado con `id_solicitud_externa`; 409 de la API → sin cambios locales; `demanda_presentada_en` ya seteado → 409; solicitud no en `en_reclamo` → 409; rol equivocado → 403.
+- **Commit 7e — descarga de archivo:** Paciente dueño y Administrativos pueden descargar; Médico tratante → 403; respuesta como attachment; solicitud sin PDF → 404.
+- `test_obtener_solicitud_estudio`: devuelve la solicitud de un estudio.
 
 Frontend:
 - Build/lint/typecheck OK.
-- Verificación manual: Paciente crea solicitud, ve estado; desiste y habilita pago; rechazo → pantalla de reclamo con PDF.
+- Verificación manual: Paciente crea solicitud, ve estado; desiste y habilita pago; rechazo → carga PDF de reclamo → Administrativo presenta → desistir conserva el archivo.
 
 ---
 
@@ -167,17 +183,21 @@ Cada commit de código (modelo, migración, adaptador, servicios, endpoints) inc
 
    - **Bloqueo:** `select_for_update` sobre la Solicitud es la misma fila que bloquea `desistir_solicitud`, así un desistimiento y una autorización simultáneas no se pisan. Nota: en tests (SQLite) `select_for_update` es un no-op; el lock solo opera de forma real en PostgreSQL. No se declara concurrencia real cubierta por tests sobre SQLite.
    - **Limitación documentada:** el módulo no expone `GET /solicitudes/{id}` para consultar el estado, así que si el módulo resolvió la solicitud por su web, el core no puede reconciliarla; no se inventa compensación.
-7. **Commit 7 — Servicio `presentar_demanda` + endpoint `POST /solicitudes/{id}/demanda`:** ADMINISTRATIVO, PDF hasta 5 MB, solo si rechazada. Usa `presentar_demanda_con_pdf` del adaptador. + tests de demanda.
-8. **Commit 8 — Endpoint `GET /solicitudes/estudio/{id}`:** consulta por referencia_externa. + tests de obtener solicitud por estudio.
-9. **Commit 9 — Frontend:** tipos, servicios, hooks, pantallas `SolicitudObraSocial.tsx` y `ReclamoObraSocial.tsx`, conexión en `Paciente_Presupuesto.tsx` y `Presupuestos.tsx` (admin). build/lint/typecheck.
-10. **Commit 10 — Verificación general:** build, lint, typecheck y recorrido manual contra SQLite. Suite completa en verde.
+7. **Commit 7a (documentación) — P-61 en DECISIONES.md (PROPUESTO, pendiente del PO):** flujo en dos pasos (Paciente carga PDF → `en_reclamo`; Administrativo presenta después). Criterios provisorios: PDF descargable solo por Paciente dueño y Administrativos (Médico tratante NO); al desistir el archivo se conserva (retención pendiente); bloqueo de pagos (D-32) empieza al cargar el PDF aunque el Administrativo no lo haya presentado; reclamar con otra solicitud pendiente/en_reclamo del mismo Estudio → 409 (nunca IntegrityError). Sumar P-61 a la versión 1.17 y actualizar plan 07 (servicios, endpoints, campos, migración 0011, reglas de validación/locks, tests previstos).
+8. **Commit 7b — Migración 0011 y los dos campos:** agregar `archivo_demanda` (`FileField`, `upload_to='solicitudes/demandas/'`) y `demanda_presentada_en` (`DateTimeField(null=True, blank=True)`) al modelo `Solicitud`. Verificar `makemigrations --check` limpio. + test de definición de campos/migración.
+9. **Commit 7c — Servicio `cargar_reclamo` + endpoint `POST /solicitudes/{id}/reclamo`:** PACIENTE. Rol y pertenencia, `transaction.atomic`, `select_for_update` sobre Solicitud y luego Estudio, revalidar `rechazada` y unicidad de pendiente/en_reclamo del mismo Estudio (409 claro), validar PDF (extensión, firma `%PDF-`, 5 MB con tope), nombre en disco generado por el servidor, `ContentFile` + `save=False`, limpieza del archivo si falla la transacción, pasar a `en_reclamo`, NO llama al adaptador. + tests de cargar reclamo.
+10. **Commit 7d — Servicio `presentar_reclamo` + endpoint `POST /solicitudes/{id}/reclamo/presentar`:** ADMINISTRATIVO. Rol, lock Solicitud y luego Estudio, revalidar `en_reclamo` y `demanda_presentada_en` nula, leer archivo guardado, llamar a `presentar_demanda_con_pdf` con `id_solicitud_externa`, si la API responde bien guardar `demanda_presentada_en`; si 409 o falla, nada local; limitación si falla el guardado local tras la llamada ya hecha. + tests de presentar reclamo.
+11. **Commit 7e — Endpoint `GET /solicitudes/{id}/reclamo/archivo`:** descarga con control de acceso (Paciente dueño y Administrativos; Médico tratante NO). Respuesta como attachment, sin ruta pública. + tests de descarga.
+12. **Commit 8 — Endpoint `GET /solicitudes/estudio/{id}`:** consulta por referencia_externa. + tests de obtener solicitud por estudio.
+13. **Commit 9 — Frontend:** tipos, servicios, hooks, pantallas `SolicitudObraSocial.tsx` y `ReclamoObraSocial.tsx`, conexión en `Paciente_Presupuesto.tsx` y `Presupuestos.tsx` (admin). build/lint/typecheck.
+14. **Commit 10 — Verificación general:** build, lint, typecheck y recorrido manual contra SQLite. Suite completa en verde.
 
 ---
 
 ## Cómo se verifica
 
 - Tests backend: `poetry run python manage.py test gestion_economica --settings=config.test_settings`
-- Checklist endpoints: `.claude/skills/django-ninja-api/recursos/checklist_endpoint.md` completo para 4 endpoints.
+- Checklist endpoints: `.claude/skills/django-ninja-api/recursos/checklist_endpoint.md` completo para 8 endpoints (`POST /solicitudes`, `POST /solicitudes/{id}/desistir`, `POST /solicitudes/{id}/autorizar`, `POST /solicitudes/{id}/rechazar`, `POST /solicitudes/{id}/reclamo`, `POST /solicitudes/{id}/reclamo/presentar`, `GET /solicitudes/{id}/reclamo/archivo`, `GET /solicitudes/estudio/{id_estudio}`).
 - Frontend: `npm run build && npm run lint && npm run typecheck` OK.
 - Revisión: `revisor-backend` (iteraciones hasta APROBADO) y luego `revisor-calidad`.
 - Criterios: `sistema/app/docs/guias/revision.md`.
