@@ -1567,9 +1567,9 @@ class SolicitudModeloYSchemasTests(TestCase):
 
     def test_crear_solicitud_in_valido(self):
         from .schemas import CrearSolicitudIn
-        payload = CrearSolicitudIn(id_estudio=1, id_obra_social=1, numero_afiliado='12345678')
+        payload = CrearSolicitudIn(id_estudio=1, id_obra_social="sim-os-001", numero_afiliado='12345678')
         self.assertEqual(payload.id_estudio, 1)
-        self.assertEqual(payload.id_obra_social, 1)
+        self.assertEqual(payload.id_obra_social, "sim-os-001")
         self.assertEqual(payload.numero_afiliado, '12345678')
 
     def test_rechazar_solicitud_in_con_motivo(self):

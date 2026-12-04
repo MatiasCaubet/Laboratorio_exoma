@@ -267,7 +267,7 @@ class SolicitudOut(Schema):
 
 class CrearSolicitudIn(Schema):
     id_estudio: int
-    id_obra_social: int
+    id_obra_social: str
     numero_afiliado: str
 
 

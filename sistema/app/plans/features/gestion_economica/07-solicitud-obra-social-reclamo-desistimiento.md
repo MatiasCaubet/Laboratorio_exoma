@@ -63,7 +63,7 @@ El modelo `Autorizacion` (`gestion_economica/models.py` línea 98) **no tiene** 
   - Restricción: una sola solicitud `pendiente` o `en_reclamo` por Estudio (para bloqueo de pagos D-32, implementado en Feature 8).
 
 ### Servicios (`gestion_economica/services.py`)
-- `crear_solicitud(actor, id_estudio, id_obra_social, numero_afiliado) -> Solicitud`: PACIENTE, pertenencia del estudio, valida que no exista solicitud pendiente/en_reclamo, crea fila `Solicitud` con estado `pendiente`, guarda URLs de simulación.
+- `crear_solicitud(actor, id_estudio, id_obra_social, numero_afiliado) -> Solicitud`: PACIENTE, `id_obra_social` es el id del catálogo externo del módulo de obras sociales (str, p. ej. "sim-os-001"), resuelto a la fila local `ObraSocial` mediante `obtener_o_crear_obra_social_local`. Valida pertenencia del estudio, unicidad de solicitud pendiente/en_reclamo, crea fila `Solicitud` con estado `pendiente`, guarda URLs de simulación.
 - `desistir_solicitud(actor, id_solicitud) -> None`: PACIENTE, valida pertenencia, cambia estado localmente a `desistida` (sin endpoint externo de cancelar).
 - `autorizar_solicitud(actor, id_solicitud) -> Solicitud`: ADMINISTRATIVO, valida que la solicitud esté `pendiente`, invoca URL de simulación de autorizar vía adaptador de obras sociales, guarda el porcentaje de cobertura que devuelve la API, pasa la Solicitud a `autorizada`. Delega en la lógica compartida de `registrar_decision_autorizacion` para escribir `Autorizacion`, `RegistroFinanciero` y `estudio.id_obra_social` / `modalidad_economica`.
 - `rechazar_solicitud(actor, id_solicitud, motivo) -> Solicitud`: ADMINISTRATIVO, valida que la solicitud esté `pendiente`, invoca URL de simulación de rechazar, guarda el motivo, pasa la Solicitud a `rechazada`. Delega en la lógica compartida de `registrar_decision_autorizacion` para escribir `Autorizacion`, `RegistroFinanciero` y `estudio.id_obra_social` / `modalidad_economica`.
@@ -71,7 +71,7 @@ El modelo `Autorizacion` (`gestion_economica/models.py` línea 98) **no tiene** 
 - `obtener_solicitud_estudio(actor, id_estudio) -> Solicitud | None`: PACIENTE/ADMINISTRATIVO, consulta por `referencia_externa`.
 
 ### Endpoints (`gestion_economica/controller.py`)
-- `POST /solicitudes` (PACIENTE): body `{id_estudio, id_obra_social, numero_afiliado}`, response `SolicitudOut`. Errores 401/403/404/409 (ya existe solicitud pendiente).
+- `POST /solicitudes` (PACIENTE): body `{id_estudio, id_obra_social, numero_afiliado}` con `id_obra_social` = id del catálogo externo del módulo de obras sociales (str, p. ej. "sim-os-001"), response `SolicitudOut`. Errores 401/403/404/409 (ya existe solicitud pendiente).
 - `POST /solicitudes/{id_solicitud}/desistir` (PACIENTE): response 200. Errores 401/403/404/409 (solicitud no en estado desistible).
 - `POST /solicitudes/{id_solicitud}/autorizar` (ADMINISTRATIVO): response `SolicitudOut`. Errores 401/403/404/409 (solicitud no en estado `pendiente` o ya desistida — ver P-56).
 - `POST /solicitudes/{id_solicitud}/rechazar` (ADMINISTRATIVO): body `{motivo}`, response `SolicitudOut`. Errores 401/403/404/409 (solicitud no en estado `pendiente` o ya desistida — ver P-56).
@@ -85,6 +85,7 @@ El modelo `Autorizacion` (`gestion_economica/models.py` línea 98) **no tiene** 
 - `POST /solicitudes/{id}/demanda` solo si la solicitud está `rechazada`.
 - PDF: tamaño máximo 5 MB, tipo `application/pdf`.
 - La delegación en `registrar_decision_autorizacion` (función interna compartida) es el único camino que escribe `Autorizacion`, `RegistroFinanciero` y `estudio.id_obra_social` / `modalidad_economica`, tanto para el flujo viejo como para el nuevo.
+- La llamada HTTP al adaptador de obras sociales corre dentro de `transaction.atomic` con `select_for_update` sobre el Estudio; el lock de la base dura mientras la respuesta externa llegue (el tiempo de espera del cliente HTTP).
 
 ---
 
