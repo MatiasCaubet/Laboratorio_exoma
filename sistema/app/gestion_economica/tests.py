@@ -1792,3 +1792,10 @@ class ObraSocialModelTests(TestCase):
             nombre='Galeno', porcentaje_cobertura=Decimal('70'))
         self.assertIsNone(os1.id_externo)
         self.assertIsNone(os2.id_externo)
+
+    def test_porcentaje_cobertura_puede_ser_nulo(self):
+        """Commit 0010: se puede crear una ObraSocial sin porcentaje_cobertura (queda NULL)."""
+        os = ObraSocial.objects.create(nombre='OSDE')
+        self.assertIsNone(os.porcentaje_cobertura)
+        recargada = ObraSocial.objects.get(pk=os.id_obra_social)
+        self.assertIsNone(recargada.porcentaje_cobertura)
