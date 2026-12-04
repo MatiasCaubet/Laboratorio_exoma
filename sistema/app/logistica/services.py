@@ -92,6 +92,13 @@ def orden_del_dia(*, actor, fecha: date):
             "optimizacion_simulada": orden.optimizacion_simulada}
 
 
+def historial_recorridos(*, actor):
+    """CT (P-54, consulta no respaldada por LEL/escenarios; decisión del equipo 2026-12-04): Órdenes del día
+    anteriores a hoy del Transportista, de solo lectura. No define un estado de «recorrido completado»."""
+    requiere_rol(actor, TRANSPORTISTA)
+    return queries.historial_ordenes(actor, timezone.localdate())
+
+
 @transaction.atomic
 def registrar_recogida(*, actor, id_centro: int, ids_muestras: list[int]):
     """V10 / ESC-19: Listo para retirar → En transporte al laboratorio central, con origen (D-18)."""

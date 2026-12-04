@@ -458,6 +458,20 @@ export interface ParadaOrden {
   recogidas: number;
 }
 
+/** CT (P-54): Orden del día anterior del Transportista. Muestras atribuidas por fecha de recogida. */
+export interface ParadaHistorial {
+  posicion: number;
+  centro: string;
+}
+
+export interface RecorridoHistorial {
+  id_orden: number;
+  fecha: string;
+  paradas: ParadaHistorial[];
+  muestras_recogidas: number;
+  muestras_con_llegada: number;
+}
+
 export interface OrdenDelDia {
   id_orden: number;
   fecha: string;

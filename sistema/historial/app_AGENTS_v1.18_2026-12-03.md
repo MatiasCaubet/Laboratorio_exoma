@@ -1,0 +1,241 @@
+# AGENTS.md — Backend Django sistema/app/
+**Versión:** 1.18 · **Fecha:** 2026-12-03 · v1.18 agrega coordenadas opcionales de Centros, optimización previa a la Orden y mapa Leaflet de solo lectura, sin reoptimizar una Orden persistida ni cerrar P-11/P-26/P-27. Se conserva v1.17.
+
+**Versión:** 1.17 · **Fecha:** 2026-12-03 · v1.17 agrega regresiones OpenAPI↔TypeScript y evidencia fresca de las cuatro pruebas de concurrencia en PostgreSQL desechable; además corrige la convención documental de contratos a snake_case, `{items,count}` y Decimal como string. Se conserva v1.16.
+
+**Versión:** 1.16 · **Fecha:** 2026-12-03 · v1.16 registra la continuidad por lote y el cierre con error de `consultar_retiros_fedex`, y aclara la salida de candidatos del reintento de Ministerio. Se conserva v1.15.
+
+**Versión:** 1.15 · **Fecha:** 2026-12-03 · v1.15 agrega la marca persistente de solicitud de retiro FedEx para impedir reemisiones tras un resultado incierto o una falla de guardado local, y el seguimiento administrativo de Estudios por los cuatro estados N-01. Se conserva v1.14.
+
+**Versión:** 1.14 · **Fecha:** 2026-12-03 · v1.14 precisa la conciliación de Autorizaciones del Ministerio tras un éxito externo con falla de persistencia local y agrega evidencia de concurrencia de llegadas. Se conserva v1.13.
+
+**Versión:** 1.13 · **Fecha:** 2026-12-02 · v1.13 agrega a «Criterios técnicos derivados» la conciliación de efectos externos fuera de transacciones en Logística y la corrección de contratos TypeScript de Ninja. Se conserva v1.12.
+
+**Versión:** 1.12 · **Fecha:** 2026-12-02 · v1.12 agrega a «Criterios técnicos derivados» los del catálogo clínico inicial (fase 06, feature 4: comando `cargar_catalogo_clinico`) y la guía `docs/guias/catalogo_clinico.md`; no cambia reglas de dominio. Se conserva v1.11.
+
+
+**Versión:** 1.11 · **Fecha:** 2026-12-02 · v1.11 registra el criterio técnico para conservar la instantánea de Genes por Diagnóstico presuntivo requerida por D-30; no cambia reglas de dominio. Se conserva v1.10.
+
+**Versión:** 1.10 · **Fecha:** 2026-11-30 · v1.9 agrega a «Criterios técnicos derivados» los de la Patología sospechada del alta de Paciente (fase 06, feature 3); se conserva [v1.8](../historial/app_AGENTS_v1.8_2026-11-28.md). v1.8 agrega a «Criterios técnicos derivados» los del alta de Paciente (fase 06) y el código 409 a CT-O1; no cambia reglas de dominio. [Historial v1.7](../historial/app_AGENTS_v1.7_2026-11-25.md). v1.7 agrega a «Criterios técnicos derivados» la integración real con el Módulo de cupones y el uso de SNOMED en el catálogo del Gerente; no cambia reglas de dominio. [Historial v1.6](../historial/app_AGENTS_v1.6_2026-11-24.md). v1.6 agrega a «Criterios técnicos derivados» los de la bandeja del Administrativo, los Avisos internos y el dictado por voz (fase 12, t-3-12-1/3/4); no cambia reglas de dominio. [Historial v1.5](../historial/app_AGENTS_v1.5_2026-11-21.md). v1.5 agrega a «Criterios técnicos derivados» los criterios de usuarios de la corrección post-review (sesión al autorregistrarse, validación de contraseña y email, normalización de email, email obligatorio en el perfil del Paciente, login que distingue mayúsculas, `detail` de error como texto, teléfono obligatorio en el registro, mensaje único de duplicado, prevalidación de contraseña única en el cliente) y los criterios técnicos de logística de la fase 10; no cambia reglas de dominio. [Historial v1.4](../historial/app_AGENTS_v1.4_2026-11-19.md). v1.4 cambia la regla del `.env` local por instrucción del usuario del 2026-11-19: el agente puede escribir en él credenciales de integración con un script que no muestra los valores. [Historial v1.3](../historial/app_AGENTS_v1.3_2026-11-11.md). v1.3 incorpora la skill `.claude/skills/django-ninja-api/` al flujo de trabajo y calidad (pasos 2–4), agrega la sección «Skills del backend» y registra como criterio técnico el framework de API y la autenticación de la fase 01 (instrucción del usuario del 2026-11-11; el usuario eligió mantener Django Ninja en lugar de Django REST Framework). Integra además los cambios de `development` (API SNOMED archivada, planes en fases y features, skills en `.claude/skills/`). [Historial v1.2](../historial/app_AGENTS_v1.2_2026-11-07.md). v1.2 agrega las guías `modelo_datos.md` e `integraciones.md` y la sección «Criterios técnicos derivados» (Fase 0, plan `plans/00-fase0-conciliacion.md`). [Historial v1.1](../historial/app_AGENTS_v1.1_2026-11-07.md). v1.1 declara la subordinación a `sistema/AGENTS.md`, agrega el flujo de lectura, define el flujo de trabajo y calidad del código (instrucción del usuario del 2026-11-07), remite las convenciones a `sistema/Estructura_Repositorio_Exoma.md` sin duplicarlas y corrige la descripción de API SNOMED. [Historial v1.0](../historial/app_AGENTS_v1.0_2026-11-04.md).
+
+**Versión:** 1.9 · **Fecha:** 2026-12-01 · v1.9 agrega a «Criterios técnicos derivados» los de la Información familiar y el Familiograma (fase 06, features 7 y 8; integración con el Módulo de familiograma) y el contrato en `docs/integraciones/familiograma/`; no cambia reglas de dominio. [Historial v1.8](../historial/app_AGENTS_v1.8_2026-11-28.md). v1.8 agrega a «Criterios técnicos derivados» los del alta de Paciente (fase 06) y el código 409 a CT-O1; no cambia reglas de dominio. [Historial v1.7](../historial/app_AGENTS_v1.7_2026-11-25.md). v1.7 agrega a «Criterios técnicos derivados» la integración real con el Módulo de cupones y el uso de SNOMED en el catálogo del Gerente; no cambia reglas de dominio. [Historial v1.6](../historial/app_AGENTS_v1.6_2026-11-24.md). v1.6 agrega a «Criterios técnicos derivados» los de la bandeja del Administrativo, los Avisos internos y el dictado por voz (fase 12, t-3-12-1/3/4); no cambia reglas de dominio. [Historial v1.5](../historial/app_AGENTS_v1.5_2026-11-21.md). v1.5 agrega a «Criterios técnicos derivados» los criterios de usuarios de la corrección post-review (sesión al autorregistrarse, validación de contraseña y email, normalización de email, email obligatorio en el perfil del Paciente, login que distingue mayúsculas, `detail` de error como texto, teléfono obligatorio en el registro, mensaje único de duplicado, prevalidación de contraseña única en el cliente) y los criterios técnicos de logística de la fase 10; no cambia reglas de dominio. [Historial v1.4](../historial/app_AGENTS_v1.4_2026-11-19.md). v1.4 cambia la regla del `.env` local por instrucción del usuario del 2026-11-19: el agente puede escribir en él credenciales de integración con un script que no muestra los valores. [Historial v1.3](../historial/app_AGENTS_v1.3_2026-11-11.md). v1.3 incorpora la skill `.claude/skills/django-ninja-api/` al flujo de trabajo y calidad (pasos 2–4), agrega la sección «Skills del backend» y registra como criterio técnico el framework de API y la autenticación de la fase 01 (instrucción del usuario del 2026-11-11; el usuario eligió mantener Django Ninja en lugar de Django REST Framework). Integra además los cambios de `development` (API SNOMED archivada, planes en fases y features, skills en `.claude/skills/`). [Historial v1.2](../historial/app_AGENTS_v1.2_2026-11-07.md). v1.2 agrega las guías `modelo_datos.md` e `integraciones.md` y la sección «Criterios técnicos derivados» (Fase 0, plan `plans/00-fase0-conciliacion.md`). [Historial v1.1](../historial/app_AGENTS_v1.1_2026-11-07.md). v1.1 declara la subordinación a `sistema/AGENTS.md`, agrega el flujo de lectura, define el flujo de trabajo y calidad del código (instrucción del usuario del 2026-11-07), remite las convenciones a `sistema/Estructura_Repositorio_Exoma.md` sin duplicarlas y corrige la descripción de API SNOMED. [Historial v1.0](../historial/app_AGENTS_v1.0_2026-11-04.md).
+
+Fuente única de instrucciones **técnicas** del backend del laboratorio de exoma clínico.
+
+## Jerarquía
+**Documento hijo de `sistema/AGENTS.md`** (padre, dominio; ver su §10).
+1. El padre define el *qué* (dominio, requisitos, precedencia de fuentes); este archivo define el *cómo* (stack, convenciones, comandos, revisión). Acá no se reescriben reglas de dominio: se citan por identificador (D-xx, P-xx, CT-xx, N-xx, símbolo LEL, ESC-xx).
+2. Si algo de este archivo contradice al padre, prevalece el padre. No resolverlo en silencio: señalarlo y, si bloquea, pedir definición.
+3. Las decisiones técnicas propias se registran acá como *Criterio técnico derivado*, sin atribuirlas al PO. Un vacío de dominio que aparezca al implementar va como pendiente a `sistema/DECISIONES.md`.
+
+## Cómo correr
+```bash
+cd sistema/app
+poetry install
+cp .env.example .env   # solo la primera vez; completar valores locales
+poetry run python manage.py migrate   # solo contra una base local; ver «Criterios técnicos derivados»
+poetry run python manage.py runserver
+```
+`config/settings.py` carga `.env` con python-dotenv.
+
+**Nota sobre `.env`**: el archivo `.env` local **puede contener secretos reales** (claves, DSN de base de datos, etc.) y **es normal y esperado** que así sea. Lo que **no debe versionarse** es el `.env` con secretos; para eso existe `.gitignore` que lo excluye. El archivo `.env.example` es el que se versiona y debe contener solo placeholders sin valores reales. No mostrar ni transcribir el contenido de archivos `.env` locales. **Instrucción del usuario del 2026-11-19:** el agente puede **escribir** en el `.env` local las credenciales de integración (`INTEGRACION_<API>_*`) mediante un script que las copie de la fuente sin imprimirlas, mostrando solo el nombre de cada variable y si quedó cargada; los valores no se copian a código, tests, planes, commits ni resúmenes. **Instrucción del usuario del 2026-11-25 (solo mientras se desarrolla):** el `.env` se versiona, con las credenciales de los módulos de los grupos. Las credenciales que no deben subirse (Mercado Pago: access token, public key y secreto del webhook) van en `.env.local`, que no se versiona y que `config/settings.py` carga antes que `.env`, con prioridad.
+
+## Cómo testear
+Suite Django con configuración aislada de la base compartida:
+```
+poetry run python manage.py test --settings=config.test_settings
+```
+No inventar comandos de test que no estén verificados en el repositorio.
+
+## Convenciones de código
+La arquitectura, la estructura interna de un módulo, la distribución funcional, la conexión de Django Ninja y los criterios de mantenibilidad están en `sistema/Estructura_Repositorio_Exoma.md` (documento del padre). No se duplican acá; ante una diferencia, rige ese documento.
+
+## Qué no tocar
+- La API SNOMED es externa, desarrollada por nuestro equipo (decisión D-09). Código completo en tag `archivo-api-snomed`. Contrato e instructivo en `sistema/app/docs/integraciones/snomed/`. No modificar ni tomar como referencia de convenciones.
+- `sistema/Documentación de requerimientos/` — documentación de requerimientos, solo leer.
+- `sistema/historial/` — versiones anteriores, solo referencia.
+- `sistema/frontend/` — React + Vite + TypeScript ya inicializado; modificar solo dentro de la feature correspondiente y siguiendo las skills de UI y contrato.
+
+## Flujo de lectura
+Antes de implementar o revisar código del backend:
+1. `sistema/AGENTS.md` — §3 precedencia, §4 evidencia, §5 vocabulario, §7 reglas de dominio.
+2. `sistema/DECISIONES.md` — D/P/CT aplicables a la funcionalidad.
+3. Este archivo.
+4. Guía (`docs/guias/`) o plan (`plans/fases/` o `plans/features/`) que corresponda.
+5. Skill que aplique (`.claude/skills/`, en la raíz del repositorio; para endpoints, schemas y servicios: `.claude/skills/django-ninja-api/SKILL.md`).
+
+El resto de la documentación de requerimientos (índice `sistema/Documentación de requerimientos/Productos de especificación de requerimientos/ESPECIFICACION_VIGENTE.md`, aclaraciones del PO, LEL, escenarios, análisis) se consulta a través del subagente `analista-requerimientos`.
+
+## Flujo de trabajo y calidad
+Instrucción del usuario del 2026-11-07. Aplica a todo cambio de código en `sistema/app/`:
+1. **Análisis.** El agente principal consulta a `analista-requerimientos` por la funcionalidad antes de implementar.
+2. **Plan.** Crear el plan en `plans/fases/` o `plans/features/` con `plans/plantilla-fase.md` o `plans/plantilla-feature.md`, trazado a D-/P-/símbolo LEL/ESC-xx según el análisis, indicando las skills aplicadas.
+3. **Implementación** en `sistema/app/`, siguiendo las skills aplicadas (API: `.claude/skills/django-ninja-api/`). Antes de pedir revisión, completar `.claude/skills/django-ninja-api/recursos/checklist_endpoint.md` para cada endpoint nuevo o modificado.
+4. **Revisión técnica.** Invocar a `revisor-backend` (criterio: `docs/guias/revision.md`, que usa la skill como criterio técnico) con los archivos cambiados y la salida real de tests y build.
+5. **Corrección.** Si el veredicto es NO APROBADO, corrige el agente principal o delega en `corrector-backend` (criterio: `docs/guias/correccion.md`) y vuelve al paso 4 con el número de iteración y el informe anterior, hasta APROBADO.
+6. **Compuerta final.** Con `revisor-backend` en APROBADO, invocar a `revisor-calidad` con los mismos insumos y el último informe de `revisor-backend`. Si no aprueba, se corrige y se repite desde el paso 4.
+7. Marcar el alcance revisado como aprobado; mantener criterios pendientes visibles. Actualizar planes y documentación; sincronizar WBS compartido con evidencia o registrar sincronización pendiente.
+
+Una validación NO VERIFICABLE por falta de análisis de requerimientos se resuelve consultando a `analista-requerimientos` y reenviando la respuesta al revisor.
+
+## Guías técnicas del backend
+Documentación técnica en `sistema/app/docs/guias/`:
+- `docs/guias/revision.md` — criterio de revisión
+- `docs/guias/correccion.md` — criterio de corrección
+- `docs/guias/modelo_datos.md` — modelo de datos v1.3 conciliado con el nivel 0 (insumo para los models)
+- `docs/guias/integraciones.md` — APIs externas, simuladores internos y patrón stub/HTTP
+- `docs/guias/catalogo_clinico.md` — carga inicial de Síntomas Cardinales y Secundarios por Patología (feature 4 de la fase 06): formato del archivo, comando y errores
+
+## Skills del backend
+Instrucciones reutilizables en `.claude/skills/`, en la raíz del repositorio (convención y listado: `docs/guias/skills.md`). Se aplican en la implementación y sirven de criterio técnico en la revisión y la corrección:
+- `.claude/skills/django-ninja-api/` — API con Django Ninja: capas, schemas, controllers, roles y pertenencia, errores, transiciones y concurrencia, endpoints que no se exponen, listados, integraciones y tests. Recursos: `recursos/checklist_endpoint.md` y `recursos/plantilla_modulo.md`.
+
+Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con el padre, con `Estructura_Repositorio_Exoma.md` o con este archivo, prevalecen esos documentos.
+
+## Criterios técnicos derivados
+Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
+- **D-30 — Instantánea y acceso clínico del Paciente (2026-12-02):** `DiagnosticoPresuntivoGen` conserva los Genes obligatorios de cada Diagnóstico presuntivo. Alta Estudio los precarga sin reconsultar Apigen; solo consulta Apigen para nuevas Patologías y Genes adicionales. Los símbolos se guardan como `Gen.nombre` y R14 se sincroniza en `SeAsocia`. `Paciente.id_medico_alta` permite la primera precarga; después, el acceso clínico exige ser el médico del alta o haber solicitado un Estudio del Paciente, sin resolver el alcance general de P-43. La asociación posterior es aditiva, sin retiro (P-21). No ejecutar migraciones contra PostgreSQL compartido sin aviso. Detalle: `plans/features/estudios/plan-patologias-genes-paciente-estudio.md`.
+- **Frontend:** la tecnología (React + Vite) la fija el padre (§2 y `Estructura_Repositorio_Exoma.md`). Para el backend implica una API JSON bajo `/api/` consumida por una SPA separada. El uso de TypeScript está pendiente de confirmar por el equipo.
+- **Integraciones:** cada API externa tiene un cliente HTTP y un stub intercambiables, que se eligen con `INTEGRACION_<API>_MODO`. Las claves solo las usa el backend. Instrucción del usuario del 2026-11-07; el detalle está en `docs/guias/integraciones.md`.
+- **Base de datos:** no se ejecuta `migrate` contra la base PostgreSQL compartida sin aviso del equipo.
+- **Efectos externos en Logística (2026-12-02; precisiones Ministerio y FedEx 2026-12-03):** FedEx y Ministerio se invocan fuera de la transacción local, tras validar los datos. Al persistir se rechequean idempotencia y retiro único. Si el guardado local falla, se registra el identificador externo para revisión; no se presenta el rollback como si el recurso externo no existiera. En FedEx, `fecha_hora_retiro_fedex` se persiste antes de llamar al proveedor como marca técnica de solicitud iniciada: si no hay `id_retiro_fedex` pero sí esa marca, la solicitud queda pendiente de conciliación y no se vuelve a emitir; la UI no vuelve a mostrar el formulario. En Ministerio, el CSV persistido marca una solicitud iniciada: ante falla de registro local con respuesta ya obtenida, se conservan la marca y la respuesta en storage para conciliar sin reenviar; ante timeout, red, 5xx u otra excepción cuyo resultado sea incierto, se conserva la marca y no se reenvía automáticamente. Solo se libera la marca de Ministerio ante una falla que garantice que no hubo emisión (rechazo explícito del proveedor o error de validación local antes de enviar). Los contratos TypeScript de Logística se sincronizan con `logistica/schemas.py`.
+- **Seguimiento Facility del Administrativo (2026-12-03):** `Admin_Envios` muestra cuatro cantidades globales de Estudios, calculadas con el listado administrativo existente filtrado por los valores N-01 de `EstadoEstudio`, con `por_pagina=1` y `count` independiente de la página. Es presentación de solo lectura: no agrega actividades de bandeja, datos clínicos, acciones administrativas ni E13→E14 (P-03).
+- **Framework de API:** Django Ninja (el usuario lo ratificó el 2026-11-11 al descartar Django REST Framework). Las convenciones de uso están en `.claude/skills/django-ninja-api/`.
+- **Autenticación de la API:** sesión de Django + CSRF con `django_auth` de Ninja, y helper `requiere_rol(...)` en `usuarios/services.py`, según `plans/fases/01-base-tecnica.md`. No es requisito del PO. Uso en `.claude/skills/django-ninja-api/SKILL.md` §6.
+- **Usuarios (2026-11-21, corrección post-review):**
+  - El autorregistro del Médico tratante (ESC-01) inicia la sesión al crear la cuenta.
+  - La contraseña se valida con `AUTH_PASSWORD_VALIDATORS` y el formato del email con el validador de Django.
+  - Los emails se guardan en minúsculas, sin espacios al inicio ni al final, y los duplicados se comparan sin distinguir mayúsculas.
+  - El Paciente no puede vaciar su email desde el perfil, porque es el canal de credenciales y Avisos (ESC-03, ESC-05, P-30). Sí puede vaciar el teléfono.
+  - El login se compara distinguiendo mayúsculas (comportamiento por defecto de Django).
+  - Los errores de dominio de `usuarios` devuelven `detail` como texto, para que la SPA muestre el motivo.
+  - En el autorregistro, matrícula, nombre, apellido, teléfono y login no pueden quedar en blanco, tampoco en el backend. ESC-01 registra el teléfono pero no lo califica de obligatorio.
+  - El login o email duplicado devuelve un único mensaje, para no revelar cuál de los dos existe. El rate limiting sigue pendiente.
+  - Todas las pantallas prevalidan la contraseña con `frontend/src/services/password.ts`: 8 caracteres como mínimo y no solo números. El backend aplica la política completa.
+  - Un Paciente sin correo puede guardar solo su teléfono: el email omitido no cambia. No se resuelve el caso abierto «pacientes sin correo» (Análisis §5 zona 24).
+
+  Detalle en `plans/features/usuarios/correccion-postreview-usuarios.md`.
+- **Logística (fase 10, 2026-11-21):**
+  - Varios lotes incompletos: se llena primero el más antiguo. Es criterio provisorio y P-24 sigue abierto.
+  - Comandos de simulación: `cargar_orden_del_dia` (P-26), `consultar_retiros_fedex` (D-24: «retirado» cuando llega la fecha) y `reintentar_autorizaciones_ministerio` (zona 17). No son cron/Celery; la optimización solo se ejecuta con `--optimizar` antes de crear la Orden (v1.17), sin resolver P-26.
+  - Continuidad de FedEx (2026-12-03, CT): `consultar_retiros_fedex` informa errores de integración e inesperados por lote en `stderr` y procesa los restantes; al final eleva `CommandError` si hubo alguno. El detalle de una excepción inesperada queda en el log, no en la salida. `reintentar_autorizaciones_ministerio` informa «Lotes seleccionados para reintento», no autorizaciones exitosas.
+  - Contratos y concurrencia (2026-12-03, CT): `ContratosNinjaTypeScriptTests` compara el OpenAPI real con las interfaces TypeScript (snake_case, Decimal como string y paginación `{items,count}`). Las cuatro pruebas de concurrencia se ejecutaron en PostgreSQL desechable con toda Logística en 53 OK/0 skips; SQLite conserva cuatro skips explícitos. Un reintento con nueva emisión de Ministerio solo se prueba con falla garantizada sin emisión, nunca con timeout.
+  - Mapa y recorridos (2026-12-03, CT; P-11/P-26/P-27 abiertos): `CentroDeExtraccion.lat/lon` son un par opcional validado, nunca derivado de `ubicacion` ni geocodificado. `cargar_orden_del_dia --optimizar` exige coordenadas explícitas de origen/destino y de todas las paradas, invoca el proveedor fuera de la transacción y solo después persiste posiciones; una falla no crea ni modifica la Orden. `optimizacion_simulada` es null si no se aplicó, true con stub y false con HTTP. Los GET no vuelven a optimizar. La identidad se conserva por `Recorre.id` y ocurrencias por coordenada, incluidos duplicados. Leaflet muestra solo puntos conocidos y secuencia esquemática, sin geometría vial, distancia, duración, ETA, GPS ni asociación con FedEx.
+  - El stub de FedEx no guarda estado, así que funciona entre procesos.
+  - La URL de estado de FedEx se acepta solo con https (502 si no) y la UI solo la enlaza en ese caso.
+  - Las etapas del filtro `GET /api/logistica/sample-sets?etapa=` y el resumen por etapa no son estados de dominio.
+  - El frontend envía el retiro con el desplazamiento horario fijo `-03:00` (Argentina, sin horario de verano).
+
+  Detalle en `plans/fases/10-logistica.md`.
+- **Bandeja, Avisos internos y dictado (fase 12, 2026-11-24):**
+  - La bandeja vive en `notificaciones` (`GET /api/notificaciones/bandeja` y `/bandeja/{grupo}`), solo para el Administrativo. Es de solo lectura y no transiciona estados.
+  - Las condiciones de pertenencia a cada grupo (`notificaciones/queries.py::GRUPOS`, p. ej. «Creado sin Presupuesto emitido») no son estados de dominio; los lotes reutilizan `logistica.queries.FILTROS_ETAPA`. El catálogo es el criterio provisorio de P-23 (DECISIONES).
+  - `GET /api/notificaciones/mis-avisos` devuelve solo los Avisos del usuario autenticado, sin estado leído/no leído (P-12).
+  - El dictado por voz es solo del frontend (`hooks/useDictado.ts`, Web Speech API) y no agrega endpoint. El procesamiento del audio por el navegador es P-42.
+
+  Detalle en `plans/features/bandeja-avisos-dictado/plan-bandeja-avisos-dictado.md`.
+- **Cupones y SNOMED en el catálogo (2026-11-25):**
+  - El Módulo de cupones (Grupo 4) es la fuente del estado del cupón; la tabla `Cupon` es su reflejo local. Los IDs que se envían son los internos del core: gerente y médico = `id_usuario`, paciente = `id_paciente`. El contrato permite un solo gerente por grupo.
+  - Los errores de negocio de la API (400, 403 por otro gerente, 404, 409) llegan como errores de dominio con el mensaje de la API; 401, 5xx y timeouts siguen siendo errores de integración. Las escrituras no se reintentan.
+  - El listado ya viene paginado por la API (`limit`/`offset`): no se vuelve a paginar. La sincronización no cambia al gerente dueño y trae médico y paciente.
+  - El cupón asignado al Paciente se sincroniza desde la API al consultarlo; si la API no responde, se muestra lo último sincronizado.
+  - En el pago con cupón, el canje en la API es lo último dentro de la transacción: si falla, el pago local se revierte. El monto por cuota se calcula sobre el importe con descuento.
+  - Padrón de Pacientes (`GET /api/pacientes` y `/{id}`): el Administrativo ve todos; el Médico tratante, solo los Pacientes con al menos un Estudio que él solicitó; el resto de los roles recibe 403, y un Paciente ajeno, 404. La asignación de un cupón al Paciente usa el mismo alcance. Es criterio provisorio: toma D-26 como antecedente, no resuelve el alcance amplio de D-15 y deja sin cubrir al Paciente sin Estudio en el padrón general. Desde D-30 existe `id_medico_alta` solo para autorizar la primera precarga clínica; el alcance general sigue pendiente en P-43.
+  - El buscador SNOMED (`GET /api/sintomas/`) admite al Gerente médico. Al configurar el catálogo, cada SCTID que falta localmente se vuelve a buscar en SNOMED y solo se registra si SNOMED lo confirma; se guardan el término preferido y la publicación de SNOMED (P-33).
+
+  Detalle en `plans/features/integraciones/plan-cupones-y-snomed-reales.md`.
+- **Chatbot de pacientes (2026-11-25):**
+  - `POST /api/chatbot/` (router en `notificaciones`) solo para el Paciente con sesión: ESC-34 no exige sesión y ningún documento da acceso a otros roles ni al Tutor.
+  - Se envía solo el texto del Paciente y el `conversacion_id` (contrato §7.2). La conversación no se guarda en el core (zona 23) y no hay derivación a una persona (zona 29).
+  - 429: un único reintento después de `Retry-After`, con un máximo de 10 s; si se repite, 429 con mensaje propio. 503: el `detail` del servicio tal cual. 401, 5xx y timeout: error de integración genérico.
+  - En el frontend es una burbuja flotante abajo a la derecha, solo para el Paciente (`components/chatbot/ChatbotFlotante.tsx`, montada en el Shell). La ventana no es modal y la conversación se conserva al navegar entre páginas. Un aviso siempre visible indica que es un asistente automático, que no reemplaza al médico y que no hay que escribir datos personales (contrato §7.2 y §7.5).
+
+  Detalle en `plans/features/notificaciones/plan-chatbot-pacientes.md`.
+- **Mercado Pago (2026-11-25):**
+  - Con `MERCADOPAGO_ACCESS_TOKEN` se usa la API real; sin token, un checkout simulado que vuelve a la app como pago aprobado.
+  - La preferencia solo se crea para un Estudio del Paciente en Por pagar o Creado, con Presupuesto y sin Pago previo (V04, ESC-12). Cada preferencia tiene un `external_reference` único («<id_estudio>:<token>», migración `0007`) y se registra la que se pagó, no la más reciente. Se verifica que el monto cobrado coincida.
+  - El retorno (Paciente con sesión) y el webhook aplican las mismas reglas: pertenencia, estado y pago único. Un cobro sobre un Estudio ya pagado o con otro monto no crea Pago y queda en el log para gestión manual, sin devolución automática. El puente público `/retorno` solo redirige.
+  - Webhook: con `MERCADOPAGO_WEBHOOK_SECRET`, la firma (manifiesto `id;request-id;ts`) es obligatoria. El `external_reference` se toma solo de la API de MP.
+  - **Excepción al criterio de cupones:** en el pago con MP el dinero ya se cobró. Por eso, si falla el canje del cupón, el Pago no se revierte; el error queda en el log.
+
+  Detalle en `plans/features/gestion_economica/plan-mercadopago-real.md`.
+- **Pacientes (fase 06, 2026-11-28):**
+  - El alta (`POST /api/pacientes/`, solo Médico tratante) crea Persona, Usuario con rol Paciente y Paciente en una transacción (201). El `login` es el DNI y la contraseña inicial es aleatoria (`debe_cambiar_contrasena=True`); no se devuelve ni se registra en el log.
+  - Si el DNI ya corresponde a un Paciente, el alta lo selecciona sin duplicarlo (200): devuelve solo sus datos de identificación (id, DNI, nombre, apellido) y no modifica ni sus datos ni su cuenta. P-43 y la privacidad (zona 25) siguen abiertas.
+  - Un DNI, correo o login que choca con una persona o cuenta que no es Paciente devuelve 409 con un mensaje único, sin datos del existente.
+  - Los datos obligatorios faltantes devuelven 422 con `detail` en texto (ESC-36), emitido por el servicio.
+  - `tipo_sospecha` sigue como `CharField`; sus valores válidos son «Clínica» y «Familiar».
+  - El rol Paciente debe estar sembrado (`cargar_datos_iniciales`); si falta, el alta devuelve 400 «El rol Paciente no está configurado.».
+
+  Detalle en `plans/features/pacientes/plan-alta-paciente.md`.
+- **Pacientes, Patología sospechada (fase 06, feature 3, 2026-11-30):**
+  - `POST /api/pacientes/patologias-sugeridas/` (Médico tratante) es una vista previa: consulta al CDSS con los Síntomas y no escribe nada. Estados: `una`, `varias`, `sin_coincidencias` y `no_compatible`; `puede_continuar` es verdadero con `una` o `varias` (P-19 provisorio, decisión del usuario del 2026-11-28; P-19 sigue abierto).
+  - El alta (`POST /api/pacientes/`) vuelve a consultar al CDSS y valida las `patologias` elegidas contra lo que el CDSS sugiere: el cliente nunca es el origen (D-10). Una sugerida y ninguna elegida: se autocompleta. Varias y ninguna elegida: 422. Elegida no sugerida o inexistente, «no compatible» o sin coincidencias en el catálogo: 400. CDSS caído: 503, sin alta. Se guarda en `DiagnosticoPresuntivo` en la misma transacción.
+  - Sin Síntomas no se consulta al CDSS (P-01 provisorio) y enviar `patologias` da 422. Con el Paciente existente no se consulta nada.
+  - `Patologia` no tiene código del CDSS: se relaciona por nombre normalizado, con el código como palabra del nombre y el alias `mps1`; ante ambigüedad no se elige ninguna. Las sugeridas fuera del catálogo se descartan (CA-01). No se reenvía el `mensaje` del CDSS ni se expone la estrategia (P-28).
+  - ESC-51 y ESC-52 siguen no ejecutables por el bloqueo de P-19.
+
+  Detalle en `plans/features/pacientes/plan-patologia-sospechada.md`.
+
+  - **Información familiar y Familiograma (fase 06, features 7 y 8, 2026-12-01):**
+  - Contrato del Módulo de familiograma en `docs/integraciones/familiograma/CONTRATO_API.md`, transcripto de la presentación de la cátedra y verificado contra el servicio real. No copia las claves de los grupos.
+  - Del familiar se guardan parentesco (código 1–15 del catálogo del módulo y su etiqueta), nombre, apellido, Síntomas (`Manifiesta`, SCTID de SNOMED) y diagnóstico conocido (`TieneUnDiagnosticoConocidoDe`, Patologías del catálogo). Sexo, edad y fallecido los pide el contrato y no O46: son opcionales. El familiar es una `Persona` sin DNI ni correo.
+  - CT-01 con versiones: `Paciente.version_informacion_familiar` y `Familiograma.version_origen`. Un Familiograma es actual solo si no está desactualizado y salió de la versión vigente; una generación que termina después de otro cambio se guarda desactualizada (D-11). Se conserva el historial.
+  - P-20 y P-34 con los criterios provisorios del usuario: se regenera al guardar (en el alta y en `PUT /api/pacientes/{id}/informacion-familiar`) y se guarda el SVG en `archivo_pdf`, sin renombrar el campo (CT-03).
+  - La llamada al módulo va fuera de la transacción. Si falla, el alta o el guardado no fallan (en el alta lo respalda la restricción de ESC-36; en la edición es CT, porque ningún escenario cubre el módulo caído): la respuesta informa `no_generado` y el motivo. El 422 del módulo (vínculos no deducibles) se muestra al Médico con el texto de `detalles`.
+  - No se envía `opciones.reglaSospecha` (V01 es del core, D-23). Diagnósticos con código `PAT-<id>`, sin mapa de equivalencia con el catálogo provisorio del módulo (P-33).
+  - Acceso: solo el Médico tratante, con el alcance provisorio de P-43. El alta devuelve el SVG del Familiograma inicial en base64, porque ese Médico todavía no ve al Paciente sin Estudio. El SVG se descarga por `GET /api/pacientes/{id}/familiograma` con `nosniff` y CSP restrictiva, y la SPA lo muestra solo con `<img>`.
+
+  Detalle en `plans/features/pacientes/plan-familiograma.md`.
+  
+- **Pacientes, catálogo clínico inicial (fase 06, feature 4, 2026-12-02):**
+  - El comando `cargar_catalogo_clinico <archivo.json>` (`estudios/management/commands/`, lógica en `estudios/catalogo_clinico.py`) carga los Síntomas (SCTID de SNOMED, P-33) y su tipo, Cardinal o Secundario, de cada Patología ya sembrada (`se_caracteriza`). Es el insumo de V01 (D-23). Los datos los aporta el equipo médico en un archivo: el código, los tests y la documentación no traen ningún Síntoma, SCTID ni clasificación reales. La plantilla de formato solo tiene marcadores y el comando la rechaza sin completar.
+  - **A lo sumo un Síntoma Cardinal por Patología** (decisión del usuario del 2026-12-02: el ajuste 19 prevalece sobre la estrategia de varios cardinales del CDSS, P-28, que sigue abierto). Dos o más en una Patología: se rechaza el archivo entero (422). Cero: se carga con una advertencia, porque `validar_catalogo_clinico` exige exactamente uno.
+  - Es idempotente y no pisa lo configurado: una Patología con un catálogo distinto (p. ej. el del Gerente médico) es un conflicto (409) y no se modifica ninguna de la corrida; `--reemplazar` lo sustituye de forma explícita. Un Síntoma ya existente nunca se modifica.
+  - Por defecto confirma en SNOMED los SCTID que faltan localmente y guarda lo que SNOMED devuelve (reutiliza `_registrar_sintomas_snomed`, igual que el catálogo del Gerente). `--sin-confirmar-snomed` es solo para desarrollo sin red y se aparta de P-33. `--dry-run` valida y compara sin consultar ni escribir.
+  - Todo o nada: la llamada a SNOMED va fuera de la transacción; las relaciones se escriben en una sola transacción. No registra Genes (vienen de Apigen en el alta del Paciente, D-30) ni evalúa V01 (feature 5). Un test de contrato comprueba que las Patologías sembradas (D-01) coincidan con los mapeos por nombre del CDSS y de Apigen.
+
+  Detalle en `plans/features/pacientes/plan-catalogo-clinico.md` y `docs/guias/catalogo_clinico.md`.
+
+- **Pendientes técnicos:**
+  - Protección contra intentos repetidos de **login** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.
+  - Protección contra intentos repetidos de **cambiar-contraseña** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.
+
+- **Manejo de errores HTTP (CT-O1):** `ErrorDeDominio` en `config/errores.py` usa `status_code = 400` para reglas de negocio (regla de dominio violada: cupón vencido, paciente duplicado en grupo, etc.). Django Ninja devuelve `422 Unprocessable Entity` automáticamente para errores de validación de entrada/Pydantic (schemas con tipos inválidos, campos requeridos faltantes). Esta distinción es intencional y consistente en todo el backend: 
+  - `400 Bad Request` → regla de dominio violada (`ErrorDeDominio`, mensaje semántico legible).
+  - `422 Unprocessable Entity` → entrada estructuralmente inválida (Ninja/Pydantic, `DatosInvalidos`).
+  - `403 Forbidden` → permiso denegado (`PermisoDenegado`).
+  - `404 Not Found` → recurso no encontrado (`RecursoNoEncontrado`).
+  - `409 Conflict` → el recurso choca con otro (`ConflictoDeDominio`), o transición de estado inválida (`TransicionInvalida`). El mensaje no incluye datos del recurso existente.
+  - `503 Service Unavailable` / `502 Bad Gateway` → integración externa no disponible/rechazada.
+  La decisión se tomó para mantener mensajes semánticos en 400 y dejar 422 para validación estructural automática. No usar 422 para reglas de dominio.
+
+## Sincronización de agentes
+Si se modifica un subagente, se actualizan ambas copias en el mismo cambio, con el mismo cuerpo (solo el encabezado YAML difiere según la herramienta):
+- `.claude/agents/` en raíz del repositorio
+- `.opencode/agents/` en raíz del repositorio
+
+Las rutas en los agentes usan rutas relativas a la raíz del repositorio, como los agentes existentes.
+
+## Dónde está cada cosa
+- Plan global: plans/plan-global-implementacion.md → índice de fases, objetivo, estado y link.
+- Fases: plans/fases/NN-<nombre>.md → explicación completa de la fase, alcance y criterios de terminado.
+- Features: plans/features/<modulo>.md → plan de implementación de una feature, indica Fase: NN a la que pertenece.
+- Plantillas: plans/plantilla-fase.md y plans/plantilla-feature.md.
+La fase define alcance y criterios de terminado; la feature define la implementación y enlaza a su fase. No repetir contenido.
+Lectura: plan global → fase correspondiente → feature que corresponda.
+
+
+## Actualización técnica 2026-11-15
+
+Antes de implementar una integración leer `docs/guias/integraciones.md`, `docs/guias/conciliacion_genlab.md` y las secciones aplicables de `explicaciones-APIs/Documentacion_integrada_APIs_GenLab.md`. El dominio prevalece; contratos disponibles no autorizan nuevos flujos.
+
+Fase 02: Auditable en config/models.py; roles centralizados; estados por entidad; historial de Estudio, Muestra y dimensiones de SampleSet (ampliación CT del 2026-11-15 por pedido de completar fase02). Primitivas con prefijo _ son internas, sin endpoint y llamadas por servicios de operación que validan actor/evento. Matriz: docs/guias/matriz_modelos_fase02.md. No aplicar migraciones ni semillas a PostgreSQL compartido.
+
+Fase02 completada estructuralmente: O26 en RegistroFinanciero; fuente única protegida, sin importes de cobertura inferidos. Historial por entidad y condiciones derivadas documentados en modelo_datos.md actualización2026-11-15. Mutaciones mediante primitivas de dominio; no usar update/bulk_update/delete de QuerySet para eludir invariantes de historia/finanzas.
+
+Fase 03 (2026-11-17, CT): adaptadores en `integraciones/` con `obtener_cliente("<api>")`; errores de integración 503/502 con mensaje genérico (`config/errores.py`); stubs y simuladores marcan `simulado=True`; `INTEGRACION_<API>_TIMEOUT` opcional; SNOMED admite `SNOMED_API_KEY`. Proxy `GET /api/sintomas/` solo para el Médico tratante (ampliado al Gerente médico en v1.7, P-33). Detalle en `docs/guias/integraciones.md` §5 y `plans/fases/03-integraciones.md`.
+
+Fase 11 (2026-11-17, CT): archivos de salud (datos crudos, informes PDF) en `MEDIA_ROOT` (`DJANGO_MEDIA_ROOT` opcional), sin rutas públicas de media: se descargan por endpoints con control de acceso (D-26). PDF con `config/pdf.py` (sin dependencias). Recepción de datos crudos solo por el comando de simulación `simular_entrega_facility` (P-03). Detalle en `plans/fases/11-resultados.md`.
+
+Fase 09 (2026-11-18, CT): feriados para turnos en `settings.FERIADOS` (variable `DJANGO_FERIADOS`; no es fuente oficial) y `validar_bloque_turno` movido a `extracciones/calendario.py`; último bloque 17:45. Comandos de simulación `simular_aviso_bot` (P-02/P-16; crea la Muestra al recibir el aviso) y `registrar_inasistencias` (P-10; contador por Estudio, sin reinicio). Vista de avisos del Administrativo como CT (P-23). Aviso por correo compartido en `notificaciones.services.avisar`. D-28 habilita la reserva directa a Turno sacado. Detalle en `plans/fases/09-extracciones.md`.

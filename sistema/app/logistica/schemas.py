@@ -35,6 +35,28 @@ class OrdenDelDiaOut(Schema):
     optimizacion_simulada: bool | None = None
 
 
+class ParadaHistorialOut(Schema):
+    posicion: int
+    centro: str
+
+    @staticmethod
+    def resolve_centro(obj):
+        return obj.id_centro_de_extraccion.ubicacion
+
+
+class RecorridoHistorialOut(Schema):
+    """CT (P-54): Orden del día anterior. Las Muestras se atribuyen por fecha de recogida, no por la Orden."""
+    id_orden: int
+    fecha: date
+    paradas: list[ParadaHistorialOut]
+    muestras_recogidas: int
+    muestras_con_llegada: int
+
+    @staticmethod
+    def resolve_paradas(obj):
+        return list(obj.recorre_set.all())
+
+
 class RecogidaIn(Schema):
     id_centro: int
     muestras: list[int] = Field(..., min_length=1, max_length=200)

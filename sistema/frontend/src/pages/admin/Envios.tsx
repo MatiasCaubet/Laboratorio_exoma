@@ -7,8 +7,8 @@ import type { EtapaLote, ResumenSampleSets, SampleSetLote } from '@/types';
 
 const EN_VIAJE = 'En viaje a la Facility de secuenciación';
 const SITUACIONES_FACILITY = [
-  { estado: EN_VIAJE, detalle: 'Al registrarse el retiro', variante: 'bd' },
-  { estado: 'Siendo procesado en la Facility de secuenciación', detalle: 'P-03 · Señal pendiente', variante: 'pend' },
+  { estado: EN_VIAJE, detalle: 'Cuando FedEx informa el retiro', variante: 'bd' },
+  { estado: 'Siendo procesado en la Facility de secuenciación', detalle: 'Sin actualización automática por el momento', variante: 'pend' },
   { estado: 'Datos crudos recibidos desde la Facility de secuenciación', detalle: 'Fuente: Facility de secuenciación', variante: 'src' },
   { estado: 'En análisis de un bioinformático', detalle: 'Al tomarlo un bioinformático', variante: 'bd' },
 ] as const;
@@ -129,7 +129,7 @@ export function Envios() {
         <div style={{ padding: '16px 20px' }}>
           <SectionHeader
             title="Sample sets para envío"
-            subtitle="P-23 · Intervención administrativa pendiente. Zona 17 · Fallos externos sin acción manual."
+            subtitle="La autorización del Ministerio se gestiona automáticamente; esta pantalla no tiene acciones sobre ella."
           />
         </div>
         {cargando ? <Skeleton etiqueta="Cargando" /> : (

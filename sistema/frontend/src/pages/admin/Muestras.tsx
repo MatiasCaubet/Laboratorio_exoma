@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, Paginador, SectionHeader, StatePill, Table, Skeleton, Tag } from '@/components/ui';
+import { Alert, Button, Card, Paginador, SectionHeader, StatePill, Table, Skeleton } from '@/components/ui';
 import { extraccionesService } from '@/services/extracciones';
 import { TAMANIO_PAGINA } from '@/services/resultados';
 import { codigoLote, codigoMuestra, formatearFechaHora, logisticaService } from '@/services/logistica';
@@ -221,11 +221,10 @@ export function Muestras() {
               <option value="en_viaje">En viaje</option>
             </select>
           </div>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
-            <Tag variant="pend">P-02</Tag> Quién registra el volumen: pendiente.
-            <Tag variant="pend">P-24</Tag> Orden entre lotes incompletos: pendiente (CT: primero el más antiguo).
-            <Tag variant="pend">P-37</Tag> Muestra insuficiente: no entra en lote (CT provisorio).
-            <Tag variant="pend">P-17</Tag> Quién comunica Muestra inutilizable: pendiente.
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
+            {/* CT provisorios de P-24 y P-37 (DECISIONES.md): si cambian, actualizar este texto. */}
+            <span>Los lotes se arman automáticamente al registrarse la llegada de las muestras. Si hay varios lotes incompletos, se completa primero el más antiguo.</span>
+            <span>Las muestras con menos de 2 ml (Muestra insuficiente) requieren una nueva extracción y no se incorporan a un lote.</span>
           </div>
         </div>
         {!cargando && (

@@ -61,9 +61,9 @@ export function MapaRecorrido({ paradas, optimizacionSimulada }: MapaRecorridoPr
   if (puntos.length === 0) {
     return (
       <Card>
-        <SectionHeader title="Mapa de paradas" subtitle="Solo lectura · Orden persistido" />
+        <SectionHeader title="Mapa de paradas" subtitle="El orden de las paradas está fijado y no puede modificarse." />
         <EmptyState titulo="No hay coordenadas para dibujar el mapa">
-          Las paradas y su orden se muestran en la lista. P-27: mantenimiento de coordenadas pendiente.
+          Las paradas sin ubicación cargada no aparecen en el mapa; el orden completo está en la lista.
         </EmptyState>
       </Card>
     );
@@ -71,18 +71,16 @@ export function MapaRecorrido({ paradas, optimizacionSimulada }: MapaRecorridoPr
 
   return (
     <Card>
-      <SectionHeader title="Mapa de paradas" subtitle="Solo lectura · Orden persistido" />
+      <SectionHeader title="Mapa de paradas" subtitle="El orden de las paradas está fijado y no puede modificarse." />
       <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap', marginBottom: 'var(--space-md)' }}>
-        <Tag variant="pend">P-11 · Mapa deseable</Tag>
-        <Tag variant="pend">P-27 · Coordenadas por mantener</Tag>
-        {optimizacionSimulada === null && <Tag variant="muted">P-26 · Orden cargada manualmente</Tag>}
-        {optimizacionSimulada === true && <Tag variant="api">Optimización previa simulada</Tag>}
-        {optimizacionSimulada === false && <Tag variant="api">Orden devuelta por el servicio</Tag>}
+        {optimizacionSimulada === null && <Tag variant="muted">Orden de paradas sin optimización automática</Tag>}
+        {optimizacionSimulada === true && <Tag variant="api">Orden de paradas optimizado (simulación)</Tag>}
+        {optimizacionSimulada === false && <Tag variant="api">Orden de paradas optimizado por el servicio de recorridos</Tag>}
       </div>
       <div
         ref={contenedor}
         role="region"
-        aria-label="Mapa interactivo de paradas en el orden persistido"
+        aria-label="Mapa interactivo de las paradas en su orden"
         style={{ height: '320px', width: '100%', borderRadius: 'var(--radius-md)', zIndex: 0 }}
       />
       {errorTiles && (
@@ -91,7 +89,7 @@ export function MapaRecorrido({ paradas, optimizacionSimulada }: MapaRecorridoPr
         </Alert>
       )}
       <p className="text-muted" style={{ marginBottom: 0 }}>
-        La línea conecta paradas en orden; no representa calles, distancia, duración ni posición actual.
+        La línea une las paradas en orden; no representa el camino por calles.
       </p>
       {faltantes > 0 && (
         <p className="text-muted" style={{ marginBottom: 0 }}>
