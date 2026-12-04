@@ -29,6 +29,7 @@ from .services import (
     listar_cupones_gerente,
     listar_cupones_medico,
     crear_solicitud,
+    desistir_solicitud,
     obtener_o_crear_obra_social_local,
 )
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
@@ -1970,3 +1971,242 @@ class SolicitudEndpointTests(TestCase):
         })
         self.assertEqual(resp.status_code, 409, resp.content)
         self.assertEqual(Solicitud.objects.count(), 1)
+
+
+class SolicitudDesistirServicioTests(TestCase):
+    """Commit 5: servicio desistir_solicitud (cierre local, sin llamada externa)."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.paciente = usuario(f'paciente-des-{sufijo}', PACIENTE)
+        self.otro_paciente = usuario(f'paciente-otro-des-{sufijo}', PACIENTE)
+        self.medico = usuario(f'medico-des-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        self.estudio_otro = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.otro_paciente)
+        self.estudio_otro.id_paciente.id_persona_id = self.otro_paciente.id_persona_id
+        self.estudio_otro.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+
+    def _crear_solicitud(self, estudio=None, estado=SolicitudEstado.PENDIENTE):
+        solicitud = crear_solicitud(
+            self.paciente,
+            (estudio or self.estudio).id_estudio,
+            self.ID_EXTERNO_OS,
+            '12345678',
+        )
+        if estado != SolicitudEstado.PENDIENTE:
+            solicitud.estado = estado
+            solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+        return solicitud
+
+    def test_desistir_desde_pendiente(self):
+        """Solicitud pendiente -> desistida localmente, sin llamada externa."""
+        solicitud = self._crear_solicitud()
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            resultado = desistir_solicitud(self.paciente, solicitud.id_solicitud)
+            self.assertEqual(mock_obtener.call_count, 0)
+        self.assertEqual(resultado.estado, SolicitudEstado.DESISTIDA)
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.estado, SolicitudEstado.DESISTIDA)
+
+    def test_desistir_desde_en_reclamo(self):
+        """Solicitud en_reclamo -> desistida localmente (cierre local, D-33)."""
+        solicitud = self._crear_solicitud(estado=SolicitudEstado.EN_RECLAMO)
+        resultado = desistir_solicitud(self.paciente, solicitud.id_solicitud)
+        self.assertEqual(resultado.estado, SolicitudEstado.DESISTIDA)
+
+    def test_desistir_desde_autorizada_409(self):
+        """Solicitud autorizada: no se puede desistir (409)."""
+        solicitud = self._crear_solicitud(estado=SolicitudEstado.AUTORIZADA)
+        with self.assertRaises(ConflictoDeDominio):
+            desistir_solicitud(self.paciente, solicitud.id_solicitud)
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.estado, SolicitudEstado.AUTORIZADA)
+
+    def test_desistir_desde_rechazada_409(self):
+        """Solicitud rechazada: no se puede desistir (409)."""
+        solicitud = self._crear_solicitud(estado=SolicitudEstado.RECHAZADA)
+        with self.assertRaises(ConflictoDeDominio):
+            desistir_solicitud(self.paciente, solicitud.id_solicitud)
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.estado, SolicitudEstado.RECHAZADA)
+
+    def test_desistir_desde_ya_desistida_409(self):
+        """Solicitud ya desistida: no se puede desistir de nuevo (409)."""
+        solicitud = self._crear_solicitud(estado=SolicitudEstado.DESISTIDA)
+        with self.assertRaises(ConflictoDeDominio):
+            desistir_solicitud(self.paciente, solicitud.id_solicitud)
+
+    def test_desistir_solicitud_de_otro_paciente_403(self):
+        """Paciente ajeno a la solicitud: PermisoDenegado."""
+        solicitud = self._crear_solicitud()
+        with self.assertRaises(PermisoDenegado):
+            desistir_solicitud(self.otro_paciente, solicitud.id_solicitud)
+
+    def test_desistir_rol_equivocado_403(self):
+        """MEDICO_TRATANTE no puede desistir: PermisoDenegado."""
+        solicitud = self._crear_solicitud()
+        with self.assertRaises(PermisoDenegado):
+            desistir_solicitud(self.medico, solicitud.id_solicitud)
+
+    def test_desistir_solicitud_inexistente_404(self):
+        """Solicitud inexistente: RecursoNoEncontrado."""
+        with self.assertRaises(RecursoNoEncontrado):
+            desistir_solicitud(self.paciente, 999999)
+
+    def test_adaptador_no_se_invoca_call_count_cero(self):
+        """El desistimiento no llama al adaptador (mock call_count == 0)."""
+        solicitud = self._crear_solicitud()
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            desistir_solicitud(self.paciente, solicitud.id_solicitud)
+            self.assertEqual(mock_obtener.call_count, 0)
+
+    def test_despues_de_desistir_se_puede_crear_nueva_solicitud(self):
+        """P-56: tras desistir, el Paciente puede crear una nueva solicitud
+        para el mismo Estudio; la restricción única de la base no lo impide."""
+        solicitud = self._crear_solicitud()
+        desistir_solicitud(self.paciente, solicitud.id_solicitud)
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.estado, SolicitudEstado.DESISTIDA)
+        nueva = crear_solicitud(
+            self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '87654321')
+        self.assertEqual(nueva.estado, SolicitudEstado.PENDIENTE)
+        self.assertEqual(
+            Solicitud.objects.filter(referencia_externa=self.estudio).count(), 2)
+
+
+class SolicitudDesistirEndpointTests(TestCase):
+    """Commit 5: tests del endpoint POST /solicitudes/{id}/desistir."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.paciente = usuario(f'paciente-dep-{sufijo}', PACIENTE)
+        self.medico = usuario(f'medico-dep-{sufijo}', MEDICO_TRATANTE)
+        self.admin = usuario(f'admin-dep-{sufijo}', ADMINISTRATIVO)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+
+    def _post(self, cliente, id_solicitud):
+        return cliente.post(
+            f'/api/gestion-economica/solicitudes/{id_solicitud}/desistir',
+            content_type='application/json')
+
+    def _crear_solicitud_via_endpoint(self, cliente):
+        resp = cliente.post(
+            '/api/gestion-economica/solicitudes',
+            data={
+                'id_estudio': self.estudio.id_estudio,
+                'id_obra_social': self.ID_EXTERNO_OS,
+                'numero_afiliado': '12345678',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        return resp.json()['id_solicitud']
+
+    def test_desistir_desde_pendiente_200_sin_urls(self):
+        """Desistir desde pendiente: 200, respuesta SIN url_autorizar ni url_rechazar."""
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        id_solicitud = self._crear_solicitud_via_endpoint(cliente)
+        resp = self._post(cliente, id_solicitud)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['estado'], 'desistida')
+        self.assertNotIn('url_autorizar', cuerpo)
+        self.assertNotIn('url_rechazar', cuerpo)
+        self.assertEqual(Solicitud.objects.get(pk=id_solicitud).estado, 'desistida')
+
+    def test_desistir_desde_en_reclamo_200(self):
+        """Desistir desde en_reclamo: 200."""
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        id_solicitud = self._crear_solicitud_via_endpoint(cliente)
+        solicitud = Solicitud.objects.get(pk=id_solicitud)
+        solicitud.estado = SolicitudEstado.EN_RECLAMO
+        solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+        resp = self._post(cliente, id_solicitud)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()['estado'], 'desistida')
+
+    def test_desistir_rol_equivocado_403(self):
+        """MEDICO_TRATANTE no puede desistir: 403."""
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        id_solicitud = self._crear_solicitud_via_endpoint(cliente)
+        # Ahora el medico intenta desistir la solicitud del paciente
+        cliente_medico = Client()
+        cliente_medico.force_login(self.medico)
+        resp = self._post(cliente_medico, id_solicitud)
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def test_desistir_solicitud_de_otro_paciente_403(self):
+        """Paciente ajeno: 403."""
+        otro_paciente = usuario(f'paciente-otro-dep-{uuid4().hex[:8]}', PACIENTE)
+        estudio_otro = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=otro_paciente)
+        estudio_otro.id_paciente.id_persona_id = otro_paciente.id_persona_id
+        estudio_otro.id_paciente.save()
+        solicitud = crear_solicitud(
+            otro_paciente, estudio_otro.id_estudio, self.ID_EXTERNO_OS, '12345678')
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        resp = self._post(cliente, solicitud.id_solicitud)
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def test_desistir_solicitud_inexistente_404(self):
+        """Solicitud inexistente: 404."""
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        resp = self._post(cliente, 999999)
+        self.assertEqual(resp.status_code, 404, resp.content)
+
+    def test_desistir_desde_autorizada_409(self):
+        """Desistir desde autorizada: 409."""
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        id_solicitud = self._crear_solicitud_via_endpoint(cliente)
+        solicitud = Solicitud.objects.get(pk=id_solicitud)
+        solicitud.estado = SolicitudEstado.AUTORIZADA
+        solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+        resp = self._post(cliente, id_solicitud)
+        self.assertEqual(resp.status_code, 409, resp.content)
+
+    def test_desistir_desde_rechazada_409(self):
+        """Desistir desde rechazada: 409."""
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        id_solicitud = self._crear_solicitud_via_endpoint(cliente)
+        solicitud = Solicitud.objects.get(pk=id_solicitud)
+        solicitud.estado = SolicitudEstado.RECHAZADA
+        solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+        resp = self._post(cliente, id_solicitud)
+        self.assertEqual(resp.status_code, 409, resp.content)
+
+    def test_respuesta_no_contiene_urls_de_simulacion(self):
+        """La respuesta de desistir no expone url_autorizar ni url_rechazar."""
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        id_solicitud = self._crear_solicitud_via_endpoint(cliente)
+        resp = self._post(cliente, id_solicitud)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        for campo in ('url_autorizar', 'url_rechazar'):
+            self.assertNotIn(campo, cuerpo, f"{campo} no debe estar en SolicitudOutPaciente")

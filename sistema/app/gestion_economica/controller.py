@@ -154,6 +154,28 @@ def crear_solicitud_endpoint(request: HttpRequest, payload: schemas.CrearSolicit
     }
 
 
+@router.post("/solicitudes/{id_solicitud}/desistir", response=schemas.SolicitudOutPaciente)
+def desistir_solicitud_endpoint(request: HttpRequest, id_solicitud: int):
+    """PACIENTE desiste de una solicitud (cierre local, D-33).
+
+    Devuelve SolicitudOutPaciente (sin url_autorizar ni url_rechazar).
+    Errores: 403 rol, 404 inexistente, 403 no pertenece, 409 estado no desistible.
+    """
+    solicitud = services.desistir_solicitud(request.user, id_solicitud)
+    return {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+
+
 @router.post("/autorizaciones", response=schemas.AutorizacionOut)
 def registrar_decision_autorizacion(request: HttpRequest, payload: schemas.AutorizacionIn):
     """Registra la decisión de obra social (Autorizada/Rechazada). Solo ADMINISTRATIVO."""

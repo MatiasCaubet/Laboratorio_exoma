@@ -1179,3 +1179,53 @@ def crear_solicitud(actor, id_estudio: int, id_obra_social: str,
     # Autorizada). Pendiente de implementar en Feature 8.
 
     return solicitud
+
+
+def desistir_solicitud(actor, id_solicitud: int) -> Solicitud:
+    """PACIENTE desiste de una solicitud (cierre local, sin llamada externa; D-33).
+
+    Criterio PROVISORIO (P-56 pendiente del PO): se puede desistir si el estado
+    es pendiente o en_reclamo. Autorizada, rechazada o desistida:
+    ConflictoDeDominio (409) con mensaje claro. No toca el Estudio ni invoca
+    el adaptador (la API no tiene "cancelar"; el cierre es solo local).
+    """
+    requiere_rol(actor, PACIENTE)
+
+    with transaction.atomic():
+        try:
+            solicitud = (
+                Solicitud.objects.select_for_update()
+                .select_related("referencia_externa")
+                .get(pk=id_solicitud)
+            )
+        except Solicitud.DoesNotExist as exc:
+            raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
+
+        # La solicitud debe ser de un Estudio del Paciente autenticado
+        # (mismo error que usa crear_solicitud).
+        try:
+            paciente = Paciente.objects.get(id_usuario=actor)
+        except Paciente.DoesNotExist as exc:
+            raise PermisoDenegado("Usuario sin perfil de paciente asociado.") from exc
+
+        if solicitud.referencia_externa_id is None or \
+                solicitud.referencia_externa.id_paciente_id != paciente.id_paciente:
+            raise PermisoDenegado("La solicitud no pertenece a este paciente.")
+
+        # Criterio PROVISORIO de estados desistibles (P-56 pendiente del PO).
+        # En en_reclamo la demanda sigue viva en la API (no tiene "cancelar");
+        # el cierre es solo local.
+        if solicitud.estado not in [SolicitudEstado.PENDIENTE, SolicitudEstado.EN_RECLAMO]:
+            raise ConflictoDeDominio(
+                f"No se puede desistir: la solicitud está '{solicitud.estado}'. "
+                "Solo se puede desistir cuando está pendiente o en reclamo."
+            )
+
+        solicitud.estado = SolicitudEstado.DESISTIDA
+        solicitud.save(update_fields=["estado", "fecha_actualizacion"])
+
+    # TODO (D-32, Feature 8): tras el desistimiento se habilita el pago del
+    # estudio (la exclusividad Pago/Autorizada se valida en Feature 8).
+    # No se implementa en este commit.
+
+    return solicitud
