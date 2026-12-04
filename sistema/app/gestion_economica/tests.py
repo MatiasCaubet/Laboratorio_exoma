@@ -1,9 +1,14 @@
+from uuid import uuid4
+
 from django.test import TestCase
 from django.db import IntegrityError, transaction
 from decimal import Decimal
 from config.factories import estudio, usuario
-from config.errores import ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado
-from .models import Pago, ObraSocial, Autorizacion, RegistroFinanciero, Presupuesto, Cupon
+from config.errores import (ConflictoDeDominio, ErrorDeDominio,
+                            IntegracionNoDisponible, RecursoNoEncontrado,
+                            PermisoDenegado)
+from .models import (Pago, ObraSocial, Autorizacion, RegistroFinanciero,
+                     Presupuesto, Cupon, Solicitud, SolicitudEstado)
 from .integridad import _registrar_pago, _registrar_cobertura
 from .services import (
     emitir_presupuesto,
@@ -23,9 +28,14 @@ from .services import (
     obtener_cupon_asignado_paciente,
     listar_cupones_gerente,
     listar_cupones_medico,
+    crear_solicitud,
 )
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
+from integraciones import obtener_cliente
+from integraciones.obras_sociales import stub as obras_sociales_stub
+from integraciones.obras_sociales.protocolo import SolicitudExterna
+from unittest.mock import patch, MagicMock
 
 
 class RegistroFinancieroTests(TestCase):
@@ -1615,3 +1625,170 @@ class SolicitudModeloYSchemasTests(TestCase):
         self.assertEqual(out.estado, 'pendiente')
         self.assertIsNone(out.porcentaje_cobertura)
         self.assertIsNone(out.motivo_rechazo)
+
+
+class SolicitudServicioTests(TestCase):
+    """Commit 4: servicio crear_solicitud con adaptador stub."""
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.paciente = usuario(f'paciente-os-{sufijo}', PACIENTE)
+        self.otro_paciente = usuario(f'paciente-otro-{sufijo}', PACIENTE)
+        self.medico = usuario(f'medico-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente)
+        self.estudio_otro = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.otro_paciente)
+        # Paciente.id_persona se hereda del Usuario (misma Persona)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        self.estudio_otro.id_paciente.id_persona_id = self.otro_paciente.id_persona_id
+        self.estudio_otro.id_paciente.save()
+        self.obra_social = ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'))
+
+    def _llamar_servicio(self, id_estudio=None, id_obra_social=None,
+                         numero_afiliado='12345678'):
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.crear_solicitud.return_value = SolicitudExterna(
+                id='ext-123',
+                estado='pendiente',
+                urls_simulacion={
+                    'autorizar': 'http://x/autorizar',
+                    'rechazar': 'http://x/rechazar',
+                },
+                paciente_nombre='Ana Pérez',
+                fecha='2026-11-02',
+                referencia_externa='estudio-123',
+                obra_social={'id': 'sim-os-001', 'nombre': 'OSDE'},
+            )
+            mock_obtener.return_value = mock_cliente
+            return crear_solicitud(
+                self.paciente,
+                id_estudio or self.estudio.id_estudio,
+                id_obra_social or self.obra_social.id_obra_social,
+                numero_afiliado,
+            )
+
+    def test_crear_solicitud_exitoso(self):
+        solicitud = self._llamar_servicio()
+        self.assertEqual(solicitud.estado, SolicitudEstado.PENDIENTE)
+        self.assertEqual(solicitud.numero_afiliado, '12345678')
+        self.assertEqual(solicitud.id_obra_social_id, self.obra_social.id_obra_social)
+        self.assertEqual(solicitud.referencia_externa_id, self.estudio.id_estudio)
+        self.assertIsNotNone(solicitud.id_solicitud_externa)
+        self.assertIsNotNone(solicitud.url_autorizar)
+        self.assertIsNotNone(solicitud.url_rechazar)
+        # URLs distintas (token != id de solicitud, GenLab §10.5)
+        self.assertNotIn(solicitud.id_solicitud_externa, solicitud.url_autorizar)
+
+    def test_crear_solicitud_estudio_de_otro_paciente_403(self):
+        with self.assertRaises(PermisoDenegado):
+            crear_solicitud(
+                self.paciente,
+                self.estudio_otro.id_estudio,
+                self.obra_social.id_obra_social,
+                '12345678',
+            )
+        self.assertEqual(Solicitud.objects.count(), 0)
+
+    def test_crear_solicitud_obra_social_inexistente(self):
+        with self.assertRaises(ErrorDeDominio):
+            self._llamar_servicio(id_obra_social=999999)
+        self.assertEqual(Solicitud.objects.count(), 0)
+
+    def test_crear_solicitud_numero_afiliado_vacio(self):
+        for valor in ('', '   ', None):
+            with self.subTest(valor=valor):
+                with self.assertRaises(ErrorDeDominio):
+                    crear_solicitud(
+                        self.paciente,
+                        self.estudio.id_estudio,
+                        self.obra_social.id_obra_social,
+                        valor,
+                    )
+        self.assertEqual(Solicitud.objects.count(), 0)
+
+    def test_crear_solicitud_segunda_activa_rechazada_409(self):
+        self._llamar_servicio()
+        self.assertEqual(Solicitud.objects.count(), 1)
+        with self.assertRaises(ConflictoDeDominio):
+            self._llamar_servicio()
+        self.assertEqual(Solicitud.objects.count(), 1)
+
+    def test_restriccion_unica_base_insert_duplicado_integrityerror(self):
+        """Insert directo duplicado (mismo estudio, estado pendiente) lanza IntegrityError."""
+        self._llamar_servicio()
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Solicitud.objects.create(
+                    referencia_externa=self.estudio,
+                    id_obra_social=self.obra_social,
+                    numero_afiliado='87654321',
+                    estado='pendiente',
+                )
+
+    def test_nueva_solicitud_permitida_cuando_anterior_desistida(self):
+        solicitud = self._llamar_servicio()
+        solicitud.estado = SolicitudEstado.DESISTIDA
+        solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+        nueva = self._llamar_servicio()
+        self.assertEqual(nueva.estado, SolicitudEstado.PENDIENTE)
+        self.assertEqual(Solicitud.objects.filter(
+            referencia_externa=self.estudio).count(), 2)
+
+    def test_nueva_solicitud_permitida_cuando_anterior_rechazada(self):
+        solicitud = self._llamar_servicio()
+        solicitud.estado = SolicitudEstado.RECHAZADA
+        solicitud.motivo_rechazo = 'Sin cobertura'
+        solicitud.save(update_fields=['estado', 'motivo_rechazo', 'fecha_actualizacion'])
+        nueva = self._llamar_servicio()
+        self.assertEqual(nueva.estado, SolicitudEstado.PENDIENTE)
+        self.assertEqual(Solicitud.objects.filter(
+            referencia_externa=self.estudio).count(), 2)
+
+    def test_falla_adaptador_no_guarda_nada_local(self):
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.crear_solicitud.side_effect = IntegracionNoDisponible(
+                'API externa caída')
+            mock_obtener.return_value = mock_cliente
+            with self.assertRaises(IntegracionNoDisponible):
+                crear_solicitud(
+                    self.paciente,
+                    self.estudio.id_estudio,
+                    self.obra_social.id_obra_social,
+                    '12345678',
+                )
+        self.assertEqual(Solicitud.objects.count(), 0)
+
+
+class ObraSocialModelTests(TestCase):
+    """Campo id_externo en ObraSocial (migración 0009)."""
+
+    def test_id_externo_guardado_y_leido(self):
+        os = ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo='sim-os-001')
+        self.assertEqual(os.id_externo, 'sim-os-001')
+        recargada = ObraSocial.objects.get(pk=os.id_obra_social)
+        self.assertEqual(recargada.id_externo, 'sim-os-001')
+
+    def test_id_externo_unico(self):
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo='sim-os-001')
+        with self.assertRaises(IntegrityError):
+            ObraSocial.objects.create(
+                nombre='Otra', porcentaje_cobertura=Decimal('50'),
+                id_externo='sim-os-001')
+
+    def test_id_externo_puede_ser_nulo(self):
+        os1 = ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'))
+        os2 = ObraSocial.objects.create(
+            nombre='Galeno', porcentaje_cobertura=Decimal('70'))
+        self.assertIsNone(os1.id_externo)
+        self.assertIsNone(os2.id_externo)

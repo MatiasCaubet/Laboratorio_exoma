@@ -14,6 +14,9 @@ class ObraSocial(models.Model):
     nombre = models.CharField(max_length=150)
     # Dato de catálogo del módulo 6, SIN lógica de cobro (ajuste 2; D-25, P-06).
     porcentaje_cobertura = models.DecimalField(max_digits=5, decimal_places=2)
+    # Id del catálogo externo del módulo de obras sociales (Grupo 9), p. ej. "sim-os-001".
+    id_externo = models.CharField(max_length=100, unique=True, null=True, blank=True,
+                                  help_text="Id del catálogo externo del módulo de obras sociales (Grupo 9).")
 
     class Meta:
         db_table = 'obra_social'
