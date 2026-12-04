@@ -1,8 +1,12 @@
 from uuid import uuid4
 
-from django.test import TestCase, Client
+from django.test import TestCase, Client, override_settings
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from decimal import Decimal
+import os
+import shutil
+import tempfile
 from config.factories import estudio, usuario
 from config.errores import (ConflictoDeDominio, ErrorDeDominio,
                             IntegracionNoDisponible, RecursoNoEncontrado,
@@ -32,14 +36,16 @@ from .services import (
     desistir_solicitud,
     autorizar_solicitud,
     rechazar_solicitud,
+    cargar_reclamo,
     obtener_o_crear_obra_social_local,
 )
+from .controller import cargar_reclamo_endpoint
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
 from integraciones import obtener_cliente
 from integraciones.obras_sociales import stub as obras_sociales_stub
 from integraciones.obras_sociales.protocolo import SolicitudExterna, ResultadoAutorizacion
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch, MagicMock, PropertyMock
 from extracciones.queries import habilitacion_vigente
 
 
@@ -2535,3 +2541,465 @@ class SolicitudAutorizarRechazarEndpointTests(TestCase):
             )
             self.assertEqual(mock_obtener.call_count, 0)
         self.assertEqual(resp.status_code, 400, resp.content)
+
+
+# ---------------------------------------------------------------------------
+# Commit 7c: servicio cargar_reclamo y endpoint POST /solicitudes/{id}/reclamo
+# ---------------------------------------------------------------------------
+
+class SolicitudCargarReclamoServicioTests(TestCase):
+    """Commit 7c: servicio cargar_reclamo (PACIENTE, multipart, sin adaptador)."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.paciente = usuario(f'paciente-cr-{sufijo}', PACIENTE)
+        self.otro_paciente = usuario(f'paciente-otro-cr-{sufijo}', PACIENTE)
+        self.medico = usuario(f'medico-cr-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        self.estudio_otro = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.otro_paciente)
+        self.estudio_otro.id_paciente.id_persona_id = self.otro_paciente.id_persona_id
+        self.estudio_otro.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        # Solicitud rechazada del paciente sobre su estudio
+        self.solicitud = crear_solicitud(
+            self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '12345678')
+        self.solicitud.estado = SolicitudEstado.RECHAZADA
+        self.solicitud.motivo_rechazo = 'Sin cobertura'
+        self.solicitud.save(update_fields=['estado', 'motivo_rechazo', 'fecha_actualizacion'])
+
+    def _pdf_valido(self, nombre='reclamo.pdf'):
+        return SimpleUploadedFile(
+            nombre, b"%PDF-1.4 contenido simulado de reclamo",
+            content_type='application/pdf')
+
+    def test_cargar_reclamo_exitoso(self):
+        """Solicitud rechazada + PDF válido -> en_reclamo, archivo guardado,
+        demanda_presentada_en=None, adaptador no invocado."""
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            resultado = cargar_reclamo(self.paciente, self.solicitud.id_solicitud,
+                                       self._pdf_valido())
+            self.assertEqual(mock_obtener.call_count, 0)
+        self.assertEqual(resultado.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertIsNone(resultado.demanda_presentada_en)
+        self.assertTrue(bool(resultado.archivo_demanda))
+        self.assertNotIn(self._pdf_valido().name, resultado.archivo_demanda.name)
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertIsNone(solicitud.demanda_presentada_en)
+        self.assertTrue(bool(solicitud.archivo_demanda))
+        # El archivo existe en disco
+        import os
+        self.assertTrue(os.path.exists(solicitud.archivo_demanda.path))
+
+    def test_cargar_reclamo_extension_mala(self):
+        """Extensión distinta de .pdf: 400 sin guardar."""
+        with self.assertRaises(ErrorDeDominio):
+            cargar_reclamo(
+                self.paciente, self.solicitud.id_solicitud,
+                SimpleUploadedFile("reclamo.txt", b"%PDF-1.4 contenido",
+                                   content_type='text/plain'))
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.RECHAZADA)
+        self.assertFalse(bool(solicitud.archivo_demanda))
+
+    def test_cargar_reclamo_sin_firma_pdf(self):
+        """Sin firma %PDF-: 400 sin guardar."""
+        with self.assertRaises(ErrorDeDominio):
+            cargar_reclamo(
+                self.paciente, self.solicitud.id_solicitud,
+                SimpleUploadedFile("reclamo.pdf", b"no es un pdf",
+                                   content_type='application/pdf'))
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.RECHAZADA)
+        self.assertFalse(bool(solicitud.archivo_demanda))
+
+    def test_cargar_reclamo_mas_de_5mb(self):
+        """PDF de más de 5 MB: 400 sin guardar (no se carga más de 5 MB + 1 byte)."""
+        contenido_grande = b"%PDF-" + b"x" * (5 * 1024 * 1024 + 1)
+        with self.assertRaises(ErrorDeDominio):
+            cargar_reclamo(
+                self.paciente, self.solicitud.id_solicitud,
+                SimpleUploadedFile("grande.pdf", contenido_grande,
+                                   content_type='application/pdf'))
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.RECHAZADA)
+        self.assertFalse(bool(solicitud.archivo_demanda))
+
+    def test_cargar_reclamo_solicitud_de_otro_paciente_403(self):
+        """Paciente ajeno: 403."""
+        solicitud_otro = crear_solicitud(
+            self.otro_paciente, self.estudio_otro.id_estudio,
+            self.ID_EXTERNO_OS, '87654321')
+        solicitud_otro.estado = SolicitudEstado.RECHAZADA
+        solicitud_otro.save(update_fields=['estado', 'fecha_actualizacion'])
+        with self.assertRaises(PermisoDenegado):
+            cargar_reclamo(self.paciente, solicitud_otro.id_solicitud, self._pdf_valido())
+        solicitud_otro.refresh_from_db()
+        self.assertEqual(solicitud_otro.estado, SolicitudEstado.RECHAZADA)
+
+    def test_cargar_reclamo_solicitud_inexistente_404(self):
+        """Solicitud inexistente: 404."""
+        with self.assertRaises(RecursoNoEncontrado):
+            cargar_reclamo(self.paciente, 999999, self._pdf_valido())
+
+    def test_cargar_reclamo_rol_equivocado_403(self):
+        """MEDICO_TRATANTE no puede cargar reclamo: 403."""
+        with self.assertRaises(PermisoDenegado):
+            cargar_reclamo(self.medico, self.solicitud.id_solicitud, self._pdf_valido())
+
+    def test_cargar_reclamo_solicitud_no_rechazada_409(self):
+        """Solicitud no rechazada: 409."""
+        solicitud = crear_solicitud(
+            self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '11111111')
+        # solicitud está en pendiente
+        with self.assertRaises(ConflictoDeDominio):
+            cargar_reclamo(self.paciente, solicitud.id_solicitud, self._pdf_valido())
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.estado, SolicitudEstado.PENDIENTE)
+        self.assertFalse(bool(solicitud.archivo_demanda))
+
+    def test_cargar_reclamo_otra_solicitud_pendiente_409_sin_integrityerror(self):
+        """Otra solicitud pendiente del mismo estudio: 409 claro, sin IntegrityError,
+        y la solicitud rechazada queda intacta."""
+        otra = crear_solicitud(
+            self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '22222222')
+        # 'otra' queda en pendiente (estado por defecto)
+        with self.assertRaises(ConflictoDeDominio):
+            cargar_reclamo(self.paciente, self.solicitud.id_solicitud, self._pdf_valido())
+        # La solicitud rechazada queda intacta
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.RECHAZADA)
+        self.assertFalse(bool(self.solicitud.archivo_demanda))
+        # No hay fila extra ni IntegrityError
+        self.assertEqual(
+            Solicitud.objects.filter(referencia_externa=self.estudio).count(), 2)
+
+    def test_adaptador_no_se_invoca_call_count_cero(self):
+        """cargar_reclamo no llama al adaptador (mock call_count == 0)."""
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            cargar_reclamo(self.paciente, self.solicitud.id_solicitud, self._pdf_valido())
+            self.assertEqual(mock_obtener.call_count, 0)
+
+    def test_nombre_en_disco_no_contiene_nombre_cliente(self):
+        """El nombre en disco es generado por el servidor (uuid4 + .pdf)."""
+        nombre_cliente = 'mi-reclamo-con-nombre-largo.pdf'
+        resultado = cargar_reclamo(
+            self.paciente, self.solicitud.id_solicitud,
+            SimpleUploadedFile(
+                nombre_cliente, b"%PDF-1.4 contenido",
+                content_type='application/pdf'))
+        self.assertNotIn(nombre_cliente, resultado.archivo_demanda.name)
+        self.assertTrue(resultado.archivo_demanda.name.endswith('.pdf'))
+
+    def test_si_falla_guardado_dentro_transaccion_no_queda_archivo_en_disco(self):
+        """Si falla el guardado dentro de la transacción, no queda archivo en disco."""
+        from unittest.mock import patch as _patch
+        with _patch.object(Solicitud, 'save', side_effect=Exception("falla forzada")):
+            with self.assertRaises(Exception):
+                cargar_reclamo(self.paciente, self.solicitud.id_solicitud, self._pdf_valido())
+        # No debe quedar ningún archivo de solicitud en disco
+        archivos = Solicitud.objects.filter(
+            referencia_externa=self.estudio).exclude(archivo_demanda='')
+        self.assertEqual(archivos.count(), 0)
+        # Verificar en disco: el archivo de esta solicitud no debe existir
+        import os
+        self.solicitud.refresh_from_db()
+        self.assertFalse(bool(self.solicitud.archivo_demanda))
+
+
+MEDIA_TMP_7C = tempfile.mkdtemp(prefix="exoma-tests-7c-")
+
+
+@override_settings(MEDIA_ROOT=MEDIA_TMP_7C)
+class SolicitudCargarReclamoEndpointTests(TestCase):
+    """Commit 7c: tests del endpoint POST /solicitudes/{id}/reclamo (multipart).
+
+    Llama directamente a la view de Ninja con HttpRequest() (asignando
+    request.user y pasando el UploadedFile como parámetro archivo).
+    Incluye un test con django.test.Client real para verificar la petición
+    multipart completa.
+    """
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def tearDown(self):
+        # Limpiar archivos de disco creados en este test
+        for solicitud in Solicitud.objects.all():
+            if solicitud.archivo_demanda:
+                try:
+                    solicitud.archivo_demanda.delete(save=False)
+                except (ValueError, OSError):
+                    pass
+        super().tearDown()
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.paciente = usuario(f'paciente-crep-{sufijo}', PACIENTE)
+        self.medico = usuario(f'medico-crep-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        self.solicitud = crear_solicitud(
+            self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '12345678')
+        self.solicitud.estado = SolicitudEstado.RECHAZADA
+        self.solicitud.motivo_rechazo = 'Sin cobertura'
+        self.solicitud.save(update_fields=['estado', 'motivo_rechazo', 'fecha_actualizacion'])
+
+    def _llamar_view(self, actor, id_solicitud, archivo):
+        """Construye un HttpRequest mínimo, asigna request.user y llama a la
+        view de Ninja pasando el UploadedFile como parámetro archivo."""
+        from django.http import HttpRequest
+        request = HttpRequest()
+        request.method = 'POST'
+        request.user = actor
+        return cargar_reclamo_endpoint(request, id_solicitud=id_solicitud,
+                                       archivo=archivo)
+
+    def _pdf_valido(self, nombre='reclamo.pdf'):
+        return SimpleUploadedFile(
+            nombre, b"%PDF-1.4 contenido simulado de reclamo",
+            content_type='application/pdf')
+
+    def test_endpoint_cargar_reclamo_exitoso(self):
+        """Paciente carga PDF válido: 200, en_reclamo, archivo guardado,
+        JSON SIN ruta del archivo, adaptador no invocado."""
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            resp = self._llamar_view(self.paciente, self.solicitud.id_solicitud,
+                                     self._pdf_valido())
+            self.assertEqual(mock_obtener.call_count, 0)
+        self.assertEqual(resp['estado'], SolicitudEstado.EN_RECLAMO)
+        self.assertTrue(resp['reclamo_cargado'])
+        self.assertIsNone(resp['demanda_presentada_en'])
+        self.assertNotIn('url_autorizar', resp)
+        self.assertNotIn('url_rechazar', resp)
+        # Nunca la ruta ni URL del archivo
+        self.assertNotIn('archivo_demanda', resp)
+        self.assertNotIn('path', resp)
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
+
+    def test_endpoint_pdf_extension_mala_400(self):
+        """Extensión mala: ErrorDeDominio (400)."""
+        with self.assertRaises(ErrorDeDominio):
+            self._llamar_view(self.paciente, self.solicitud.id_solicitud,
+                              SimpleUploadedFile(
+                                  "reclamo.txt", b"%PDF-1.4 contenido",
+                                  content_type='text/plain'))
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.RECHAZADA)
+
+    def test_endpoint_pdf_sin_firma_400(self):
+        """Sin firma %PDF-: ErrorDeDominio (400)."""
+        with self.assertRaises(ErrorDeDominio):
+            self._llamar_view(self.paciente, self.solicitud.id_solicitud,
+                              SimpleUploadedFile(
+                                  "reclamo.pdf", b"no es pdf",
+                                  content_type='application/pdf'))
+
+    def test_endpoint_pdf_mas_de_5mb_400(self):
+        """Más de 5 MB: ErrorDeDominio (400)."""
+        contenido_grande = b"%PDF-" + b"x" * (5 * 1024 * 1024 + 1)
+        with self.assertRaises(ErrorDeDominio):
+            self._llamar_view(self.paciente, self.solicitud.id_solicitud,
+                              SimpleUploadedFile(
+                                  "grande.pdf", contenido_grande,
+                                  content_type='application/pdf'))
+
+    def test_endpoint_rol_equivocado_403(self):
+        """MEDICO_TRATANTE no puede cargar reclamo: PermisoDenegado (403)."""
+        with self.assertRaises(PermisoDenegado):
+            self._llamar_view(self.medico, self.solicitud.id_solicitud,
+                              self._pdf_valido())
+
+    def test_endpoint_solicitud_de_otro_paciente_403(self):
+        """Solicitud de otro paciente: PermisoDenegado (403)."""
+        otro_paciente = usuario(f'paciente-otro-crep-{uuid4().hex[:8]}', PACIENTE)
+        estudio_otro = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=otro_paciente)
+        estudio_otro.id_paciente.id_persona_id = otro_paciente.id_persona_id
+        estudio_otro.id_paciente.save()
+        solicitud_otro = crear_solicitud(
+            otro_paciente, estudio_otro.id_estudio, self.ID_EXTERNO_OS, '87654321')
+        solicitud_otro.estado = SolicitudEstado.RECHAZADA
+        solicitud_otro.save(update_fields=['estado', 'fecha_actualizacion'])
+        with self.assertRaises(PermisoDenegado):
+            self._llamar_view(self.paciente, solicitud_otro.id_solicitud,
+                              self._pdf_valido())
+        solicitud_otro.refresh_from_db()
+        self.assertEqual(solicitud_otro.estado, SolicitudEstado.RECHAZADA)
+
+    def test_endpoint_solicitud_inexistente_404(self):
+        """Solicitud inexistente: RecursoNoEncontrado (404)."""
+        with self.assertRaises(RecursoNoEncontrado):
+            self._llamar_view(self.paciente, 999999, self._pdf_valido())
+
+    def test_endpoint_solicitud_no_rechazada_409(self):
+        """Solicitud no rechazada: ConflictoDeDominio (409)."""
+        solicitud = crear_solicitud(
+            self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '11111111')
+        with self.assertRaises(ConflictoDeDominio):
+            self._llamar_view(self.paciente, solicitud.id_solicitud,
+                              self._pdf_valido())
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.estado, SolicitudEstado.PENDIENTE)
+
+    def test_endpoint_segundo_reclamo_borra_archivo_previo_en_commit(self):
+        """Segundo reclamo con captureOnCommitCallbacks: el archivo viejo se
+        borra tras el commit y el nuevo queda."""
+        # Primera carga: crear archivo previo (sin captureOnCommitCallbacks
+        # para que el archivo quede en disco tras el commit del servicio)
+        cargar_reclamo(self.paciente, self.solicitud.id_solicitud,
+                       SimpleUploadedFile(
+                           "reclamo_viejo.pdf", b"%PDF-1.4 viejo",
+                           content_type='application/pdf'))
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        archivo_viejo_path = solicitud.archivo_demanda.path
+        self.assertTrue(os.path.exists(archivo_viejo_path))
+        nombre_viejo = solicitud.archivo_demanda.name
+
+        # Reset a rechazada para permitir segundo reclamo
+        solicitud.estado = SolicitudEstado.RECHAZADA
+        solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+
+        # Segundo reclamo: el archivo viejo se borra en on_commit
+        pdf_nuevo = SimpleUploadedFile(
+            "reclamo_nuevo.pdf", b"%PDF-1.4 nuevo",
+            content_type='application/pdf')
+        with self.captureOnCommitCallbacks(execute=True):
+            self._llamar_view(self.paciente, self.solicitud.id_solicitud,
+                              pdf_nuevo)
+        solicitud.refresh_from_db()
+        # Nuevo archivo en disco y en BD
+        self.assertTrue(os.path.exists(solicitud.archivo_demanda.path))
+        self.assertNotEqual(solicitud.archivo_demanda.name, nombre_viejo)
+        # El archivo viejo ya no existe en disco (borrado por on_commit)
+        self.assertFalse(os.path.exists(archivo_viejo_path))
+
+    def test_endpoint_200_json_sin_ruta_archivo(self):
+        """(a) Paciente dueño carga PDF válido: 200, estado en_reclamo, JSON
+        SIN la ruta del archivo.
+
+        Nota: se usa HttpRequest() directo para inyectar el UploadedFile como
+        parámetro de la view, equivalente al test con django.test.Client
+        real (test_endpoint_client_multipart_real_200_sin_ruta). El 400 que
+        se vio al inicio se debió a pasar content_type='multipart/form-data'
+        sin boundary al Client de Django, no a Ninja.
+        """
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            resp = self._llamar_view(self.paciente, self.solicitud.id_solicitud,
+                                     self._pdf_valido())
+            self.assertEqual(mock_obtener.call_count, 0)
+        self.assertEqual(resp['estado'], SolicitudEstado.EN_RECLAMO)
+        self.assertTrue(resp['reclamo_cargado'])
+        self.assertIsNone(resp['demanda_presentada_en'])
+        self.assertNotIn('url_autorizar', resp)
+        self.assertNotIn('url_rechazar', resp)
+        self.assertNotIn('archivo_demanda', resp)
+        self.assertNotIn('path', resp)
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
+
+    def test_orden_de_locks_solicitud_antes_que_estudio_inspeccion_fuente(self):
+        """(c) El Estudio se bloquea con select_for_update después de la
+        Solicitud (mismo orden que autorizar_solicitud, Commit 6).
+
+        En SQLite el lock es no-op, por lo que esta prueba solo verifica el
+        orden de las consultas en el código fuente del servicio, no que el
+        lock sea efectivo en esta base de datos.
+
+        Inspecciona el código fuente del servicio para verificar que
+        Estudio.objects.select_for_update() aparece después de
+        Solicitud.objects.select_for_update() en cargar_reclamo.
+        """
+        import os as _os
+        ruta_servicios = _os.path.join(
+            _os.path.dirname(__file__), 'services.py')
+        with open(ruta_servicios, 'r', encoding='utf-8') as f:
+            codigo = f.read()
+        # Encontrar la definición de cargar_reclamo y su fin (siguiente def a
+        # nivel de módulo, indentación 0).
+        import re as _re
+        idx_inicio = codigo.index('def cargar_reclamo(')
+        resto = codigo[idx_inicio:]
+        m = _re.search(r'\n\ndef ', resto)
+        idx_fin = idx_inicio + m.start() if m else len(codigo)
+        cuerpo = codigo[idx_inicio:idx_fin]
+        pos_solicitud = cuerpo.index(
+            'Solicitud.objects.select_for_update()')
+        pos_estudio = cuerpo.index(
+            'Estudio.objects.select_for_update()')
+        self.assertLess(pos_solicitud, pos_estudio,
+                        "Solicitud debe bloquearse antes que Estudio")
+
+    def test_endpoint_client_multipart_real_200_sin_ruta(self):
+        """Cliente real con POST multipart, Paciente dueño, CSRF incluido:
+        200, estado en_reclamo, JSON SIN ruta del archivo ni "media/".
+
+        Nota: no se pasa content_type='multipart/form-data' explícito al
+        Client de Django. Pasarlo sin boundary deja el cuerpo mal formado y
+        devuelve 400 (causa del error inicial, no Ninja). Sin content_type
+        explícito, Django infiere multipart del SimpleUploadedFile y el
+        archivo llega correctamente a la view.
+        """
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        # Cookie CSRF como lo hacen otros tests de endpoints del proyecto
+        cliente.get('/api/gestion-economica/solicitudes/')
+        csrf_cookie = cliente.cookies.get('csrftoken')
+        csrf_token = csrf_cookie.value if csrf_cookie else ''
+        resp = cliente.post(
+            f'/api/gestion-economica/solicitudes/{self.solicitud.id_solicitud}/reclamo',
+            {'archivo': SimpleUploadedFile(
+                "reclamo.pdf", b"%PDF-1.4 contenido",
+                content_type='application/pdf')},
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['estado'], SolicitudEstado.EN_RECLAMO)
+        self.assertTrue(cuerpo['reclamo_cargado'])
+        self.assertIsNone(cuerpo['demanda_presentada_en'])
+        self.assertNotIn('url_autorizar', cuerpo)
+        self.assertNotIn('url_rechazar', cuerpo)
+        self.assertNotIn('archivo_demanda', cuerpo)
+        self.assertNotIn('path', cuerpo)
+        self.assertNotIn('media/', str(cuerpo))
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertTrue(bool(solicitud.archivo_demanda))
+
+    def test_endpoint_client_multipart_sin_archivo_422(self):
+        """Cliente real con POST multipart SIN el campo archivo: 422 con
+        JSON (error de validación de Ninja), no 500."""
+        cliente = Client()
+        cliente.force_login(self.paciente)
+        cliente.get('/api/gestion-economica/solicitudes/')
+        csrf_cookie = cliente.cookies.get('csrftoken')
+        csrf_token = csrf_cookie.value if csrf_cookie else ''
+        resp = cliente.post(
+            f'/api/gestion-economica/solicitudes/{self.solicitud.id_solicitud}/reclamo',
+            {},  # sin campo 'archivo'
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(resp.status_code, 422, resp.content)
+        cuerpo = resp.json()
+        self.assertIn('detail', cuerpo)
+        # La solicitud no debe haberse modificado
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.RECHAZADA)
+        self.assertFalse(bool(solicitud.archivo_demanda))

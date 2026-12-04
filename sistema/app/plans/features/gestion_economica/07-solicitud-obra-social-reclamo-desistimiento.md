@@ -216,6 +216,7 @@ Cada commit de código (modelo, migración, adaptador, servicios, endpoints) inc
 - Caso abierto por P-10: un Estudio en `Por pagar` tras el retorno de D-16 (sexta inasistencia) — ¿permite crear solicitud de obra social? Queda sin definir.
 - Mejora posible (no implementada): verificar la pertenencia del Estudio al Paciente ANTES de resolver la obra social (consulta al catálogo). Actualmente la pertenencia se valida dentro del `transaction.atomic`, tras `obtener_o_crear_obra_social_local`. Moverla antes evitaría consultar el catálogo para estudios ajenos al paciente.
 - Riesgo conocido: la privacidad del PDF del reclamo depende de que el despliegue no sirva `MEDIA_ROOT` por fuera de Django; el repo no incluye configuración de servidor para verificarlo (P-61: el Médico tratante NO debe descargar el PDF).
+- Tope de 5 MB: se aplica después de que Django recibe el archivo (el servicio lee `pdf.read(MAX + 1)`). El límite real depende del servidor web frontal (nginx, etc.) y su propio `client_max_body_size`; si el servidor rechaza antes, el cliente recibe un error del servidor, no del endpoint.
 
 ---
 

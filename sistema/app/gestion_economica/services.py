@@ -4,8 +4,10 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Optional
 from django.conf import settings
+from django.core.files.base import ContentFile
 from django.db import transaction, models
 from django.utils import timezone
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 import types
 
@@ -1401,5 +1403,150 @@ def rechazar_solicitud(actor, id_solicitud: int, motivo: str) -> Solicitud:
         solicitud.save(
             update_fields=["estado", "motivo_rechazo", "porcentaje_cobertura", "fecha_actualizacion"]
         )
+
+    return solicitud
+
+
+def _borrar_archivo_si_existe(ruta: str) -> None:
+    """Borra un archivo de disco si existe. No levanta si no existe ni si falla."""
+    try:
+        if ruta and os.path.exists(ruta):
+            os.remove(ruta)
+    except OSError:
+        pass
+
+
+def cargar_reclamo(actor, id_solicitud: int, pdf) -> Solicitud:
+    """PACIENTE carga el PDF de un reclamo para una solicitud rechazada.
+
+    Pasa la solicitud a en_reclamo y guarda el PDF. NO llama al adaptador.
+
+    Orden de operaciones:
+    1. requiere_rol(PACIENTE).
+    2. Validar el PDF ANTES de abrir la transacción (extensión .pdf, firma
+       %PDF- en los primeros bytes, máximo 5 MB). Leer con tope: no cargar en
+       memoria más de 5 MB + 1 byte; si supera, rechazar con ErrorDeDominio
+       (400, regla de dominio).
+    3. transaction.atomic; select_for_update sobre la Solicitud y después
+       sobre el Estudio (mismo orden que desistir/autorizar/rechazar).
+    4. Dentro del lock, revalidar: pertenencia del Estudio al Paciente (403);
+       estado == rechazada (409); que NO exista otra Solicitud del mismo
+       Estudio en pendiente o en_reclamo (409 con mensaje claro, nunca
+       IntegrityError).
+    5. Nombre en disco generado por el servidor (uuid4 + ".pdf"); nunca usar
+       el nombre del cliente. Guardar con ContentFile y save=False; si se
+       reemplaza un archivo previo (segundo reclamo), borrarlo recién cuando
+       la transacción confirme (transaction.on_commit).
+    6. Pasar la Solicitud a en_reclamo, demanda_presentada_en = None, save().
+    7. Si falla algo dentro de la transacción, borrar el archivo recién
+       escrito (limpieza explícita). NO llama al adaptador.
+    """
+    requiere_rol(actor, PACIENTE)
+
+    # --- Validar PDF ANTES de abrir la transacción ---
+    MAX_PDF_SIZE = 5 * 1024 * 1024  # 5 MB
+
+    # 1. Extensión .pdf
+    nombre_cliente = getattr(pdf, 'name', '') or ''
+    if not nombre_cliente.lower().endswith('.pdf'):
+        raise ErrorDeDominio("El archivo debe tener extensión .pdf.")
+
+    # 2. Lectura con tope: lee MAX + 1 bytes; si supera MAX, ErrorDeDominio.
+    # No depende de pdf.size. Firma sobre contenido[:5].
+    pdf.seek(0)
+    contenido = pdf.read(MAX_PDF_SIZE + 1)
+    if len(contenido) > MAX_PDF_SIZE:
+        raise ErrorDeDominio(
+            f"El PDF supera los 5 MB ({len(contenido)} bytes). "
+            f"Máximo permitido: {MAX_PDF_SIZE} bytes."
+        )
+
+    # 3. Firma %PDF- en los primeros bytes del contenido leído.
+    if contenido[:5] != b"%PDF-":
+        raise ErrorDeDominio(
+            "El archivo no tiene firma de PDF válida (debe comenzar con %PDF-)."
+        )
+
+    archivo_guardado_path = None
+
+    try:
+        with transaction.atomic():
+            # (a) Bloquear la Solicitud sola, sin select_related.
+            try:
+                solicitud = Solicitud.objects.select_for_update().get(pk=id_solicitud)
+            except Solicitud.DoesNotExist as exc:
+                raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
+
+            # (b) Leer el estudio y bloquearlo con select_for_update separado.
+            estudio = solicitud.referencia_externa
+            if estudio is None:
+                raise ErrorDeDominio("La solicitud no referencia un Estudio válido.")
+            estudio = Estudio.objects.select_for_update().get(pk=estudio.id_estudio)
+
+            # Pertenencia del estudio al Paciente autenticado (dentro del lock).
+            try:
+                paciente = Paciente.objects.get(id_usuario=actor)
+            except Paciente.DoesNotExist as exc:
+                raise PermisoDenegado("Usuario sin perfil de paciente asociado.") from exc
+
+            if estudio.id_paciente_id != paciente.id_paciente:
+                raise PermisoDenegado("La solicitud no pertenece a este paciente.")
+
+            # Estado debe ser rechazada (dentro del lock).
+            if solicitud.estado != SolicitudEstado.RECHAZADA:
+                raise ConflictoDeDominio(
+                    f"No se puede cargar reclamo: la solicitud está '{solicitud.estado}'. "
+                    "Solo se puede reclamar desde rechazada."
+                )
+
+            # Que NO exista otra solicitud pendiente o en_reclamo del mismo estudio
+            # (excluyendo la propia, que está rechazada). 409 claro, nunca IntegrityError.
+            otra_solicitud = Solicitud.objects.filter(
+                referencia_externa=estudio,
+                estado__in=['pendiente', 'en_reclamo']
+            ).exclude(pk=id_solicitud).exists()
+            if otra_solicitud:
+                raise ConflictoDeDominio(
+                    "Ya existe otra solicitud pendiente o en reclamo para este estudio. "
+                    "No se puede cargar un nuevo reclamo."
+                )
+
+            # Nombre en disco generado por el servidor (uuid4 + .pdf), nunca el del cliente
+            nombre_disco = f"{uuid4().hex}.pdf"
+
+            # Si hay un archivo previo (segundo reclamo), anotarlo para borrarlo en on_commit
+            archivo_previo = None
+            if solicitud.archivo_demanda:
+                try:
+                    archivo_previo = solicitud.archivo_demanda.path
+                except ValueError:
+                    archivo_previo = None
+
+            # Guardar con ContentFile y save=False (el archivo se escribe en disco
+            # pero el modelo no se guarda todavía)
+            solicitud.archivo_demanda.save(nombre_disco, ContentFile(contenido), save=False)
+            archivo_guardado_path = solicitud.archivo_demanda.path
+
+            solicitud.demanda_presentada_en = None
+            solicitud.estado = SolicitudEstado.EN_RECLAMO
+            solicitud.save(
+                update_fields=[
+                    "archivo_demanda", "demanda_presentada_en",
+                    "estado", "fecha_actualizacion",
+                ]
+            )
+
+            # Borrar archivo previo recién cuando la transacción confirme
+            if archivo_previo:
+                transaction.on_commit(
+                    lambda p=archivo_previo: _borrar_archivo_si_existe(p)
+                )
+
+    except Exception:
+        # Si falló algo dentro de la transacción, borrar el archivo recién
+        # escrito (limpieza explícita). La transacción ya hizo rollback de la BD.
+        if archivo_guardado_path:
+            _borrar_archivo_si_existe(archivo_guardado_path)
+        raise
 
     return solicitud

@@ -251,7 +251,8 @@ class PagoMPOut(Schema):
 
 
 class SolicitudOutPaciente(Schema):
-    """Esquema de salida para el Paciente: SIN url_autorizar ni url_rechazar."""
+    """Esquema de salida para el Paciente: SIN url_autorizar ni url_rechazar.
+    Nunca expone la ruta ni URL del archivo."""
     id_solicitud: int
     referencia_externa: int
     id_solicitud_externa: Optional[str] = None
@@ -260,6 +261,8 @@ class SolicitudOutPaciente(Schema):
     estado: str
     porcentaje_cobertura: Optional[Decimal] = None
     motivo_rechazo: Optional[str] = None
+    reclamo_cargado: bool = False
+    demanda_presentada_en: Optional[datetime] = None
     fecha_creacion: datetime
     fecha_actualizacion: datetime
 

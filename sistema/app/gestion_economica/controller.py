@@ -1,4 +1,4 @@
-from ninja import Query, Router
+from ninja import File, Query, Router, UploadedFile
 from ninja.security import django_auth
 from django.http import HttpRequest
 from typing import List, Optional
@@ -221,6 +221,38 @@ def rechazar_solicitud_endpoint(request: HttpRequest, id_solicitud: int, payload
         "url_rechazar": solicitud.url_rechazar,
         "porcentaje_cobertura": solicitud.porcentaje_cobertura,
         "motivo_rechazo": solicitud.motivo_rechazo,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+
+
+@router.post("/solicitudes/{id_solicitud}/reclamo", response=schemas.SolicitudOutPaciente)
+def cargar_reclamo_endpoint(request: HttpRequest, id_solicitud: int,
+                            archivo: UploadedFile = File(...)):
+    """PACIENTE carga el PDF de un reclamo para una solicitud rechazada (D-20, P-61).
+
+    Endpoint multipart con el PDF. `UploadedFile = File(...)` es el patrón
+    correcto de Django Ninja: genera el schema OpenAPI y devuelve 422 cuando
+    falta el archivo. El objeto UploadedFile real llega inyectado por Ninja;
+    no es necesario leer request.FILES.
+    Pasa la solicitud a en_reclamo y guarda el PDF. El Administrativo lo
+    presenta después (POST /solicitudes/{id}/reclamo/presentar).
+    Devuelve SolicitudOutPaciente (SIN ruta ni URL del archivo).
+    Errores: 403 rol/no pertenece, 404 inexistente, 400 PDF inválido,
+    409 estado no rechazado o ya existe otra solicitud activa del mismo estudio.
+    """
+    solicitud = services.cargar_reclamo(request.user, id_solicitud, archivo)
+    return {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "reclamo_cargado": bool(solicitud.archivo_demanda),
+        "demanda_presentada_en": solicitud.demanda_presentada_en,
         "fecha_creacion": solicitud.fecha_creacion,
         "fecha_actualizacion": solicitud.fecha_actualizacion,
     }
