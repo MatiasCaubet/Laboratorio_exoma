@@ -245,6 +245,14 @@ class Solicitud(Auditable):
     )
     motivo_rechazo = models.TextField(null=True, blank=True,
                                       help_text='Motivo del rechazo (D-25).')
+    archivo_demanda = models.FileField(
+        upload_to='solicitudes/demandas/', blank=True,
+        help_text='PDF del reclamo cargado por el Paciente (commit 7b).',
+    )
+    demanda_presentada_en = models.DateTimeField(
+        null=True, blank=True,
+        help_text='Fecha en que el Administrativo presentó la demanda (commit 7d).',
+    )
 
     class Meta:
         db_table = 'solicitud'

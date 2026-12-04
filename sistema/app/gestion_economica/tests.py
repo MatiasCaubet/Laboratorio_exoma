@@ -1631,6 +1631,30 @@ class SolicitudModeloYSchemasTests(TestCase):
         self.assertIsNone(out.porcentaje_cobertura)
         self.assertIsNone(out.motivo_rechazo)
 
+    def test_campos_reclamo_7b_existen_con_atributos(self):
+        """Commit 7b: archivo_demanda y demanda_presentada_en existen con los
+        atributos esperados (archivo_demanda sin null, demanda_presentada_en
+        nullable)."""
+        campos = {f.name: f for f in Solicitud._meta.get_fields()}
+        self.assertIn('archivo_demanda', campos)
+        self.assertIn('demanda_presentada_en', campos)
+
+        archivo = campos['archivo_demanda']
+        self.assertTrue(archivo.blank)
+        self.assertFalse(archivo.null)
+
+        demanda = campos['demanda_presentada_en']
+        self.assertTrue(demanda.blank)
+        self.assertTrue(demanda.null)
+
+    def test_solicitud_nueva_tiene_campos_reclamo_vacios(self):
+        """Commit 7b: una Solicitud nueva tiene archivo_demanda vacío (bool
+        False) y demanda_presentada_en None."""
+        s = Solicitud(referencia_externa_id=1, id_obra_social_id=1,
+                      numero_afiliado='12345678')
+        self.assertFalse(bool(s.archivo_demanda))
+        self.assertIsNone(s.demanda_presentada_en)
+
 
 class SolicitudServicioTests(TestCase):
     """Commit 4: servicio crear_solicitud con adaptador stub real."""
