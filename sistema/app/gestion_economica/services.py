@@ -1407,6 +1407,95 @@ def rechazar_solicitud(actor, id_solicitud: int, motivo: str) -> Solicitud:
     return solicitud
 
 
+def presentar_reclamo(actor, id_solicitud: int) -> Solicitud:
+    """ADMINISTRATIVO presenta el reclamo de una solicitud en en_reclamo.
+
+    Pasa la solicitud a tener demanda_presentada_en seteada. El estado
+    sigue en_reclamo.
+
+    Orden de operaciones:
+    1. requiere_rol(ADMINISTRATIVO).
+    2. transaction.atomic; select_for_update sobre la Solicitud sola, y
+       después sobre el Estudio con su propia consulta (mismo patrón que
+       autorizar_solicitud). Sin select_related en el lock.
+    3. Dentro del lock, revalidar: solicitud existe (404); estado ==
+       en_reclamo (409); demanda_presentada_en es None (409, "ya
+       presentada"); archivo_demanda presente (409 claro si no hay
+       archivo).
+    4. Leer el archivo guardado dentro de un try: si falta en disco
+       (OSError / FileNotFoundError), error claro (400).
+    5. Llamar a presentar_demanda_con_pdf(id_solicitud_externa, pdf) del
+       adaptador, mapeando los errores igual que en el Commit 6 (409 de
+       la API, caída, timeout). Si la API falla: nada local.
+    6. Solo si la API respondió bien: demanda_presentada_en =
+       timezone.now(); save(update_fields=[...]). El estado sigue
+       en_reclamo.
+    7. Limitación documentada: si falla el guardado local tras la llamada
+       ya hecha, la solicitud queda presentada en el módulo y sin reflejo
+       local.
+    """
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    with transaction.atomic():
+        # (a) Bloquear la Solicitud sola, sin select_related.
+        try:
+            solicitud = Solicitud.objects.select_for_update().get(pk=id_solicitud)
+        except Solicitud.DoesNotExist as exc:
+            raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
+
+        # (b) Leer el estudio y bloquearlo con select_for_update separado.
+        estudio = solicitud.referencia_externa
+        if estudio is None:
+            raise ErrorDeDominio("La solicitud no referencia un Estudio válido.")
+        estudio = Estudio.objects.select_for_update().get(pk=estudio.id_estudio)
+
+        # Estado debe ser en_reclamo (dentro del lock).
+        if solicitud.estado != SolicitudEstado.EN_RECLAMO:
+            raise ConflictoDeDominio(
+                f"No se puede presentar el reclamo: la solicitud está '{solicitud.estado}'. "
+                "Solo se puede presentar desde en_reclamo."
+            )
+
+        # demanda_presentada_en debe ser None (no se presenta dos veces).
+        if solicitud.demanda_presentada_en is not None:
+            raise ConflictoDeDominio(
+                "No se puede presentar el reclamo: la demanda ya fue presentada."
+            )
+
+        # Debe haber un archivo de reclamo cargado.
+        if not solicitud.archivo_demanda:
+            raise ConflictoDeDominio(
+                "No se puede presentar el reclamo: no hay un archivo de reclamo cargado."
+            )
+
+        # Leer el archivo guardado.
+        try:
+            with solicitud.archivo_demanda.open("rb") as f:
+                contenido = f.read()
+        except (OSError, FileNotFoundError) as exc:
+            raise ConflictoDeDominio(
+                "No se puede presentar el reclamo: el archivo del reclamo no está disponible en el servidor."
+            ) from exc
+
+        # Llamar al adaptador. Si la API responde 409 (ya resuelta en el módulo),
+        # se propaga sin cambios locales. Mismo patrón que autorizar_solicitud
+        # (Commit 6): errores de conexión/timeout/otros se propagan tal cual.
+        cliente = obtener_cliente("obras_sociales")
+        cliente.presentar_demanda_con_pdf(
+            id_solicitud=solicitud.id_solicitud_externa,
+            pdf_bytes=contenido,
+            nombre_archivo="reclamo.pdf",
+        )
+
+        # Escritura local solo si la API respondió bien.
+        solicitud.demanda_presentada_en = timezone.now()
+        solicitud.save(
+            update_fields=["demanda_presentada_en", "fecha_actualizacion"]
+        )
+
+    return solicitud
+
+
 def _borrar_archivo_si_existe(ruta: str) -> None:
     """Borra un archivo de disco si existe. No levanta si no existe ni si falla."""
     try:

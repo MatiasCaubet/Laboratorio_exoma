@@ -196,6 +196,8 @@ def autorizar_solicitud_endpoint(request: HttpRequest, id_solicitud: int):
         "url_rechazar": solicitud.url_rechazar,
         "porcentaje_cobertura": solicitud.porcentaje_cobertura,
         "motivo_rechazo": solicitud.motivo_rechazo,
+        "reclamo_cargado": bool(solicitud.archivo_demanda),
+        "demanda_presentada_en": solicitud.demanda_presentada_en,
         "fecha_creacion": solicitud.fecha_creacion,
         "fecha_actualizacion": solicitud.fecha_actualizacion,
     }
@@ -221,6 +223,8 @@ def rechazar_solicitud_endpoint(request: HttpRequest, id_solicitud: int, payload
         "url_rechazar": solicitud.url_rechazar,
         "porcentaje_cobertura": solicitud.porcentaje_cobertura,
         "motivo_rechazo": solicitud.motivo_rechazo,
+        "reclamo_cargado": bool(solicitud.archivo_demanda),
+        "demanda_presentada_en": solicitud.demanda_presentada_en,
         "fecha_creacion": solicitud.fecha_creacion,
         "fecha_actualizacion": solicitud.fecha_actualizacion,
     }
@@ -252,6 +256,36 @@ def cargar_reclamo_endpoint(request: HttpRequest, id_solicitud: int,
         "porcentaje_cobertura": solicitud.porcentaje_cobertura,
         "motivo_rechazo": solicitud.motivo_rechazo,
         "reclamo_cargado": bool(solicitud.archivo_demanda),
+        "demanda_presentada_en": solicitud.demanda_presentada_en,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+
+
+@router.post("/solicitudes/{id_solicitud}/reclamo/presentar", response=schemas.SolicitudOut)
+def presentar_reclamo_endpoint(request: HttpRequest, id_solicitud: int):
+    """ADMINISTRATIVO presenta el reclamo de una solicitud en en_reclamo (D-20, P-61).
+
+    Endpoint sin cuerpo. Lee el archivo PDF guardado, lo presenta al módulo
+    de obras sociales y registra demanda_presentada_en.
+    Devuelve SolicitudOut (con url_autorizar y url_rechazar, igual que
+    autorizar/rechazar), porque es un endpoint solo de Administrativo.
+    Nunca expone la ruta ni URL del archivo.
+    Errores: 403 rol/no pertenece, 404 inexistente, 409 estado no en_reclamo
+    o demanda ya presentada o sin archivo.
+    """
+    solicitud = services.presentar_reclamo(request.user, id_solicitud)
+    return {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "url_autorizar": solicitud.url_autorizar,
+        "url_rechazar": solicitud.url_rechazar,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
         "demanda_presentada_en": solicitud.demanda_presentada_en,
         "fecha_creacion": solicitud.fecha_creacion,
         "fecha_actualizacion": solicitud.fecha_actualizacion,

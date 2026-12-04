@@ -81,7 +81,7 @@ El modelo `Autorizacion` (`gestion_economica/models.py` línea 98) **no tiene** 
 - `POST /solicitudes/{id_solicitud}/autorizar` (ADMINISTRATIVO): response `SolicitudOut`. Errores 401/403/404/409 (solicitud no en estado `pendiente` o ya desistida — ver P-56/P-59).
 - `POST /solicitudes/{id_solicitud}/rechazar` (ADMINISTRATIVO): body `{motivo}`, response `SolicitudOut`. Errores 401/403/404/409 (solicitud no en estado `pendiente` o ya desistida — ver P-56/P-59).
 - `POST /solicitudes/{id_solicitud}/reclamo` (PACIENTE, multipart con el PDF): pasa la solicitud a `en_reclamo` y guarda el PDF. Errores 401/403/404/409 (solicitud no rechazada, o ya existe otra solicitud pendiente/en_reclamo del mismo Estudio). Response `SolicitudOutPaciente` con `reclamo_cargado=True` y `demanda_presentada_en`; **nunca la ruta del archivo**.
-- `POST /solicitudes/{id_solicitud}/reclamo/presentar` (ADMINISTRATIVO): llama al adaptador `presentar_demanda_con_pdf` con `id_solicitud_externa`; si responde bien, guarda `demanda_presentada_en`. Errores 401/403/404/409 (solicitud no en `en_reclamo`, o `demanda_presentada_en` ya seteada, o 409 de la API).
+- `POST /solicitudes/{id_solicitud}/reclamo/presentar` (ADMINISTRATIVO): llama al adaptador `presentar_demanda_con_pdf` con `id_solicitud_externa`; si responde bien, guarda `demanda_presentada_en`. Errores 401/403/404/409 (solicitud no en `en_reclamo`, o `demanda_presentada_en` ya seteada, o 409 de la API). Devuelve `SolicitudOut` (con `url_autorizar` y `url_rechazar`, como `autorizar`/`rechazar`).
 - `GET /solicitudes/{id_solicitud}/reclamo/archivo` (PACIENTE dueño, ADMINISTRATIVO): devuelve el PDF como attachment. Control de acceso por endpoint, sin ruta pública (settings ya lo prohíbe). El Médico tratante NO tiene acceso (P-61).
 - `GET /solicitudes/estudio/{id_estudio}` (PACIENTE, ADMINISTRATIVO): response `SolicitudOut | 404`.
 
@@ -112,6 +112,7 @@ El modelo `Autorizacion` (`gestion_economica/models.py` línea 98) **no tiene** 
 - El lock es `select_for_update` sobre la Solicitud y luego sobre el Estudio (mismo orden que `desistir_solicitud` y `autorizar_solicitud`/`rechazar_solicitud`, para evitar deadlocks). Nota: en tests (SQLite) `select_for_update` es un no-op; el lock solo opera de forma real en PostgreSQL. No se declara concurrencia real cubierta por tests sobre SQLite.
 - Un segundo reclamo (cuando P-60 lo permita) reinicia `demanda_presentada_en` a nulo y reemplaza el archivo.
 - Limitación documentada (commit 7d): si la llamada al adaptador ya se hizo y luego falla el guardado local, la solicitud ya está presentada en el módulo pero no se refleja localmente; no se inventa compensación.
+- La llamada al adaptador (`presentar_demanda_con_pdf`) ocurre dentro de `transaction.atomic` con la Solicitud y el Estudio bloqueados; el lock dura mientras responda la API (hasta el timeout del cliente HTTP). Ningún otro proceso puede presentar ese reclamo ni desistir mientras tanto.
 
 ---
 

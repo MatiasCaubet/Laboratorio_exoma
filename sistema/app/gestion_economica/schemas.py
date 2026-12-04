@@ -279,6 +279,8 @@ class SolicitudOut(Schema):
     url_rechazar: Optional[str] = None
     porcentaje_cobertura: Optional[Decimal] = None
     motivo_rechazo: Optional[str] = None
+    reclamo_cargado: bool = False
+    demanda_presentada_en: Optional[datetime] = None
     fecha_creacion: datetime
     fecha_actualizacion: datetime
 

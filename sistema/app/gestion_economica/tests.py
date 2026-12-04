@@ -37,9 +37,10 @@ from .services import (
     autorizar_solicitud,
     rechazar_solicitud,
     cargar_reclamo,
+    presentar_reclamo,
     obtener_o_crear_obra_social_local,
 )
-from .controller import cargar_reclamo_endpoint
+from .controller import cargar_reclamo_endpoint, presentar_reclamo_endpoint
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
 from integraciones import obtener_cliente
@@ -3003,3 +3004,303 @@ class SolicitudCargarReclamoEndpointTests(TestCase):
         solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
         self.assertEqual(solicitud.estado, SolicitudEstado.RECHAZADA)
         self.assertFalse(bool(solicitud.archivo_demanda))
+
+
+# ---------------------------------------------------------------------------
+# Commit 7d: servicio presentar_reclamo y endpoint POST
+# /solicitudes/{id}/reclamo/presentar
+# ---------------------------------------------------------------------------
+
+class SolicitudPresentarReclamoServicioTests(TestCase):
+    """Commit 7d: servicio presentar_reclamo (ADMINISTRATIVO, sin adaptador real)."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.paciente = usuario(f'paciente-pr-{sufijo}', PACIENTE)
+        self.admin = usuario(f'admin-pr-{sufijo}', ADMINISTRATIVO)
+        self.medico = usuario(f'medico-pr-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.paciente,
+            paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        self.solicitud = crear_solicitud(
+            self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '12345678')
+        self.solicitud.estado = SolicitudEstado.RECHAZADA
+        self.solicitud.motivo_rechazo = 'Sin cobertura'
+        self.solicitud.save(update_fields=['estado', 'motivo_rechazo', 'fecha_actualizacion'])
+        # Cargar el reclamo (pasa a en_reclamo con archivo)
+        cargar_reclamo(
+            self.paciente, self.solicitud.id_solicitud,
+            SimpleUploadedFile(
+                "reclamo.pdf", b"%PDF-1.4 contenido de reclamo",
+                content_type='application/pdf'))
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertTrue(bool(self.solicitud.archivo_demanda))
+
+    def test_presentar_reclamo_exitoso(self):
+        """Solicitud en_reclamo con archivo: demanda_presentada_en seteado,
+        estado sigue en_reclamo, adaptador llamado una vez con
+        id_solicitud_externa y pdf_bytes, nombre_archivo="reclamo.pdf"."""
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.presentar_demanda_con_pdf.return_value = MagicMock(
+                id_demanda='dem-123', estado='demanda_en_curso',
+                demandas_presentadas=1)
+            mock_obtener.return_value = mock_cliente
+            resultado = presentar_reclamo(self.admin, self.solicitud.id_solicitud)
+        self.assertEqual(mock_cliente.presentar_demanda_con_pdf.call_count, 1)
+        kw = mock_cliente.presentar_demanda_con_pdf.call_args[1]
+        self.assertEqual(kw['id_solicitud'], self.solicitud.id_solicitud_externa)
+        self.assertEqual(kw['nombre_archivo'], 'reclamo.pdf')
+        self.assertTrue(kw['pdf_bytes'].startswith(b'%PDF-'))
+        self.assertIsNotNone(resultado.demanda_presentada_en)
+        self.assertEqual(resultado.estado, SolicitudEstado.EN_RECLAMO)
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertIsNotNone(solicitud.demanda_presentada_en)
+        self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
+
+    def test_presentar_reclamo_api_falla_integracion_distinta_409_nada_local(self):
+        """Adaptador falla con error de integración distinto de 409 (p. ej.
+        IntegracionNoDisponible): nada local cambia, demanda_presentada_en
+        sigue None."""
+        from config.errores import IntegracionNoDisponible
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.presentar_demanda_con_pdf.side_effect = (
+                IntegracionNoDisponible('API externa caída'))
+            mock_obtener.return_value = mock_cliente
+            with self.assertRaises(IntegracionNoDisponible):
+                presentar_reclamo(self.admin, self.solicitud.id_solicitud)
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertIsNone(solicitud.demanda_presentada_en)
+        self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
+
+    def test_presentar_reclamo_adaptador_llamado_una_vez_bytes_pdf(self):
+        """Adaptador se llama una vez con id_solicitud_externa y los bytes
+        del PDF."""
+        pdf_enviado = {}
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.presentar_demanda_con_pdf.return_value = MagicMock(
+                id_demanda='dem-123', estado='demanda_en_curso',
+                demandas_presentadas=1)
+
+            def capturar(**kwargs):
+                pdf_enviado['pdf_bytes'] = kwargs['pdf_bytes']
+                pdf_enviado['id_solicitud'] = kwargs['id_solicitud']
+                pdf_enviado['nombre_archivo'] = kwargs['nombre_archivo']
+                return MagicMock(
+                    id_demanda='dem-123', estado='demanda_en_curso',
+                    demandas_presentadas=1)
+
+            mock_cliente.presentar_demanda_con_pdf.side_effect = capturar
+            mock_obtener.return_value = mock_cliente
+            presentar_reclamo(self.admin, self.solicitud.id_solicitud)
+        self.assertEqual(mock_cliente.presentar_demanda_con_pdf.call_count, 1)
+        self.assertEqual(pdf_enviado['id_solicitud'],
+                         self.solicitud.id_solicitud_externa)
+        self.assertEqual(pdf_enviado['nombre_archivo'], 'reclamo.pdf')
+        self.assertTrue(pdf_enviado['pdf_bytes'].startswith(b'%PDF-'))
+
+    def test_orden_de_locks_solicitud_antes_que_estudio(self):
+        """Orden de locks: Solicitud.objects.select_for_update() aparece
+        antes que Estudio.objects.select_for_update() en presentar_reclamo.
+        En SQLite el lock es no-op; esta prueba solo verifica el orden en
+        el código fuente."""
+        import os as _os
+        import re as _re
+        ruta_servicios = _os.path.join(
+            _os.path.dirname(__file__), 'services.py')
+        with open(ruta_servicios, 'r', encoding='utf-8') as f:
+            codigo = f.read()
+        idx_inicio = codigo.index('def presentar_reclamo(')
+        resto = codigo[idx_inicio:]
+        m = _re.search(r'\n\ndef ', resto)
+        idx_fin = idx_inicio + m.start() if m else len(codigo)
+        cuerpo = codigo[idx_inicio:idx_fin]
+        pos_solicitud = cuerpo.index(
+            'Solicitud.objects.select_for_update()')
+        pos_estudio = cuerpo.index(
+            'Estudio.objects.select_for_update()')
+        self.assertLess(pos_solicitud, pos_estudio,
+                        "Solicitud debe bloquearse antes que Estudio")
+
+    def test_presentar_reclamo_estado_no_en_reclamo_409(self):
+        """Solicitud no en en_reclamo: 409."""
+        self.solicitud.estado = SolicitudEstado.RECHAZADA
+        self.solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+        with self.assertRaises(ConflictoDeDominio):
+            presentar_reclamo(self.admin, self.solicitud.id_solicitud)
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.RECHAZADA)
+        self.assertIsNone(self.solicitud.demanda_presentada_en)
+
+    def test_presentar_reclamo_api_falla_409_nada_local(self):
+        """Adaptador responde 409 (ConflictoDeDominio): nada local cambia."""
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.presentar_demanda_con_pdf.side_effect = ConflictoDeDominio(
+                'Ya fue presentada en el módulo')
+            mock_obtener.return_value = mock_cliente
+            with self.assertRaises(ConflictoDeDominio):
+                presentar_reclamo(self.admin, self.solicitud.id_solicitud)
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertIsNone(solicitud.demanda_presentada_en)
+        self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
+
+    def test_segundo_presentar_409_adaptador_no_se_llama(self):
+        """Segundo presentar sobre misma solicitud: 409, adaptador no se llama."""
+        # Primera presentación exitosa
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.presentar_demanda_con_pdf.return_value = MagicMock(
+                id_demanda='dem-123', estado='demanda_en_curso',
+                demandas_presentadas=1)
+            mock_obtener.return_value = mock_cliente
+            presentar_reclamo(self.admin, self.solicitud.id_solicitud)
+        self.solicitud.refresh_from_db()
+        self.assertIsNotNone(self.solicitud.demanda_presentada_en)
+        # Segundo intento: 409 y el adaptador NO se llama de nuevo
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener2:
+            mock_cliente2 = MagicMock()
+            mock_obtener2.return_value = mock_cliente2
+            with self.assertRaises(ConflictoDeDominio):
+                presentar_reclamo(self.admin, self.solicitud.id_solicitud)
+        self.assertEqual(mock_cliente2.presentar_demanda_con_pdf.call_count, 0)
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertIsNotNone(solicitud.demanda_presentada_en)
+        self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
+
+    def test_presentar_reclamo_estado_no_en_reclamo_409(self):
+        """Solicitud no en en_reclamo: 409."""
+        self.solicitud.estado = SolicitudEstado.RECHAZADA
+        self.solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+        with self.assertRaises(ConflictoDeDominio):
+            presentar_reclamo(self.admin, self.solicitud.id_solicitud)
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.RECHAZADA)
+        self.assertIsNone(self.solicitud.demanda_presentada_en)
+
+    def test_presentar_reclamo_sin_archivo_409(self):
+        """Solicitud en_reclamo pero sin archivo: 409 claro."""
+        self.solicitud.archivo_demanda.delete(save=False)
+        self.solicitud.demanda_presentada_en = None
+        self.solicitud.save(update_fields=['archivo_demanda', 'demanda_presentada_en', 'fecha_actualizacion'])
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertFalse(bool(self.solicitud.archivo_demanda))
+        with self.assertRaises(ConflictoDeDominio):
+            presentar_reclamo(self.admin, self.solicitud.id_solicitud)
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertIsNone(solicitud.demanda_presentada_en)
+
+    def test_presentar_reclamo_archivo_borrado_disco_error_claro(self):
+        """Archivo borrado de disco: ConflictoDeDominio (409) claro, no traceback."""
+        archivo_path = self.solicitud.archivo_demanda.path
+        import os as _os
+        _os.remove(archivo_path)
+        self.assertFalse(_os.path.exists(archivo_path))
+        with self.assertRaises(ConflictoDeDominio) as ctx:
+            presentar_reclamo(self.admin, self.solicitud.id_solicitud)
+        self.assertIn('no está disponible', str(ctx.exception))
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertIsNone(solicitud.demanda_presentada_en)
+
+    def test_presentar_reclamo_rol_equivocado_403(self):
+        """Médico no puede presentar: 403."""
+        with self.assertRaises(PermisoDenegado):
+            presentar_reclamo(self.medico, self.solicitud.id_solicitud)
+
+    def test_presentar_reclamo_inexistente_404(self):
+        """Solicitud inexistente: 404."""
+        with self.assertRaises(RecursoNoEncontrado):
+            presentar_reclamo(self.admin, 999999)
+
+
+class SolicitudPresentarReclamoEndpointTests(TestCase):
+    """Commit 7d: tests del endpoint POST /solicitudes/{id}/reclamo/presentar."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def tearDown(self):
+        for solicitud in Solicitud.objects.all():
+            if solicitud.archivo_demanda:
+                try:
+                    solicitud.archivo_demanda.delete(save=False)
+                except (ValueError, OSError):
+                    pass
+        super().tearDown()
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.admin = usuario(f'admin-prep-{sufijo}', ADMINISTRATIVO)
+        self.paciente = usuario(f'paciente-prep-{sufijo}', PACIENTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.paciente,
+            paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        self.solicitud = crear_solicitud(
+            self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '12345678')
+        self.solicitud.estado = SolicitudEstado.RECHAZADA
+        self.solicitud.motivo_rechazo = 'Sin cobertura'
+        self.solicitud.save(update_fields=['estado', 'motivo_rechazo', 'fecha_actualizacion'])
+        cargar_reclamo(
+            self.paciente, self.solicitud.id_solicitud,
+            SimpleUploadedFile(
+                "reclamo.pdf", b"%PDF-1.4 contenido de reclamo",
+                content_type='application/pdf'))
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.EN_RECLAMO)
+
+    def _cliente_autenticado_admin(self):
+        cliente = Client()
+        cliente.force_login(self.admin)
+        cliente.get('/api/gestion-economica/solicitudes/')
+        csrf_cookie = cliente.cookies.get('csrftoken')
+        csrf_token = csrf_cookie.value if csrf_cookie else ''
+        return cliente, csrf_token
+
+    def _post_presentar(self, cliente, csrf_token, id_solicitud=None):
+        return cliente.post(
+            f'/api/gestion-economica/solicitudes/{id_solicitud or self.solicitud.id_solicitud}/reclamo/presentar',
+            content_type='application/json',
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+
+    def test_endpoint_presentar_reclamo_exitoso(self):
+        """Cliente real POST presentar: 200, en_reclamo, JSON con
+        url_autorizar y url_rechazar (SolicitudOut, como autorizar/rechazar),
+        sin ruta del archivo."""
+        cliente, csrf = self._cliente_autenticado_admin()
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_cliente.presentar_demanda_con_pdf.return_value = MagicMock(
+                id_demanda='dem-123', estado='demanda_en_curso',
+                demandas_presentadas=1)
+            mock_obtener.return_value = mock_cliente
+            resp = self._post_presentar(cliente, csrf)
+            self.assertEqual(mock_cliente.presentar_demanda_con_pdf.call_count, 1)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['estado'], SolicitudEstado.EN_RECLAMO)
+        self.assertIn('url_autorizar', cuerpo)
+        self.assertIn('url_rechazar', cuerpo)
+        self.assertIsNotNone(cuerpo['demanda_presentada_en'])
+        self.assertNotIn('archivo_demanda', cuerpo)
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertIsNotNone(solicitud.demanda_presentada_en)
