@@ -448,9 +448,12 @@ export interface TurnoExtraccion {
 }
 
 export interface ParadaOrden {
+  id_recorre: number;
   id_centro: number;
   posicion: number;
   centro: string;
+  lat: number | null;
+  lon: number | null;
   muestras_para_retirar: number[];
   recogidas: number;
 }
@@ -460,6 +463,8 @@ export interface OrdenDelDia {
   fecha: string;
   paradas: ParadaOrden[];
   en_transporte: number;
+  /** null = no aplicada; true = stub; false = respuesta HTTP de optimización previa. */
+  optimizacion_simulada: boolean | null;
 }
 
 export interface LoteResumen {

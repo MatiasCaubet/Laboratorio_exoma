@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Alert, Button, StatePill, Skeleton } from '@/components/ui';
 import { ApiError } from '@/services/api';
 import { logisticaService } from '@/services/logistica';
+import { MapaRecorrido } from '@/components/logistica/MapaRecorrido';
 import type { Llegada, OrdenDelDia } from '@/types';
 
 function estadoParada(muestras: number, recogidas: number) {
@@ -91,6 +92,7 @@ export function Recorrido() {
         </>
       ) : (
         <>
+          <MapaRecorrido paradas={orden.paradas} optimizacionSimulada={orden.optimizacion_simulada} />
           {orden.paradas.map((parada) => {
             const estado = estadoParada(parada.muestras_para_retirar.length, parada.recogidas);
             return (

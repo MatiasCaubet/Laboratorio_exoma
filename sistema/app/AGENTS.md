@@ -1,5 +1,7 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.17 · **Fecha:** 2026-12-03 · v1.17 agrega coordenadas opcionales de Centros, optimización previa a la Orden y mapa Leaflet de solo lectura, sin reoptimizar una Orden persistida ni cerrar P-11/P-26/P-27. Se conserva v1.16.
+
 **Versión:** 1.16 · **Fecha:** 2026-12-03 · v1.16 agrega regresiones OpenAPI↔TypeScript y evidencia fresca de las cuatro pruebas de concurrencia en PostgreSQL desechable; además corrige la convención documental de contratos a snake_case, `{items,count}` y Decimal como string. Se conserva v1.15.
 
 **Versión:** 1.15 · **Fecha:** 2026-12-03 · v1.15 registra la continuidad por lote y el cierre con error de `consultar_retiros_fedex`, y aclara la salida de candidatos del reintento de Ministerio. Se conserva v1.14.
@@ -112,9 +114,10 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   Detalle en `plans/features/usuarios/correccion-postreview-usuarios.md`.
 - **Logística (fase 10, 2026-11-21):**
   - Varios lotes incompletos: se llena primero el más antiguo. Es criterio provisorio y P-24 sigue abierto.
-  - Comandos de simulación: `cargar_orden_del_dia` (P-26), `consultar_retiros_fedex` (D-24: «retirado» cuando llega la fecha) y `reintentar_autorizaciones_ministerio` (zona 17). No son cron/Celery ni optimización de recorridos.
+  - Comandos de simulación: `cargar_orden_del_dia` (P-26), `consultar_retiros_fedex` (D-24: «retirado» cuando llega la fecha) y `reintentar_autorizaciones_ministerio` (zona 17). No son cron/Celery; la optimización solo se ejecuta con `--optimizar` antes de crear la Orden (v1.17), sin resolver P-26.
   - Continuidad de FedEx (2026-12-03, CT): `consultar_retiros_fedex` informa errores de integración e inesperados por lote en `stderr` y procesa los restantes; al final eleva `CommandError` si hubo alguno. El detalle de una excepción inesperada queda en el log, no en la salida. `reintentar_autorizaciones_ministerio` informa «Lotes seleccionados para reintento», no autorizaciones exitosas.
   - Contratos y concurrencia (2026-12-03, CT): `ContratosNinjaTypeScriptTests` compara el OpenAPI real con las interfaces TypeScript (snake_case, Decimal como string y paginación `{items,count}`). Las cuatro pruebas de concurrencia se ejecutaron en PostgreSQL desechable con toda Logística en 53 OK/0 skips; SQLite conserva cuatro skips explícitos. Un reintento con nueva emisión de Ministerio solo se prueba con falla garantizada sin emisión, nunca con timeout.
+  - Mapa y recorridos (2026-12-03, CT; P-11/P-26/P-27 abiertos): `CentroDeExtraccion.lat/lon` son un par opcional validado, nunca derivado de `ubicacion` ni geocodificado. `cargar_orden_del_dia --optimizar` exige coordenadas explícitas de origen/destino y de todas las paradas, invoca el proveedor fuera de la transacción y solo después persiste posiciones; una falla no crea ni modifica la Orden. `optimizacion_simulada` es null si no se aplicó, true con stub y false con HTTP. Los GET no vuelven a optimizar. La identidad se conserva por `Recorre.id` y ocurrencias por coordenada, incluidos duplicados. Leaflet muestra solo puntos conocidos y secuencia esquemática, sin geometría vial, distancia, duración, ETA, GPS ni asociación con FedEx.
   - El stub de FedEx no guarda estado, así que funciona entre procesos.
   - La URL de estado de FedEx se acepta solo con https (502 si no) y la UI solo la enlaza en ese caso.
   - Las etapas del filtro `GET /api/logistica/sample-sets?etapa=` y el resumen por etapa no son estados de dominio.

@@ -31,6 +31,7 @@ from extracciones.integridad import _transicionar_muestra
 from extracciones.models import Muestra
 from integraciones import obtener_cliente
 from integraciones.fedex.protocolo import ESTADO_RETIRADO
+from integraciones.recorridos.protocolo import Coordenada, validar_coordenadas, verificar_extremos
 from usuarios.roles import ADMINISTRATIVO, TRANSPORTISTA
 from usuarios.services import requiere_rol
 
@@ -44,6 +45,29 @@ EN_VIAJE = Muestra.EstadoLogistico.EN_VIAJE_FACILITY
 
 
 # ---------------------------------------------------------------- Transportista (S07)
+def optimizar_paradas_para_orden(*, centros, origen: Coordenada, destino: Coordenada):
+    """CT de P-11/P-26: optimiza solo antes de crear una Orden; nunca reordena una ya persistida.
+
+    La identidad se reconstruye con una cola de ocurrencias por coordenada. El proveedor no recibe ni devuelve IDs.
+    """
+    centros = list(centros)
+    coordenadas_centros = []
+    for centro in centros:
+        if centro.lat is None or centro.lon is None:
+            raise ErrorDeDominio("Todas las paradas intermedias necesitan coordenadas para optimizar.")
+        coordenadas_centros.append(Coordenada(centro.lat, centro.lon))
+    enviadas = [origen, *coordenadas_centros, destino]
+    validar_coordenadas(enviadas)
+    resultado = obtener_cliente("recorridos").optimizar(enviadas)
+    recibidas = resultado.coordenadas
+    verificar_extremos(enviadas, recibidas)
+    ocurrencias: dict[tuple[float, float], list[int]] = {}
+    for indice, coordenada in enumerate(coordenadas_centros):
+        ocurrencias.setdefault((coordenada.lat, coordenada.lon), []).append(indice)
+    ids_ordenados = [centros[ocurrencias[(c.lat, c.lon)].pop(0)].pk for c in recibidas[1:-1]]
+    return ids_ordenados, resultado.simulado
+
+
 def orden_del_dia(*, actor, fecha: date):
     """O34 I3 / ESC-19: la Orden del día propia en su orden fijo. Quién la arma: P-26."""
     requiere_rol(actor, TRANSPORTISTA)
@@ -54,7 +78,9 @@ def orden_del_dia(*, actor, fecha: date):
     for recorre in orden.recorre_set.all():
         centro = recorre.id_centro_de_extraccion
         paradas.append({
+            "id_recorre": recorre.pk,
             "posicion": recorre.posicion, "id_centro": centro.id_centro, "centro": centro.ubicacion,
+            "lat": centro.lat, "lon": centro.lon,
             "muestras_para_retirar": list(queries.muestras_para_retirar(centro.id_centro)
                                           .values_list("id_muestra", flat=True)),
             "recogidas": Muestra.objects.filter(
@@ -62,7 +88,8 @@ def orden_del_dia(*, actor, fecha: date):
                 fecha_recogida__date=fecha).count(),
         })
     return {"id_orden": orden.id_orden, "fecha": orden.fecha, "paradas": paradas,
-            "en_transporte": queries.muestras_en_transporte_de(actor).count()}
+            "en_transporte": queries.muestras_en_transporte_de(actor).count(),
+            "optimizacion_simulada": orden.optimizacion_simulada}
 
 
 @transaction.atomic

@@ -18,7 +18,7 @@ from unittest import mock
 from zoneinfo import ZoneInfo
 
 from django.core.management import CommandError, call_command
-from django.db import close_old_connections, connection
+from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
@@ -32,6 +32,7 @@ from estudios.estados import EstadoEstudio
 from estudios.models import Investiga, Patologia
 from extracciones.models import CentroDeExtraccion, Muestra, Provincia, Turno
 from integraciones.fedex.protocolo import EstadoRetiro, RetiroProgramado
+from integraciones.recorridos.protocolo import Coordenada, RecorridoOptimizado
 from integraciones.simuladores import AutorizacionMinisterio
 from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE, TRANSPORTISTA
 
@@ -181,6 +182,134 @@ class ComandoOrdenTests(BaseLogistica):
             call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
                          "--centros", str(self.centro1.pk), stdout=StringIO())
         self.assertFalse(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=lunes).exists())
+
+
+class RecorridosOrdenTests(BaseLogistica):
+    def preparar_centros(self):
+        centro_a = self.centro1
+        centro_b = CentroDeExtraccion.objects.create(
+            ubicacion="Centro B recorridos", id_provincia=self.centro1.id_provincia)
+        centro_c = CentroDeExtraccion.objects.create(
+            ubicacion="Centro C recorridos", id_provincia=self.centro1.id_provincia)
+        for centro in (centro_a, centro_b):
+            centro.lat, centro.lon = -34.9, -58.0
+            centro.save(update_fields=["lat", "lon", "fecha_actualizacion"])
+        centro_c.lat, centro_c.lon = -35.1, -58.2
+        centro_c.save(update_fields=["lat", "lon", "fecha_actualizacion"])
+        self.origen = Coordenada(-34.5, -57.8)
+        self.destino = Coordenada(-34.6, -58.1)
+        return centro_a, centro_b, centro_c
+
+    def argumentos_optimizacion(self):
+        return ["--origen-lat", str(self.origen.lat), "--origen-lon", str(self.origen.lon),
+                "--destino-lat", str(self.destino.lat), "--destino-lon", str(self.destino.lon)]
+
+    def test_p11_servicio_conserva_identidad_duplicados_y_extremos(self):
+        centro_a, centro_b, centro_c = self.preparar_centros()
+        cliente = mock.Mock()
+        cliente.optimizar.return_value = RecorridoOptimizado(coordenadas=[
+            self.origen,
+            Coordenada(centro_c.lat, centro_c.lon),
+            Coordenada(centro_a.lat, centro_a.lon),
+            Coordenada(centro_b.lat, centro_b.lon),
+            self.destino,
+        ], simulado=False)
+        with mock.patch("logistica.services.obtener_cliente", return_value=cliente):
+            ids, simulado = services.optimizar_paradas_para_orden(
+                centros=[centro_a, centro_b, centro_c], origen=self.origen, destino=self.destino)
+        self.assertEqual(ids, [centro_c.pk, centro_a.pk, centro_b.pk])
+        self.assertFalse(simulado)
+        enviadas = cliente.optimizar.call_args.args[0]
+        self.assertEqual((enviadas[0], enviadas[-1]), (self.origen, self.destino))
+        self.assertEqual([c.lat for c in enviadas[1:-1]], [centro_a.lat, centro_b.lat, centro_c.lat])
+
+    def test_p11_coordenadas_incompletas_o_invalidas_no_llaman_proveedor(self):
+        centro_a, centro_b, centro_c = self.preparar_centros()
+        centro_b.lat = None
+        cliente = mock.Mock()
+        with mock.patch("logistica.services.obtener_cliente", return_value=cliente):
+            with self.assertRaises(ErrorDeDominio):
+                services.optimizar_paradas_para_orden(
+                    centros=[centro_a, centro_b, centro_c], origen=self.origen, destino=self.destino)
+            for valor in (float("nan"), float("inf"), float("-inf")):
+                with self.subTest(valor=valor):
+                    with self.assertRaises(ErrorDeDominio):
+                        services.optimizar_paradas_para_orden(
+                            centros=[centro_a, centro_c], origen=Coordenada(valor, self.origen.lon),
+                            destino=self.destino)
+        cliente.optimizar.assert_not_called()
+
+    def test_p27_constraint_coordenadas_forman_par_y_rango(self):
+        with transaction.atomic():
+            with self.assertRaises(IntegrityError):
+                CentroDeExtraccion.objects.create(
+                    ubicacion="Par incompleto", id_provincia=self.centro1.id_provincia, lat=-34.0)
+        with transaction.atomic():
+            with self.assertRaises(IntegrityError):
+                CentroDeExtraccion.objects.create(
+                    ubicacion="Fuera de rango", id_provincia=self.centro1.id_provincia, lat=91, lon=0)
+
+    def test_p11_comando_optimiza_antes_de_persistir_y_get_no_reoptimiza(self):
+        centro_a, centro_b, centro_c = self.preparar_centros()
+        cliente = mock.Mock()
+        cliente.optimizar.return_value = RecorridoOptimizado(coordenadas=[
+            self.origen,
+            Coordenada(centro_c.lat, centro_c.lon),
+            Coordenada(centro_a.lat, centro_a.lon),
+            Coordenada(centro_b.lat, centro_b.lon),
+            self.destino,
+        ], simulado=False)
+        fecha = date(2026, 11, 23)
+        with mock.patch("logistica.services.obtener_cliente", return_value=cliente):
+            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", fecha.isoformat(),
+                         "--centros", f"{centro_a.pk},{centro_b.pk},{centro_c.pk}", "--feriado", "no",
+                         "--optimizar", *self.argumentos_optimizacion(), stdout=StringIO())
+            primera = services.orden_del_dia(actor=self.t1, fecha=fecha)
+            segunda = services.orden_del_dia(actor=self.t1, fecha=fecha)
+        self.assertEqual(cliente.optimizar.call_count, 1)
+        orden = OrdenDelDia.objects.get(id_usuario=self.t1, fecha=fecha)
+        self.assertFalse(orden.optimizacion_simulada)
+        posiciones = list(orden.recorre_set.order_by("posicion").values_list("id_centro_de_extraccion_id", flat=True))
+        self.assertEqual(posiciones, [centro_c.pk, centro_a.pk, centro_b.pk])
+        self.assertEqual(primera, segunda)
+        self.assertFalse(primera["optimizacion_simulada"])
+        self.assertEqual([p["id_centro"] for p in primera["paradas"]], posiciones)
+        self.assertTrue(all(p["id_recorre"] for p in primera["paradas"]))
+        self.assertTrue(all(p["lat"] is not None and p["lon"] is not None for p in primera["paradas"]))
+
+    def test_p11_comando_stub_conserva_orden_y_marca_simulada(self):
+        centro_a, centro_b, centro_c = self.preparar_centros()
+        fecha = date(2026, 11, 23)
+        salida = StringIO()
+        with mock.patch.dict(os.environ, {"INTEGRACION_RECORRIDOS_MODO": "stub"}):
+            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", fecha.isoformat(),
+                         "--centros", f"{centro_a.pk},{centro_b.pk},{centro_c.pk}", "--feriado", "no",
+                         "--optimizar", *self.argumentos_optimizacion(), stdout=salida)
+        orden = OrdenDelDia.objects.get(id_usuario=self.t1, fecha=fecha)
+        self.assertTrue(orden.optimizacion_simulada)
+        self.assertEqual(list(orden.recorre_set.order_by("posicion").values_list(
+            "id_centro_de_extraccion_id", flat=True)), [centro_a.pk, centro_b.pk, centro_c.pk])
+        self.assertIn("Optimización previa simulada=True", salida.getvalue())
+
+    def test_p11_falla_proveedor_no_crea_orden_y_existente_no_reoptimiza(self):
+        centro_a, centro_b, centro_c = self.preparar_centros()
+        fecha = date(2026, 11, 23)
+        cliente = mock.Mock()
+        cliente.optimizar.side_effect = IntegracionNoDisponible("caído")
+        with mock.patch("logistica.services.obtener_cliente", return_value=cliente):
+            with self.assertRaises(IntegracionNoDisponible):
+                call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", fecha.isoformat(),
+                             "--centros", f"{centro_a.pk},{centro_b.pk},{centro_c.pk}", "--feriado", "no",
+                             "--optimizar", *self.argumentos_optimizacion(), stdout=StringIO())
+        self.assertFalse(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=fecha).exists())
+        OrdenDelDia.objects.create(id_usuario=self.t1, fecha=fecha)
+        cliente.optimizar.reset_mock()
+        with mock.patch("logistica.services.obtener_cliente", return_value=cliente):
+            with self.assertRaises(CommandError):
+                call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", fecha.isoformat(),
+                             "--centros", str(centro_a.pk), "--feriado", "no", "--optimizar",
+                             *self.argumentos_optimizacion(), stdout=StringIO())
+        cliente.optimizar.assert_not_called()
 
 
 class ArmadoTests(BaseLogistica):
@@ -640,8 +769,10 @@ class ApiLogisticaTests(BaseLogistica):
                 self.assertEqual([p["id_centro"] for p in cuerpo["paradas"]], [self.centro1.pk, centro_extra.pk])
                 self.assertEqual(cuerpo["paradas"][0]["muestras_para_retirar"], [primera.pk])
                 self.assertEqual(cuerpo["paradas"][1]["muestras_para_retirar"], [segunda.pk])
+                self.assertIsNone(cuerpo["optimizacion_simulada"])
                 for parada in cuerpo["paradas"]:
-                    self.assertEqual(set(parada), {"posicion", "id_centro", "centro", "muestras_para_retirar", "recogidas"})
+                    self.assertEqual(set(parada), {"id_recorre", "posicion", "id_centro", "centro", "lat", "lon",
+                                                  "muestras_para_retirar", "recogidas"})
         self.assertEqual(t.get("/api/logistica/orden-del-dia?fecha=fecha-invalida").status_code, 422)
 
     def test_esc19_http_recogida_parcial_conserva_restantes_y_no_arma(self):

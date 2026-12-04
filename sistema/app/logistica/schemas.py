@@ -16,9 +16,12 @@ EtapaLote = Literal["pendiente_autorizacion", "autorizados", "autorizado", "sell
 
 # ---------------------------------------------------------------- Transportista
 class ParadaOut(Schema):
+    id_recorre: int
     posicion: int
     id_centro: int
     centro: str
+    lat: float | None = None
+    lon: float | None = None
     muestras_para_retirar: list[int]
     recogidas: int
 
@@ -28,6 +31,8 @@ class OrdenDelDiaOut(Schema):
     fecha: date
     paradas: list[ParadaOut]
     en_transporte: int
+    # null = no se aplicó optimización previa; bool = marca de la integración utilizada.
+    optimizacion_simulada: bool | None = None
 
 
 class RecogidaIn(Schema):
