@@ -30,14 +30,17 @@ from .services import (
     listar_cupones_medico,
     crear_solicitud,
     desistir_solicitud,
+    autorizar_solicitud,
+    rechazar_solicitud,
     obtener_o_crear_obra_social_local,
 )
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
 from integraciones import obtener_cliente
 from integraciones.obras_sociales import stub as obras_sociales_stub
-from integraciones.obras_sociales.protocolo import SolicitudExterna
+from integraciones.obras_sociales.protocolo import SolicitudExterna, ResultadoAutorizacion
 from unittest.mock import patch, MagicMock
+from extracciones.queries import habilitacion_vigente
 
 
 class RegistroFinancieroTests(TestCase):
@@ -2210,3 +2213,301 @@ class SolicitudDesistirEndpointTests(TestCase):
         cuerpo = resp.json()
         for campo in ('url_autorizar', 'url_rechazar'):
             self.assertNotIn(campo, cuerpo, f"{campo} no debe estar en SolicitudOutPaciente")
+
+
+class SolicitudAutorizarRechazarServicioTests(TestCase):
+    """Commit 6: servicios autorizar_solicitud y rechazar_solicitud."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.admin = usuario(f'admin-ar-{sufijo}', ADMINISTRATIVO)
+        self.paciente = usuario(f'paciente-ar-{sufijo}', PACIENTE)
+        self.medico = usuario(f'medico-ar-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        self.solicitud = crear_solicitud(
+            self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '12345678')
+
+    def _mock_autorizar(self, porcentaje=40):
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=porcentaje, estado='autorizada')
+        return mock_cliente
+
+    def _mock_rechazar(self):
+        from integraciones.obras_sociales.protocolo import ResultadoRechazo
+        mock_cliente = MagicMock()
+        mock_cliente.rechazar_solicitud.return_value = ResultadoRechazo(
+            motivo='No cubre', estado='rechazada')
+        return mock_cliente
+
+    def test_autorizar_solicitud_exitoso(self):
+        """Autorizar desde pendiente: estado AUTORIZADA, porcentaje guardado,
+        Autorizacion + RegistroFinanciero escritos, estudio con obra_social."""
+        mock_cliente = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            resultado = autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+
+        self.assertEqual(resultado.estado, SolicitudEstado.AUTORIZADA)
+        self.assertEqual(resultado.porcentaje_cobertura, Decimal('40'))
+        self.assertEqual(mock_cliente.autorizar_solicitud.call_count, 1)
+
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.AUTORIZADA)
+        self.assertEqual(solicitud.porcentaje_cobertura, Decimal('40'))
+
+        autorizacion = Autorizacion.objects.filter(
+            id_estudio=self.estudio, resultado='Autorizada').first()
+        self.assertIsNotNone(autorizacion)
+        self.assertIsNotNone(
+            RegistroFinanciero.objects.filter(autorizacion=autorizacion).first())
+
+        self.estudio.refresh_from_db()
+        self.assertEqual(self.estudio.id_obra_social_id, solicitud.id_obra_social_id)
+        self.assertEqual(self.estudio.modalidad_economica, 'obra_social')
+
+    def test_autorizar_porcentaje_none_guardado_null(self):
+        """Si la API devuelve porcentaje None, se guarda NULL (no se inventa 0)."""
+        mock_cliente = self._mock_autorizar(porcentaje=None)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertIsNone(solicitud.porcentaje_cobertura)
+
+    def test_rechazar_solicitud_exitoso(self):
+        """Rechazar desde pendiente: estado RECHAZADA, motivo guardado."""
+        mock_cliente = self._mock_rechazar()
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            resultado = rechazar_solicitud(
+                self.admin, self.solicitud.id_solicitud, 'No cubre el estudio')
+
+        self.assertEqual(resultado.estado, SolicitudEstado.RECHAZADA)
+        self.assertEqual(resultado.motivo_rechazo, 'No cubre el estudio')
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.RECHAZADA)
+        self.assertEqual(solicitud.motivo_rechazo, 'No cubre el estudio')
+        self.assertIsNone(solicitud.porcentaje_cobertura)
+
+    def test_habilitacion_vigente_tras_autorizar_flujo_nuevo(self):
+        """D-28: tras autorizar por el flujo nuevo, habilitacion_vigente es True."""
+        mock_cliente = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+        self.assertTrue(habilitacion_vigente(self.estudio))
+
+    def test_flujo_viejo_sigue_igual(self):
+        """registrar_decision_autorizacion (flujo viejo) sigue funcionando igual."""
+        auth = registrar_decision_autorizacion(
+            self.admin,
+            type('obj', (object,), {
+                'id_estudio': self.estudio.id_estudio,
+                'id_obra_social': ObraSocial.objects.get(
+                    id_externo=self.ID_EXTERNO_OS).id_obra_social,
+                'resultado': 'Autorizada',
+            })(),
+        )
+        self.assertEqual(auth.resultado, 'Autorizada')
+        self.estudio.refresh_from_db()
+        self.assertEqual(self.estudio.modalidad_economica, 'obra_social')
+
+    def test_autorizar_desistida_409(self):
+        """Sobre solicitud desistida: 409 (P-56)."""
+        self.solicitud.estado = SolicitudEstado.DESISTIDA
+        self.solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            with self.assertRaises(ConflictoDeDominio):
+                autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+            self.assertEqual(mock_obtener.call_count, 0)
+
+    def test_rechazar_desistida_409(self):
+        """Sobre solicitud desistida: 409 (P-56)."""
+        self.solicitud.estado = SolicitudEstado.DESISTIDA
+        self.solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            with self.assertRaises(ConflictoDeDominio):
+                rechazar_solicitud(self.admin, self.solicitud.id_solicitud, 'motivo')
+            self.assertEqual(mock_obtener.call_count, 0)
+
+    def test_autorizada_no_se_puede_desistir_409(self):
+        """Autorizada -> desistir: 409 (secuencial, P-59)."""
+        mock_cliente = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+        with self.assertRaises(ConflictoDeDominio):
+            desistir_solicitud(self.paciente, self.solicitud.id_solicitud)
+
+    def test_estudio_estado_invalido_adaptador_no_se_invoca(self):
+        """Estudio en estado inválido: el adaptador NO se invoca."""
+        self.estudio.estado = EstadoEstudio.INFORMADO
+        self.estudio.save(update_fields=['estado', 'fecha_actualizacion'])
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            with self.assertRaises(ErrorDeDominio):
+                autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+            self.assertEqual(mock_obtener.call_count, 0)
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.PENDIENTE)
+
+    def test_falla_adaptador_no_guarda_nada_local(self):
+        """Falla del adaptador: nada local, solicitud sigue pendiente."""
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.side_effect = IntegracionNoDisponible(
+            'API externa caída')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            with self.assertRaises(IntegracionNoDisponible):
+                autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.PENDIENTE)
+        self.assertEqual(Autorizacion.objects.filter(
+            id_estudio=self.estudio).count(), 0)
+
+    def test_adaptador_responde_409_sin_cambios_locales(self):
+        """409 del adaptador: sin cambios locales."""
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.side_effect = ConflictoDeDominio(
+            'La solicitud ya fue autorizada')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            with self.assertRaises(ConflictoDeDominio):
+                autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.PENDIENTE)
+        self.assertEqual(Autorizacion.objects.filter(
+            id_estudio=self.estudio).count(), 0)
+
+    def test_rechazar_sin_motivo_error_sin_llamar_api(self):
+        """Rechazo sin motivo: error de dominio sin llamar a la API."""
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            with self.assertRaises(ErrorDeDominio):
+                rechazar_solicitud(self.admin, self.solicitud.id_solicitud, '')
+            self.assertEqual(mock_obtener.call_count, 0)
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.PENDIENTE)
+
+    def test_autorizar_rol_equivocado_403(self):
+        """PACIENTE no puede autorizar: PermisoDenegado."""
+        with self.assertRaises(PermisoDenegado):
+            autorizar_solicitud(self.paciente, self.solicitud.id_solicitud)
+
+    def test_autorizar_solicitud_inexistente_404(self):
+        """Solicitud inexistente: RecursoNoEncontrado."""
+        with self.assertRaises(RecursoNoEncontrado):
+            autorizar_solicitud(self.admin, 999999)
+
+
+class SolicitudAutorizarRechazarEndpointTests(TestCase):
+    """Commit 6: endpoints POST /solicitudes/{id}/autorizar y /rechazar."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.admin = usuario(f'admin-ae-{sufijo}', ADMINISTRATIVO)
+        self.paciente = usuario(f'paciente-ae-{sufijo}', PACIENTE)
+        self.medico = usuario(f'medico-ae-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        self.cliente = Client()
+        self.cliente.force_login(self.admin)
+        # La solicitud la crea el Paciente (solo PACIENTE puede crearla).
+        solicitud = crear_solicitud(
+            self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '12345678')
+        self.id_solicitud = solicitud.id_solicitud
+
+    def _mock_autorizar(self, porcentaje=40):
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=porcentaje, estado='autorizada')
+        return mock_cliente
+
+    def _mock_rechazar(self):
+        from integraciones.obras_sociales.protocolo import ResultadoRechazo
+        mock_cliente = MagicMock()
+        mock_cliente.rechazar_solicitud.return_value = ResultadoRechazo(
+            motivo='No cubre', estado='rechazada')
+        return mock_cliente
+
+    def test_endpoint_autorizar_200_con_urls(self):
+        """Autorizar: 200, respuesta SolicitudOut con URLs y porcentaje."""
+        mock_cliente = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            resp = self.cliente.post(
+                f'/api/gestion-economica/solicitudes/{self.id_solicitud}/autorizar',
+                content_type='application/json',
+            )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['estado'], 'autorizada')
+        self.assertEqual(Decimal(cuerpo['porcentaje_cobertura']), Decimal('40'))
+        self.assertIn('url_autorizar', cuerpo)
+        self.assertIn('url_rechazar', cuerpo)
+
+    def test_endpoint_rechazar_200_con_motivo(self):
+        """Rechazar: 200, respuesta con motivo_rechazo."""
+        mock_cliente = self._mock_rechazar()
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            resp = self.cliente.post(
+                f'/api/gestion-economica/solicitudes/{self.id_solicitud}/rechazar',
+                data={'motivo': 'No cubre el estudio'},
+                content_type='application/json',
+            )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['estado'], 'rechazada')
+        self.assertEqual(cuerpo['motivo_rechazo'], 'No cubre el estudio')
+
+    def test_endpoint_autorizar_rol_equivocado_403(self):
+        """PACIENTE no puede autorizar: 403."""
+        cliente_paciente = Client()
+        cliente_paciente.force_login(self.paciente)
+        resp = cliente_paciente.post(
+            f'/api/gestion-economica/solicitudes/{self.id_solicitud}/autorizar',
+            content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def test_endpoint_autorizar_solicitud_inexistente_404(self):
+        """Solicitud inexistente: 404."""
+        resp = self.cliente.post(
+            '/api/gestion-economica/solicitudes/999999/autorizar',
+            content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 404, resp.content)
+
+    def test_endpoint_autorizar_desistida_409(self):
+        """Autorizar sobre desistida: 409."""
+        solicitud = Solicitud.objects.get(pk=self.id_solicitud)
+        solicitud.estado = SolicitudEstado.DESISTIDA
+        solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+        mock_cliente = self._mock_autorizar()
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            resp = self.cliente.post(
+                f'/api/gestion-economica/solicitudes/{self.id_solicitud}/autorizar',
+                content_type='application/json',
+            )
+        self.assertEqual(resp.status_code, 409, resp.content)
+
+    def test_endpoint_rechazar_sin_motivo_400(self):
+        """Rechazar sin motivo: 400 (error de dominio) sin llamar a la API."""
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            resp = self.cliente.post(
+                f'/api/gestion-economica/solicitudes/{self.id_solicitud}/rechazar',
+                data={'motivo': ''},
+                content_type='application/json',
+            )
+            self.assertEqual(mock_obtener.call_count, 0)
+        self.assertEqual(resp.status_code, 400, resp.content)

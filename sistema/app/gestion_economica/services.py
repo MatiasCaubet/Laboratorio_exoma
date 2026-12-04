@@ -149,9 +149,59 @@ def listar_obras_sociales_catalogo(actor, buscar: str = None, pagina: int = 1, p
     }
 
 
+def _registrar_decision_autorizacion_interno(
+    id_estudio: int,
+    id_obra_social: int,
+    resultado: str,
+    *,
+    motivo: str = None,
+    porcentaje_cobertura: Decimal = None,
+):
+    """Escribe SOLO Autorizacion, estudio.id_obra_social / modalidad_economica
+    y RegistroFinanciero (_registrar_cobertura). No recibe actor ni toca
+    Solicitud. El caller ya debe tener el lock del Estudio (select_for_update)
+    dentro de la misma transacción.
+
+    Se usa tanto por el flujo viejo (registrar_decision_autorizacion) como por
+    el flujo nuevo (autorizar_solicitud / rechazar_solicitud de Solicitud).
+    """
+    try:
+        obra_social = ObraSocial.objects.get(pk=id_obra_social)
+    except ObraSocial.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Obra social no encontrada.") from exc
+
+    if resultado not in ["Autorizada", "Rechazada"]:
+        raise ErrorDeDominio("Resultado inválido. Debe ser 'Autorizada' o 'Rechazada'.")
+
+    autorizacion = Autorizacion.objects.create(
+        id_estudio_id=id_estudio,
+        resultado=resultado,
+    )
+
+    estudio = Estudio.objects.get(pk=id_estudio)
+
+    if resultado == "Autorizada":
+        estudio.id_obra_social = obra_social
+        estudio.modalidad_economica = "obra_social"
+        estudio.save(update_fields=["id_obra_social", "modalidad_economica", "fecha_actualizacion"])
+
+        _registrar_cobertura(autorizacion.id_autorizacion)
+    else:  # Rechazada
+        if estudio.estado == EstadoEstudio.CREADO:
+            estudio.estado = EstadoEstudio.PENDIENTE_AUTORIZACION
+            estudio.save(update_fields=["estado", "fecha_actualizacion"])
+
+    return autorizacion
+
+
 @transaction.atomic
 def registrar_decision_autorizacion(actor, payload):
-    """Registra la decisión de obra social (Autorizada/Rechazada). Solo ADMINISTRATIVO."""
+    """Registra la decisión de obra social (Autorizada/Rechazada). Solo ADMINISTRATIVO.
+
+    Wrapper del flujo viejo: valida rol y estado del Estudio, bloquea el
+    Estudio y delega las escrituras en _registrar_decision_autorizacion_interno.
+    Su comportamiento no cambia (sus tests siguen en verde sin modificarse).
+    """
     requiere_rol(actor, ADMINISTRATIVO)
 
     try:
@@ -163,41 +213,11 @@ def registrar_decision_autorizacion(actor, payload):
     if estudio.estado not in [EstadoEstudio.CREADO, EstadoEstudio.PENDIENTE_AUTORIZACION]:
         raise ErrorDeDominio("El estudio no está en un estado que permita registrar autorización.")
 
-    try:
-        obra_social = ObraSocial.objects.get(pk=payload.id_obra_social)
-    except ObraSocial.DoesNotExist as exc:
-        raise RecursoNoEncontrado("Obra social no encontrada.") from exc
-
-    if payload.resultado not in ["Autorizada", "Rechazada"]:
-        raise ErrorDeDominio("Resultado inválido. Debe ser 'Autorizada' o 'Rechazada'.")
-
-    # Crear registro de autorización (sin id_obra_social - se guarda en RegistroFinanciero)
-    autorizacion = Autorizacion.objects.create(
-        id_estudio=estudio,
-        resultado=payload.resultado,
+    return _registrar_decision_autorizacion_interno(
+        estudio.id_estudio,
+        payload.id_obra_social,
+        payload.resultado,
     )
-
-    if payload.resultado == "Autorizada":
-        # IMPORTANTE: Asignar obra social y modalidad ANTES de invocar _registrar_cobertura
-        # porque integridad.py exige estudio.id_obra_social_id no nulo
-        estudio.id_obra_social = obra_social
-        estudio.modalidad_economica = "obra_social"
-        estudio.save(update_fields=["id_obra_social", "modalidad_economica", "fecha_actualizacion"])
-
-        # Invocar primitiva de integridad para generar RegistroFinanciero (O26)
-        _registrar_cobertura(autorizacion.id_autorizacion)
-
-        # Cambiar estado a Turno sacado (habilita reserva de turno - Fase 9)
-        # Nota: La transición real la maneja el servicio de extracciones; aquí solo preparamos
-        # El estado se cambiará cuando el paciente reserve el turno
-    else:  # Rechazada
-        # NO invoca _registrar_cobertura
-        # El estudio queda en Pendiente de autorización (o vuelve a Por pagar si era particular)
-        if estudio.estado == EstadoEstudio.CREADO:
-            estudio.estado = EstadoEstudio.PENDIENTE_AUTORIZACION
-            estudio.save(update_fields=["estado", "fecha_actualizacion"])
-
-    return autorizacion
 
 
 def listar_autorizaciones(actor, id_estudio: int = None):
@@ -1227,5 +1247,159 @@ def desistir_solicitud(actor, id_solicitud: int) -> Solicitud:
     # TODO (D-32, Feature 8): tras el desistimiento se habilita el pago del
     # estudio (la exclusividad Pago/Autorizada se valida en Feature 8).
     # No se implementa en este commit.
+
+    return solicitud
+
+
+def autorizar_solicitud(actor, id_solicitud: int) -> Solicitud:
+    """ADMINISTRATIVO autoriza una solicitud de obra social (D-25).
+
+    Orden: valida rol, abre transaction.atomic, select_for_update sobre la
+    Solicitud (misma fila que bloquea desistir_solicitud) y luego sobre el
+    Estudio; revalida estado dentro del lock; llama al adaptador; y hace
+    todas las escrituras locales (Solicitud, Autorizacion, RegistroFinanciero,
+    estudio) en esa misma transacción.
+
+    Si la API responde 409 (ya resuelta), se propaga sin cambios locales.
+    Si el guardado local falla, rollback y la solicitud no queda resuelta.
+    """
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    with transaction.atomic():
+        # Mismo orden de bloqueo que desistir_solicitud: Solicitud primero,
+        # Estudio después (evita deadlocks entre ambos flujos).
+        try:
+            solicitud = (
+                Solicitud.objects.select_for_update()
+                .select_related("referencia_externa")
+                .get(pk=id_solicitud)
+            )
+        except Solicitud.DoesNotExist as exc:
+            raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
+
+        # Solo desde pendiente (criterio P-59: desistida/autorizada/rechazada
+        # -> 409; la desistida bloquea acciones del Administrativo, P-56).
+        if solicitud.estado != SolicitudEstado.PENDIENTE:
+            raise ConflictoDeDominio(
+                f"No se puede autorizar: la solicitud está '{solicitud.estado}'. "
+                "Solo se puede autorizar desde pendiente."
+            )
+
+        estudio = solicitud.referencia_externa
+        if estudio is None:
+            raise ErrorDeDominio("La solicitud no referencia un Estudio válido.")
+
+        # Bloquear el Estudio (después de la Solicitud, orden fijo).
+        estudio = Estudio.objects.select_for_update().get(pk=estudio.id_estudio)
+
+        if estudio.estado not in [EstadoEstudio.CREADO, EstadoEstudio.PENDIENTE_AUTORIZACION]:
+            raise ErrorDeDominio(
+                f"El estudio no está en un estado que permita autorizar la solicitud "
+                f"(estado actual: {estudio.estado})."
+            )
+
+        if not solicitud.url_autorizar:
+            raise ErrorDeDominio("La solicitud no tiene URL de simulación de autorizar.")
+
+        # Llamada al adaptador. Si responde 409 (ya resuelta en el módulo), se
+        # propaga sin cambios locales. Limitación: no hay GET de solicitud en el
+        # módulo, así que si lo resolvió por su web el core no puede reconciliarla.
+        try:
+            cliente = obtener_cliente("obras_sociales")
+            resultado_api = cliente.autorizar_solicitud(url_autorizar=solicitud.url_autorizar)
+        except ConflictoDeDominio:
+            raise
+
+        # Escrituras locales en la misma transacción.
+        _registrar_decision_autorizacion_interno(
+            estudio.id_estudio,
+            solicitud.id_obra_social_id,
+            "Autorizada",
+            porcentaje_cobertura=(
+                Decimal(resultado_api.porcentaje_cobertura)
+                if resultado_api.porcentaje_cobertura is not None
+                else None
+            ),
+        )
+
+        solicitud.estado = SolicitudEstado.AUTORIZADA
+        solicitud.porcentaje_cobertura = (
+            Decimal(resultado_api.porcentaje_cobertura)
+            if resultado_api.porcentaje_cobertura is not None
+            else None
+        )
+        solicitud.motivo_rechazo = None
+        solicitud.save(
+            update_fields=["estado", "porcentaje_cobertura", "motivo_rechazo", "fecha_actualizacion"]
+        )
+
+    # TODO (D-35, Feature 8): exclusividad con un Pago ya registrado para este
+    # estudio (un Estudio no puede tener a la vez un Pago y una Autorizada).
+    # Pendiente de implementar en Feature 8.
+
+    return solicitud
+
+
+def rechazar_solicitud(actor, id_solicitud: int, motivo: str) -> Solicitud:
+    """ADMINISTRATIVO rechaza una solicitud de obra social (D-25).
+
+    Exige un motivo no vacío (validado antes de llamar a la API). Mismo orden
+    de bloqueo y transacción que autorizar_solicitud.
+    """
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    if not motivo or not motivo.strip():
+        raise ErrorDeDominio("El motivo de rechazo es obligatorio.")
+
+    with transaction.atomic():
+        try:
+            solicitud = (
+                Solicitud.objects.select_for_update()
+                .select_related("referencia_externa")
+                .get(pk=id_solicitud)
+            )
+        except Solicitud.DoesNotExist as exc:
+            raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
+
+        if solicitud.estado != SolicitudEstado.PENDIENTE:
+            raise ConflictoDeDominio(
+                f"No se puede rechazar: la solicitud está '{solicitud.estado}'. "
+                "Solo se puede rechazar desde pendiente."
+            )
+
+        estudio = solicitud.referencia_externa
+        if estudio is None:
+            raise ErrorDeDominio("La solicitud no referencia un Estudio válido.")
+
+        estudio = Estudio.objects.select_for_update().get(pk=estudio.id_estudio)
+
+        if estudio.estado not in [EstadoEstudio.CREADO, EstadoEstudio.PENDIENTE_AUTORIZACION]:
+            raise ErrorDeDominio(
+                f"El estudio no está en un estado que permita rechazar la solicitud "
+                f"(estado actual: {estudio.estado})."
+            )
+
+        if not solicitud.url_rechazar:
+            raise ErrorDeDominio("La solicitud no tiene URL de simulación de rechazar.")
+
+        try:
+            cliente = obtener_cliente("obras_sociales")
+            cliente.rechazar_solicitud(url_rechazar=solicitud.url_rechazar, motivo=motivo.strip())
+        except ConflictoDeDominio:
+            raise
+
+        _registrar_decision_autorizacion_interno(
+            estudio.id_estudio,
+            solicitud.id_obra_social_id,
+            "Rechazada",
+            motivo=motivo.strip(),
+        )
+
+        solicitud.estado = SolicitudEstado.RECHAZADA
+        solicitud.motivo_rechazo = motivo.strip()
+        solicitud.porcentaje_cobertura = None
+        solicitud.save(
+            update_fields=["estado", "motivo_rechazo", "porcentaje_cobertura", "fecha_actualizacion"]
+        )
 
     return solicitud

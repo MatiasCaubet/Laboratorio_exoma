@@ -176,6 +176,56 @@ def desistir_solicitud_endpoint(request: HttpRequest, id_solicitud: int):
     }
 
 
+@router.post("/solicitudes/{id_solicitud}/autorizar", response=schemas.SolicitudOut)
+def autorizar_solicitud_endpoint(request: HttpRequest, id_solicitud: int):
+    """ADMINISTRATIVO autoriza una solicitud pendiente (D-25).
+
+    Devuelve SolicitudOut (con url_autorizar y url_rechazar, solo el
+    Administrativo las ve). Errores: 403 rol, 404 inexistente, 409 estado
+    no pendiente (incluida desistida, P-56).
+    """
+    solicitud = services.autorizar_solicitud(request.user, id_solicitud)
+    return {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "url_autorizar": solicitud.url_autorizar,
+        "url_rechazar": solicitud.url_rechazar,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+
+
+@router.post("/solicitudes/{id_solicitud}/rechazar", response=schemas.SolicitudOut)
+def rechazar_solicitud_endpoint(request: HttpRequest, id_solicitud: int, payload: schemas.RechazarSolicitudIn):
+    """ADMINISTRATIVO rechaza una solicitud pendiente (D-25).
+
+    Devuelve SolicitudOut (con url_autorizar y url_rechazar). El rechazo
+    lleva motivo. Errores: 403 rol, 404 inexistente, 422 motivo vacío,
+    409 estado no pendiente (incluida desistida, P-56).
+    """
+    solicitud = services.rechazar_solicitud(request.user, id_solicitud, payload.motivo)
+    return {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "url_autorizar": solicitud.url_autorizar,
+        "url_rechazar": solicitud.url_rechazar,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+
+
 @router.post("/autorizaciones", response=schemas.AutorizacionOut)
 def registrar_decision_autorizacion(request: HttpRequest, payload: schemas.AutorizacionIn):
     """Registra la decisión de obra social (Autorizada/Rechazada). Solo ADMINISTRATIVO."""
