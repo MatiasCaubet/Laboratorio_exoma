@@ -1,8 +1,10 @@
 """Tests de la feature 3 de la fase 06: Patología sospechada por el CDSS (P-19 provisorio).
 
 D-10, D-23, CA-01, S22, O20, ESC-03 ep. 4-5, ESC-35. Endpoints: POST /api/pacientes/patologias-sugeridas/ (vista
-previa) y POST /api/pacientes/ (el alta vuelve a consultar al CDSS). No se prueba V01 (feature 5) ni P-01 completo
-(feature 6). El CDSS se simula con un cliente falso: ningún test llama a la red.
+previa) y POST /api/pacientes/ (el alta vuelve a consultar al CDSS). Adaptados el 2026-12-03 por la feature 5: cada
+Patología sembrada tiene como Cardinal el Síntoma 1001, que es el que envían estos tests, así que V01 se cumple; V01 se
+prueba en `tests_validacion_clinica.py`. P-01 completo es de la feature 6. El CDSS se simula con un cliente falso:
+ningún test llama a la red.
 """
 import json
 from datetime import date
@@ -21,6 +23,7 @@ from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE
 
 from . import services
 from .models import Paciente
+from .tests_helpers import catalogo_v01
 
 URL_SUGERIR = "/api/pacientes/patologias-sugeridas/"
 URL_ALTA = "/api/pacientes/"
@@ -53,6 +56,10 @@ class _Base(TestCase):
         self.gaucher = Patologia.objects.create(nombre="Gaucher")
         Sintoma.objects.create(sctid="1001", termino_preferido="Uno")
         Sintoma.objects.create(sctid="1002", termino_preferido="Dos")
+        # Feature 5: V01 exige el catálogo clínico de cada Patología sugerida. El Síntoma 1001, que envían estos tests,
+        # es el Cardinal de las tres (el Cardinal es único por Patología, no por Síntoma). SCTID ficticios.
+        for patologia in (self.fabry, self.pompe, self.gaucher):
+            catalogo_v01(patologia, cardinal="1001")
         self.cliente = Client()
         self.cliente.force_login(self.medico)
 
@@ -98,7 +105,8 @@ class SugerirPatologiasApiTests(_Base):
         self.assertEqual(cuerpo["estado"], "una")
         self.assertTrue(cuerpo["puede_continuar"])
         self.assertEqual(cuerpo["patologias"], [
-            {"id_patologia": self.fabry.pk, "nombre": "Fabry", "genes_obligatorios": ["GLA"]},
+            {"id_patologia": self.fabry.pk, "nombre": "Fabry", "genes_obligatorios": ["GLA"],
+             "cumple_validacion": True, "mensaje_validacion": None},   # feature 5: V01 con el Cardinal 1001
         ])
         self.assertTrue(cuerpo["simulado"])
 
@@ -127,10 +135,11 @@ class SugerirPatologiasApiTests(_Base):
         self.assertEqual(self._sugerir(_cdss_falso())  .json()["estado"], "sin_coincidencias")
 
     def test_el_codigo_mps1_se_relaciona_con_mucopolisacaridosis_i(self):
-        mps = Patologia.objects.create(nombre="Mucopolisacaridosis I")
+        mps = catalogo_v01(Patologia.objects.create(nombre="Mucopolisacaridosis I"), cardinal="1001")
         r = self._sugerir(_cdss_falso(("MPS1", None)))
         self.assertEqual(r.json()["patologias"], [
-            {"id_patologia": mps.pk, "nombre": "Mucopolisacaridosis I", "genes_obligatorios": ["IDUA"]},
+            {"id_patologia": mps.pk, "nombre": "Mucopolisacaridosis I", "genes_obligatorios": ["IDUA"],
+             "cumple_validacion": True, "mensaje_validacion": None},
         ])
 
     def test_los_sintomas_repetidos_se_envian_una_sola_vez_y_en_orden(self):

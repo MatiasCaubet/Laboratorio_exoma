@@ -2,8 +2,13 @@
 
 Adaptados el 2026-11-30 por la feature 3: el alta con síntomas consulta al CDSS, que acá se simula.
 
-S02 I12, D-09, ESC-03 ep. 3, ESC-36, P-33. No se prueba V01 ni el CDSS (features 3 y 5). SNOMED se simula con un
-cliente falso: ningún test llama a la red.
+Adaptados el 2026-12-03 por la feature 5: el alta con síntomas y Patología sugerida exige V01 (cardinal o dos
+secundarios, catálogo propio). `_datos` agrega a todo alta con síntomas el Síntoma Cardinal de Fabry (ya local), de modo
+que V01 se cumple y los síntomas bajo prueba son los demás. Así la confirmación de síntomas nuevos en SNOMED se sigue
+probando: ocurre cuando V01 se cumple con síntomas locales.
+
+S02 I12, D-09, ESC-03 ep. 3, ESC-36, P-33. V01 y el CDSS se prueban en `tests_validacion_clinica.py` y
+`tests_patologias.py`. SNOMED se simula con un cliente falso: ningún test llama a la red.
 """
 import json
 from types import SimpleNamespace
@@ -19,6 +24,11 @@ from usuarios.roles import MEDICO_TRATANTE, PACIENTE
 
 from . import services
 from .models import Paciente
+from .tests_helpers import catalogo_v01
+
+# Feature 5: SCTID ficticio del Cardinal de Fabry en estos tests (ningún dato clínico real).
+CARDINAL = "800000001"
+SINTOMA_CARDINAL = {"sctid": CARDINAL, "termino_preferido": "Cardinal de prueba"}
 
 
 def _snomed_falso(*candidatos, publicacion="SNOMED-AR 20260820", error=None):
@@ -51,6 +61,7 @@ class SintomasEnAltaPacienteTests(TestCase):
         self.medico = usuario("medico-sintomas", MEDICO_TRATANTE)
         Rol.objects.get_or_create(nombre=PACIENTE)
         self.fabry = Patologia.objects.create(nombre="Fabry")   # feature 3: el alta con síntomas consulta al CDSS
+        catalogo_v01(self.fabry, cardinal=CARDINAL)              # feature 5: V01 exige el catálogo de la Patología
         self.cliente = Client()
         self.cliente.force_login(self.medico)
 
@@ -61,6 +72,9 @@ class SintomasEnAltaPacienteTests(TestCase):
             "resumen_historia_clinica": "Dolor neuropático desde la infancia.", "tipo_sospecha": "Clínica",
         }
         datos.update(cambios)
+        if datos.get("sintomas"):
+            # Feature 5: con síntomas, V01 exige el Cardinal (o dos secundarios) de la Patología sugerida.
+            datos["sintomas"] = [SINTOMA_CARDINAL, *datos["sintomas"]]
         return datos
 
     def _post(self, datos, snomed=None):
@@ -88,8 +102,8 @@ class SintomasEnAltaPacienteTests(TestCase):
         self.assertEqual(r.status_code, 201, r.content)
         obtener.assert_not_called()
         paciente = Paciente.objects.get(pk=r.json()["id_paciente"])
-        self.assertEqual(list(Presentar.objects.filter(id_paciente=paciente).values_list("id_sintoma_id", flat=True)),
-                         ["247463004"])
+        self.assertEqual(set(Presentar.objects.filter(id_paciente=paciente).values_list("id_sintoma_id", flat=True)),
+                         {"247463004", CARDINAL})
 
     def test_esc03_sintoma_nuevo_se_confirma_en_snomed_y_se_registra(self):
         snomed = _snomed_falso(("22253000", "Dolor"), ("999", "Otro"), publicacion="SNOMED-AR 20260820")
@@ -111,10 +125,11 @@ class SintomasEnAltaPacienteTests(TestCase):
         r, _ = self._post(self._datos(sintomas=[{"sctid": "1001", "termino_preferido": "Uno"},
                                                 {"sctid": "1001", "termino_preferido": "Uno"}]))
         self.assertEqual(r.status_code, 201, r.content)
-        self.assertEqual(Presentar.objects.count(), 1)
+        self.assertEqual(Presentar.objects.filter(id_sintoma_id="1001").count(), 1)
+        self.assertEqual(Presentar.objects.count(), 2)   # el Síntoma repetido y el Cardinal
 
     def test_sin_sintomas_el_alta_sigue_funcionando(self):
-        # V01 es de la feature 5: sin síntomas (o con lista vacía) el alta no falla acá.
+        # Sin síntomas (o con lista vacía) no se evalúa V01 (P-01 provisorio, feature 6): el alta no falla acá.
         for datos in (self._datos(), self._datos(dni="30111223", email="b@ejemplo.com", sintomas=[])):
             r, obtener = self._post(datos)
             self.assertEqual(r.status_code, 201, r.content)
@@ -157,6 +172,8 @@ class SintomasEnAltaPacienteTests(TestCase):
         snomed = _snomed_falso(("111", "Otro síntoma"))
         r, _ = self._post(self._datos(sintomas=[{"sctid": "22253000", "termino_preferido": "Dolor"}]), snomed=snomed)
         self.assertEqual(r.status_code, 400)
+        # Cumple V01 (tiene el Cardinal): el 400 es de SNOMED, no de la validación clínica.
+        self.assertNotIn("validación clínica", r.json()["detail"])
         self.assertFalse(Sintoma.objects.filter(pk="22253000").exists())
         self._sin_registros()
 
@@ -195,20 +212,22 @@ class SintomasEnAltaPacienteTests(TestCase):
         datos = SimpleNamespace(
             dni="30111222", nombre="Ana", apellido="Gómez", fecha_nacimiento=date(1990, 5, 17),
             telefono="221-5551234", email="ana.gomez@ejemplo.com", resumen_historia_clinica="Resumen",
-            tipo_sospecha="Familiar", sintomas=[SimpleNamespace(sctid="22253000", termino_preferido="Dolor")],
+            tipo_sospecha="Familiar", sintomas=[SimpleNamespace(**SINTOMA_CARDINAL),
+                                                SimpleNamespace(sctid="22253000", termino_preferido="Dolor")],
         )
         resultado = services.dar_alta_paciente(actor=self.medico, datos=datos,
                                                cliente_snomed=_snomed_falso(("22253000", "Dolor")),
                                                cliente_cdss=_cdss_falso())
         self.assertTrue(resultado.creado)
-        self.assertEqual(Presentar.objects.filter(id_paciente=resultado.paciente).count(), 1)
+        self.assertEqual(Presentar.objects.filter(id_paciente=resultado.paciente).count(), 2)   # Cardinal + Dolor
 
     def test_servicio_el_error_de_dominio_de_snomed_es_error_de_dominio(self):
         from datetime import date
         datos = SimpleNamespace(
             dni="30111222", nombre="Ana", apellido="Gómez", fecha_nacimiento=date(1990, 5, 17),
             telefono="221-5551234", email="ana.gomez@ejemplo.com", resumen_historia_clinica="Resumen",
-            tipo_sospecha="Clínica", sintomas=[SimpleNamespace(sctid="22253000", termino_preferido="Dolor")],
+            tipo_sospecha="Clínica", sintomas=[SimpleNamespace(**SINTOMA_CARDINAL),
+                                               SimpleNamespace(sctid="22253000", termino_preferido="Dolor")],
         )
         with self.assertRaises(ErrorDeDominio):
             services.dar_alta_paciente(actor=self.medico, datos=datos, cliente_snomed=_snomed_falso(("1", "X")),
