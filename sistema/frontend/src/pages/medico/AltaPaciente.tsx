@@ -151,6 +151,15 @@ export function AltaPaciente() {
         setError('Elegí al menos una patología sospechada.');
         return null;
       }
+      // Feature 5 (V01, ESC-37): cada patología elegida debe cumplir cardinal o dos secundarios. El backend repite la
+      // validación; acá solo se evita un viaje inútil y se muestra su mensaje.
+      const sinV01 = sugerencia.patologias.filter(
+        (p) => patologiasElegidas.includes(p.id_patologia) && !p.cumple_validacion,
+      );
+      if (sinV01.length > 0) {
+        setError(sinV01.map((p) => p.mensaje_validacion).filter(Boolean).join(' '));
+        return null;
+      }
     }
     const payload: AltaPacientePayload = {
       dni: form.dni.trim(),
@@ -281,6 +290,11 @@ export function AltaPaciente() {
                       disabled={sugerencia.patologias.length === 1} onChange={() => alternarPatologia(p.id_patologia)} />
                     {p.nombre}
                   </label>
+                  {!p.cumple_validacion && p.mensaje_validacion && (
+                    <p className="text-sm" role="alert" style={{ marginLeft: '24px', marginTop: '4px', color: 'var(--color-warning, #6B4F00)' }}>
+                      {p.mensaje_validacion}
+                    </p>
+                  )}
                   {patologiasElegidas.includes(p.id_patologia) && p.genes_obligatorios.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginLeft: '24px', marginTop: '6px' }}>
                       {p.genes_obligatorios.map((gen) => <Chip key={gen}>{gen}</Chip>)}

@@ -717,11 +717,21 @@ export interface PreconfiguracionEstudio {
   patologias: PatologiaSugerida[];
 }
 
+/**
+ * Patología de la vista previa del alta. `cumple_validacion` es V01 (feature 5, D-23): los síntomas elegidos incluyen su
+ * cardinal o al menos dos secundarios según el catálogo propio del core. Si no cumple, `mensaje_validacion` es un
+ * texto del core. El alta lo vuelve a evaluar en el servidor.
+ */
+export interface PatologiaSugeridaPrevia extends PatologiaSugerida {
+  cumple_validacion: boolean;
+  mensaje_validacion: string | null;
+}
+
 /** Respuesta de POST /api/pacientes/patologias-sugeridas/. `mensaje` es del core, no del CDSS. */
 export interface PatologiasSugeridasResultado {
   estado: EstadoSugerenciaPatologias;
   puede_continuar: boolean;
-  patologias: PatologiaSugerida[];
+  patologias: PatologiaSugeridaPrevia[];
   mensaje: string;
   simulado: boolean;
 }
