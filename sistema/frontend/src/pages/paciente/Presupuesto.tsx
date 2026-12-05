@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
-import { useSearchParams } from 'react-router-dom';
-import { Card, SectionHeader, Tag, Input, Alert, Label, Table, Skeleton } from '@/components/ui';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { Card, SectionHeader, Tag, Alert, Label, Table, Skeleton, Button } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { extraccionesService } from '@/services/extracciones';
-import type { Presupuesto, ObraSocialCatalogo, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut } from '@/types';
+import { obtenerSolicitudEstudio } from '@/services/gestionEconomica';
+import { ApiError } from '@/services/api';
+import type { Presupuesto, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut, SolicitudOutPaciente, EstadoSolicitud } from '@/types';
 import styles from './Presupuesto.module.css';
 
 interface EstudioInfo {
@@ -16,12 +18,12 @@ interface EstudioInfo {
 
 export function Presupuesto() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const estudioQuery = Number(searchParams.get('estudio'));
   const mpStatus = searchParams.get('mp_status');
 
   const {
     obtenerPresupuesto,
-    listarObrasSociales,
     listarAutorizaciones,
     obtenerCuponPaciente,
     registrarPago,
@@ -36,10 +38,11 @@ export function Presupuesto() {
   const [filtroEstudios, setFiltroEstudios] = useState<'todos' | 'pendientes'>('pendientes');
   const [presupuesto, setPresupuesto] = useState<Presupuesto | null>(null);
   const [cargandoPresupuesto, setCargandoPresupuesto] = useState(false);
-  const [obrasSociales, setObrasSociales] = useState<ObraSocialCatalogo[]>([]);
   const [autorizacion, setAutorizacion] = useState<Autorizacion | null>(null);
   const [cuponAsignado, setCuponAsignado] = useState<CuponAsignadoOut | null>(null);
   const [aplicarCupon, setAplicarCupon] = useState(false);
+  const [solicitudesPorEstudio, setSolicitudesPorEstudio] = useState<Record<number, SolicitudOutPaciente | null>>({});
+  const [erroresSolicitudPorEstudio, setErroresSolicitudPorEstudio] = useState<Record<number, string | null>>({});
   const [pagosPrevios] = useState<number>(0);
   const [pagos, setPagos] = useState<Pago[]>([]);
   const [pagosUnificados, setPagosUnificados] = useState<Pago[]>([]);
@@ -72,9 +75,6 @@ export function Presupuesto() {
       const pres = await obtenerPresupuesto(estudioId).catch(() => null);
       if (pres) setPresupuesto(pres);
 
-      const os = await listarObrasSociales().catch(() => null);
-      if (os) setObrasSociales(os.items);
-
       const auths = await listarAutorizaciones(estudioId).catch(() => null);
       if (auths && auths.length > 0) {
         const ultima = auths[0];
@@ -91,7 +91,7 @@ export function Presupuesto() {
     } finally {
       setCargandoPresupuesto(false);
     }
-  }, [obtenerPresupuesto, listarObrasSociales, listarAutorizaciones, obtenerCuponPaciente, obtenerPagos, estudio.id_estudio]);
+  }, [obtenerPresupuesto, listarAutorizaciones, obtenerCuponPaciente, obtenerPagos, estudio.id_estudio]);
 
   useEffect(() => {
     if (estudioQuery) {
@@ -122,6 +122,25 @@ export function Presupuesto() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     cargarDatos();
   }, [cargarDatos, estudio.id_estudio]);
+
+  // Cargar solicitud de obra social del estudio actual (servicio directo, no hook)
+  useEffect(() => {
+    const idEstudio = estudio.id_estudio;
+    let vigente = true;
+    obtenerSolicitudEstudio(idEstudio)
+      .then((data) => {
+        if (vigente) setSolicitudesPorEstudio(prev => ({ ...prev, [idEstudio]: data as SolicitudOutPaciente }));
+      })
+      .catch((e) => {
+        if (!vigente) return;
+        if (e instanceof ApiError && e.status === 404) {
+          if (vigente) setSolicitudesPorEstudio(prev => ({ ...prev, [idEstudio]: null }));
+        } else {
+          if (vigente) setErroresSolicitudPorEstudio(prev => ({ ...prev, [idEstudio]: e instanceof ApiError ? e.detail : 'No se pudo consultar la solicitud.' }));
+        }
+      });
+    return () => { vigente = false; };
+  }, [estudio.id_estudio]);
 
   useEffect(() => {
     // Al volver del checkout de Mercado Pago se verifica el pago en el backend (que consulta la API de MP) y se
@@ -970,39 +989,139 @@ export function Presupuesto() {
           </button>
         </Card>
 
+        {/* Nueva tarjeta: Solicitud de obra social (flujo nuevo) + fallback a autorización vieja */}
         <Card>
           <SectionHeader title="Opción B · Obra social" />
-          <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>La autorización se gestiona por fuera del sistema. El administrativo registra la decisión.</p>
 
-          {tieneAutorizada ? (
-            <div style={{ padding: '12px', borderRadius: '6px', background: 'var(--color-state-pill-bg)', fontSize: 'var(--text-sm)' }}>
-              <strong style={{ color: 'var(--color-primary-hover)' }}>Decisión registrada: Autorizada</strong>
-              <br />{autorizacion?.fecha_creacion ? new Date(autorizacion.fecha_creacion).toLocaleDateString() : ''} · cargada por administrativo
-            </div>
-          ) : tieneRechazada ? (
-            <>
-              <div style={{ padding: '12px', borderRadius: '6px', background: 'var(--color-danger-bg)', fontSize: 'var(--text-sm)' }}>
-                <strong style={{ color: 'var(--color-error)' }}>Decisión registrada: Rechazada</strong>
-                <br />{autorizacion?.fecha_creacion ? new Date(autorizacion.fecha_creacion).toLocaleDateString() : ''} · cargada por administrativo
-              </div>
-            </>
-          ) : (
-            <>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '12px' }}>
-                <label style={{ fontSize: 'var(--text-sm)', fontWeight: 500, color: 'var(--color-text)' }}>Obra social</label>
-                <select
-                  style={{ padding: '8px', borderRadius: '6px', border: '1px solid var(--color-border)', width: '100%' }}
-                  disabled
-                >
-                  <option value="">Seleccionar obra social</option>
-                  {obrasSociales.map(o => (
-                    <option key={o.id} value={o.id}>{o.nombre}</option>
-                  ))}
-                </select>
-              </div>
-              <Input label="Número de afiliado" placeholder="Ingresá tu N° de afiliado" disabled />
-            </>
-          )}
+          {(() => {
+            const idEstudio = estudio.id_estudio;
+            const solicitud = solicitudesPorEstudio[idEstudio]; // undefined = cargando, null = 404 sin solicitud
+            const errorSolicitud = erroresSolicitudPorEstudio[idEstudio] ?? null;
+
+            if (errorSolicitud) {
+              return (
+                <Alert variant="danger" role="alert" style={{ marginBottom: '12px' }}>
+                  {errorSolicitud}
+                </Alert>
+              );
+            }
+
+            if (solicitud === undefined) {
+              // ===== CARGANDO =====
+              return <Skeleton etiqueta="Consultando solicitud" />;
+            }
+
+            if (solicitud) {
+              // ===== FLUJO NUEVO: hay solicitud (cualquier estado) =====
+              return (
+                <>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+                    <div className="row"><span>N° de afiliado</span><span>{solicitud.numero_afiliado}</span></div>
+                    <div className="row"><span>ID solicitud externa</span><span className="mono">{solicitud.id_solicitud_externa || '—'}</span></div>
+                    <div className="row"><span>Fecha creación</span><span>{new Date(solicitud.fecha_creacion).toLocaleDateString('es-AR')}</span></div>
+                    {solicitud.motivo_rechazo && (
+                      <div className="row" style={{ color: 'var(--color-error)' }}><span>Motivo de rechazo</span><span>{solicitud.motivo_rechazo}</span></div>
+                    )}
+                    {solicitud.reclamo_cargado && (
+                      <div className="row"><span>Reclamo</span><span>Cargado {solicitud.demanda_presentada_en ? ('· presentado el ' + new Date(solicitud.demanda_presentada_en).toLocaleDateString('es-AR')) : '· pendiente de presentación'}</span></div>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
+                    {(() => {
+                      const estado: EstadoSolicitud = solicitud.estado;
+                      const esFinal = estado === 'autorizada' || estado === 'desistida';
+                      if (esFinal) return null;
+
+                      switch (estado) {
+                        case 'pendiente':
+                          return (
+                            <Button variant="ghost" type="button" onClick={() => navigate(`/paciente/solicitud-obra-social?estudio=${idEstudio}`)}>
+                              Ver solicitud
+                            </Button>
+                          );
+                        case 'rechazada':
+                          return (
+                            <Button variant="primary" type="button" onClick={() => navigate(`/paciente/reclamo-obra-social/${solicitud.id_solicitud}?estudio=${idEstudio}`)}>
+                              Reclamar
+                            </Button>
+                          );
+                        case 'en_reclamo':
+                          return (
+                            <Button variant="ghost" type="button" onClick={() => navigate(`/paciente/solicitud-obra-social?estudio=${idEstudio}`)}>
+                              Ver solicitud
+                            </Button>
+                          );
+                        default:
+                          return null;
+                      }
+                    })()}
+                  </div>
+
+                  <p style={{ marginTop: '12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
+                    {(() => {
+                      const estado: EstadoSolicitud = solicitud.estado;
+                      switch (estado) {
+                        case 'pendiente':
+                          return 'Solicitud pendiente de respuesta de la obra social.';
+                        case 'autorizada':
+                          return 'Solicitud autorizada.';
+                        case 'rechazada':
+                          return `Solicitud rechazada. Motivo: ${solicitud.motivo_rechazo || '—'}.`;
+                        case 'en_reclamo':
+                          return solicitud.demanda_presentada_en
+                            ? `Reclamo presentado el ${new Date(solicitud.demanda_presentada_en).toLocaleDateString('es-AR')}.`
+                            : 'Reclamo cargado, pendiente de presentación por el administrativo.';
+                        case 'desistida':
+                          return 'Solicitud desistida.';
+                        default:
+                          return '';
+                      }
+                    })()}
+                  </p>
+                </>
+              );
+            }
+
+            // solicitud === null → 404 sin solicitud
+            if (!tieneAutorizada && !tieneRechazada) {
+              // ===== SIN SOLICITUD Y SIN AUTORIZACIÓN VIEJA =====
+              return (
+                <>
+                  <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
+                    No hay solicitud de cobertura para este estudio.
+                  </p>
+                  <Button
+                    variant="primary"
+                    type="button"
+                    onClick={() => navigate(`/paciente/solicitud-obra-social?estudio=${idEstudio}`)}
+                  >
+                    Solicitar cobertura
+                  </Button>
+                </>
+              );
+            }
+
+            // ===== FALLBACK: flujo viejo (autorización registrada por admin) =====
+            return (
+              <>
+                <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
+                  La autorización se gestiona por fuera del sistema. El administrativo registra la decisión.
+                </p>
+                {tieneAutorizada ? (
+                  <div style={{ padding: '12px', borderRadius: '6px', background: 'var(--color-state-pill-bg)', fontSize: 'var(--text-sm)' }}>
+                    <strong style={{ color: 'var(--color-primary-hover)' }}>Autorizada (registrada por el administrativo)</strong>
+                    <br />{autorizacion?.fecha_creacion ? new Date(autorizacion.fecha_creacion).toLocaleDateString() : ''} · cargada por administrativo
+                  </div>
+                ) : tieneRechazada ? (
+                  <div style={{ padding: '12px', borderRadius: '6px', background: 'var(--color-danger-bg)', fontSize: 'var(--text-sm)' }}>
+                    <strong style={{ color: 'var(--color-error)' }}>Rechazada (registrada por el administrativo)</strong>
+                    <br />{autorizacion?.fecha_creacion ? new Date(autorizacion.fecha_creacion).toLocaleDateString() : ''} · cargada por administrativo
+                  </div>
+                ) : null}
+              </>
+            );
+          })()}
         </Card>
       </div>
 
