@@ -206,7 +206,7 @@ Cada commit de código (modelo, migración, adaptador, servicios, endpoints) inc
    - 5eba7a7: el adaptador envía `{"porcentaje"}` al autorizar y el mapeo de errores incluye el 400 con `detalle.campos`.
    - 6552154 y fb1c794: el porcentaje sale de la obra social de la solicitud; el listado expone `porcentaje_cobertura_defecto` y `obra_social_nombre` (solo en el listado de Administrativo).
    - d300bea: diálogo de autorizar con la cobertura de la obra social.
-   - Validación de 3 a 500 caracteres en el diálogo de rechazo (hash pendiente).
+   - e130c4b: validación de 3 a 500 caracteres en el diálogo de rechazo.
 20. **Commit 10 — Verificación general:** build, lint, typecheck y recorrido manual contra SQLite. Suite completa en verde.
 
 ---
