@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, FormEvent } from 'react';
 import { Card, SectionHeader, Tag, Button, Input, Table, Alert, Skeleton } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { listarEstudiosAdministrativo } from '@/services/estudios';
-import { listarSolicitudes, autorizarSolicitud, rechazarSolicitud } from '@/services/gestionEconomica';
+import { listarSolicitudes, autorizarSolicitud, rechazarSolicitud, presentarReclamo, descargarReclamoArchivo } from '@/services/gestionEconomica';
 import { ApiError } from '@/services/api';
 import type { SolicitudOut } from '@/types';
 
@@ -51,6 +51,33 @@ export function Presupuestos() {
   const [rechazarDialog, setRechazarDialog] = useState<{ idSolicitud: number; abierto: boolean }>({ idSolicitud: 0, abierto: false });
   const [motivoRechazo, setMotivoRechazo] = useState('');
   const [errorRechazo, setErrorRechazo] = useState<string | null>(null);
+
+  // ===== FLUJO NUEVO: Reclamos en_reclamo =====
+  const [solicitudesEnReclamo, setSolicitudesEnReclamo] = useState<SolicitudOut[]>([]);
+  const [cargandoEnReclamo, setCargandoEnReclamo] = useState(true);
+  const [errorEnReclamo, setErrorEnReclamo] = useState<string | null>(null);
+  const [procesandoPresentarId, setProcesandoPresentarId] = useState<number | null>(null);
+  const [procesandoDescargaId, setProcesandoDescargaId] = useState<number | null>(null);
+
+  const cargarSolicitudesEnReclamo = useCallback(async () => {
+    try {
+      setCargandoEnReclamo(true);
+      setErrorEnReclamo(null);
+      const data = await listarSolicitudes({ estado: 'en_reclamo', por_pagina: 100 });
+      setSolicitudesEnReclamo(data);
+    } catch (e) {
+      setErrorEnReclamo(e instanceof ApiError ? e.detail : 'No se pudo cargar la lista de reclamos.');
+    } finally {
+      setCargandoEnReclamo(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const cargar = async () => {
+      await cargarSolicitudesEnReclamo();
+    };
+    cargar();
+  }, [cargarSolicitudesEnReclamo]);
 
   const cargarSolicitudesPendientes = useCallback(async () => {
     try {
@@ -110,6 +137,33 @@ export function Presupuestos() {
       setErrorRechazo(e instanceof ApiError ? e.detail : 'No se pudo rechazar la solicitud.');
     } finally {
       setProcesandoId(null);
+    }
+  };
+
+  const handlePresentar = async (idSolicitud: number) => {
+    setProcesandoPresentarId(idSolicitud);
+    setErrorEnReclamo(null);
+    try {
+      const actualizada = await presentarReclamo(idSolicitud);
+      setSolicitudesEnReclamo(prev => prev.map(s =>
+        s.id_solicitud === idSolicitud ? actualizada : s
+      ));
+    } catch (e) {
+      setErrorEnReclamo(e instanceof ApiError ? e.detail : 'No se pudo presentar el reclamo.');
+      cargarSolicitudesEnReclamo();
+    } finally {
+      setProcesandoPresentarId(null);
+    }
+  };
+
+  const handleDescargarPDF = async (idSolicitud: number, nombreArchivo: string) => {
+    setProcesandoDescargaId(idSolicitud);
+    try {
+      await descargarReclamoArchivo(idSolicitud, nombreArchivo);
+    } catch (e) {
+      setErrorEnReclamo(e instanceof ApiError ? e.detail : 'No se pudo descargar el PDF del reclamo.');
+    } finally {
+      setProcesandoDescargaId(null);
     }
   };
 
@@ -249,6 +303,77 @@ export function Presupuestos() {
             data={solicitudesPendientes}
             keyExtractor={(s) => String(s.id_solicitud)}
             emptyMessage="No hay solicitudes pendientes"
+          />
+        )}
+      </Card>
+
+      {/* ===== FLUJO NUEVO: Reclamos en_reclamo ===== */}
+      <Card>
+        <SectionHeader title="Reclamos en curso" />
+        {errorEnReclamo && (
+          <Alert variant="danger" role="alert" style={{ marginBottom: '12px', display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
+            <span>{errorEnReclamo}</span>
+            <Button variant="ghost" size="sm" onClick={cargarSolicitudesEnReclamo}>Reintentar</Button>
+          </Alert>
+        )}
+        {cargandoEnReclamo ? (
+          <Skeleton etiqueta="Cargando reclamos" />
+        ) : solicitudesEnReclamo.length === 0 ? (
+          <p style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: '24px' }}>
+            No hay reclamos en curso.
+          </p>
+        ) : (
+          <Table
+            columns={[
+              { key: 'estudio', header: 'Estudio', render: (s: SolicitudOut) => `#${String(s.referencia_externa).padStart(4, '0')}` },
+              { key: 'afiliado', header: 'N° de afiliado', render: (s: SolicitudOut) => s.numero_afiliado },
+              { key: 'fecha', header: 'Fecha de creación', render: (s: SolicitudOut) => new Date(s.fecha_creacion).toLocaleDateString('es-AR') },
+              {
+                key: 'presentacion',
+                header: 'Presentado',
+                render: (s: SolicitudOut) => s.demanda_presentada_en ? new Date(s.demanda_presentada_en).toLocaleDateString('es-AR') : '—',
+              },
+              {
+                key: 'pdf',
+                header: 'PDF',
+                render: (s: SolicitudOut) => (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={procesandoDescargaId === s.id_solicitud}
+                    isLoading={procesandoDescargaId === s.id_solicitud}
+                    onClick={() => handleDescargarPDF(s.id_solicitud, `reclamo-${s.id_solicitud}.pdf`)}
+                  >
+                    Descargar
+                  </Button>
+                ),
+              },
+              {
+                key: 'acciones',
+                header: 'Acciones',
+                render: (s: SolicitudOut) => {
+                  const yaPresentado = s.demanda_presentada_en !== null;
+                  return yaPresentado ? (
+                    <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
+                      Presentado
+                    </span>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={procesandoPresentarId === s.id_solicitud}
+                      isLoading={procesandoPresentarId === s.id_solicitud}
+                      onClick={() => handlePresentar(s.id_solicitud)}
+                    >
+                      Presentar
+                    </Button>
+                  );
+                },
+              },
+            ]}
+            data={solicitudesEnReclamo}
+            keyExtractor={(s) => String(s.id_solicitud)}
+            emptyMessage="No hay reclamos en curso"
           />
         )}
       </Card>
