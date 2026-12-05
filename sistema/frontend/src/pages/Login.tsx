@@ -47,7 +47,7 @@ function Helice() {
 export function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, requiere2fa } = useAuth();
+  const { login } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
