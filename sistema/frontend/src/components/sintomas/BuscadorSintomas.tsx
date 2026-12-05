@@ -91,11 +91,11 @@ export function BuscadorSintomas({ seleccionados, onAgregar, onQuitar, label = '
       e.preventDefault();
       setActivo((a) => (visibles.length ? (a <= 0 ? visibles.length - 1 : a - 1) : -1));
     } else if (e.key === 'Enter') {
+      // Es un buscador: Enter nunca envía el formulario que lo contiene (p. ej. el alta del paciente).
+      e.preventDefault();
       if (mostrarLista && activo >= 0 && visibles[activo]) {
-        e.preventDefault();
         elegir(visibles[activo]);
       } else if (mostrarLista && visibles.length === 1) {
-        e.preventDefault();
         elegir(visibles[0]);
       }
     } else if (e.key === 'Escape') {

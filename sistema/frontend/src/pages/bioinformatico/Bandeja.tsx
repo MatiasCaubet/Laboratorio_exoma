@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Alert, Button, Card, StatePill, Table, Tag, Skeleton } from '@/components/ui';
+import {
+  Alert, Button, Card, PageHeader, Paginador, StatePill, Table, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger,
+  useConfirmar,
+} from '@/components/ui';
 import { ApiError } from '@/services/api';
 import { TAMANIO_PAGINA, codigoEstudio, formatearFecha, resultadosService } from '@/services/resultados';
 import type { EstudioBandeja } from '@/types';
@@ -36,7 +39,14 @@ export function Bandeja() {
     void cargar();
   }, [cargar]);
 
+  const confirmar = useConfirmar();
   const tomar = async (id: number) => {
+    const ok = await confirmar({
+      titulo: `¿Tomar el estudio ${codigoEstudio(id)}?`,
+      descripcion: 'Queda asignado a vos, pasa a «En análisis de un bioinformático» y sale de la cola de los demás. No se puede devolver a la cola.',
+      confirmar: 'Tomar estudio',
+    });
+    if (!ok) return;
     setTomando(id);
     setError(null);
     try {
@@ -72,15 +82,15 @@ export function Bandeja() {
     },
     {
       key: 'datos',
-      header: 'Datos crudos',
-      render: (item: EstudioBandeja) => `${formatearFecha(item.fecha_recepcion_datos_crudos)} · ACTG`,
+      header: 'Datos recibidos',
+      render: (item: EstudioBandeja) => formatearFecha(item.fecha_recepcion_datos_crudos),
     },
     { key: 'estado', header: 'Estado', render: (item: EstudioBandeja) => <StatePill>{item.estado}</StatePill> },
     {
       key: 'accion',
       header: 'Acción',
       render: (item: EstudioBandeja) => (
-        <Button variant="primary" type="button" isLoading={tomando === item.id_estudio}
+        <Button size="sm" variant="primary" type="button" isLoading={tomando === item.id_estudio}
           disabled={tomando !== null} onClick={() => void tomar(item.id_estudio)}>
           Tomar estudio
         </Button>
@@ -88,77 +98,67 @@ export function Bandeja() {
     },
   ];
 
+  const titulo = pestania === 'asignados' ? 'Estudios asignados en análisis' : 'Estudios disponibles para análisis';
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Estudios disponibles para análisis</h1>
-        <p className="page-subtitle">
-          Estudios con datos crudos recibidos desde la Facility de secuenciación, todavía sin bioinformático
-          asignado. Pompe urgente con prioridad; después, por fecha de recepción de los datos crudos.
-        </p>
-      </div>
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        title={titulo}
+        description={pestania === 'asignados'
+          ? 'Los estudios que tomaste. Registrá sus variantes y emití el informe.'
+          : 'Estudios con datos crudos recibidos, todavía sin bioinformático. Primero los Pompe urgente; después, por fecha de recepción.'}
+      />
 
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }} role="tablist">
-        <button type="button" role="tab" aria-selected={pestania === 'disponibles'}
-          className={`btn ${pestania === 'disponibles' ? 'btn-primary' : ''}`} onClick={() => setPestania('disponibles')}>
-          Estudios disponibles ({totalDisponibles})
-        </button>
-        <button type="button" role="tab" aria-selected={pestania === 'asignados'}
-          className={`btn ${pestania === 'asignados' ? 'btn-primary' : ''}`} onClick={() => setPestania('asignados')}>
-          Estudios asignados en análisis ({asignados.length})
-        </button>
-      </div>
+      {error && <Alert variant="danger">{error}</Alert>}
 
-      {error && <Alert variant="danger" role="alert">{error}</Alert>}
+      <Tabs value={pestania} onValueChange={(v) => setPestania(v as Pestania)} className="gap-4">
+        <TabsList className="h-auto flex-wrap">
+          <TabsTrigger value="disponibles" className="h-9 cursor-pointer px-3">Disponibles ({totalDisponibles})</TabsTrigger>
+          <TabsTrigger value="asignados" className="h-9 cursor-pointer px-3">Asignados a mí ({asignados.length})</TabsTrigger>
+        </TabsList>
 
-      {cargando ? (
-        <Card><Skeleton etiqueta="Cargando estudios" /></Card>
-      ) : pestania === 'disponibles' ? (
-        <Card style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '16px 20px' }}>
-            <h2 className="sec">Cola de estudios</h2>
-            <Tag variant="bd">Datos crudos recibidos desde la Facility de secuenciación</Tag>
-          </div>
-          <Table<EstudioBandeja> columns={columnas} data={disponibles}
-            keyExtractor={(item) => String(item.id_estudio)} emptyMessage="No hay estudios disponibles para tomar."
-            striped={false} />
-          {totalDisponibles > TAMANIO_PAGINA && (
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-sm)', padding: '12px 20px' }}>
-              <Button size="sm" type="button" disabled={paginaCola <= 1}
-                onClick={() => { setCargando(true); void cargar(paginaCola - 1); }}>Anterior</Button>
-              <span>Página {paginaCola} de {Math.ceil(totalDisponibles / TAMANIO_PAGINA)}</span>
-              <Button size="sm" type="button" disabled={paginaCola * TAMANIO_PAGINA >= totalDisponibles}
-                onClick={() => { setCargando(true); void cargar(paginaCola + 1); }}>Siguiente</Button>
-            </div>
-          )}
-          <div style={{ padding: '12px 20px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-            Al tomarlo, el estudio pasa a «En análisis de un bioinformático» y sale de la cola de los demás.
-          </div>
-        </Card>
-      ) : (
-        <Card>
-          <h2 className="sec" style={{ marginBottom: '12px' }}>Estudios asignados en análisis</h2>
-          {asignados.length === 0 ? (
-            <p style={{ color: 'var(--color-text-muted)' }}>No tenés estudios en análisis.</p>
-          ) : (
-            asignados.map((estudio) => (
-              <div key={estudio.id_estudio} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', fontSize: 'var(--text-md)', padding: '8px 0', borderBottom: '1px solid var(--color-divider)' }}>
-                <span>
-                  {codigoEstudio(estudio.id_estudio)} · {estudio.patologias.join(', ')}
-                  {estudio.pompe_urgente && <> · <StatePill variant="urgent">Pompe urgente</StatePill></>}
-                </span>
-                <span>
-                  <StatePill>{estudio.estado}</StatePill> ·{' '}
-                  <a href={`/bioinformatico/variantes/${estudio.id_estudio}`}
-                    onClick={(e) => { e.preventDefault(); navigate(`/bioinformatico/variantes/${estudio.id_estudio}`); }}>
-                    Registrar variantes
-                  </a>
-                </span>
-              </div>
-            ))
-          )}
-        </Card>
-      )}
+        <TabsContent value="disponibles">
+          <Card className="p-0">
+            {cargando ? <div className="p-4"><Skeleton etiqueta="Cargando estudios" /></div> : (
+              <Table<EstudioBandeja> columns={columnas} data={disponibles}
+                keyExtractor={(item) => String(item.id_estudio)} emptyMessage="No hay estudios disponibles para tomar" />
+            )}
+            <Paginador pagina={paginaCola} total={totalDisponibles} tamanio={TAMANIO_PAGINA} cargando={cargando}
+              unidad="estudios" onCambiar={(n) => { setCargando(true); void cargar(n); }} />
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="asignados">
+          <Card className="p-0">
+            {cargando ? <div className="p-4"><Skeleton etiqueta="Cargando estudios" /></div> : (
+              <Table<EstudioBandeja>
+                columns={[
+                  { key: 'estudio', header: 'Estudio', render: (e) => <span className="font-mono">{codigoEstudio(e.id_estudio)}</span> },
+                  {
+                    key: 'patologias', header: 'Patologías', render: (e) => (
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        {e.patologias.join(', ')}
+                        {e.pompe_urgente && <StatePill variant="urgent">Pompe urgente</StatePill>}
+                      </span>
+                    ),
+                  },
+                  { key: 'estado', header: 'Estado', render: (e) => <StatePill>{e.estado}</StatePill> },
+                  {
+                    key: 'accion', header: 'Acción', render: (e) => (
+                      <Button size="sm" variant="primary" onClick={() => navigate(`/bioinformatico/variantes/${e.id_estudio}`)}>
+                        Registrar variantes
+                      </Button>
+                    ),
+                  },
+                ]}
+                data={asignados}
+                keyExtractor={(e) => String(e.id_estudio)}
+                onRowClick={(e) => navigate(`/bioinformatico/variantes/${e.id_estudio}`)}
+                emptyMessage="No tenés estudios en análisis"
+              />
+            )}
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button, Modal, StatePill, Tag } from '@/components/ui';
 import type { Cupon } from '@/types';
+import { codigoEstudio } from '@/lib/formato';
 import { cuponVencido, etiquetaEstadoCupon, formatearFechaCupon, varianteEstadoCupon } from './estadoCupon';
 
 /** Vigencia con la marca «Vencido» cuando corresponde. */
@@ -36,7 +37,7 @@ export function DetalleCupon({ cupon, onClose, paciente }: Props) {
     { etiqueta: 'Vigencia', valor: <VigenciaCupon cupon={cupon} /> },
     { etiqueta: 'Médico', valor: cupon.medico_nombre || (cupon.id_medico ? `Médico ${cupon.id_medico}` : 'Sin asignar') },
     { etiqueta: 'Paciente', valor: nombrePaciente ?? 'Sin asignar' },
-    { etiqueta: 'Aplicado en', valor: cupon.id_estudio_uso ? <span className="codigo">EST-{cupon.id_estudio_uso}</span> : '—' },
+    { etiqueta: 'Aplicado en', valor: cupon.id_estudio_uso ? <span className="font-mono">{codigoEstudio(cupon.id_estudio_uso)}</span> : '—' },
     { etiqueta: 'Creado', valor: formatearFechaCupon(cupon.fecha_creacion) },
     { etiqueta: 'Último cambio', valor: formatearFechaCupon(cupon.fecha_actualizacion) },
   ];

@@ -1,9 +1,21 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import type { ReactNode } from 'react';
+import { ShieldAlert } from 'lucide-react';
+import { Card, Skeleton } from '@/components/ui';
+import { inicioDe } from './inicio';
 
 interface RequireAuthProps {
   allowedRoles?: string[];
+}
+
+/** Pantalla mientras se resuelve la sesión: misma forma que el contenido (Nielsen N1). */
+function Cargando({ texto }: { texto: string }) {
+  return (
+    <div className="flex w-full justify-center py-10">
+      <Card className="w-full max-w-md"><Skeleton etiqueta={texto} lineas={3} /></Card>
+    </div>
+  );
 }
 
 export function RequireAuth({ allowedRoles }: RequireAuthProps) {
@@ -11,13 +23,7 @@ export function RequireAuth({ allowedRoles }: RequireAuthProps) {
   const location = useLocation();
 
   if (loading) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '200px' }}>
-        <div className="card" style={{ textAlign: 'center' }}>
-          <div className="sec">Cargando sesión...</div>
-        </div>
-      </div>
-    );
+    return <Cargando texto="Cargando sesión" />;
   }
 
   if (!user) {
@@ -35,16 +41,17 @@ export function RequireAuth({ allowedRoles }: RequireAuthProps) {
 
   if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.rol)) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '300px' }}>
-        <div className="card" style={{ textAlign: 'center', maxWidth: '400px' }}>
-          <div className="sec" style={{ marginBottom: '16px' }}>Sin permiso</div>
-          <p style={{ margin: '0 0 16px', color: 'var(--color-text-muted)' }}>
-            No tienes permiso para acceder a esta sección.
+      <div className="flex w-full justify-center py-10">
+        <Card className="flex w-full max-w-md flex-col items-center gap-3 text-center">
+          <ShieldAlert className="size-10 text-[var(--color-warn-border)]" aria-hidden="true" />
+          <h1 className="m-0 text-xl font-semibold">No tenés acceso a esta sección</h1>
+          <p className="m-0 text-sm text-muted-foreground">
+            Esta sección corresponde a otro rol. Tu rol es <strong>{user.rol_nombre}</strong>.
           </p>
-          <p style={{ margin: '0 0 16px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-            Tu rol actual: <strong>{user.rol_nombre}</strong>
-          </p>
-        </div>
+          <Link to={inicioDe(user)} className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground no-underline hover:text-primary-foreground hover:no-underline hover:opacity-90">
+            Volver al inicio
+          </Link>
+        </Card>
       </div>
     );
   }
@@ -56,13 +63,7 @@ export function PublicOnly({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '200px' }}>
-        <div className="card" style={{ textAlign: 'center' }}>
-          <div className="sec">Cargando...</div>
-        </div>
-      </div>
-    );
+    return <Cargando texto="Cargando" />;
   }
 
   if (user) {
@@ -70,16 +71,13 @@ export function PublicOnly({ children }: { children: ReactNode }) {
     if (user.debe_cambiar_contrasena) {
       return <Navigate to="/cambiar-contrasena" replace />;
     }
-    const roleHome: Record<string, string> = {
-      medico: '/medico/estudios',
-      paciente: '/paciente/presupuesto',
-      administrativo: '/admin/bandeja',
-      transportista: '/transportista/recorrido',
-      bioinformatico: '/bioinformatico/bandeja',
-      gerente: '/gerente/catalogo',
-    };
-    return <Navigate to={roleHome[user.rol] || '/'} replace />;
+    return <Navigate to={inicioDe(user)} replace />;
   }
 
   return children;
+}
+/** Ruta «/»: lleva al inicio del rol con sesión (RequireAuth ya resolvió la sesión y el primer acceso). */
+export function IrAlInicio() {
+  const { user } = useAuth();
+  return <Navigate to={inicioDe(user)} replace />;
 }

@@ -1,5 +1,8 @@
 import type { ButtonHTMLAttributes } from 'react';
 import { forwardRef } from 'react';
+import { Loader2 } from 'lucide-react';
+import { buttonVariants } from './shadcn/button';
+import { cn } from '@/lib/utils';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive' | 'link';
 
@@ -10,32 +13,32 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   isLoading?: boolean;
 }
 
-const CLASE_VARIANTE: Record<ButtonVariant, string> = {
-  primary: 'btn-primary',
-  secondary: '',
-  ghost: 'btn-ghost',
-  destructive: 'btn-destructive',
-  link: 'btn-link',
-};
+const VARIANTE = {
+  primary: 'default',
+  secondary: 'outline',
+  ghost: 'ghost',
+  destructive: 'destructive',
+  link: 'link',
+} as const;
 
-/** Botón del sistema (estilo shadcn sobre tokens.css). Mientras carga conserva su ancho y anuncia el estado. */
+// Alturas táctiles: 36 px en tablas (sm), 40 px por defecto y 44 px en acciones principales (lg).
+const TAMANIO = { sm: 'h-9 px-3', md: 'h-10 px-4', lg: 'h-11 px-6 text-base' } as const;
+
+/** Botón del sistema (shadcn/ui con la paleta GenomIT). Mientras carga conserva su ancho y anuncia el estado. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ variant = 'secondary', size = 'md', block, isLoading, children, className = '', disabled, ...props }, ref) => {
-    const clases = [
-      'btn',
-      CLASE_VARIANTE[variant],
-      size === 'sm' ? 'btn-sm' : size === 'lg' ? 'btn-lg' : '',
-      block ? 'btn-block' : '',
-      className,
-    ].filter(Boolean).join(' ');
-
-    return (
-      <button ref={ref} className={clases} disabled={disabled || isLoading} aria-busy={isLoading || undefined} {...props}>
-        {isLoading && <span className="spinner" aria-hidden="true" />}
-        {children}
-      </button>
-    );
-  },
+  ({ variant = 'secondary', size = 'md', block, isLoading, children, className, disabled, ...props }, ref) => (
+    <button
+      ref={ref}
+      data-slot="button"
+      className={cn(buttonVariants({ variant: VARIANTE[variant] }), TAMANIO[size], 'cursor-pointer', block && 'w-full', className)}
+      disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
+      {...props}
+    >
+      {isLoading && <Loader2 className="animate-spin" aria-hidden="true" />}
+      {children}
+    </button>
+  ),
 );
 
 Button.displayName = 'Button';

@@ -1,11 +1,11 @@
 ---
 name: exoma-ux-ui
-description: Guía UX/UI unificada para el frontend del Sistema Core del Laboratorio de Exoma Clínico (sistema/frontend/). Combina las mejores prácticas de frontend-design, ui-styling, ui-ux-pro-max y web-design-guidelines adaptadas al stack real del proyecto (React + Vite, CSS Modules + tokens.css, componentes propios en src/components/ui/). Usar siempre que se cree o modifique una vista, formulario, listado o componente de interfaz.
+description: Guía UX/UI unificada para el frontend del Sistema Core del Laboratorio de Exoma Clínico (sistema/frontend/). Stack real - React + Vite + TypeScript, shadcn/ui sobre Tailwind v4 con los tokens de GenomIT (tokens.css), primitivos del sistema en src/components/ui/. Incluye las reglas de oro de Theo Mandel y las 10 heurísticas de Jakob Nielsen como criterio obligatorio. Usar siempre que se cree o modifique una vista, formulario, listado o componente de interfaz.
 ---
 
 # Exoma UX/UI - Guía Unificada de Interfaz
 
-**Stack real del proyecto:** React 18 + Vite + TypeScript, CSS custom properties (tokens.css), componentes UI propios en `src/components/ui/` (Button, Card, Input, Chip, Tag, Alert, SectionHeader, Table, StatePill, Label). **No usa Tailwind, shadcn/ui, Radix UI ni librerías externas de UI.** Tipografías: IBM Plex Sans / IBM Plex Mono (tokens.css).
+**Stack real del proyecto (instrucción del usuario del 2026-12-04):** React 19 + Vite + TypeScript, **shadcn/ui** (Radix UI) sobre **Tailwind CSS v4**. Los componentes que genera la CLI de shadcn viven en `src/components/ui/shadcn/` y no se editan a mano. Las páginas usan los **primitivos del sistema** de `src/components/ui/` (Button, Input, Select, Combobox, DatePicker, Checkbox, Modal, ConfirmDialog, Table, PageHeader, etc.), que envuelven a shadcn con la paleta GenomIT. Las variables de shadcn (`--primary`, `--border`, `--ring`…) salen de `tokens.css` en `src/styles/shadcn-theme.css`, así que los temas claro, oscuro y de contraste alto siguen funcionando. Tipografías: IBM Plex Sans / IBM Plex Mono. Plan: `sistema/app/plans/features/frontend/plan-ui-shadcn-ux.md`.
 
 ---
 
@@ -24,9 +24,11 @@ description: Guía UX/UI unificada para el frontend del Sistema Core del Laborat
 1. **Accesibilidad primero:** Contraste 4.5:1, labels visibles, focus-visible 2px primary, aria-labels en iconos, teclado navegable
 2. **Touch targets mínimos 44×44px** (inputs, botones, chips), 8px spacing entre interactivos
 3. **Mobile-first:** Breakpoint desktop `>= 640px` (tokens.css usa `auto-fit` minmax 220px)
-4. **Tokens obligatorios:** Usar siempre variables de `tokens.css` — nada de hex crudos en componentes
-5. **Componentes propios:** Reutilizar `src/components/ui/` — no inventar nuevos primitivos
-6. **Consistencia visual:** Una sola forma de hacer cada cosa (un Input, un Button, un Chip, un Alert)
+4. **Tokens obligatorios:** Colores con tokens (`bg-primary`, `text-muted-foreground` o `bg-[var(--color-…)]`) — nada de hex crudos en componentes
+5. **Primitivos del sistema:** Reutilizar `src/components/ui/` — si falta algo, agregarlo con la CLI de shadcn (`npx shadcn@latest add …`) y envolverlo ahí, no escribir controles a mano
+6. **Consistencia visual:** Una sola forma de hacer cada cosa (un Input, un Button, un Select, un diálogo de confirmación)
+7. **Sin controles nativos:** Prohibidos en las páginas `<select>`, `<input type="date|time|checkbox|radio">`, `window.confirm/alert`, modales armados a mano y tablas `<table>` sueltas. Se usan `Select`, `DatePicker`, `Checkbox`, `RadioGroup`, `useConfirmar`, `Modal`/`Sheet` y `Table`
+8. **Sin restos de maqueta:** Ninguna pantalla muestra IDs internos (P-xx, D-xx, ESC-xx, CT, zonas del Análisis), notas de diseño ni datos de ejemplo (`app/AGENTS.md` v1.19)
 
 ---
 
@@ -77,7 +79,16 @@ description: Guía UX/UI unificada para el frontend del Sistema Core del Laborat
 | Chip | `Chip.tsx` | Selección múltiple, tags, `removable` |
 | Tag | `Tag.tsx` | Estados, badges (variants: api, bd, out, src, pend, muted, urgent) |
 | Alert | estilos `.alert-*` en tokens.css | Info/Warn/Danger inline |
-| SectionHeader | `SectionHeader.tsx` | Título + subtitle + actions + tag |
+| PageHeader | `PageHeader.tsx` | **Encabezado de toda página**: migas, `h1`, descripción, «Volver» en detalles y acciones |
+| SectionHeader | `SectionHeader.tsx` | Título + subtitle + actions + tag de una sección |
+| Select | `Select.tsx` | Desplegable de shadcn (Radix). Acepta `onValueChange` y el `onChange` con firma nativa |
+| Combobox | `Combobox.tsx` | Elegir de listas largas con búsqueda (pacientes, médicos, genes); `onBuscar` para buscar en el servidor |
+| DatePicker | `DatePicker.tsx` | Calendario en español con `min`, `max`, `deshabilitar` y `seleccionAnio` (fechas lejanas) |
+| Checkbox / RadioGroup | `Checkbox.tsx`, `RadioGroup.tsx` | Casillas y opciones con etiqueta clickeable |
+| ConfirmDialog | `ConfirmDialog.tsx` | `useConfirmar()`: confirmar acciones irreversibles con título, consecuencia y verbo |
+| Toasts | `lib/toast.ts` | `avisarExito`/`avisarError`: confirmar que una acción terminó (Toaster en el Shell) |
+| DatoLectura | `DatoLectura.tsx` | Datos de solo lectura como texto, no como inputs deshabilitados |
+| Tabs / Sheet / Tooltip | `shadcn/*` vía `index.ts` | Pestañas, panel lateral de detalle y ayudas breves |
 | Table | `Table.tsx` | Listados; con `onRowClick` las filas se operan con teclado y `selectedKey` marca la elegida |
 | StatePill | `StatePill.tsx` | Estados de entidades |
 | Field | `Field.tsx` | Etiqueta + control + ayuda + error con `aria-describedby`; base de Input, Textarea y Select |
@@ -85,8 +96,14 @@ description: Guía UX/UI unificada para el frontend del Sistema Core del Laborat
 | Switch | `Switch.tsx` | Interruptor `role="switch"` con etiqueta y descripción |
 | SegmentedControl | `SegmentedControl.tsx` | Opciones excluyentes (`radiogroup`, flechas del teclado) |
 | DropdownMenu | `DropdownMenu.tsx` | Menú accesible (Esc, clic afuera, flechas); se cierra al activar un `menuitem` |
-| Modal | `Modal.tsx` | Diálogo con foco atrapado, Esc y scroll del fondo bloqueado |
+| Modal | `Modal.tsx` | Diálogo de shadcn (Radix): foco atrapado, Esc, `description` opcional |
 | Skeleton / EmptyState | `Estados.tsx` | Carga con la forma del contenido y estado vacío |
+
+### 2.5 bis Formatos y navegación (2026-12-04)
+- **Formatos únicos** en `src/lib/formato.ts` (Intl es-AR): `fecha`, `fechaLarga`, `fechaHora`, `hora`, `codigoEstudio` (`EST-0042`), `codigoMuestra`, `codigoLote`, `moneda`. No formatear fechas ni códigos a mano.
+- **Inicio por rol:** `src/routes/inicio.ts` (`inicioDe(user)`) es la única fuente. El logo del Header lleva al inicio; la pantalla de inicio del rol encabeza el menú con la marca «Inicio»; `/` redirige al inicio y las rutas inexistentes muestran una 404 con «Volver al inicio».
+- **Detalle:** toda vista de detalle tiene migas y «Volver» en el `PageHeader`.
+- **Cambios sin guardar:** `hooks/useAvisoCambiosSinGuardar.ts` pide confirmación antes de salir.
 
 ### 2.6 Tokens, temas y preferencias (2026-11-24)
 - **Colores:** solo tokens `--color-*` de `tokens.css`; nunca hex en los `.tsx`. Los mismos nombres cambian de valor en `:root[data-theme="dark"]` y `[data-contraste="alto"]`, así que un color fijo rompe el tema oscuro. Un documento que debe verse siempre claro (la factura imprimible) usa la clase `tema-claro`.
@@ -95,6 +112,26 @@ description: Guía UX/UI unificada para el frontend del Sistema Core del Laborat
 - **Preferencias:** `hooks/usePreferencias.tsx` (tema claro/oscuro/sistema, tamaño de texto, contraste alto, reducir animaciones, densidad). Se guardan en `localStorage` del dispositivo y se aplican como `data-*` en `<html>`; `index.html` las aplica antes del primer render.
 - **Rótulos:** minúscula de oración, sin `uppercase` ni tracking. Códigos (`EST-`, `SS-`, `M-`) con la clase `.codigo` en IBM Plex Mono.
 - **Mi perfil:** `/mi-perfil`, accesible desde el menú de usuario del Header para todos los roles.
+
+---
+
+## 2.7 Usabilidad: Nielsen y Mandel (obligatorio, instrucción del usuario del 2026-12-04)
+
+| Principio | Cómo se aplica en el sistema |
+|---|---|
+| N1 · Visibilidad del estado | Skeleton al cargar, `isLoading` en botones, toast al terminar, estado del estudio visible |
+| N2 · Lenguaje del usuario | Sin IDs internos ni jerga técnica (CDSS, ACTG, SCTID solo donde el rol lo necesita); nombres de personas, no números |
+| N3 · Control y libertad | «Cancelar», «Volver», logo al inicio, Esc cierra diálogos, aviso de cambios sin guardar |
+| N4 · Consistencia | Un primitivo por control, `PageHeader` en todas las páginas, formatos de `lib/formato.ts`, voseo |
+| N5 · Prevención de errores | `useConfirmar` en acciones irreversibles; DatePicker con límites; validación por campo |
+| N6 · Reconocer antes que recordar | Combobox con nombres y DNI; migas; contexto del estudio en los títulos |
+| N7 · Flexibilidad | Enter envía los formularios, filtros que se aplican solos, filas clickeables |
+| N8 · Minimalismo | Sin botones muertos ni tarjetas «no disponible»; pantallas densas en pestañas |
+| N9 · Errores comprensibles | Mensaje con causa y qué hacer, junto al campo; `services/api.ts` nunca muestra «Error 500» crudo |
+| N10 · Ayuda | `helperText` breve en campos con reglas (franjas horarias, 2 ml, contraseña) |
+| Mandel 1 · Control del usuario | Acciones reversibles o confirmadas; navegación libre; nada se dispara sin intención |
+| Mandel 2 · Menos memoria | Nombres en lugar de IDs, datos relacionados en la misma vista, enlaces de aviso a estudio |
+| Mandel 3 · Consistencia | Mismos patrones de encabezado, tabla, diálogo y aviso en los seis roles |
 
 ---
 
@@ -124,6 +161,10 @@ Toda vista con datos **debe** renderizar explícitamente:
 Antes de dar por terminada una vista/componente, verificar:
 
 - [ ] **Tokens:** ¿Solo variables de `tokens.css`? (ningún hex crudo)
+- [ ] **Sin nativos:** ¿Ningún `<select>`, `type="date|time|checkbox"`, `window.confirm` ni modal a mano en la página?
+- [ ] **Encabezado:** ¿`PageHeader` con migas y «Volver» si es detalle?
+- [ ] **Irreversibles:** ¿Confirmación con `useConfirmar` y toast al terminar?
+- [ ] **Nielsen/Mandel:** ¿Pasa la tabla de §2.7?
 - [ ] **Componentes:** ¿Reutiliza `src/components/ui/`?
 - [ ] **Contraste:** ¿4.5:1 en texto, 3:1 en bordes/UI?
 - [ ] **Focus:** ¿`focus-visible` 2px primary en todos los interactivos?
@@ -144,7 +185,9 @@ Antes de dar por terminada una vista/componente, verificar:
 | Archivo | Qué define |
 |---------|------------|
 | `src/styles/tokens.css` | Paleta, tipografía, espaciado, radio, sombras, utilidades (`.grid-2`, `.card`, `.btn`, `.in`, `.chip`, `.tag`, `.alert-*`, `.form-group`) |
-| `src/styles/global.css` | Base + import tokens + autofill fix |
+| `src/styles/global.css` | Importa el tema de shadcn y `tokens.css` (capa `legacy`) + autofill fix |
+| `src/styles/shadcn-theme.css` | Tailwind v4 (theme y utilities, sin preflight), variables de shadcn derivadas de los tokens, tabla apilable en móvil |
+| `components.json` | Configuración de la CLI de shadcn (alias `@/components/ui/shadcn`) |
 | `src/components/ui/Input.tsx` | Input base (label, error, helperText, readOnly) |
 | `src/components/ui/PasswordInput.tsx` | **(NUEVO)** Input con toggle "ojito" |
 | `src/components/ui/Chip.tsx` | Chip base (removable, onRemove) |
@@ -170,4 +213,4 @@ Antes de dar por terminada una vista/componente, verificar:
 
 ---
 
-**Nota:** Esta skill **sustituye** el uso directo de `frontend-design`, `ui-styling`, `ui-ux-pro-max` y `web-design-guidelines` para el proyecto Exoma. Esas skills genéricas referencian Tailwind/shadcn/ui/Radix que **no están en el proyecto**. Esta skill adapta sus principios al stack real (CSS custom properties + componentes propios).
+**Nota:** Esta skill **sustituye** el uso directo de `frontend-design`, `ui-styling`, `ui-ux-pro-max` y `web-design-guidelines` para el proyecto Exoma. Desde el 2026-12-04 el proyecto usa shadcn/ui (Radix) sobre Tailwind v4 con los tokens de GenomIT: los ejemplos de esas skills se aplican a través de los primitivos de `src/components/ui/`, no copiando clases ni colores genéricos.

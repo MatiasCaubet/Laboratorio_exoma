@@ -1,147 +1,145 @@
-import { useEffect, useRef, useState } from 'react';
+// Alta de estudio (D-30): el Paciente se elige por nombre o DNI (no por su número interno), las Patologías del alta
+// del Paciente se precargan con sus Genes, y se pueden sumar Patologías y Genes adicionales con búsqueda. Al crear,
+// se avisa y se abre el detalle del estudio (Nielsen N1, N5, N6; Mandel 2).
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Alert, Button, Card, Chip, Input, SectionHeader, Tag } from '@/components/ui';
+import { Alert, Button, Card, Checkbox, Chip, Combobox, PageHeader, SectionHeader, Tag, type OpcionCombobox } from '@/components/ui';
 import { useEstudios } from '@/hooks/useEstudios';
+import { useDebounce } from '@/hooks/useDebounce';
 import { ApiError } from '@/services/api';
 import { buscarGenes, genesPorPatologia } from '@/services/estudios';
 import { pacientesService } from '@/services/pacientes';
-import type { AltaEstudioPayload, PatologiaOut, PatologiaSugerida } from '@/types';
+import { avisarExito } from '@/lib/toast';
+import { codigoEstudio } from '@/lib/formato';
+import { nombrePaciente } from '@/lib/personas';
+import type { AltaEstudioPayload, PacienteResumen, PatologiaOut, PatologiaSugerida } from '@/types';
+
+interface EstadoNavegacion { idPaciente?: number; nombrePaciente?: string }
 
 export function AltaEstudio() {
   const navigate = useNavigate();
   const location = useLocation();
-  const idInicial = (location.state as { idPaciente?: number } | null)?.idPaciente;
-  const [paciente, setPaciente] = useState(idInicial ? String(idInicial) : '');
-  const [dni, setDni] = useState('');
+  const inicial = (location.state as EstadoNavegacion | null) ?? {};
+  const [paciente, setPaciente] = useState(inicial.idPaciente ? String(inicial.idPaciente) : '');
+  const [busquedaPaciente, setBusquedaPaciente] = useState('');
+  const textoPaciente = useDebounce(busquedaPaciente);
+  const [encontrados, setEncontrados] = useState<PacienteResumen[]>([]);
+  const [buscandoPacientes, setBuscandoPacientes] = useState(true);
+
   const [patologias, setPatologias] = useState<PatologiaSugerida[]>([]);
+  const [precargadas, setPrecargadas] = useState<number[]>([]);
   const [genesAdicionales, setGenesAdicionales] = useState<string[]>([]);
   const [solicitaHallazgos, setSolicitaHallazgos] = useState(false);
   const [patologiasDisponibles, setPatologiasDisponibles] = useState<PatologiaOut[]>([]);
-  const [patologiaFiltradas, setPatologiaFiltradas] = useState<PatologiaOut[]>([]);
-  const [mostrarPatologias, setMostrarPatologias] = useState(false);
   const [pacienteValido, setPacienteValido] = useState(false);
-  const [cargandoPaciente, setCargandoPaciente] = useState(false);
+  const [cargandoPaciente, setCargandoPaciente] = useState(Boolean(inicial.idPaciente));
   const [cargandoGenesPatologia, setCargandoGenesPatologia] = useState(false);
   const [errorPaciente, setErrorPaciente] = useState<string | null>(null);
   const [busquedaGen, setBusquedaGen] = useState('');
+  const textoGen = useDebounce(busquedaGen);
   const [candidatosGenes, setCandidatosGenes] = useState<string[]>([]);
   const [buscandoGenes, setBuscandoGenes] = useState(false);
   const [errorGenes, setErrorGenes] = useState<string | null>(null);
   const solicitudPaciente = useRef(0);
-  const solicitudGenes = useRef(0);
 
-  const {
-    darAltaEstudio,
-    listarPatologias,
-    error,
-    clearError,
-  } = useEstudios();
-
+  const { darAltaEstudio, listarPatologias, error, clearError } = useEstudios();
   const [guardando, setGuardando] = useState(false);
-  const [mensajeExito, setMensajeExito] = useState<string | null>(null);
 
   useEffect(() => {
-    listarPatologias().then((data) => {
-      if (data) {
-        setPatologiasDisponibles(data);
-        setPatologiaFiltradas(data);
-      }
-    });
+    listarPatologias().then((data) => { if (data) setPatologiasDisponibles(data); });
   }, [listarPatologias]);
 
+  // Búsqueda de Pacientes por DNI, nombre o apellido (alcance del Médico tratante: los de sus Estudios).
+  useEffect(() => {
+    let activo = true;
+    pacientesService.buscar(textoPaciente)
+      .then((r) => { if (activo) setEncontrados(r); })
+      .catch(() => { if (activo) setEncontrados([]); })
+      .finally(() => { if (activo) setBuscandoPacientes(false); });
+    return () => { activo = false; };
+  }, [textoPaciente]);
+
+  // Precarga D-30: Patologías y Genes registrados en el alta del Paciente. El reinicio del formulario lo hace
+  // `elegirPaciente`; acá solo se consulta.
   useEffect(() => {
     const pedido = ++solicitudPaciente.current;
     const id = Number(paciente);
-    const espera = window.setTimeout(() => {
-      setPacienteValido(false);
-      setErrorPaciente(null);
-      if (!Number.isInteger(id) || id <= 0) {
-        setPatologias([]);
-        setGenesAdicionales([]);
-        setCargandoPaciente(false);
-        return;
-      }
-      setCargandoPaciente(true);
-      pacientesService.preconfiguracionEstudio(id)
-        .then((resultado) => {
-          if (pedido !== solicitudPaciente.current) return;
-          setPatologias(resultado.patologias);
-          setGenesAdicionales([]);
-          setPacienteValido(true);
-        })
-        .catch((e) => {
-          if (pedido !== solicitudPaciente.current) return;
-          setPatologias([]);
-          setGenesAdicionales([]);
-          setErrorPaciente(e instanceof ApiError ? e.detail : 'No se pudo cargar el paciente.');
-        })
-        .finally(() => {
-          if (pedido === solicitudPaciente.current) setCargandoPaciente(false);
-        });
-    }, 300);
-    return () => window.clearTimeout(espera);
+    if (!Number.isInteger(id) || id <= 0) return;
+    pacientesService.preconfiguracionEstudio(id)
+      .then((resultado) => {
+        if (pedido !== solicitudPaciente.current) return;
+        setPatologias(resultado.patologias);
+        setPrecargadas(resultado.patologias.map((p) => p.id_patologia));
+        setPacienteValido(true);
+      })
+      .catch((e) => {
+        if (pedido !== solicitudPaciente.current) return;
+        setErrorPaciente(e instanceof ApiError ? e.detail : 'No se pudieron cargar las patologías del paciente.');
+      })
+      .finally(() => {
+        if (pedido === solicitudPaciente.current) setCargandoPaciente(false);
+      });
   }, [paciente]);
 
   useEffect(() => {
-    const pedido = ++solicitudGenes.current;
-    const consulta = busquedaGen.trim();
-    const espera = window.setTimeout(() => {
-      if (!consulta) {
+    const consulta = textoGen.trim();
+    if (!consulta) return undefined;
+    let activo = true;
+    buscarGenes(consulta)
+      .then((r) => { if (activo) setCandidatosGenes(r.resultados); })
+      .catch((e) => {
+        if (!activo) return;
         setCandidatosGenes([]);
-        setBuscandoGenes(false);
-        setErrorGenes(null);
-        return;
-      }
-      setBuscandoGenes(true);
-      setErrorGenes(null);
-      buscarGenes(consulta)
-        .then((resultado) => {
-          if (pedido === solicitudGenes.current) setCandidatosGenes(resultado.resultados);
-        })
-        .catch((e) => {
-          if (pedido !== solicitudGenes.current) return;
-          setCandidatosGenes([]);
-          setErrorGenes(e instanceof ApiError ? e.detail : 'No se pudo buscar genes en Apigen.');
-        })
-        .finally(() => {
-          if (pedido === solicitudGenes.current) setBuscandoGenes(false);
-        });
-    }, 300);
-    return () => window.clearTimeout(espera);
-  }, [busquedaGen]);
+        setErrorGenes(e instanceof ApiError ? e.detail : 'No se pudo buscar genes. Probá de nuevo en unos segundos.');
+      })
+      .finally(() => { if (activo) setBuscandoGenes(false); });
+    return () => { activo = false; };
+  }, [textoGen]);
 
-  const cambiarPaciente = (valor: string) => {
-    // Invalida la precarga anterior antes del debounce: nunca se combina con el ID del Paciente nuevo.
-    ++solicitudPaciente.current;
+  const elegirPaciente = (valor: string) => {
     setPaciente(valor);
     setPacienteValido(false);
-    setCargandoPaciente(Number.isInteger(Number(valor)) && Number(valor) > 0);
-    setPatologias([]);
-    setGenesAdicionales([]);
     setErrorPaciente(null);
+    setPatologias([]);
+    setPrecargadas([]);
+    setGenesAdicionales([]);
+    setCargandoPaciente(Boolean(valor));
   };
 
-  const filtrarPatologias = (query: string) => {
-    const lower = query.toLowerCase();
-    setPatologiaFiltradas(
-      patologiasDisponibles.filter(
-        (p) => p.nombre.toLowerCase().includes(lower) || String(p.id_patologia).includes(lower),
-      ),
-    );
-    setMostrarPatologias(true);
+  const buscarPaciente = (texto: string) => {
+    setBusquedaPaciente(texto);
+    setBuscandoPacientes(true);
   };
 
-  const agregarPatologia = async (patologia: PatologiaOut) => {
-    if (patologias.some((p) => p.id_patologia === patologia.id_patologia)) {
-      setMostrarPatologias(false);
-      return;
+  const buscarGen = (texto: string) => {
+    setBusquedaGen(texto);
+    setErrorGenes(null);
+    if (texto.trim()) setBuscandoGenes(true);
+    else setCandidatosGenes([]);
+  };
+
+  const opcionesPaciente: OpcionCombobox[] = useMemo(() => {
+    const opciones = encontrados.map((p) => ({
+      value: String(p.id_paciente), label: nombrePaciente(p), detalle: p.dni ? `DNI ${p.dni}` : undefined,
+    }));
+    if (inicial.idPaciente && !opciones.some((o) => o.value === String(inicial.idPaciente))) {
+      opciones.unshift({ value: String(inicial.idPaciente), label: inicial.nombrePaciente ?? 'Paciente recién dado de alta', detalle: undefined });
     }
+    return opciones;
+  }, [encontrados, inicial.idPaciente, inicial.nombrePaciente]);
+
+  const opcionesPatologia: OpcionCombobox[] = patologiasDisponibles
+    .filter((p) => !patologias.some((x) => x.id_patologia === p.id_patologia))
+    .map((p) => ({ value: String(p.id_patologia), label: p.nombre }));
+
+  const agregarPatologia = async (valor: string) => {
+    const patologia = patologiasDisponibles.find((p) => String(p.id_patologia) === valor);
+    if (!patologia) return;
     setCargandoGenesPatologia(true);
     setErrorGenes(null);
     try {
       const { genes } = await genesPorPatologia(patologia.id_patologia);
       setPatologias((actuales) => [...actuales, { ...patologia, genes_obligatorios: genes }]);
-      setMostrarPatologias(false);
     } catch (e) {
       setErrorGenes(e instanceof ApiError ? e.detail : 'No se pudieron obtener los genes de la patología.');
     } finally {
@@ -150,19 +148,24 @@ export function AltaEstudio() {
   };
 
   const agregarGenAdicional = (gen: string) => {
-    if (!genesAdicionales.includes(gen)) setGenesAdicionales((actuales) => [...actuales, gen]);
+    if (gen && !genesAdicionales.includes(gen)) setGenesAdicionales((actuales) => [...actuales, gen]);
     setBusquedaGen('');
-    setCandidatosGenes([]);
   };
 
-  const quitarGenAdicional = (gen: string) => {
-    setGenesAdicionales((actuales) => actuales.filter((g) => g !== gen));
-  };
+  const motivoDeshabilitado = !paciente
+    ? 'Elegí un paciente para continuar.'
+    : cargandoPaciente || cargandoGenesPatologia
+      ? 'Esperá a que terminen de cargarse las patologías y genes.'
+      : !pacienteValido
+        ? 'No se pudieron cargar los datos del paciente elegido.'
+        : patologias.length === 0
+          ? 'Agregá al menos una patología.'
+          : null;
 
-  const manejarGuardar = async (e: React.FormEvent) => {
+  const manejarGuardar = async (e: FormEvent) => {
     e.preventDefault();
+    if (motivoDeshabilitado) return;
     setGuardando(true);
-    setMensajeExito(null);
     clearError();
     try {
       const payload: AltaEstudioPayload = {
@@ -172,147 +175,135 @@ export function AltaEstudio() {
         solicita_hallazgos_secundarios: solicitaHallazgos,
       };
       const resultado = await darAltaEstudio(payload);
-      if (resultado) setMensajeExito(`Estudio ${resultado.id_estudio} creado en estado ${resultado.estado}`);
+      if (resultado) {
+        avisarExito(`Estudio ${codigoEstudio(resultado.id_estudio)} creado`, `Estado: ${resultado.estado}.`);
+        navigate(`/medico/estudios/${resultado.id_estudio}`);
+      }
     } catch {
-      // El hook ya maneja el error.
+      // El hook ya expone el error.
     } finally {
       setGuardando(false);
     }
   };
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Alta de estudio</h1>
-        <p className="page-subtitle">Patologías sospechadas, genes obligatorios y adicionales, hallazgos secundarios.</p>
-      </div>
+    <form onSubmit={manejarGuardar} className="flex flex-col gap-4" noValidate>
+      <PageHeader
+        title="Alta de estudio"
+        description="Elegí el paciente; sus patologías y genes obligatorios se cargan solos. Podés sumar patologías, genes adicionales y hallazgos secundarios."
+        breadcrumbs={[{ label: 'Estudios de mis pacientes', to: '/medico/estudios' }, { label: 'Alta de estudio' }]}
+      />
 
-      {mensajeExito && <Alert variant="success">{mensajeExito}</Alert>}
       {error && <Alert variant="danger">{error}</Alert>}
-      {errorPaciente && <Alert variant="danger">{errorPaciente}</Alert>}
-      {errorGenes && <Alert variant="danger">{errorGenes}</Alert>}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', alignItems: 'flex-start' }}>
-        <main style={{ flex: '999 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <Card>
-            <SectionHeader title="Paciente" />
-            <div className="grid-2" style={{ marginBottom: '12px' }}>
-              <Input label="Paciente" required inputMode="numeric" value={paciente}
-                onChange={(e) => cambiarPaciente(e.target.value)} />
-              <Input label="DNI" value={dni} onChange={(e) => setDni(e.target.value)} />
-            </div>
-            {cargandoPaciente && <p className="text-sm text-muted">Cargando patologías y genes del paciente…</p>}
-          </Card>
+      <Card>
+        <SectionHeader title="1. Paciente" />
+        <div className="max-w-xl">
+          <Combobox
+            label="Paciente"
+            required
+            options={opcionesPaciente}
+            value={paciente}
+            onChange={elegirPaciente}
+            onBuscar={buscarPaciente}
+            cargando={buscandoPacientes}
+            placeholder="Buscá por apellido, nombre o DNI"
+            buscarPlaceholder="Apellido, nombre o DNI"
+            vacio="No encontramos pacientes con ese dato entre los tuyos."
+            error={errorPaciente ?? undefined}
+            helperText={cargandoPaciente ? 'Cargando patologías y genes del paciente…' : 'Si es un paciente nuevo, primero hacé su alta.'}
+          />
+        </div>
+      </Card>
 
-          <Card>
-            <SectionHeader title="Patologías incluidas" />
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
-              {patologias.map((patologia) => (
-                <Chip key={patologia.id_patologia} style={{ background: 'var(--color-info-bg)', border: '1px solid var(--color-info-border)', color: 'var(--color-text)' }}>
-                  {patologia.nombre}
-                  <Tag variant="bd" style={{ marginLeft: '6px', fontSize: '0.625rem' }}>Obligatorio</Tag>
-                </Chip>
-              ))}
-              <div style={{ position: 'relative', display: 'inline-flex' }}>
-                <input
-                  type="text"
-                  placeholder="Buscar patología (mín. 2 caracteres)..."
-                  aria-label="Buscar otra patología"
-                  onChange={(e) => {
-                    const valor = e.target.value;
-                    if (valor.length >= 2) filtrarPatologias(valor);
-                    else setMostrarPatologias(false);
-                  }}
-                  onFocus={() => setMostrarPatologias(true)}
-                  onBlur={() => setTimeout(() => setMostrarPatologias(false), 200)}
-                  style={{ padding: '4px 8px', fontSize: 'var(--text-sm)', border: '1px solid var(--color-input-border)', borderRadius: '4px', minWidth: '280px' }}
-                  autoComplete="off"
-                />
-                {mostrarPatologias && patologiaFiltradas.length > 0 && (
-                  <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--color-card-bg)', border: '1px solid var(--color-input-border)', borderRadius: '4px', marginTop: '4px', maxHeight: '200px', overflowY: 'auto', zIndex: 10, boxShadow: 'var(--shadow-card)' }}>
-                    {patologiaFiltradas.map((p) => (
-                      <button key={p.id_patologia} type="button" onClick={() => agregarPatologia(p)}
-                        style={{ width: '100%', padding: '10px 12px', textAlign: 'left', border: 'none', background: 'transparent', fontSize: 'var(--text-sm)', color: 'var(--color-text)', cursor: 'pointer' }}>
-                        {p.nombre} <span className="codigo text-muted">({p.id_patologia})</span>
-                      </button>
-                    ))}
+      <Card>
+        <SectionHeader title="2. Patologías y genes obligatorios" />
+        {patologias.length === 0 ? (
+          <p className="m-0 mb-3 text-sm text-muted-foreground">
+            {paciente ? 'El paciente no tiene patologías registradas; agregá al menos una.' : 'Elegí un paciente para ver sus patologías.'}
+          </p>
+        ) : (
+          <ul className="m-0 mb-4 flex list-none flex-col gap-3 p-0">
+            {patologias.map((p) => {
+              const precargada = precargadas.includes(p.id_patologia);
+              return (
+                <li key={p.id_patologia} className="rounded-lg border border-border p-3">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{p.nombre}</span>
+                    {precargada ? <Tag variant="muted">Del alta del paciente</Tag> : <Tag variant="api">Agregada ahora</Tag>}
+                    {!precargada && (
+                      <Button size="sm" variant="ghost" onClick={() => setPatologias((a) => a.filter((x) => x.id_patologia !== p.id_patologia))}>
+                        Quitar
+                      </Button>
+                    )}
                   </div>
-                )}
-                {mostrarPatologias && patologiaFiltradas.length === 0 && (
-                  <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--color-card-bg)', border: '1px solid var(--color-input-border)', borderRadius: '4px', marginTop: '4px', padding: '12px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 'var(--text-sm)', zIndex: 10, boxShadow: 'var(--shadow-card)' }}>
-                    No se encontraron patologías
+                  <div className="flex flex-wrap gap-1.5" aria-label={`Genes obligatorios de ${p.nombre}`}>
+                    {p.genes_obligatorios.length
+                      ? p.genes_obligatorios.map((gen) => <Chip key={gen} className="font-mono">{gen}</Chip>)
+                      : <span className="text-sm text-muted-foreground">Sin genes informados.</span>}
                   </div>
-                )}
-              </div>
-            </div>
-            {cargandoGenesPatologia && <p className="text-sm text-muted">Consultando genes en Apigen…</p>}
-          </Card>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="max-w-xl">
+          <Combobox
+            label="Agregar patología"
+            options={opcionesPatologia}
+            value=""
+            onChange={(v) => { if (v) void agregarPatologia(v); }}
+            placeholder={cargandoGenesPatologia ? 'Consultando genes…' : 'Buscá una patología del catálogo'}
+            disabled={!pacienteValido || cargandoGenesPatologia}
+            vacio="No hay más patologías para agregar."
+          />
+        </div>
+      </Card>
 
-          <Card>
-            <SectionHeader title="Genes obligatorios por patología" />
-            {patologias.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {patologias.map((patologia) => (
-                  <div key={patologia.id_patologia} style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-                    <span style={{ fontWeight: 600, color: 'var(--color-primary)' }}>{patologia.nombre}:</span>
-                    {patologia.genes_obligatorios.map((gen) => <Chip key={gen}>{gen}</Chip>)}
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-
-          <Card>
-            <SectionHeader title="Genes adicionales (opcionales)" />
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
-              {genesAdicionales.map((gen) => (
-                <Chip key={gen} removable etiquetaQuitar={`Quitar ${gen}`} onRemove={() => quitarGenAdicional(gen)}>{gen}</Chip>
-              ))}
-              <div style={{ position: 'relative' }}>
-                <input
-                  type="text"
-                  placeholder="Buscar gen por símbolo"
-                  aria-label="Buscar gen adicional por símbolo"
-                  value={busquedaGen}
-                  onChange={(e) => setBusquedaGen(e.target.value)}
-                  style={{ padding: '6px 10px', fontSize: 'var(--text-sm)', border: '1px solid var(--color-input-border)', borderRadius: '6px', minHeight: '44px' }}
-                  autoComplete="off"
-                />
-                {busquedaGen && !buscandoGenes && candidatosGenes.length > 0 && (
-                  <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--color-card-bg)', border: '1px solid var(--color-input-border)', borderRadius: '4px', marginTop: '4px', maxHeight: '200px', overflowY: 'auto', zIndex: 10, boxShadow: 'var(--shadow-card)' }}>
-                    {candidatosGenes.map((gen) => (
-                      <button key={gen} type="button" onClick={() => agregarGenAdicional(gen)}
-                        style={{ width: '100%', padding: '10px 12px', textAlign: 'left', border: 'none', background: 'transparent', fontSize: 'var(--text-sm)', color: 'var(--color-text)', cursor: 'pointer' }}>
-                        {gen}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-            {buscandoGenes && <p className="text-sm text-muted">Buscando genes en Apigen…</p>}
-          </Card>
-
-          <Card>
-            <SectionHeader title="Hallazgos secundarios" />
-            <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-md)' }}>
-              <input type="checkbox" checked={solicitaHallazgos} onChange={(e) => setSolicitaHallazgos(e.target.checked)} />
-              Solicitar conjunto completo de hallazgos secundarios
-            </label>
-
-          </Card>
-
-          <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginTop: 'var(--space-lg)' }}>
-            <Button variant="secondary" type="button" onClick={() => navigate('/medico/estudios')} disabled={guardando}>
-              Cancelar
-            </Button>
-            <Button variant="primary" type="button" onClick={manejarGuardar}
-              disabled={guardando || cargandoPaciente || cargandoGenesPatologia || !pacienteValido || patologias.length === 0}>
-              {guardando ? 'Guardando…' : 'Crear estudio'}
-            </Button>
+      <Card>
+        <SectionHeader title="3. Genes adicionales (opcional)" />
+        {genesAdicionales.length > 0 && (
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            {genesAdicionales.map((gen) => (
+              <Chip key={gen} className="font-mono" removable etiquetaQuitar={`Quitar ${gen}`}
+                onRemove={() => setGenesAdicionales((a) => a.filter((g) => g !== gen))}>{gen}</Chip>
+            ))}
           </div>
-        </main>
+        )}
+        <div className="max-w-xl">
+          <Combobox
+            label="Buscar gen por símbolo"
+            options={candidatosGenes.filter((g) => !genesAdicionales.includes(g)).map((g) => ({ value: g, label: g }))}
+            value=""
+            onChange={agregarGenAdicional}
+            onBuscar={buscarGen}
+            cargando={buscandoGenes}
+            placeholder="Escribí el símbolo, por ejemplo GLA"
+            buscarPlaceholder="Símbolo del gen"
+            vacio={busquedaGen.trim() ? 'No encontramos genes con ese símbolo.' : 'Escribí al menos una letra.'}
+            error={errorGenes ?? undefined}
+            disabled={!pacienteValido}
+          />
+        </div>
+      </Card>
+
+      <Card>
+        <SectionHeader title="4. Hallazgos secundarios" />
+        <Checkbox
+          checked={solicitaHallazgos}
+          onChange={setSolicitaHallazgos}
+          label="Solicitar el conjunto completo de hallazgos secundarios"
+          description="Solicita el análisis del conjunto completo de genes de hallazgos secundarios; no se eligen genes individuales."
+        />
+      </Card>
+
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {motivoDeshabilitado && <span className="text-sm text-muted-foreground" role="status">{motivoDeshabilitado}</span>}
+        <Button variant="ghost" onClick={() => navigate('/medico/estudios')} disabled={guardando}>Cancelar</Button>
+        <Button variant="primary" size="lg" type="submit" isLoading={guardando} disabled={Boolean(motivoDeshabilitado)}>
+          Crear estudio
+        </Button>
       </div>
-    </div>
+    </form>
   );
 }

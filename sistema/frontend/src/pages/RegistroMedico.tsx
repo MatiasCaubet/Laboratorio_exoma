@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { obtenerEspecialidades } from '@/services/auth';
-import { Card, Button, Input, PasswordInput, SelectChips, SectionHeader } from '@/components/ui';
+import { Alert, Card, Button, Input, PasswordInput, SelectChips } from '@/components/ui';
 import { validarContrasenaCliente, AYUDA_CONTRASENA } from '@/services/password';
 
 export function RegistroMedico() {
@@ -31,7 +31,7 @@ export function RegistroMedico() {
         const data = await obtenerEspecialidades();
         setEspecialidades(data);
       } catch {
-        setError('Error al cargar especialidades');
+        setError('No se pudieron cargar las especialidades. Recargá la página.');
       } finally {
         setLoadingEspecialidades(false);
       }
@@ -43,47 +43,28 @@ export function RegistroMedico() {
     setEspecialidadesSeleccionadas(value);
   };
 
+  type Campo = 'matricula' | 'especialidades' | 'nombre' | 'apellido' | 'telefono' | 'email' | 'login' | 'password' | 'confirmar';
+  const [errores, setErrores] = useState<Partial<Record<Campo, string>>>({});
+  const limpiar = (campo: Campo) => setErrores((e) => ({ ...e, [campo]: undefined }));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-
-    // Validaciones cliente
-    if (!matricula.trim()) {
-      setError('La matrícula es obligatoria');
-      return;
-    }
-    if (especialidadesSeleccionadas.length === 0) {
-      setError('Debe seleccionar al menos una especialidad');
-      return;
-    }
-    if (!nombre.trim() || !apellido.trim()) {
-      setError('Nombre y apellido son obligatorios');
-      return;
-    }
-    if (!telefono.trim()) {
-      setError('El teléfono es obligatorio');
-      return;
-    }
-    if (!email.trim()) {
-      setError('El email es obligatorio');
-      return;
-    }
-    if (!login.trim()) {
-      setError('El login es obligatorio');
-      return;
-    }
-    if (!password) {
-      setError('La contraseña es obligatoria');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError('Las contraseñas no coinciden');
-      return;
-    }
-    // Misma prevalidación que el resto de las pantallas; el backend aplica la política completa.
-    const errorContrasena = validarContrasenaCliente(password);
-    if (errorContrasena) {
-      setError(errorContrasena);
+    // Validación por campo (Nielsen N9): todos los errores juntos, cada uno junto a su campo.
+    const nuevos: Partial<Record<Campo, string>> = {};
+    if (!matricula.trim()) nuevos.matricula = 'Ingresá tu matrícula.';
+    if (especialidadesSeleccionadas.length === 0) nuevos.especialidades = 'Elegí al menos una especialidad.';
+    if (!nombre.trim()) nuevos.nombre = 'Ingresá tu nombre.';
+    if (!apellido.trim()) nuevos.apellido = 'Ingresá tu apellido.';
+    if (!telefono.trim()) nuevos.telefono = 'Ingresá un teléfono de contacto.';
+    if (!email.trim()) nuevos.email = 'Ingresá tu email.';
+    if (!login.trim()) nuevos.login = 'Elegí un nombre de usuario.';
+    const errorContrasena = password ? validarContrasenaCliente(password) : 'Elegí una contraseña.';
+    if (errorContrasena) nuevos.password = errorContrasena;
+    if (password && password !== confirmPassword) nuevos.confirmar = 'Las contraseñas no coinciden.';
+    setErrores(nuevos);
+    if (Object.keys(nuevos).length) {
+      window.setTimeout(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
       return;
     }
 
@@ -103,130 +84,73 @@ export function RegistroMedico() {
       navigate('/medico/estudios', { replace: true });
     } catch (err: unknown) {
       // El backend devuelve el motivo en `detail` (texto); ApiError lo expone en message.
-      setError(err instanceof Error ? err.message : 'Error en el registro');
+      setError(err instanceof Error ? err.message : 'No se pudo crear la cuenta. Probá de nuevo.');
     } finally {
       setSubmitting(false);
     }
   };
 
+  const bloqueado = submitting;
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
-      <Card style={{ width: '100%', maxWidth: '600px' }}>
-        <SectionHeader title="Registro de Médico tratante" subtitle="GenomIT · Exoma clínico" />
-        <form onSubmit={handleSubmit}>
-          <Input
-            label="Matrícula"
-            maxLength={50}
-            type="text"
-            value={matricula}
-            onChange={(e) => setMatricula(e.target.value)}
-            autoComplete="off"
-            required
-            disabled={submitting || loadingEspecialidades}
-          />
-
-          <div className="form-group" style={{ width: '100%' }}>
-            <label className="lbl">Especialidades *</label>
+    <div className="flex w-full justify-center py-6">
+      <Card className="w-full max-w-2xl">
+        <div className="mb-5 flex flex-col gap-1">
+          <h1 className="m-0 text-2xl font-semibold tracking-tight">Registro de médico tratante</h1>
+          <p className="m-0 text-sm text-muted-foreground">Creá tu cuenta para dar de alta pacientes y estudios. Los campos con * son obligatorios.</p>
+        </div>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-6" noValidate>
+          <fieldset className="m-0 flex flex-col gap-4 border-0 p-0">
+            <legend className="mb-3 text-sm font-semibold">Datos profesionales</legend>
+            <Input label="Matrícula" maxLength={50} value={matricula} autoComplete="off" required disabled={bloqueado || loadingEspecialidades}
+              onChange={(e) => { setMatricula(e.target.value); limpiar('matricula'); }} error={errores.matricula} />
             <SelectChips
-              options={especialidades.map(e => ({ value: e.id_especialidad, label: e.nombre }))}
+              label="Especialidades"
+              options={especialidades.map((x) => ({ value: x.id_especialidad, label: x.nombre }))}
               value={especialidadesSeleccionadas}
-              onChange={handleEspecialidadChange}
-              disabled={submitting || loadingEspecialidades}
+              onChange={(v) => { handleEspecialidadChange(v as number[]); limpiar('especialidades'); }}
+              disabled={bloqueado || loadingEspecialidades}
               required
-              maxHeight="200px"
+              placeholder={loadingEspecialidades ? 'Cargando especialidades…' : 'Elegí una o más'}
+              error={errores.especialidades}
             />
-            {loadingEspecialidades && (
-              <p style={{ color: 'var(--color-text-muted)', fontSize: 'var(--text-xs)', marginTop: '4px' }}>Cargando especialidades...</p>
-            )}
-          </div>
+          </fieldset>
 
-          <div className="grid-2">
-            <Input
-              label="Nombre"
-              maxLength={150}
-              type="text"
-              value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
-              autoComplete="given-name"
-              required
-              disabled={submitting}
-            />
-            <Input
-              label="Apellido"
-              maxLength={150}
-              type="text"
-              value={apellido}
-              onChange={(e) => setApellido(e.target.value)}
-              autoComplete="family-name"
-              required
-              disabled={submitting}
-            />
-            <Input
-              label="Teléfono"
-              maxLength={30}
-              type="tel"
-              value={telefono}
-              onChange={(e) => setTelefono(e.target.value)}
-              autoComplete="tel"
-              required
-              disabled={submitting}
-            />
-            <Input
-              label="Email"
-              maxLength={254}
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              required
-              disabled={submitting}
-            />
-          </div>
-
-          <Input
-            label="Login (usuario)"
-            maxLength={150}
-            type="text"
-            value={login}
-            onChange={(e) => setLogin(e.target.value)}
-            autoComplete="username"
-            required
-            disabled={submitting}
-          />
-
-          <PasswordInput
-            label="Contraseña"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="new-password"
-            required
-            disabled={submitting}
-            showToggle
-            helperText={AYUDA_CONTRASENA}
-          />
-          <PasswordInput
-            label="Confirmar contraseña"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            autoComplete="new-password"
-            required
-            disabled={submitting}
-            showToggle
-          />
-
-          {error && (
-            <div className="alert alert-danger" style={{ marginBottom: '16px' }}>
-              {error}
+          <fieldset className="m-0 flex flex-col gap-4 border-0 p-0">
+            <legend className="mb-3 text-sm font-semibold">Datos de contacto</legend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input label="Nombre" maxLength={150} value={nombre} autoComplete="given-name" required disabled={bloqueado}
+                onChange={(e) => { setNombre(e.target.value); limpiar('nombre'); }} error={errores.nombre} />
+              <Input label="Apellido" maxLength={150} value={apellido} autoComplete="family-name" required disabled={bloqueado}
+                onChange={(e) => { setApellido(e.target.value); limpiar('apellido'); }} error={errores.apellido} />
+              <Input label="Teléfono" maxLength={30} type="tel" value={telefono} autoComplete="tel" required disabled={bloqueado}
+                onChange={(e) => { setTelefono(e.target.value); limpiar('telefono'); }} error={errores.telefono} />
+              <Input label="Email" maxLength={254} type="email" value={email} autoComplete="email" required disabled={bloqueado}
+                onChange={(e) => { setEmail(e.target.value); limpiar('email'); }} error={errores.email} />
             </div>
-          )}
+          </fieldset>
 
-          <Button type="submit" variant="primary" className="btn-primary" style={{ width: '100%', marginTop: 'var(--space-lg)' }} isLoading={submitting || loadingEspecialidades} disabled={loadingEspecialidades}>
-            {loadingEspecialidades ? 'Cargando...' : 'Registrarse'}
+          <fieldset className="m-0 flex flex-col gap-4 border-0 p-0">
+            <legend className="mb-3 text-sm font-semibold">Acceso al sistema</legend>
+            <Input label="Nombre de usuario" maxLength={150} value={login} autoComplete="username" required disabled={bloqueado}
+              helperText="Lo vas a usar para ingresar. Distingue mayúsculas."
+              onChange={(e) => { setLogin(e.target.value); limpiar('login'); }} error={errores.login} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <PasswordInput label="Contraseña" value={password} autoComplete="new-password" required disabled={bloqueado}
+                helperText={AYUDA_CONTRASENA} onChange={(e) => { setPassword(e.target.value); limpiar('password'); }} error={errores.password} />
+              <PasswordInput label="Repetí la contraseña" value={confirmPassword} autoComplete="new-password" required disabled={bloqueado}
+                onChange={(e) => { setConfirmPassword(e.target.value); limpiar('confirmar'); }} error={errores.confirmar} />
+            </div>
+          </fieldset>
+
+          {error && <Alert variant="danger">{error}</Alert>}
+
+          <Button type="submit" variant="primary" size="lg" block isLoading={submitting} disabled={loadingEspecialidades}>
+            Crear cuenta
           </Button>
         </form>
-        <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--color-divider)', textAlign: 'center', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-          <p>¿Ya tienes cuenta? <Link to="/login" style={{ color: 'var(--color-primary)', textDecoration: 'underline' }}>Inicia sesión</Link></p>
-        </div>
+        <p className="m-0 mt-5 border-t border-[var(--color-divider)] pt-4 text-center text-sm text-muted-foreground">
+          ¿Ya tenés cuenta? <Link to="/login" className="font-medium underline">Iniciá sesión</Link>
+        </p>
       </Card>
     </div>
   );

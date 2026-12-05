@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Alert, Button, Card, Label, SectionHeader, Table, Tag, Skeleton } from '@/components/ui';
+// Registro de variantes e informe (Bioinformático): migas y vuelta a la bandeja, selectores de shadcn, motivo visible
+// cuando una variante no se puede registrar, confirmación y aviso al emitir el informe (Nielsen N1, N3, N5).
+import { Download } from 'lucide-react';
+import {
+  Alert, Button, Card, DatoLectura, PageHeader, SectionHeader, Select, Table, Tag, Skeleton, Tooltip, TooltipContent,
+  TooltipTrigger, useConfirmar,
+} from '@/components/ui';
+import { avisarExito } from '@/lib/toast';
 import { ApiError } from '@/services/api';
 import {
   ESTADO_EN_ANALISIS, RESULTADOS_ESTUDIO, codigoEstudio, formatearFecha, resultadosService, type ResultadoEstudio,
@@ -26,6 +33,7 @@ export function Variantes() {
   const [registrando, setRegistrando] = useState<string | null>(null);
   const [resultado, setResultado] = useState<ResultadoEstudio | ''>('');
   const [emitiendo, setEmitiendo] = useState(false);
+  const confirmar = useConfirmar();
 
   const cargarDetalle = useCallback(() =>
     resultadosService.detalle(id)
@@ -73,6 +81,7 @@ export function Variantes() {
     setError(null);
     try {
       await resultadosService.registrarVariante(id, gen, variante.identificador);
+      avisarExito('Variante registrada', `${gen} · ${variante.identificador}`);
       await cargarDetalle();
     } catch (e) {
       setError(mensaje(e, 'No se pudo registrar la variante.'));
@@ -83,13 +92,17 @@ export function Variantes() {
 
   const emitir = async () => {
     if (!resultado) return;
-    if (!window.confirm('Se generará el PDF, el estudio pasará a Informado y se avisará al médico y al paciente. ¿Continuar?')) {
-      return;
-    }
+    const ok = await confirmar({
+      titulo: `¿Emitir el informe con resultado ${resultado.toLowerCase()}?`,
+      descripcion: 'Se genera el PDF, el estudio pasa a Informado y se avisa al médico y al paciente. Después no se pueden sumar variantes.',
+      confirmar: 'Emitir informe',
+    });
+    if (!ok) return;
     setEmitiendo(true);
     setError(null);
     try {
       await resultadosService.emitirInforme(id, resultado);
+      avisarExito(`Informe de ${codigoEstudio(id)} emitido`, 'Se avisó al médico y al paciente.');
       navigate('/bioinformatico/informados');
     } catch (e) {
       setError(mensaje(e, 'No se pudo emitir el informe.'));
@@ -98,40 +111,42 @@ export function Variantes() {
     }
   };
 
-  if (!Number.isFinite(id)) return <Alert variant="danger">Estudio inválido.</Alert>;
-  if (cargando) return <Card><Skeleton etiqueta="Cargando estudio" /></Card>;
-  if (!detalle) return <Alert variant="danger" role="alert">{error ?? 'Estudio no disponible.'}</Alert>;
+  const migas = [{ label: 'Estudios asignados', to: '/bioinformatico/bandeja?tab=asignados' }, { label: Number.isFinite(id) ? codigoEstudio(id) : 'Estudio' }];
+  const volver = { to: '/bioinformatico/bandeja?tab=asignados', label: 'Volver a mis estudios' };
+  if (!Number.isFinite(id)) return <><PageHeader title="Estudio" breadcrumbs={migas} volver={volver} /><Alert variant="danger">El enlace no corresponde a un estudio.</Alert></>;
+  if (cargando) return <><PageHeader title={`Estudio ${codigoEstudio(id)}`} breadcrumbs={migas} /><Card><Skeleton etiqueta="Cargando estudio" /></Card></>;
+  if (!detalle) return <><PageHeader title={`Estudio ${codigoEstudio(id)}`} breadcrumbs={migas} volver={volver} /><Alert variant="danger">{error ?? 'Este estudio no está disponible para vos.'}</Alert></>;
 
   const enAnalisis = detalle.estado === ESTADO_EN_ANALISIS;
   const registradas = new Set(detalle.variantes.map((v) => v.identificador));
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Registro de variantes e informe · {codigoEstudio(detalle.id_estudio)}</h1>
-        <p className="page-subtitle">{detalle.patologias.join(', ')} · {detalle.estado}</p>
-      </div>
+    <div className="flex flex-col gap-4">
+      <PageHeader title={`Variantes e informe · ${codigoEstudio(detalle.id_estudio)}`}
+        description={`${detalle.patologias.join(', ')} · ${detalle.estado}`} breadcrumbs={migas} volver={volver} />
 
-      {error && <Alert variant="danger" role="alert">{error}</Alert>}
+      {error && <Alert variant="danger">{error}</Alert>}
 
       <Card>
         <SectionHeader title="Datos del estudio" />
-        <div className="grid-3" style={{ fontSize: 'var(--text-md)' }}>
-          <div><Label>Paciente</Label> {detalle.paciente}</div>
-          <div><Label>Médico tratante</Label> {detalle.medico_tratante ?? '—'}</div>
-          <div><Label>Patologías incluidas</Label> {detalle.patologias.join(', ')}</div>
-          <div><Label>Genes del estudio</Label> {detalle.genes.map((g) => g.nombre).join(', ') || '—'}</div>
-          <div><Label>Hallazgos secundarios solicitados</Label> {detalle.solicita_hallazgos_secundarios ? 'Sí' : 'No'}</div>
-          <div>
-            <Label>Datos crudos</Label> {formatearFecha(detalle.fecha_recepcion_datos_crudos)} · ACTG{' '}
-            {detalle.tiene_datos_crudos && (
-              <Button size="sm" type="button" onClick={() => void resultadosService.descargarDatosCrudos(id).catch((e) => setError(mensaje(e, 'No se pudo descargar.')))}>
-                Descargar datos crudos
-              </Button>
-            )}
-          </div>
-        </div>
-        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '12px' }}>
+        <dl className="m-0 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <DatoLectura etiqueta="Paciente">{detalle.paciente}</DatoLectura>
+          <DatoLectura etiqueta="Médico tratante">{detalle.medico_tratante ?? '—'}</DatoLectura>
+          <DatoLectura etiqueta="Patologías incluidas">{detalle.patologias.join(', ')}</DatoLectura>
+          <DatoLectura etiqueta="Genes del estudio"><span className="font-mono">{detalle.genes.map((g) => g.nombre).join(', ') || '—'}</span></DatoLectura>
+          <DatoLectura etiqueta="Hallazgos secundarios">{detalle.solicita_hallazgos_secundarios ? 'Solicitados' : 'No solicitados'}</DatoLectura>
+          <DatoLectura etiqueta="Datos crudos">
+            <span className="flex flex-wrap items-center gap-2">
+              Recibidos el {formatearFecha(detalle.fecha_recepcion_datos_crudos)}
+              {detalle.tiene_datos_crudos && (
+                <Button size="sm" onClick={() => void resultadosService.descargarDatosCrudos(id).catch((e) => setError(mensaje(e, 'No se pudo descargar.')))}>
+                  <Download aria-hidden="true" /> Descargar
+                </Button>
+              )}
+            </span>
+          </DatoLectura>
+        </dl>
+        <p className="m-0 mt-3 text-sm text-muted-foreground">
           El procesamiento bioinformático se hace fuera del sistema; acá se registran las variantes encontradas.
         </p>
       </Card>
@@ -140,16 +155,12 @@ export function Variantes() {
         <Card>
           <SectionHeader title="Variantes informadas por gen"
             tag={pagina?.simulado ? <Tag variant="pend">Datos simulados</Tag> : undefined} />
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', marginBottom: '12px', flexWrap: 'wrap' }}>
-            <div>
-              <label className="lbl" htmlFor="gen">Gen</label>
-              <select id="gen" className="in" value={gen} onChange={(e) => setGen(e.target.value)}>
-                {detalle.genes.map((g) => <option key={g.nombre} value={g.nombre}>{g.nombre}</option>)}
-              </select>
-            </div>
+          <div className="mb-3 w-full sm:w-64">
+            <Select label="Gen" value={gen} onValueChange={setGen}
+              options={detalle.genes.map((g) => ({ value: g.nombre, label: g.nombre }))} />
           </div>
           {cargandoVariantes ? (
-            <p aria-live="polite">Consultando variantes…</p>
+            <Skeleton etiqueta="Consultando variantes" />
           ) : (
             <Table<VarianteDisponible>
               columns={[
@@ -157,12 +168,20 @@ export function Variantes() {
                 { key: 'proteina', header: 'Proteína', render: (v) => v.proteina ?? '—' },
                 { key: 'clasificacion', header: 'Clasificación informada', render: (v) => v.clasificacion ?? <Tag variant="pend">Sin clasificación</Tag> },
                 {
-                  key: 'accion', header: 'Acción', render: (v) => registradas.has(v.identificador) ? 'Registrada' : (
-                    <Button size="sm" variant="primary" type="button" isLoading={registrando === v.identificador}
-                      disabled={registrando !== null || !v.clasificacion} onClick={() => void registrar(v)}>
-                      Registrar
-                    </Button>
-                  ),
+                  key: 'accion', header: 'Acción', render: (v) => registradas.has(v.identificador) ? <Tag variant="muted">Registrada</Tag>
+                    : !v.clasificacion ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span tabIndex={0} className="text-sm text-muted-foreground underline decoration-dotted">No registrable</span>
+                        </TooltipTrigger>
+                        <TooltipContent>Solo se registran variantes con clasificación informada.</TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      <Button size="sm" variant="primary" isLoading={registrando === v.identificador}
+                        disabled={registrando !== null} onClick={() => void registrar(v)}>
+                        Registrar
+                      </Button>
+                    ),
                 },
               ]}
               data={pagina?.variantes ?? []}
@@ -199,19 +218,17 @@ export function Variantes() {
       {enAnalisis && (
         <Card>
           <SectionHeader title="Generar informe" />
-          <label className="lbl" htmlFor="resultado">Resultado consignado</label>
-          <select id="resultado" className="in" value={resultado}
-            onChange={(e) => setResultado(e.target.value as ResultadoEstudio | '')}>
-            <option value="">Seleccioná el resultado</option>
-            {RESULTADOS_ESTUDIO.map((valor) => <option key={valor} value={valor}>{valor}</option>)}
-          </select>
-          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-            El sistema no infiere diagnóstico: el resultado lo consigna el bioinformático.
-          </p>
-          <Button variant="primary" type="button" isLoading={emitiendo} disabled={!resultado}
-            onClick={() => void emitir()}>
-            Emitir informe y avisar
-          </Button>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-full sm:w-64">
+              <Select label="Resultado" required value={resultado} placeholder="Elegí el resultado"
+                onValueChange={(v) => setResultado(v as ResultadoEstudio | '')}
+                options={RESULTADOS_ESTUDIO.map((valor) => ({ value: valor, label: valor }))}
+                helperText="El sistema no infiere el diagnóstico: lo consignás vos." />
+            </div>
+            <Button variant="primary" isLoading={emitiendo} disabled={!resultado} onClick={() => void emitir()}>
+              Emitir informe y avisar
+            </Button>
+          </div>
         </Card>
       )}
     </div>

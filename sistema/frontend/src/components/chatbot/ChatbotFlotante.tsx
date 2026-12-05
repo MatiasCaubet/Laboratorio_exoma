@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Button } from '@/components/ui';
+import { Button, useConfirmar } from '@/components/ui';
 import { ApiError } from '@/services/api';
 import { notificacionesService } from '@/services/notificaciones';
 
@@ -93,7 +93,17 @@ export function ChatbotFlotante() {
     }
   };
 
-  const nuevaConversacion = () => {
+  const confirmar = useConfirmar();
+  const nuevaConversacion = async () => {
+    // Empezar de nuevo borra lo conversado (no se guarda en el sistema): se confirma si ya hay mensajes.
+    if (mensajes.length > 0) {
+      const ok = await confirmar({
+        titulo: '¿Empezar una conversación nueva?',
+        descripcion: 'Se borra la conversación actual. El asistente no la guarda.',
+        confirmar: 'Empezar de nuevo',
+      });
+      if (!ok) return;
+    }
     setMensajes([]);
     setConversacionId(null);
     setError(null);
@@ -112,7 +122,7 @@ export function ChatbotFlotante() {
             </div>
             <div className="chatbot-acciones">
               {mensajes.length > 0 && (
-                <button type="button" className="chatbot-boton-texto" onClick={nuevaConversacion} disabled={enviando}
+                <button type="button" className="chatbot-boton-texto" onClick={() => void nuevaConversacion()} disabled={enviando}
                   aria-label="Empezar una nueva conversación">
                   Nueva
                 </button>

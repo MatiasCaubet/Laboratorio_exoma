@@ -1,3 +1,5 @@
+// Primitivos de interfaz del sistema, sobre shadcn/ui (src/components/ui/shadcn) con la paleta GenomIT.
+// Las páginas importan solo de acá; los componentes de shadcn se usan directamente únicamente para casos puntuales.
 export { Card } from './Card';
 export { Button } from './Button';
 export { Field } from './Field';
@@ -5,16 +7,31 @@ export { Input, Textarea } from './Input';
 export { PasswordInput } from './PasswordInput';
 export { SelectChips } from './SelectChips';
 export { Select } from './Select';
+export type { SelectOption } from './Select';
+export { Combobox } from './Combobox';
+export type { OpcionCombobox } from './Combobox';
+export { DatePicker } from './DatePicker';
+export { Checkbox } from './Checkbox';
+export { RadioGroup } from './RadioGroup';
 export { Switch } from './Switch';
 export { SegmentedControl } from './SegmentedControl';
-export { DropdownMenu } from './DropdownMenu';
+export { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from './DropdownMenu';
 export { Modal, ModalOverlay } from './Modal';
+export { ConfirmarProvider, useConfirmar } from './ConfirmDialog';
+export type { OpcionesConfirmar } from './ConfirmDialog';
 export { Label } from './Label';
 export { Table } from './Table';
 export { Tag } from './Tag';
 export { StatePill } from './StatePill';
 export { Chip } from './Chip';
 export { SectionHeader } from './SectionHeader';
+export { PageHeader } from './PageHeader';
+export type { Miga } from './PageHeader';
 export { Alert } from './Alert';
+export { DatoLectura } from './DatoLectura';
 export { Paginador } from './Paginador';
 export { Skeleton, EmptyState } from './Estados';
+export { Tabs, TabsContent, TabsList, TabsTrigger } from './shadcn/tabs';
+export { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './shadcn/sheet';
+export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './shadcn/tooltip';
+export { Toaster } from './shadcn/sonner';

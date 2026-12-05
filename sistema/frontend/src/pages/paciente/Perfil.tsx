@@ -1,221 +1,121 @@
-import { Card, SectionHeader, Input, PasswordInput, Button, Skeleton } from '@/components/ui';
+// Datos de contacto del Paciente. Los datos personales se muestran como texto (no son editables); teléfono y email
+// sí. La contraseña se cambia desde una sola pantalla, enlazada acá (Mandel 3, Nielsen N4).
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { KeyRound } from 'lucide-react';
+import { Alert, Button, Card, DatoLectura, Input, PageHeader, SectionHeader, Skeleton } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
-import { useState, useEffect } from 'react';
-import { validarContrasenaCliente, AYUDA_CONTRASENA } from '@/services/password';
+import { avisarExito } from '@/lib/toast';
+import { fecha } from '@/lib/formato';
+
+interface PerfilPaciente {
+  dni: string;
+  nombre: string;
+  apellido: string;
+  fecha_nacimiento: string;
+  telefono: string | null;
+  email: string | null;
+  obra_social: string | null;
+}
 
 export function Perfil() {
-  const { obtenerPerfil, actualizarPerfil, cambiarContrasena } = useAuth();
-  const [perfil, setPerfil] = useState<{
-    dni: string;
-    nombre: string;
-    apellido: string;
-    fecha_nacimiento: string;
-    telefono: string | null;
-    email: string | null;
-    obra_social: string | null;
-  } | null>(null);
+  const { obtenerPerfil, actualizarPerfil } = useAuth();
+  const [perfil, setPerfil] = useState<PerfilPaciente | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [errorEmail, setErrorEmail] = useState('');
   const [saving, setSaving] = useState(false);
-
-  // Form state for editable fields
   const [telefono, setTelefono] = useState('');
   const [email, setEmail] = useState('');
 
-  // Change password state
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [pwdError, setPwdError] = useState('');
-  const [pwdSuccess, setPwdSuccess] = useState('');
-  const [pwdLoading, setPwdLoading] = useState(false);
-
-  // Carga el perfil una sola vez al montar: obtenerPerfil es estable (useCallback en useAuth),
-  // así que refreshUser() no vuelve a pisar lo que el paciente está escribiendo.
+  // Carga el perfil una sola vez: obtenerPerfil es estable, así no pisa lo que el paciente está escribiendo.
   useEffect(() => {
-    const cargarPerfil = async () => {
-      try {
-        const data = await obtenerPerfil();
+    obtenerPerfil()
+      .then((data) => {
         setPerfil(data);
         setTelefono(data.telefono || '');
         setEmail(data.email || '');
-      } catch (err) {
-        setError('Error al cargar el perfil');
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    cargarPerfil();
+      })
+      .catch(() => setError('No se pudieron cargar tus datos. Recargá la página.'))
+      .finally(() => setLoading(false));
   }, [obtenerPerfil]);
 
-  const handleSaveContact = async (e: React.FormEvent) => {
+  const cambios = Boolean(perfil) && (telefono !== (perfil?.telefono || '') || email !== (perfil?.email || ''));
+
+  const guardar = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    setSuccess('');
-
+    setErrorEmail('');
     // El email es el canal de credenciales y avisos: si el Paciente lo tenía, no puede vaciarlo.
-    // Si nunca tuvo email («pacientes sin correo», caso abierto, Análisis §5 zona 24) puede
-    // guardar solo el teléfono: el email no se envía y queda sin cambios.
+    // Sin email previo («pacientes sin correo», caso abierto, Análisis §5 zona 24) puede guardar solo el teléfono.
     const emailIngresado = email.trim();
     if (!emailIngresado && perfil?.email) {
-      setError('El email es obligatorio');
+      setErrorEmail('Ingresá un email: es donde recibís tus avisos.');
       return;
     }
-
     setSaving(true);
     try {
       // "" en teléfono lo vacía; un campo omitido queda sin cambios.
-      const data = await actualizarPerfil({
-        telefono: telefono.trim(),
-        ...(emailIngresado ? { email: emailIngresado } : {}),
-      });
+      const data = await actualizarPerfil({ telefono: telefono.trim(), ...(emailIngresado ? { email: emailIngresado } : {}) });
       setPerfil(data);
       setTelefono(data.telefono || '');
       setEmail(data.email || '');
-      setSuccess('Datos de contacto actualizados correctamente');
+      avisarExito('Datos de contacto actualizados');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al actualizar perfil');
+      setError(err instanceof Error ? err.message : 'No se pudieron guardar los cambios.');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPwdError('');
-    setPwdSuccess('');
-
-    if (newPassword !== confirmPassword) {
-      setPwdError('Las contraseñas no coinciden');
-      return;
-    }
-
-    const errorContrasena = validarContrasenaCliente(newPassword);
-    if (errorContrasena) {
-      setPwdError(errorContrasena);
-      return;
-    }
-
-    setPwdLoading(true);
-    try {
-      await cambiarContrasena(currentPassword, newPassword);
-      setPwdSuccess('Contraseña cambiada correctamente');
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      // refreshUser ya se llama dentro de cambiarContrasena en useAuth
-    } catch (err) {
-      setPwdError(err instanceof Error ? err.message : 'Error al cambiar contraseña');
-    } finally {
-      setPwdLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div>
-        <div className="page-header">
-          <h1 className="page-title">Mis datos de contacto</h1>
-          <Skeleton etiqueta="Cargando" />
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '48px' }}>
-          <div className="card" style={{ textAlign: 'center' }}>
-            <Skeleton etiqueta="Cargando perfil" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Mis datos de contacto</h1>
-        <p className="page-subtitle">Datos personales y seguridad de la cuenta.</p>
-      </div>
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Mis datos de contacto" description="Revisá tus datos y mantené actualizados tu teléfono y tu email." />
 
-      {perfil && (
-        <Card>
-          <SectionHeader title="Datos personales" />
-          <div className="grid-2">
-            <Input label="DNI" defaultValue={perfil.dni || '[DNI]'} readOnly />
-            <Input label="Nombre" defaultValue={perfil.nombre || '[Nombre]'} readOnly />
-            <Input label="Apellido" defaultValue={perfil.apellido || '[Apellido]'} readOnly />
-            <Input label="Fecha de nacimiento" defaultValue={perfil.fecha_nacimiento || '[Fecha]'} readOnly />
-            <Input label="Obra social" defaultValue={perfil.obra_social || 'Sin obra social asignada'} readOnly />
-          </div>
-        </Card>
+      {loading ? <Card><Skeleton etiqueta="Cargando tus datos" lineas={5} /></Card> : (
+        <>
+          {perfil && (
+            <Card>
+              <SectionHeader title="Datos personales" subtitle="Si algún dato es incorrecto, pedile a tu médico que lo corrija." />
+              <dl className="m-0 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <DatoLectura etiqueta="Nombre y apellido">{perfil.nombre} {perfil.apellido}</DatoLectura>
+                <DatoLectura etiqueta="DNI">{perfil.dni || '—'}</DatoLectura>
+                <DatoLectura etiqueta="Fecha de nacimiento">{fecha(perfil.fecha_nacimiento)}</DatoLectura>
+                <DatoLectura etiqueta="Obra social">{perfil.obra_social || 'Sin obra social'}</DatoLectura>
+              </dl>
+            </Card>
+          )}
+
+          <Card>
+            <SectionHeader title="Contacto" />
+            <form onSubmit={guardar} className="flex flex-col gap-4" noValidate>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input label="Teléfono" maxLength={30} type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)}
+                  autoComplete="tel" disabled={saving} />
+                <Input label="Email" maxLength={254} type="email" value={email} onChange={(e) => { setEmail(e.target.value); setErrorEmail(''); }}
+                  autoComplete="email" required={Boolean(perfil?.email)} disabled={saving} error={errorEmail}
+                  helperText="Ahí te llegan los avisos de tus estudios." />
+              </div>
+              {error && <Alert variant="danger">{error}</Alert>}
+              <div className="flex justify-end gap-2">
+                <Button variant="ghost" disabled={!cambios || saving}
+                  onClick={() => { setTelefono(perfil?.telefono || ''); setEmail(perfil?.email || ''); setErrorEmail(''); }}>
+                  Descartar cambios
+                </Button>
+                <Button variant="primary" type="submit" isLoading={saving} disabled={!cambios}>Guardar cambios</Button>
+              </div>
+            </form>
+          </Card>
+
+          <Card>
+            <SectionHeader title="Seguridad" />
+            <p className="m-0 mb-3 text-sm text-muted-foreground">Cambiá tu contraseña cuando quieras.</p>
+            <Link to="/cambiar-contrasena" className="inline-flex h-10 items-center gap-2 rounded-md border border-input px-4 text-sm font-medium text-foreground no-underline hover:bg-accent hover:text-foreground hover:no-underline">
+              <KeyRound className="size-4" aria-hidden="true" /> Cambiar contraseña
+            </Link>
+          </Card>
+        </>
       )}
-
-      <Card>
-        <SectionHeader title="Datos de contacto" />
-        <form onSubmit={handleSaveContact}>
-          <div className="grid-2">
-            <Input
-              label="Teléfono"
-              maxLength={30}
-              type="tel"
-              value={telefono}
-              onChange={(e) => setTelefono(e.target.value)}
-              autoComplete="tel"
-              disabled={saving}
-            />
-            <Input
-              label="Email"
-              maxLength={254}
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              required={Boolean(perfil?.email)}
-              disabled={saving}
-            />
-          </div>
-          {error && <div className="alert alert-danger" style={{ marginBottom: '12px', marginTop: '12px' }}>{error}</div>}
-          {success && <div className="alert alert-info" style={{ marginBottom: '12px', marginTop: '12px' }}>{success}</div>}
-          <Button variant="primary" type="submit" isLoading={saving} style={{ width: '100%', marginTop: 'var(--space-lg)' }}>
-            Guardar cambios
-          </Button>
-        </form>
-      </Card>
-
-      <Card>
-        <SectionHeader title="Cambiar contraseña" />
-        <form onSubmit={handleChangePassword}>
-          <PasswordInput
-            label="Contraseña actual"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            required
-            disabled={pwdLoading}
-            showToggle
-          />
-          <PasswordInput
-            label="Nueva contraseña"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            required
-            disabled={pwdLoading}
-            helperText={AYUDA_CONTRASENA}
-            showToggle
-          />
-          <PasswordInput
-            label="Confirmar nueva contraseña"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            required
-            disabled={pwdLoading}
-            showToggle
-          />
-          {pwdError && <div className="alert alert-danger" style={{ marginBottom: '12px' }}>{pwdError}</div>}
-          {pwdSuccess && <div className="alert alert-info" style={{ marginBottom: '12px' }}>{pwdSuccess}</div>}
-          <Button variant="primary" type="submit" isLoading={pwdLoading} style={{ width: '100%', marginTop: 'var(--space-lg)' }}>
-            Cambiar contraseña
-          </Button>
-        </form>
-      </Card>
     </div>
   );
 }
