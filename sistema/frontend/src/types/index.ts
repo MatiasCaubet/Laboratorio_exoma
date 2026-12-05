@@ -884,11 +884,13 @@ export interface SolicitudOut {
   url_autorizar: string | null;
   url_rechazar: string | null;
   porcentaje_cobertura: number | null;
+  porcentaje_cobertura_defecto?: number | string | null;
   motivo_rechazo: string | null;
   reclamo_cargado: boolean;
   demanda_presentada_en: string | null;
   fecha_creacion: string;
   fecha_actualizacion: string;
+  obra_social_nombre?: string | null;
 }
 
 /** Solicitud de obra social - salida para Paciente (SIN url_autorizar ni url_rechazar).

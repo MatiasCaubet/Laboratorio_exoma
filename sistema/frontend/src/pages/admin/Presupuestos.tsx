@@ -51,6 +51,8 @@ export function Presupuestos() {
   const [rechazarDialog, setRechazarDialog] = useState<{ idSolicitud: number; abierto: boolean }>({ idSolicitud: 0, abierto: false });
   const [motivoRechazo, setMotivoRechazo] = useState('');
   const [errorRechazo, setErrorRechazo] = useState<string | null>(null);
+  const [autorizarDialog, setAutorizarDialog] = useState<{ idSolicitud: number; abierto: boolean; porcentaje: number | null; obraSocial: string | null }>({ idSolicitud: 0, abierto: false, porcentaje: null, obraSocial: null });
+  const [errorAutorizar, setErrorAutorizar] = useState<string | null>(null);
 
   // ===== FLUJO NUEVO: Reclamos en_reclamo =====
   const [solicitudesEnReclamo, setSolicitudesEnReclamo] = useState<SolicitudOut[]>([]);
@@ -168,14 +170,28 @@ export function Presupuestos() {
     }
   };
 
-  const handleAutorizarEnReclamo = async (idSolicitud: number) => {
+  const abrirAutorizar = (s: SolicitudOut) => {
+    const porcentaje = s.porcentaje_cobertura_defecto == null
+      ? null
+      : Number(s.porcentaje_cobertura_defecto);
+    setAutorizarDialog({ idSolicitud: s.id_solicitud, abierto: true, porcentaje, obraSocial: s.obra_social_nombre ?? null });
+    setErrorAutorizar(null);
+  };
+
+  const cerrarAutorizar = () => {
+    setAutorizarDialog({ idSolicitud: 0, abierto: false, porcentaje: null, obraSocial: null });
+  };
+
+  const confirmarAutorizar = async () => {
+    const { idSolicitud } = autorizarDialog;
     setProcesandoId(idSolicitud);
-    setErrorEnReclamo(null);
+    setErrorAutorizar(null);
     try {
       await autorizarSolicitud(idSolicitud);
       setSolicitudesEnReclamo(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
+      cerrarAutorizar();
     } catch (e) {
-      setErrorEnReclamo(e instanceof ApiError ? e.detail : 'No se pudo autorizar la solicitud.');
+      setErrorAutorizar(e instanceof ApiError ? e.detail : 'No se pudo autorizar la solicitud.');
       cargarSolicitudesEnReclamo();
     } finally {
       setProcesandoId(null);
@@ -375,7 +391,7 @@ export function Presupuestos() {
                         size="sm"
                         disabled={procesandoId === s.id_solicitud}
                         isLoading={procesandoId === s.id_solicitud}
-                        onClick={() => handleAutorizarEnReclamo(s.id_solicitud)}
+                        onClick={() => abrirAutorizar(s)}
                       >
                         Autorizar
                       </Button>
@@ -454,6 +470,53 @@ export function Presupuestos() {
               <Button variant="ghost" type="button" onClick={cerrarRechazar}>Cancelar</Button>
               <Button variant="destructive" type="button" isLoading={procesandoId === rechazarDialog.idSolicitud} onClick={confirmarRechazar}>
                 {procesandoId === rechazarDialog.idSolicitud ? 'Rechazando…' : 'Sí, rechazar'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal diálogo autorizar (inline, no window.confirm) */}
+      {autorizarDialog.abierto && (
+        <div
+          style={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 9999, padding: '24px',
+          }}
+          onClick={cerrarAutorizar}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="autorizar-titulo"
+        >
+          <div
+            style={{
+              background: 'var(--color-card-bg)', borderRadius: '12px', boxShadow: '0 24px 80px rgba(0,0,0,0.25)',
+              width: '100%', maxWidth: '420px', padding: '24px',
+              display: 'flex', flexDirection: 'column', gap: '16px',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="autorizar-titulo" style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: '600' }}>Autorizar reclamo</h3>
+            {autorizarDialog.porcentaje !== null && (
+              <p style={{ margin: 0, color: 'var(--color-text)', lineHeight: 1.5 }}>
+                Se autoriza con la cobertura de {autorizarDialog.obraSocial}: {autorizarDialog.porcentaje}%
+              </p>
+            )}
+            {autorizarDialog.porcentaje === null && (
+              <Alert variant="danger" style={{ marginTop: '8px', marginBottom: '8px' }}>
+                La obra social no tiene porcentaje de cobertura informado.
+              </Alert>
+            )}
+            {errorAutorizar && (
+              <Alert variant="danger" style={{ marginTop: '8px', marginBottom: '8px' }}>
+                {errorAutorizar}
+              </Alert>
+            )}
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '8px' }}>
+              <Button variant="ghost" type="button" onClick={cerrarAutorizar}>Cancelar</Button>
+              <Button variant="primary" type="button" disabled={autorizarDialog.porcentaje === null} isLoading={procesandoId === autorizarDialog.idSolicitud} onClick={confirmarAutorizar}>
+                {procesandoId === autorizarDialog.idSolicitud ? 'Autorizando…' : 'Sí, autorizar'}
               </Button>
             </div>
           </div>
