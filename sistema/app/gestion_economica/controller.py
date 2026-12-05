@@ -1,12 +1,13 @@
 from ninja import File, Query, Router, UploadedFile
 from ninja.security import django_auth
 from django.http import HttpRequest, HttpResponse
-from typing import List, Optional
+from typing import List, Optional, Union
 
 from . import schemas, services
 from config.errores import (ConflictoDeDominio, ErrorDeDominio,
                             IntegracionNoDisponible, RecursoNoEncontrado,
                             PermisoDenegado)
+from usuarios.roles import ADMINISTRATIVO, PACIENTE
 
 router = Router(tags=["gestion_economica"], auth=django_auth)
 webhook_router = Router(tags=["gestion_economica"], auth=None)
@@ -307,6 +308,58 @@ def presentar_reclamo_endpoint(request: HttpRequest, id_solicitud: int):
         "fecha_creacion": solicitud.fecha_creacion,
         "fecha_actualizacion": solicitud.fecha_actualizacion,
     }
+
+
+@router.get("/solicitudes/estudio/{id_estudio}",
+            response=Union[schemas.SolicitudOutPaciente, schemas.SolicitudOut])
+def obtener_solicitud_estudio_endpoint(request: HttpRequest, id_estudio: int):
+    """PACIENTE dueño o ADMINISTRATIVO consulta la solicitud vigente del Estudio.
+
+    Ruta declarada al final del bloque /solicitudes, a propósito: 'estudio'
+    es un literal y las demás rutas usan {id_solicitud} seguido de un
+    literal ('/desistir', '/reclamo/archivo', ...), así que ninguna
+    expresión captura a otra sin importar el orden.
+    test_endpoint_rutas_no_se_tapan verifica la convivencia con las URLs
+    hoy existentes (desistir, reclamo/archivo, reclamo/presentar); no
+    cubre rutas futuras: si algún día se agrega un patrón con 2 segmentos
+    tras /solicitudes, hay que reevaluar el orden. Ninja convierte {param}
+    a <param> sin conversor de tipo.
+
+    Response por rol, documentado en OpenAPI como anyOf de los dos schemas:
+    el controller arma el schema según el rol decidido con el mismo
+    mecanismo de descargar_reclamo, y ninja lo serializa a través de la
+    Union.
+    - ADMINISTRATIVO: SolicitudOut, con url_autorizar y url_rechazar.
+    - PACIENTE: SolicitudOutPaciente, SIN url_autorizar ni url_rechazar,
+      con reclamo_cargado y demanda_presentada_en.
+    Nunca la ruta ni URL del archivo.
+    Errores: 403 rol/no dueño/sin perfil de Paciente, 404 estudio
+    inexistente o sin solicitudes.
+    """
+    solicitud = services.obtener_solicitud_estudio(request.user, id_estudio)
+    datos = {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "reclamo_cargado": bool(solicitud.archivo_demanda),
+        "demanda_presentada_en": solicitud.demanda_presentada_en,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+    # Mismo mecanismo que descargar_reclamo y que el servicio: rol
+    # persistido (id_rol.nombre) contra la constante, no la property
+    # actor.rol ni la existencia del perfil.
+    rol_nombre = getattr(getattr(request.user, 'id_rol', None), 'nombre', None)
+    if rol_nombre == ADMINISTRATIVO:
+        datos["url_autorizar"] = solicitud.url_autorizar
+        datos["url_rechazar"] = solicitud.url_rechazar
+        return schemas.SolicitudOut(**datos)
+    return schemas.SolicitudOutPaciente(**datos)
 
 
 @router.post("/autorizaciones", response=schemas.AutorizacionOut)

@@ -1692,3 +1692,58 @@ def descargar_reclamo(actor, id_solicitud: int) -> bytes:
         raise ConflictoDeDominio(
             "El archivo del reclamo no está disponible en el servidor."
         ) from exc
+
+
+def obtener_solicitud_estudio(actor, id_estudio: int) -> Solicitud:
+    """PACIENTE dueño o ADMINISTRATIVO consulta la solicitud vigente de un Estudio.
+
+    Orden de operaciones:
+    1. requiere_rol(PACIENTE, ADMINISTRATIVO). Otro rol: 403.
+    2. Buscar el Estudio por id_estudio (404 si no existe).
+    3. Acceso decidido por rol con el mismo mecanismo de descargar_reclamo:
+       actor.id_rol.nombre comparado en forma exacta contra la constante
+       PACIENTE (nunca por la property actor.rol ni por la existencia del
+       perfil). PACIENTE exige perfil de Paciente (403 si falta) y ser
+       dueño del Estudio (403 si no); ADMINISTRATIVO consulta cualquiera
+       sin consultar Paciente.
+    4. Devolver la solicitud vigente: la pendiente o en_reclamo si existe
+       (a lo sumo una por Estudio, por la restricción única parcial del
+       modelo); si no hay ninguna activa, la más reciente por id_solicitud
+       (AutoField monotónico; fecha_creacion puede empatar). Sin
+       solicitudes: 404 claro.
+    """
+    requiere_rol(actor, PACIENTE, ADMINISTRATIVO)
+
+    try:
+        estudio = Estudio.objects.get(pk=id_estudio)
+    except Estudio.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Estudio no encontrado.") from exc
+
+    rol_nombre = getattr(getattr(actor, 'id_rol', None), 'nombre', None)
+    if rol_nombre == PACIENTE:
+        try:
+            paciente = Paciente.objects.get(id_usuario=actor)
+        except Paciente.DoesNotExist as exc:
+            raise PermisoDenegado("Usuario sin perfil de Paciente.") from exc
+        if estudio.id_paciente_id != paciente.id_paciente:
+            raise PermisoDenegado("La solicitud no pertenece a este paciente.")
+
+    # Solicitud vigente: activa (pendiente o en_reclamo) primero. La
+    # restricción única parcial garantiza a lo sumo una por Estudio, así
+    # que esta consulta devuelve una fila o nada; el orden explícito la
+    # vuelve determinista de todos modos. Sin activas, la más reciente.
+    activa = (Solicitud.objects
+              .filter(referencia_externa=estudio)
+              .filter(estado__in=[SolicitudEstado.PENDIENTE,
+                                  SolicitudEstado.EN_RECLAMO])
+              .order_by('-id_solicitud')
+              .first())
+    if activa is not None:
+        return activa
+    solicitud = (Solicitud.objects
+                 .filter(referencia_externa=estudio)
+                 .order_by('-id_solicitud')
+                 .first())
+    if solicitud is None:
+        raise RecursoNoEncontrado("El estudio no tiene solicitudes de obra social.")
+    return solicitud

@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 from django.test import TestCase, Client, override_settings
+from django.urls import resolve
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
@@ -40,9 +41,12 @@ from .services import (
     cargar_reclamo,
     presentar_reclamo,
     descargar_reclamo,
+    obtener_solicitud_estudio,
     obtener_o_crear_obra_social_local,
 )
-from .controller import cargar_reclamo_endpoint, presentar_reclamo_endpoint, descargar_reclamo_endpoint
+from .controller import (cargar_reclamo_endpoint, presentar_reclamo_endpoint,
+                         descargar_reclamo_endpoint,
+                         obtener_solicitud_estudio_endpoint)
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
 from integraciones import obtener_cliente
@@ -3587,3 +3591,213 @@ class SolicitudDescargarReclamoEndpointTests(TestCase):
         cliente, csrf = self._cliente_autenticado_paciente()
         resp = self._get_archivo(cliente, csrf, 999999)
         self.assertEqual(resp.status_code, 404, resp.content)
+
+
+# ---------------------------------------------------------------------------
+# Commit 8: servicio obtener_solicitud_estudio y endpoint
+# GET /solicitudes/estudio/{id_estudio}
+# ---------------------------------------------------------------------------
+
+class SolicitudEstudioServicioTests(TestCase):
+    """Commit 8: obtener_solicitud_estudio (PACIENTE dueño / ADMINISTRATIVO)."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.paciente = usuario(f'paciente-se-{sufijo}', PACIENTE)
+        self.paciente_otro = usuario(f'paciente-se-otro-{sufijo}', PACIENTE)
+        self.admin = usuario(f'admin-se-{sufijo}', ADMINISTRATIVO)
+        self.medico = usuario(f'medico-se-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        self.obra_social = ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+
+    def _crear_solicitud(self, estudio_obj, estado, numero_afiliado='12345678'):
+        return Solicitud.objects.create(
+            referencia_externa=estudio_obj,
+            id_obra_social=self.obra_social,
+            numero_afiliado=numero_afiliado,
+            estado=estado,
+        )
+
+    def test_paciente_dueno_obtiene_solicitud(self):
+        """Paciente dueño obtiene la solicitud vigente de su estudio."""
+        solicitud = self._crear_solicitud(
+            self.estudio, SolicitudEstado.PENDIENTE)
+        obtenida = obtener_solicitud_estudio(
+            self.paciente, self.estudio.id_estudio)
+        self.assertEqual(obtenida.id_solicitud, solicitud.id_solicitud)
+
+    def test_paciente_ajeno_403(self):
+        """Paciente que no es dueño del Estudio: 403."""
+        self._crear_solicitud(self.estudio, SolicitudEstado.PENDIENTE)
+        with self.assertRaises(PermisoDenegado):
+            obtener_solicitud_estudio(
+                self.paciente_otro, self.estudio.id_estudio)
+
+    def test_paciente_sin_perfil_403(self):
+        """Paciente con rol PACIENTE pero sin fila Paciente: 403."""
+        from pacientes.models import Paciente
+        pac_sin_perfil = usuario(
+            f'paciente-se-sin-perfil-{uuid4().hex[:8]}', PACIENTE)
+        Paciente.objects.filter(id_usuario=pac_sin_perfil).delete()
+        self._crear_solicitud(self.estudio, SolicitudEstado.PENDIENTE)
+        with self.assertRaises(PermisoDenegado):
+            obtener_solicitud_estudio(
+                pac_sin_perfil, self.estudio.id_estudio)
+
+    def test_administrativo_obtiene_cualquiera(self):
+        """ADMINISTRATIVO obtiene la solicitud de cualquier estudio."""
+        solicitud = self._crear_solicitud(
+            self.estudio, SolicitudEstado.RECHAZADA)
+        obtenida = obtener_solicitud_estudio(
+            self.admin, self.estudio.id_estudio)
+        self.assertEqual(obtenida.id_solicitud, solicitud.id_solicitud)
+
+    def test_medico_403(self):
+        """Médico tratante no tiene acceso: 403."""
+        self._crear_solicitud(self.estudio, SolicitudEstado.PENDIENTE)
+        with self.assertRaises(PermisoDenegado):
+            obtener_solicitud_estudio(self.medico, self.estudio.id_estudio)
+
+    def test_estudio_inexistente_404(self):
+        """Estudio inexistente: 404."""
+        with self.assertRaises(RecursoNoEncontrado):
+            obtener_solicitud_estudio(self.paciente, 999999)
+
+    def test_estudio_sin_solicitudes_404(self):
+        """Estudio existente sin solicitudes: 404 claro."""
+        with self.assertRaises(RecursoNoEncontrado):
+            obtener_solicitud_estudio(self.paciente, self.estudio.id_estudio)
+
+    def test_varias_solicitudes_devuelve_la_activa(self):
+        """Rechazada (vieja) + pendiente (nueva, P-56): devuelve la pendiente."""
+        self._crear_solicitud(self.estudio, SolicitudEstado.RECHAZADA)
+        pendiente = self._crear_solicitud(
+            self.estudio, SolicitudEstado.PENDIENTE)
+        obtenida = obtener_solicitud_estudio(
+            self.paciente, self.estudio.id_estudio)
+        self.assertEqual(obtenida.id_solicitud, pendiente.id_solicitud)
+        self.assertEqual(obtenida.estado, SolicitudEstado.PENDIENTE)
+
+    def test_varias_solicitudes_sin_activas_devuelve_la_mas_reciente(self):
+        """Desistida (vieja) + rechazada (nueva), sin activas: la más reciente."""
+        self._crear_solicitud(self.estudio, SolicitudEstado.DESISTIDA)
+        rechazada = self._crear_solicitud(
+            self.estudio, SolicitudEstado.RECHAZADA)
+        obtenida = obtener_solicitud_estudio(
+            self.paciente, self.estudio.id_estudio)
+        self.assertEqual(obtenida.id_solicitud, rechazada.id_solicitud)
+        self.assertEqual(obtenida.estado, SolicitudEstado.RECHAZADA)
+
+
+class SolicitudEstudioEndpointTests(TestCase):
+    """Commit 8: tests del endpoint GET /solicitudes/estudio/{id_estudio}."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.admin = usuario(f'admin-sep-{sufijo}', ADMINISTRATIVO)
+        self.paciente = usuario(f'paciente-sep-{sufijo}', PACIENTE)
+        self.medico = usuario(f'medico-sep-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        self.obra_social = ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        self.solicitud = Solicitud.objects.create(
+            referencia_externa=self.estudio,
+            id_obra_social=self.obra_social,
+            numero_afiliado='12345678',
+            estado=SolicitudEstado.PENDIENTE,
+            url_autorizar='https://simulacion.test/autorizar/token-sep',
+            url_rechazar='https://simulacion.test/rechazar/token-sep',
+        )
+
+    def _cliente(self, user):
+        cliente = Client()
+        cliente.force_login(user)
+        cliente.get('/api/gestion-economica/solicitudes/')
+        csrf_cookie = cliente.cookies.get('csrftoken')
+        csrf_token = csrf_cookie.value if csrf_cookie else ''
+        return cliente, csrf_token
+
+    def _get_solicitud_estudio(self, cliente, csrf_token, id_estudio=None):
+        return cliente.get(
+            f'/api/gestion-economica/solicitudes/estudio/'
+            f'{id_estudio or self.estudio.id_estudio}',
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+
+    def test_endpoint_paciente_sin_urls_simulacion(self):
+        """El Paciente dueño recibe SolicitudOutPaciente: 200, SIN
+        url_autorizar ni url_rechazar, con reclamo_cargado y
+        demanda_presentada_en, y nunca la ruta del archivo."""
+        cliente, csrf = self._cliente(self.paciente)
+        resp = self._get_solicitud_estudio(cliente, csrf)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['id_solicitud'], self.solicitud.id_solicitud)
+        self.assertEqual(cuerpo['estado'], SolicitudEstado.PENDIENTE)
+        self.assertNotIn('url_autorizar', cuerpo)
+        self.assertNotIn('url_rechazar', cuerpo)
+        self.assertIn('reclamo_cargado', cuerpo)
+        self.assertIn('demanda_presentada_en', cuerpo)
+        self.assertFalse(cuerpo['reclamo_cargado'])
+        self.assertIsNone(cuerpo['demanda_presentada_en'])
+        self.assertNotIn('archivo_demanda', cuerpo)
+
+    def test_endpoint_administrativo_con_urls_simulacion(self):
+        """El Administrativo recibe SolicitudOut, con url_autorizar y
+        url_rechazar, para el estudio que sea."""
+        cliente, csrf = self._cliente(self.admin)
+        resp = self._get_solicitud_estudio(cliente, csrf)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['id_solicitud'], self.solicitud.id_solicitud)
+        self.assertEqual(cuerpo['url_autorizar'], self.solicitud.url_autorizar)
+        self.assertEqual(cuerpo['url_rechazar'], self.solicitud.url_rechazar)
+
+    def test_endpoint_medico_403(self):
+        """Médico tratante no tiene acceso: 403."""
+        cliente, csrf = self._cliente(self.medico)
+        resp = self._get_solicitud_estudio(cliente, csrf)
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def test_endpoint_estudio_inexistente_404(self):
+        """Estudio inexistente: 404."""
+        cliente, csrf = self._cliente(self.paciente)
+        resp = self._get_solicitud_estudio(cliente, csrf, 999999)
+        self.assertEqual(resp.status_code, 404, resp.content)
+
+    def test_endpoint_rutas_no_se_tapan(self):
+        """/solicitudes/estudio/{id} convive con /solicitudes/{id_solicitud}/...
+        'estudio' es un literal y las demás rutas tienen un literal después
+        del parámetro, así que cada URL resuelve a su propia vista."""
+        match_estudio = resolve(
+            f'/api/gestion-economica/solicitudes/estudio/'
+            f'{self.estudio.id_estudio}')
+        match_archivo = resolve(
+            f'/api/gestion-economica/solicitudes/'
+            f'{self.solicitud.id_solicitud}/reclamo/archivo')
+        match_reclamo = resolve(
+            f'/api/gestion-economica/solicitudes/'
+            f'{self.solicitud.id_solicitud}/reclamo/presentar')
+        match_desistir = resolve(
+            f'/api/gestion-economica/solicitudes/'
+            f'{self.solicitud.id_solicitud}/desistir')
+        self.assertIsNot(match_estudio.func, match_archivo.func)
+        self.assertIsNot(match_estudio.func, match_reclamo.func)
+        self.assertIsNot(match_estudio.func, match_desistir.func)
