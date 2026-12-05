@@ -54,9 +54,10 @@ class AltaPacienteIn(Schema):
     Todos los campos son opcionales a nivel de schema a propósito: el servicio valida cada obligatorio y responde
     422 (DatosInvalidos) con un `detail` en texto que nombra el dato faltante (ESC-36). Un 422 automático de Ninja
     devuelve un arreglo que `api.ts` reduce a «Datos inválidos.».
-    `sintomas` es opcional (feature 2). V01 (un cardinal o dos secundarios) no se valida en el schema: lo evalúa el
-    servicio con el catálogo propio del core (feature 5) para cada Patología elegida, y solo cuando hay síntomas. `patologias` (feature 3) son los `id_patologia` que el Médico elige entre las que sugirió el
-    sistema; el servicio las revalida contra el CDSS y no son nunca el origen del Diagnóstico presuntivo. No se validan reglas que dependen de P-xx (V01, P-01, tutor P-29).
+    `sintomas` es opcional en el schema porque V01 y la exención P-01 son reglas del servicio, no estructura JSON.
+    `patologias` admite los IDs mostrados por la vista previa, pero D-31 autoincluye todas las coincidencias V01 ∩
+    CDSS ∩ D-01 recalculadas por el servidor; el cliente nunca es el origen del Diagnóstico presuntivo. No se
+    fijan en el schema reglas que dependen de P-01 ni del tutor P-29.
     """
     dni: str | None = None
     nombre: str | None = None
@@ -91,14 +92,10 @@ class SugerirPatologiasIn(Schema):
 
 
 class PatologiaSugeridaOut(Schema):
-    """Patología sugerida en la vista previa. `cumple_validacion` es V01 (feature 5, D-23): los Síntomas elegidos
-    incluyen su Cardinal o al menos dos Secundarios según el catálogo propio del core. Si no cumple,
-    `mensaje_validacion` es un texto del core. El alta lo vuelve a evaluar en el servidor."""
+    """Patología sugerida en la vista previa."""
     id_patologia: int
     nombre: str
     genes_obligatorios: list[str] = []
-    cumple_validacion: bool = True
-    mensaje_validacion: str | None = None
 
 
 class PatologiaPreconfiguracionOut(Schema):

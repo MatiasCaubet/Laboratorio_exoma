@@ -1,13 +1,17 @@
-"""Tests SNOMED stub."""
+"""Tests del stub SNOMED; el adaptador HTTP real se verifica con MockTransport y smoke aparte."""
 from unittest import mock
+
+from django.test import SimpleTestCase
+
 from integraciones import obtener_cliente
 from integraciones.snomed.protocolo import BusquedaSintomas
 
-def test_stub_buscar_sintomas():
-    with mock.patch.dict(__import__('os').environ, {"INTEGRACION_SNOMED_MODO": "stub"}):
-        cliente = obtener_cliente("snomed")
-        resp = cliente.buscar_sintomas("fiebre", limite=5)
-        assert isinstance(resp, BusquedaSintomas)
-        assert resp.simulado is True
-        assert len(resp.resultados) >= 1
-        assert resp.resultados[0].sctid == "386661006"
+
+class StubSnomedTests(SimpleTestCase):
+    def test_d09_buscar_sintomas_devuelve_candidatos_marcados_como_simulados(self):
+        with mock.patch.dict("os.environ", {"INTEGRACION_SNOMED_MODO": "stub"}):
+            respuesta = obtener_cliente("snomed").buscar_sintomas("fiebre", limite=5)
+        self.assertIsInstance(respuesta, BusquedaSintomas)
+        self.assertTrue(respuesta.simulado)
+        self.assertGreaterEqual(len(respuesta.resultados), 1)
+        self.assertEqual(respuesta.resultados[0].sctid, "386661006")

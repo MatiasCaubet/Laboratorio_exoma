@@ -1,6 +1,30 @@
 # AGENTS.md — Backend Django sistema/app/
 
-**Versión:** 1.13 · **Fecha:** 2026-12-03 · v1.13 agrega a «Criterios técnicos derivados» los de la validación V01 del alta de Paciente (fase 06, feature 5) y la tabla de errores de CT-O1 no cambia; no cambia reglas de dominio. Se conserva v1.12.
+**Versión:** 1.25 · **Fecha:** 2026-12-03 · v1.13 agrega a «Criterios técnicos derivados» los de la validación V01 del alta de Paciente (fase 06, feature 5) y la tabla de errores de CT-O1 no cambia; no cambia reglas de dominio. Se conserva v1.12.
+
+**Versión:** 1.24 · **Fecha:** 2026-12-05 · v1.24 corrige el merge de Alta Paciente/Estudio/Cupones conservando D-30/D-31/D-32 y la UI shadcn, con doble búsqueda y precarga verificadas en Chromium. Se conserva v1.23.
+
+**Versión:** 1.23 · **Fecha:** 2026-12-05 · v1.23 amplía D-32 con búsquedas independientes por nombre completo y DNI, limpieza mutua y etiqueta redundante eliminada. Se conserva v1.22.
+
+**Versión:** 1.22 · **Fecha:** 2026-12-05 · v1.22 agrega D-32: búsqueda del Paciente por nombre/apellido en Alta Estudio, con ID oculto y alcance propio. Se conserva v1.21.
+
+**Versión:** 1.21 · **Fecha:** 2026-12-04 · v1.21 agrega D-31 (V01 local ∩ CDSS ∩ D-01 y autoinclusión), la whitelist de Patologías en Estudio y la verificación HTTP real de SNOMED/CDSS/Apigen. Se conserva v1.20.
+
+**Versión:** 1.20 · **Fecha:** 2026-12-04 · v1.20 agrega el criterio técnico del frontend con shadcn/ui + Tailwind v4, la navegación al inicio por rol y las reglas de usabilidad (Nielsen y Mandel). No cambia reglas de dominio. Se conserva [v1.19](../historial/app_AGENTS_v1.19_2026-12-04.md).
+
+**Versión:** 1.19 · **Fecha:** 2026-12-04 · v1.19 agrega el historial de recorridos del Transportista (P-54) y la regla de no mostrar identificadores internos ni datos de maqueta en la interfaz. Se conserva [v1.18](../historial/app_AGENTS_v1.18_2026-12-03.md).
+
+**Versión:** 1.18 · **Fecha:** 2026-12-03 · v1.18 agrega coordenadas opcionales de Centros, optimización previa a la Orden y mapa Leaflet de solo lectura, sin reoptimizar una Orden persistida ni cerrar P-11/P-26/P-27. Se conserva v1.17.
+
+**Versión:** 1.17 · **Fecha:** 2026-12-03 · v1.17 agrega regresiones OpenAPI↔TypeScript y evidencia fresca de las cuatro pruebas de concurrencia en PostgreSQL desechable; además corrige la convención documental de contratos a snake_case, `{items,count}` y Decimal como string. Se conserva v1.16.
+
+**Versión:** 1.16 · **Fecha:** 2026-12-03 · v1.16 registra la continuidad por lote y el cierre con error de `consultar_retiros_fedex`, y aclara la salida de candidatos del reintento de Ministerio. Se conserva v1.15.
+
+**Versión:** 1.15 · **Fecha:** 2026-12-03 · v1.15 agrega la marca persistente de solicitud de retiro FedEx para impedir reemisiones tras un resultado incierto o una falla de guardado local, y el seguimiento administrativo de Estudios por los cuatro estados N-01. Se conserva v1.14.
+
+**Versión:** 1.14 · **Fecha:** 2026-12-03 · v1.14 precisa la conciliación de Autorizaciones del Ministerio tras un éxito externo con falla de persistencia local y agrega evidencia de concurrencia de llegadas. Se conserva v1.13.
+
+**Versión:** 1.13 · **Fecha:** 2026-12-02 · v1.13 agrega a «Criterios técnicos derivados» la conciliación de efectos externos fuera de transacciones en Logística y la corrección de contratos TypeScript de Ninja. Se conserva v1.12.
 
 **Versión:** 1.12 · **Fecha:** 2026-12-02 · v1.12 agrega a «Criterios técnicos derivados» los del catálogo clínico inicial (fase 06, feature 4: comando `cargar_catalogo_clinico`) y la guía `docs/guias/catalogo_clinico.md`; no cambia reglas de dominio. Se conserva v1.11.
 

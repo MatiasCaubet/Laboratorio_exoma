@@ -1,6 +1,14 @@
 # DECISIONES.md — Registro de decisiones y cuestiones abiertas
 
-**Versión 1.17 · 2026-12-03.** Anota en P-01 y P-19 los criterios técnicos de la validación V01 del alta de Paciente (fase 06, feature 5): cada Patología elegida debe cumplir, una Patología sin catálogo se rechaza y V01 no se evalúa sin Síntomas. Son criterios del proyecto, pendientes de confirmación del usuario, no del PO, y no resuelven P-01 ni P-19. Se conserva v1.16.
+**Versión 1.21 · 2026-12-03.** Anota en P-01 y P-19 los criterios técnicos de la validación V01 del alta de Paciente (fase 06, feature 5): cada Patología elegida debe cumplir, una Patología sin catálogo se rechaza y V01 no se evalúa sin Síntomas. Son criterios del proyecto, pendientes de confirmación del usuario, no del PO, y no resuelven P-01 ni P-19. Se conserva v1.16.
+
+**Versión 1.20 · 2026-12-05.** Amplía D-32: coexisten búsquedas por nombre/apellido/nombre completo y por DNI, que se limpian mutuamente al editarlas; seleccionar completa ambos datos. También quita la etiqueta visual redundante de Patologías incluidas. Se conserva v1.19.
+
+**Versión 1.19 · 2026-12-05.** Registra D-32: búsqueda del Paciente por nombre/apellido en Alta Estudio, sin ID visible y con DNI auxiliar. Amplía la visibilidad solo a Pacientes dados de alta por el Médico o con Estudios solicitados por él; no abre Pacientes ajenos. Se conserva v1.18.
+
+**Versión 1.18 · 2026-12-04.** Registra D-31: intersección entre la validación clínica local V01 y las sugerencias del CDSS, con autoinclusión de todas las coincidencias de las cinco Patologías. Sustituye solo la elección de subconjuntos de P-19; conserva sus bloqueos provisorios y los demás pendientes. Se conserva v1.17.
+
+**Versión 1.17 · 2026-12-04.** Registra P-54: consulta del historial de recorridos del Transportista, decidida por el equipo (instrucción del usuario del 2026-12-04) sin respaldo en LEL, escenarios ni análisis. Se conserva [v1.16](historial/DECISIONES_v1.16_2026-12-02.md).
 
 **Versión 1.16 · 2026-12-02.** Anota en P-28 el criterio provisorio del usuario sobre la cantidad de Síntomas Cardinales por Patología: a lo sumo uno, porque el ajuste 19 es más reciente que P-28. Se aplica al catálogo clínico inicial (fase 06, feature 4). Es una decisión del proyecto, no del PO, y no resuelve P-28. Se conserva v1.15.
 

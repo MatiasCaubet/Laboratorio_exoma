@@ -40,19 +40,18 @@ def dar_alta_paciente(request, payload: schemas.AltaPacienteIn):
 def sugerir_patologias(request, payload: schemas.SugerirPatologiasIn):
     """Vista previa de la Patología sospechada para los Síntomas elegidos (D-10, D-23, S22, P-19 provisorio).
 
-    No escribe nada. Solo Médico tratante (403); 422 sin síntomas; 503/502 si el CDSS no responde o rechaza el
-    pedido. `puede_continuar` indica si el alta sería posible; el alta vuelve a consultar al CDSS. Cada patología
-    trae `cumple_validacion` (V01 con el catálogo propio del core, feature 5): el alta también lo vuelve a evaluar.
+    No escribe nada. Devuelve la intersección V01 local ∩ CDSS ∩ D-01 y autoincluye todas sus coincidencias (D-31).
+    Solo Médico tratante (403); 422 sin síntomas; 503/502 si el CDSS no responde o rechaza el pedido.
+    `puede_continuar` indica si el alta sería posible; el alta recalcula la intersección y consulta Apigen.
     """
     s, resultado_apigen = services.sugerir_patologias_y_genes_paciente(actor=request.user, datos=payload)
-    validacion = services.validacion_clinica_de_sugerencia(payload, s)
     return {
         "estado": s.estado,
         "puede_continuar": s.puede_continuar,
         "patologias": [
             {"id_patologia": p.pk, "nombre": p.nombre,
              "genes_obligatorios": resultado_apigen.genes.get(p.pk, []),
-             **validacion.get(p.pk, {"cumple_validacion": True, "mensaje_validacion": None})}
+             }
             for p in s.patologias
         ],
         "mensaje": services.MENSAJES_CDSS[s.estado],

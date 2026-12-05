@@ -26,7 +26,10 @@
 
 **Skills aplicadas:** `django-ninja-api` (§§2, 4, 5, 7, 10, 12), `ninja-react-contract`, `api-error-handling`, `pytest-ninja`, `react-feature-ui`.
 
-**Estado:** implementado; verificado parcialmente por el usuario (2026-12-03). `makemigrations --check` sin cambios y typecheck, lint y build en verde. La primera suite completa (566 tests) falló en 23 tests de `tests_patologias.py` y `tests_sintomas.py` por la exigencia nueva de V01, más un error de `integraciones/snomed/test_stub.py` ajeno a este cambio. Se adaptaron ambos archivos (decisión (a), abajo); **falta volver a correr la suite**. Las revisiones de `revisor-backend` y `revisor-calidad` no se hacen: el usuario no usa Claude Code.
+**Estado:** implementado; verificado parcialmente por el usuario (2026-12-03). `makemigrations --check` sin cambios y typecheck, lint y build en verde. La primera suite completa (566 tests) falló en 23 tests de `tests_patologias.py` y `tests_sintomas.py` por la exigencia nueva de V01, más un error de `integraciones/snomed/test_stub.py` ajeno a este cambio. Se adaptaron ambos archivos (decisión (a), abajo). **Segunda suite completa (usuario, 2026-12-03): 566 tests, `errors=1`, `skipped=13`; el único error es `integraciones/snomed/test_stub.py` (ImportError de `RespuestaSintomas`), ajeno a esta feature. Los tests de `pacientes` y `tests_validacion_clinica` no figuran entre los fallos.** Las revisiones de `revisor-backend` y `revisor-calidad` no se hacen: el usuario no usa Claude Code.
+
+## Actualización del 2026-12-05: merge con `development` (D-31)
+Al fusionar `feature/pacientes` en `development` apareció D-31 (development, 2026-12-04), que sustituye dos de mis criterios técnicos: (1) con varias Patologías no se elige un subconjunto, se autoincluye la intersección V01 local ∩ CDSS ∩ D-01, por lo que «todas las elegidas deben cumplir» (decisión 1) y la vista previa con `cumple_validacion` (decisión 7) quedan sin efecto; (2) la sospecha Clínica exige Síntomas, por lo que «sin Síntomas no se evalúa V01» (decisión 9) rige solo para la sospecha familiar asintomática (P-01 provisorio). Se conserva sin cambios lo demás: V01 con el catálogo propio, V01 antes de SNOMED y Apigen, y el error 400. Las decisiones 1, 7 y 9 se leen con esta salvedad. El usuario confirmó el 2026-12-05 que las decisiones técnicas de este plan le sirven, pero D-31 prevalece. Resolución de conflictos: `resolucion-merge-v01.md`. Pendiente tras el merge: adaptar `tests_validacion_clinica.py` a D-31 y eliminar las implementaciones duplicadas de V01.
 
 ## Checklist de pasos
 - [x] Lectura de V01, O17–O20, ESC-37/51/52 y ACLARACIONES §1.
@@ -39,8 +42,8 @@
 - [x] Documentación: `06-pacientes.md`, `app/AGENTS.md` (v1.13), `DECISIONES.md` (v1.17), `docs/guias/catalogo_clinico.md` (v1.1).
 - [ ] Copiar los archivos al repositorio.
 - [x] Adaptar los tests existentes: `tests_sintomas.py` y `tests_patologias.py` (ver «Impacto en tests existentes»).
-- [ ] Volver a correr `pacientes` y la suite completa tras adaptar los tests (pegar la salida).
-- [ ] Aclarar si el error de `integraciones/snomed/test_stub.py` (`RespuestaSintomas` no existe en `protocolo.py`) es previo a este cambio: no se tocó `integraciones/`.
+- [x] Suite completa tras adaptar los tests: 566 tests, solo el error de `test_stub.py` (usuario, 2026-12-03).
+- [ ] Resolver el error de `integraciones/snomed/test_stub.py` (`RespuestaSintomas` no existe en `protocolo.py`). No se tocó `integraciones/`; falta confirmar con `git log`/`git status` si es previo y arreglarlo aparte, fuera de la feature 5.
 - [x] `makemigrations --check --dry-run`: sin cambios (usuario, 2026-12-03).
 - [x] Frontend: `npm run typecheck`, `npm run lint`, `npm run build`: OK (usuario, 2026-12-03).
 - [ ] Recorrido manual con el catálogo real cargado (feature 4) y el stub o el CDSS real.

@@ -151,15 +151,6 @@ export function AltaPaciente() {
         setError('Elegí al menos una patología sospechada.');
         return null;
       }
-      // Feature 5 (V01, ESC-37): cada patología elegida debe cumplir cardinal o dos secundarios. El backend repite la
-      // validación; acá solo se evita un viaje inútil y se muestra su mensaje.
-      const sinV01 = sugerencia.patologias.filter(
-        (p) => patologiasElegidas.includes(p.id_patologia) && !p.cumple_validacion,
-      );
-      if (sinV01.length > 0) {
-        setError(sinV01.map((p) => p.mensaje_validacion).filter(Boolean).join(' '));
-        return null;
-      }
     }
     const payload: AltaPacientePayload = {
       dni: form.dni.trim(),

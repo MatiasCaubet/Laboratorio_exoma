@@ -443,18 +443,13 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
       Sin Síntomas no se consulta al CDSS (P-01 provisorio) y no se admite indicar Patologías (422). Con el Paciente
       existente no se consulta nada.
 
-    - Feature 5 (V01 p.9, D-23, O17–O20, ESC-37, ESC-51, ESC-52): con Síntomas, el servicio valida cada Patología
-      elegida con el catálogo propio del core (`se_caracteriza`): su Síntoma Cardinal o al menos dos Secundarios entre
-      los Síntomas registrados. Si alguna no cumple, o no tiene catálogo configurado, 400 (`ErrorDeDominio`) sin
-      escribir nada y antes de llamar a Apigen o a SNOMED. Sin Síntomas no se evalúa (P-01 provisorio); con el
-      Paciente existente tampoco.
-
     - Features 7 y 8 (plans/features/pacientes/plan-familiograma.md): la Información familiar (opcional, O46) se
       valida antes y se guarda en la misma transacción. Después del commit se genera el Familiograma inicial
       (ESC-04, P-20 a); si el módulo falla, el alta no falla (ESC-36) y `familiograma` informa el motivo.
 
-    Pendientes visibles, sin resolver acá: P-01 (feature 6; hoy una sospecha sin Síntomas no se valida), Tutor y
-    P-29 (feature 10).
+    D-31/V01: con sospecha Clínica se exigen Síntomas; se autoincluye la intersección V01 local ∩ CDSS ∩ D-01.
+    La sospecha familiar asintomática conserva la exención provisoria de P-01. P-19/P-21/P-28/P-33 siguen
+    abiertos.
 
     D-30: las Patologías elegidas también tienen sus Genes obligatorios obtenidos con Apigen y persistidos como
     instantánea del Diagnóstico presuntivo para precargar futuros Estudios.
