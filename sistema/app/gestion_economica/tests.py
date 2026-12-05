@@ -3905,8 +3905,14 @@ class SolicitudListarServicioTests(TestCase):
         self.assertEqual(len(res), 1)
         self.assertEqual(res[0].estado, SolicitudEstado.PENDIENTE)
 
-    def test_listar_estado_invalido_422(self):
-        """Estado inválido: 422 (ErrorDeDominio)."""
+    def test_listar_filtro_sin_coincidencias_lista_vacia(self):
+        """Borra solicitudes DESISTIDA y filtra por DESISTIDA: lista vacía."""
+        Solicitud.objects.filter(estado=SolicitudEstado.DESISTIDA).delete()
+        res = listar_solicitudes(self.admin, estado=SolicitudEstado.DESISTIDA)
+        self.assertEqual(res, [])
+
+    def test_listar_estado_invalido_400(self):
+        """Estado inválido: 400 (ErrorDeDominio)."""
         with self.assertRaises(ErrorDeDominio) as ctx:
             listar_solicitudes(self.admin, estado='inexistente')
         self.assertIn('Estado inválido', str(ctx.exception))
@@ -3933,7 +3939,7 @@ class SolicitudListarServicioTests(TestCase):
         res = listar_solicitudes(self.admin, por_pagina=200)
         self.assertEqual(len(res), 5)  # solo hay 5 en total
 
-    def test_lista_vacia(self):
+    def test_listar_ve_todas_las_solicitudes(self):
         """Otro ADMINISTRATIVO ve las mismas solicitudes (lista global, no filtrada por usuario)."""
         admin_otro = usuario(f'admin-otro-{uuid4().hex[:8]}', ADMINISTRATIVO)
         res = listar_solicitudes(admin_otro)
@@ -4058,6 +4064,13 @@ class SolicitudListarEndpointTests(TestCase):
         resp = self._get_solicitudes(cliente, csrf, {'estado': 'inexistente'})
         self.assertEqual(resp.status_code, 400, resp.content)
 
+    def test_endpoint_filtro_sin_coincidencias_lista_vacia(self):
+        """Filtro estado sin coincidencias devuelve lista vacía (200, [])."""
+        cliente, csrf = self._cliente(self.admin)
+        resp = self._get_solicitudes(cliente, csrf, {'estado': SolicitudEstado.DESISTIDA})
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json(), [])
+
     def test_endpoint_paginacion(self):
         """Paginación: pagina=1, por_pagina=1 (orden -id_solicitud)."""
         cliente, csrf = self._cliente(self.admin)
@@ -4087,21 +4100,45 @@ class SolicitudListarEndpointTests(TestCase):
 
     def test_endpoint_rutas_no_se_tapan(self):
         """/solicitudes (literal) convive con /solicitudes/estudio/{id} y
-        /solicitudes/{id_solicitud}/... Cada URL resuelve a su vista."""
-        match_listar = resolve('/api/gestion-economica/solicitudes')
-        match_estudio = resolve(
-            f'/api/gestion-economica/solicitudes/estudio/'
-            f'{self.estudio.id_estudio}')
-        match_archivo = resolve(
-            f'/api/gestion-economica/solicitudes/'
-            f'{self.sol_en_reclamo.id_solicitud}/reclamo/archivo')
-        match_reclamo = resolve(
-            f'/api/gestion-economica/solicitudes/'
-            f'{self.sol_en_reclamo.id_solicitud}/reclamo/presentar')
-        match_desistir = resolve(
-            f'/api/gestion-economica/solicitudes/'
-            f'{self.sol_en_reclamo.id_solicitud}/desistir')
-        self.assertIsNot(match_listar.func, match_estudio.func)
-        self.assertIsNot(match_listar.func, match_archivo.func)
-        self.assertIsNot(match_listar.func, match_reclamo.func)
-        self.assertIsNot(match_listar.func, match_desistir.func)
+        /solicitudes/{id_solicitud}/... Requests reales a cada endpoint
+        devuelven respuesta esperada (lista vs objeto, 200/405/403 según método)."""
+        cliente, csrf = self._cliente(self.admin)
+
+        # 1) GET /solicitudes -> 200, lista de 3 items (no dict)
+        resp = self._get_solicitudes(cliente, csrf)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        data = resp.json()
+        self.assertIsInstance(data, list)
+        self.assertEqual(len(data), 3)
+
+        # 2) GET /solicitudes/estudio/{id} -> 200, objeto (dict, no lista)
+        resp = cliente.get(
+            f'/api/gestion-economica/solicitudes/estudio/{self.estudio.id_estudio}',
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        data = resp.json()
+        self.assertIsInstance(data, dict)
+        self.assertIn('id_solicitud', data)
+
+        # 3) GET /solicitudes/{id}/reclamo/archivo -> 200 (PDF), no JSON
+        resp = cliente.get(
+            f'/api/gestion-economica/solicitudes/{self.sol_en_reclamo.id_solicitud}/reclamo/archivo',
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp['Content-Type'], 'application/pdf')
+
+        # 4) GET /solicitudes/{id}/reclamo/presentar -> 405 (POST-only endpoint)
+        resp = cliente.get(
+            f'/api/gestion-economica/solicitudes/{self.sol_en_reclamo.id_solicitud}/reclamo/presentar',
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        self.assertEqual(resp.status_code, 405, resp.content)
+
+        # 5) GET /solicitudes/{id}/desistir -> 405 (POST-only endpoint)
+        resp = cliente.get(
+            f'/api/gestion-economica/solicitudes/{self.sol_en_reclamo.id_solicitud}/desistir',
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        self.assertEqual(resp.status_code, 405, resp.content)

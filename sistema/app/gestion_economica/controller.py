@@ -324,7 +324,7 @@ def listar_solicitudes_endpoint(
     PACIENTE y Médico: 403.
     Paginación: pagina (>=1), por_pagina (1..100). Orden: -id_solicitud.
     Response: List[SolicitudOut] con reclamo_cargado y demanda_presentada_en; nunca la ruta del archivo.
-    Errores: 403 rol, 422 estado inválido.
+    Errores: 403 rol, 400 ErrorDeDominio estado inválido.
     """
     solicitudes = services.listar_solicitudes(request.user, estado, pagina, por_pagina)
     return [

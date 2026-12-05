@@ -1754,7 +1754,7 @@ def listar_solicitudes(actor, estado: Optional[str] = None, pagina: int = 1, por
 
     Orden de operaciones:
     1. requiere_rol(ADMINISTRATIVO). PACIENTE y Médico: 403.
-    2. Validar estado contra SolicitudEstado.values si se proporciona (422 si inválido).
+    2. Validar estado contra SolicitudEstado.values si se proporciona (400 ErrorDeDominio si inválido).
     3. Paginación: pagina >= 1, por_pagina 1..100 (tope).
     4. Orden: -id_solicitud (más recientes primero).
     5. Response: lista de SolicitudOut con reclamo_cargado y demanda_presentada_en; nunca la ruta del archivo.
