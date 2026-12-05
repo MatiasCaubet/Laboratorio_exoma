@@ -51,10 +51,11 @@ async function request<T>(
   const url = `${API_BASE}${endpoint}`;
   const csrfToken = getCsrfToken();
 
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(fetchOptions.headers as Record<string, string>),
-  };
+  const headers: Record<string, string> = {};
+  if (!(fetchOptions.body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+  }
+  Object.assign(headers, fetchOptions.headers as Record<string, string>);
 
   if (csrfToken) {
     headers['X-CSRFToken'] = csrfToken;
