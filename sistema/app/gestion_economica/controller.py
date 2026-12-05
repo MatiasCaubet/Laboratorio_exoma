@@ -339,6 +339,7 @@ def listar_solicitudes_endpoint(
             "url_rechazar": s.url_rechazar,
             "porcentaje_cobertura": s.porcentaje_cobertura,
             "porcentaje_cobertura_defecto": s.id_obra_social.porcentaje_cobertura,
+            "obra_social_nombre": s.id_obra_social.nombre,
             "motivo_rechazo": s.motivo_rechazo,
             "reclamo_cargado": bool(s.archivo_demanda),
             "demanda_presentada_en": s.demanda_presentada_en,

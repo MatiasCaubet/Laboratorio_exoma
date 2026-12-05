@@ -4329,6 +4329,7 @@ class SolicitudListarEndpointTests(TestCase):
         self.assertIsNone(item['demanda_presentada_en'])
         self.assertNotIn('archivo_demanda', item)
         self.assertNotIn('media/', str(item))
+        self.assertEqual(item['obra_social_nombre'], 'OSDE')
 
     def test_endpoint_en_reclamo_porcentaje_cobertura_defecto_obra_social(self):
         """Solicitud en_reclamo con obra social porcentaje_cobertura=75:

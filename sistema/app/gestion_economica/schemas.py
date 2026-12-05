@@ -284,6 +284,7 @@ class SolicitudOut(Schema):
     fecha_creacion: datetime
     fecha_actualizacion: datetime
     porcentaje_cobertura_defecto: Optional[Decimal] = None
+    obra_social_nombre: Optional[str] = None
 
 
 class CrearSolicitudIn(Schema):
