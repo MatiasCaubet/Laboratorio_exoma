@@ -92,6 +92,7 @@ class SugerirPatologiasIn(Schema):
 
 
 class PatologiaSugeridaOut(Schema):
+    """Patología sugerida en la vista previa."""
     id_patologia: int
     nombre: str
     genes_obligatorios: list[str] = []

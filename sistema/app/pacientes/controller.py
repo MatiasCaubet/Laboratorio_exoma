@@ -25,7 +25,8 @@ def dar_alta_paciente(request, payload: schemas.AltaPacienteIn):
 
     201 si crea al Paciente; 200 si el DNI ya corresponde a un Paciente y se lo selecciona sin duplicarlo ni
     modificarlo (`existente`). 403 si no es Médico tratante; 422 por datos faltantes o inválidos; 400 si el CDSS no
-    permite el alta (sin coincidencias o «no compatible», P-19) o la patología elegida no fue sugerida; 409 si el DNI,
+    permite el alta (sin coincidencias o «no compatible», P-19), la patología elegida no fue sugerida o los síntomas no
+    cumplen V01 para alguna patología elegida (cardinal o dos secundarios, ESC-37); 409 si el DNI,
     el correo o el login chocan con una persona o cuenta que no es ese Paciente. La contraseña inicial no se
     devuelve.
     """
@@ -49,7 +50,8 @@ def sugerir_patologias(request, payload: schemas.SugerirPatologiasIn):
         "puede_continuar": s.puede_continuar,
         "patologias": [
             {"id_patologia": p.pk, "nombre": p.nombre,
-             "genes_obligatorios": resultado_apigen.genes.get(p.pk, [])}
+             "genes_obligatorios": resultado_apigen.genes.get(p.pk, []),
+             }
             for p in s.patologias
         ],
         "mensaje": services.MENSAJES_CDSS[s.estado],
