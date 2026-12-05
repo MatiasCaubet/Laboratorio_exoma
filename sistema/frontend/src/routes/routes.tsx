@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom';
 import { Shell } from '@/layout';
-import { RequireAuth, PublicOnly } from './guards';
+import { RequireAuth, PublicOnly, IrAlInicio } from './guards';
+import { NoEncontrada, ErrorDePagina } from '@/pages/NoEncontrada';
 import { Login } from '@/pages/Login';
 import { RegistroMedico } from '@/pages/RegistroMedico';
 import { CambiarContrasena } from '@/pages/CambiarContrasena';
@@ -48,6 +49,7 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: <Shell />,
+    errorElement: <ErrorDePagina />,
     children: [
       { path: 'login', element: <PublicOnly><Login /></PublicOnly> },
       { path: 'login/2fa', element: <PublicOnly><Verificar2FA /></PublicOnly> },
@@ -56,6 +58,8 @@ export const router = createBrowserRouter([
         path: '/',
         element: <RequireAuth />,
         children: [
+          // «/» lleva al inicio del rol (decisión del usuario del 2026-12-04).
+          { index: true, element: <IrAlInicio /> },
           { path: 'cambiar-contrasena', element: <CambiarContrasena /> },
           // Avisos internos de cualquier rol (ESC-48, Deseable)
           { path: 'avisos', element: <Avisos /> },
@@ -132,6 +136,7 @@ export const router = createBrowserRouter([
               { path: 'cupones', element: <GerenteCupones /> },
             ],
           },
+          { path: '*', element: <NoEncontrada /> },
         ],
       },
     ],

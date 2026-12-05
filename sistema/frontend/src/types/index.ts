@@ -873,3 +873,10 @@ export interface InformacionFamiliar {
   familiograma: FamiliogramaOut | null;
   generacion: GeneracionFamiliograma | null;
 }
+/** GET /api/pacientes y /api/pacientes/{id} (PacienteListOut / PacienteOut). */
+export interface PacienteResumen {
+  id_paciente: number;
+  dni: string | null;
+  nombre: string | null;
+  apellido: string | null;
+}

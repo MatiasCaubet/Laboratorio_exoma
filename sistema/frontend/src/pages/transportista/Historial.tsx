@@ -2,13 +2,12 @@
 // CT (P-54, DECISIONES.md): consulta decidida por el equipo, sin respaldo en LEL/escenarios. No hay estado de
 // «recorrido completado»: las Muestras se atribuyen al día por su fecha de recogida, no a la Orden.
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Card, Paginador, SectionHeader, Skeleton, Table } from '@/components/ui';
+import { Alert, Card, PageHeader, Paginador, SectionHeader, Skeleton, Table } from '@/components/ui';
 import { logisticaService } from '@/services/logistica';
 import { TAMANIO_PAGINA } from '@/services/resultados';
 import type { RecorridoHistorial } from '@/types';
+import { fechaLarga } from '@/lib/formato';
 
-const formatearFecha = (fecha: string) =>
-  new Date(`${fecha}T00:00:00`).toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 export function Historial() {
   const [recorridos, setRecorridos] = useState<RecorridoHistorial[]>([]);
@@ -39,10 +38,7 @@ export function Historial() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <header style={{ padding: '16px', background: 'var(--color-header)', color: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: '4px', borderRadius: '8px' }}>
-        <span style={{ fontWeight: 600, fontSize: '0.9375rem' }}>Historial de recorridos</span>
-        <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-light)' }}>Órdenes del día anteriores a hoy</span>
-      </header>
+      <PageHeader title="Historial de recorridos" description="Tus órdenes del día anteriores a hoy." />
 
       {error && <Alert variant="danger" role="alert">{error}</Alert>}
 
@@ -54,7 +50,7 @@ export function Historial() {
         {cargando ? <Skeleton etiqueta="Cargando" /> : (
           <Table<RecorridoHistorial>
             columns={[
-              { key: 'fecha', header: 'Fecha', render: (r) => formatearFecha(r.fecha) },
+              { key: 'fecha', header: 'Fecha', render: (r) => fechaLarga(r.fecha) },
               {
                 key: 'paradas', header: 'Paradas', render: (r) => (
                   <ol style={{ margin: 0, paddingLeft: '1.25rem' }}>

@@ -1,18 +1,34 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
-import { useSearchParams } from 'react-router-dom';
-import { Card, SectionHeader, Tag, Input, Alert, Label, Table, Skeleton } from '@/components/ui';
+import { Link, useSearchParams } from 'react-router-dom';
+import { CreditCard, FileText } from 'lucide-react';
+import {
+  Alert, Button, Card, Checkbox, Input, Modal, PageHeader, SectionHeader, SegmentedControl, Select, Skeleton, Table,
+  useConfirmar,
+} from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
+import { useAuth } from '@/hooks/useAuth';
 import { extraccionesService } from '@/services/extracciones';
-import type { Presupuesto, ObraSocialCatalogo, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut } from '@/types';
-import styles from './Presupuesto.module.css';
+import { resultadosService } from '@/services/resultados';
+import { codigoEstudio, fecha, moneda } from '@/lib/formato';
+import { LARGO, soloDigitos, soloNombre } from '@/lib/validaciones';
+import type { Presupuesto, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut } from '@/types';
+// Presupuesto y pago del Paciente (ESC-11 a ESC-13). Una sola forma de elegir el estudio, resumen y confirmación antes
+// de ir a Mercado Pago, errores visibles, diálogo de tarjeta accesible y el médico real del estudio (antes figuraba
+// un nombre de ejemplo). La factura imprimible conserva su maquetación para la impresión.
 
 interface EstudioInfo {
   id_estudio: number;
-  paciente_nombre: string;
-  medico_nombre: string;
 }
+
+// Medio de pago en lenguaje de uso (el backend guarda el origen técnico).
+const MEDIO_PAGO: Record<string, string> = {
+  particular_tarjeta: 'Tarjeta',
+  particular_mercadopago: 'Mercado Pago',
+  mercadopago: 'Mercado Pago',
+  particular: 'Pago particular',
+};
 
 export function Presupuesto() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -21,7 +37,6 @@ export function Presupuesto() {
 
   const {
     obtenerPresupuesto,
-    listarObrasSociales,
     listarAutorizaciones,
     obtenerCuponPaciente,
     registrarPago,
@@ -32,15 +47,18 @@ export function Presupuesto() {
   } = useGestionEconomica();
 
   const [estudios, setEstudios] = useState<EstudioTurno[]>([]);
-  const [estudio, setEstudio] = useState<EstudioInfo>({ id_estudio: estudioQuery || 1, paciente_nombre: 'Paciente', medico_nombre: 'Dr. Ejemplo' });
+  const [estudio, setEstudio] = useState<EstudioInfo>({ id_estudio: estudioQuery || 0 });
+  const [medicos, setMedicos] = useState<Record<number, string>>({});
+  const [errorPago, setErrorPago] = useState<string | null>(null);
+  const [redirigiendoMP, setRedirigiendoMP] = useState(false);
+  const confirmar = useConfirmar();
+  const { user } = useAuth();
   const [filtroEstudios, setFiltroEstudios] = useState<'todos' | 'pendientes'>('pendientes');
   const [presupuesto, setPresupuesto] = useState<Presupuesto | null>(null);
   const [cargandoPresupuesto, setCargandoPresupuesto] = useState(false);
-  const [obrasSociales, setObrasSociales] = useState<ObraSocialCatalogo[]>([]);
   const [autorizacion, setAutorizacion] = useState<Autorizacion | null>(null);
   const [cuponAsignado, setCuponAsignado] = useState<CuponAsignadoOut | null>(null);
   const [aplicarCupon, setAplicarCupon] = useState(false);
-  const [pagosPrevios] = useState<number>(0);
   const [pagos, setPagos] = useState<Pago[]>([]);
   const [pagosUnificados, setPagosUnificados] = useState<Pago[]>([]);
   const [mostrarTodosPagos, setMostrarTodosPagos] = useState(true);
@@ -63,17 +81,22 @@ export function Presupuesto() {
   const [cuotasSeleccionadas, setCuotasSeleccionadas] = useState<1 | 3 | 6 | 12>(1);
   const [procesandoTarjeta, setProcesandoTarjeta] = useState(false);
 
+  // Médico tratante de cada estudio, para mostrar quién lo solicitó.
+  useEffect(() => {
+    resultadosService.historial()
+      .then((h) => setMedicos(Object.fromEntries(h.map((e) => [e.id_estudio, e.medico_tratante ?? '']))))
+      .catch(() => undefined);
+  }, []);
+
   const cargarDatos = useCallback(async () => {
     const estudioId = estudio.id_estudio;
+    if (!estudioId) return;
     setCargandoPresupuesto(true);
     setPresupuesto(null); // Resetear al iniciar carga de nuevo estudio (evita datos obsoletos en 404)
     try {
       // Cargar cada dato de forma independiente: un fallo en uno no bloquea los demás
       const pres = await obtenerPresupuesto(estudioId).catch(() => null);
       if (pres) setPresupuesto(pres);
-
-      const os = await listarObrasSociales().catch(() => null);
-      if (os) setObrasSociales(os.items);
 
       const auths = await listarAutorizaciones(estudioId).catch(() => null);
       if (auths && auths.length > 0) {
@@ -91,7 +114,7 @@ export function Presupuesto() {
     } finally {
       setCargandoPresupuesto(false);
     }
-  }, [obtenerPresupuesto, listarObrasSociales, listarAutorizaciones, obtenerCuponPaciente, obtenerPagos, estudio.id_estudio]);
+  }, [obtenerPresupuesto, listarAutorizaciones, obtenerCuponPaciente, obtenerPagos, estudio.id_estudio]);
 
   useEffect(() => {
     if (estudioQuery) {
@@ -337,7 +360,7 @@ export function Presupuesto() {
         setCuotasSeleccionadas(1);
       }
     } catch (err) {
-      console.error('Error al pagar con tarjeta:', err);
+      setErrorPago(err instanceof Error ? err.message : 'No se pudo registrar el pago. No se hizo ningún cobro; probá de nuevo.');
     } finally {
       setProcesandoTarjeta(false);
     }
@@ -392,7 +415,7 @@ export function Presupuesto() {
   function handleImprimirComprobante() {
     const idEstudio = comprobanteSeleccionado?.pago?.id_estudio ?? 0;
     const tituloOriginal = document.title;
-    document.title = `Laboratorio Exoma - Factura C - Estudio #${String(idEstudio).padStart(4, '0')}`;
+    document.title = `Laboratorio Exoma - Factura C - Estudio ${codigoEstudio(idEstudio)}`;
     window.print();
     window.addEventListener('afterprint', () => {
       document.title = tituloOriginal;
@@ -401,16 +424,29 @@ export function Presupuesto() {
 
   const handlePagarMP = async () => {
     if (isPagoRegistrado) return;
+    const subtotal = Number(presupuesto?.total_usd) || 0;
+    const descuento = aplicarCupon && cuponAsignado ? subtotal * (Number(cuponAsignado.porcentaje) / 100) : 0;
+    const ok = await confirmar({
+      titulo: 'Vas a pagar con Mercado Pago',
+      descripcion: `Estudio ${codigoEstudio(estudio.id_estudio)} · ${moneda(subtotal - descuento, 'USD')}${descuento ? ' con tu cupón' : ''}. Te llevamos al sitio de Mercado Pago y, al terminar, volvés acá.`,
+      confirmar: 'Ir a Mercado Pago',
+    });
+    if (!ok) return;
+    setErrorPago(null);
+    setRedirigiendoMP(true);
     setLoading(true);
     try {
       const res = await crearPreferenciaMP({ id_estudio: estudio.id_estudio, cupon_codigo: aplicarCupon && cuponAsignado ? cuponAsignado.codigo : undefined, cuotas: 1 });
       if (res?.init_point) {
         window.location.href = res.init_point;
+        return;
       }
+      setErrorPago('No se pudo iniciar el pago con Mercado Pago. Probá de nuevo en unos minutos.');
     } catch (err) {
-      console.error('Error crear preferencia MP:', err);
+      setErrorPago(err instanceof Error ? err.message : 'No se pudo iniciar el pago con Mercado Pago.');
     } finally {
       setLoading(false);
+      setRedirigiendoMP(false);
     }
   };
 
@@ -430,8 +466,13 @@ export function Presupuesto() {
     return habilitadoReal ? { label: 'Pagado', variant: 'default' as const } : { label: 'Pendiente de pago', variant: 'pend' as const };
   };
 
+  const estudiosVisibles = estudios.filter((e) => filtroEstudios === 'todos' || getEstadoEconomico(e).label === 'Pendiente de pago'
+    || e.id_estudio === estudio.id_estudio);
+  const medicoDelEstudio = medicos[estudio.id_estudio];
+
   const handleChangeEstudio = (id: number) => {
     clearError();
+    setErrorPago(null);
     setResultadoMP(null);
     setEstudio(prev => ({ ...prev, id_estudio: id }));
     setSearchParams({ estudio: String(id) });
@@ -452,613 +493,213 @@ export function Presupuesto() {
         }
       `}</style>
       {pagoConfirmado && (
-        <div className={styles.pagoConfirmadoBanner} role="status">
-          <strong>Pago registrado exitosamente</strong>
-          <br />
-          Importe neto: USD {Number(pagoConfirmado.importe_neto).toFixed(2)}. El comprobante ARCA ya está disponible.
-          <div className={styles.bannerAcciones}>
-            <button
-              className={styles.bannerBtnFactura}
-              type="button"
-              onClick={() => {
-                // Abrir el modal del comprobante del pago recién emitido
+        <div className="mb-4">
+          <Alert variant="success">
+            <strong>Pago registrado.</strong> Importe: {moneda(pagoConfirmado.importe_neto, 'USD')}. Tu factura ya está disponible.
+            <span className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" variant="primary" onClick={() => {
                 const pagoReciente = pagos.find(p => p.id_pago === pagoConfirmado.id_pago);
-                if (pagoReciente) {
-                  setComprobanteSeleccionado({ pago: pagoReciente });
-                }
-              }}
-            >
-              Ver Factura C (ARCA)
-            </button>
-            <button className={styles.bannerBtnCerrar} type="button" onClick={() => setPagoConfirmado(null)}>
-              Cerrar
-            </button>
-          </div>
+                if (pagoReciente) setComprobanteSeleccionado({ pago: pagoReciente });
+              }}>Ver factura</Button>
+              <Button size="sm" variant="ghost" onClick={() => setPagoConfirmado(null)}>Cerrar</Button>
+            </span>
+          </Alert>
         </div>
       )}
-      {/* Modal de pago con tarjeta simulada (Feature 6) */}
-      {mostrarModalTarjeta && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0, 0, 0, 0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 9999,
-            padding: '24px',
-          }}
-          onClick={() => setMostrarModalTarjeta(false)}
-        >
-          <div
-            style={{
-              position: 'relative',
-              background: 'var(--color-card-bg)',
-              borderRadius: '12px',
-              boxShadow: '0 24px 80px rgba(0, 0, 0, 0.25)',
-              width: '100%',
-              maxWidth: '480px',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              padding: '24px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '20px',
-            }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingBottom: '12px',
-                borderBottom: '1px solid var(--color-border)',
-                marginBottom: '16px',
-              }}
-            >
-              <h2 style={{ fontSize: '1.0625rem', fontWeight: '700', color: 'var(--color-text)', margin: 0, letterSpacing: '-0.01em' }}>Pago con tarjeta simulada</h2>
-              <button
-                type="button"
-                onClick={() => setMostrarModalTarjeta(false)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  fontSize: '1.375rem',
-                  lineHeight: '1',
-                  cursor: 'pointer',
-                  color: 'var(--color-text-muted)',
-                  padding: '4px 8px',
-                  borderRadius: '6px',
-                }}
-              >
-                ×
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-              <label style={{ fontSize: 'var(--text-xs)', fontWeight: '600', color: 'var(--color-text)', marginBottom: '4px' }}>Número de tarjeta</label>
-              <input
-                type="text"
-                placeholder="4532 0151 1234 5678"
-                value={tarjetaNumero}
-                onChange={e => {
-                  setTarjetaNumero(e.target.value);
-                  if (erroresTarjeta.numero) setErroresTarjeta(prev => ({ ...prev, numero: undefined }));
-                }}
-                maxLength={19}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  border: erroresTarjeta.numero ? '1px solid var(--color-error)' : '1px solid var(--color-border)',
-                  borderRadius: '8px',
-                  fontSize: 'var(--text-md)',
-                  color: 'var(--color-text)',
-                  background: 'var(--color-card-bg)',
-                  boxSizing: 'border-box',
-                }}
-              />
-              {erroresTarjeta.numero && <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-error)', marginTop: '4px' }}>{erroresTarjeta.numero}</span>}
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-              <label style={{ fontSize: 'var(--text-xs)', fontWeight: '600', color: 'var(--color-text)', marginBottom: '4px' }}>Titular</label>
-              <input
-                type="text"
-                placeholder="JUAN PEREZ"
-                value={tarjetaTitular}
-                onChange={e => {
-                  setTarjetaTitular(e.target.value);
-                  if (erroresTarjeta.titular) setErroresTarjeta(prev => ({ ...prev, titular: undefined }));
-                }}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  border: erroresTarjeta.titular ? '1px solid var(--color-error)' : '1px solid var(--color-border)',
-                  borderRadius: '8px',
-                  fontSize: 'var(--text-md)',
-                  color: 'var(--color-text)',
-                  background: 'var(--color-card-bg)',
-                  boxSizing: 'border-box',
-                }}
-              />
-              {erroresTarjeta.titular && <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-error)', marginTop: '4px' }}>{erroresTarjeta.titular}</span>}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-                <label style={{ fontSize: 'var(--text-xs)', fontWeight: '600', color: 'var(--color-text)', marginBottom: '4px' }}>Vencimiento (MM/AA)</label>
-                <input
-                  type="text"
-                  placeholder="12/30"
-                  value={tarjetaVencimiento}
-                  onChange={e => {
-                    setTarjetaVencimiento(e.target.value);
-                    if (erroresTarjeta.vencimiento) setErroresTarjeta(prev => ({ ...prev, vencimiento: undefined }));
-                  }}
-                  maxLength={5}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    border: erroresTarjeta.vencimiento ? '1px solid var(--color-error)' : '1px solid var(--color-border)',
-                    borderRadius: '8px',
-                    fontSize: 'var(--text-md)',
-                    color: 'var(--color-text)',
-                    background: 'var(--color-card-bg)',
-                    boxSizing: 'border-box',
-                  }}
-                />
-                {erroresTarjeta.vencimiento && <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-error)', marginTop: '4px' }}>{erroresTarjeta.vencimiento}</span>}
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-                <label style={{ fontSize: 'var(--text-xs)', fontWeight: '600', color: 'var(--color-text)', marginBottom: '4px' }}>CVV</label>
-                <input
-                  type="text"
-                  placeholder="123"
-                  value={tarjetaCVV}
-                  onChange={e => {
-                    setTarjetaCVV(e.target.value);
-                    if (erroresTarjeta.cvv) setErroresTarjeta(prev => ({ ...prev, cvv: undefined }));
-                  }}
-                  maxLength={4}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    border: erroresTarjeta.cvv ? '1px solid var(--color-error)' : '1px solid var(--color-border)',
-                    borderRadius: '8px',
-                    fontSize: 'var(--text-md)',
-                    color: 'var(--color-text)',
-                    background: 'var(--color-card-bg)',
-                    boxSizing: 'border-box',
-                  }}
-                />
-                {erroresTarjeta.cvv && <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-error)', marginTop: '4px' }}>{erroresTarjeta.cvv}</span>}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={autocompletarTarjetaPrueba}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                border: '1px solid var(--color-border)',
-                borderRadius: '8px',
-                background: 'var(--color-surface-raised)',
-                color: 'var(--color-text)',
-                fontSize: 'var(--text-sm)',
-                fontWeight: '500',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-              }}
-            >
-              Autocompletar tarjeta de prueba
-            </button>
-
-            <div style={{ marginTop: '8px', padding: '16px', border: '1px solid var(--color-border)', borderRadius: '10px', background: 'var(--color-surface-raised)' }}>
-              <div style={{ fontSize: 'var(--text-xs)', fontWeight: '600', color: 'var(--color-text)', marginBottom: '8px' }}>Cuotas</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginBottom: '16px' }}>
-                {[1, 3, 6, 12].map(c => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setCuotasSeleccionadas(c as 1 | 3 | 6 | 12)}
-                    style={{
-                      padding: '10px 6px',
-                      border: cuotasSeleccionadas === c ? '1px solid var(--color-primary)' : '1px solid var(--color-border)',
-                      borderRadius: '8px',
-                      background: cuotasSeleccionadas === c ? 'var(--color-accent-soft)' : 'var(--color-card-bg)',
-                      color: cuotasSeleccionadas === c ? 'var(--color-primary)' : 'var(--color-text)',
-                      fontSize: 'var(--text-md)',
-                      fontWeight: '600',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', color: 'var(--color-text)', marginBottom: '6px' }}>
-                <span>Importe total</span>
-                <span>USD {importeTotal.toFixed(2)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', color: 'var(--color-text)', marginBottom: '6px' }}>
-                <span>Por cuota</span>
-                <span>USD {(importeTotal / cuotasSeleccionadas).toFixed(2)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', fontWeight: '700', color: 'var(--color-text)', borderTop: '1px solid var(--color-border)', paddingTop: '8px', marginTop: '6px' }}>
-                <span>Total (ARS, ref. 1 USD = ARS 1000)</span>
-                <span>ARS {(importeTotal * 1000).toFixed(2)}</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handlePagarTarjeta}
-              disabled={procesandoTarjeta || cargandoPresupuesto || !presupuesto}
-              style={{
-                width: '100%',
-                padding: '12px',
-                border: 'none',
-                borderRadius: '8px',
-                background: procesandoTarjeta || cargandoPresupuesto || !presupuesto ? 'var(--color-state-pill-bg)' : 'var(--color-primary)',
-                color: '#fff',
-                fontSize: 'var(--text-md)',
-                fontWeight: '600',
-                cursor: procesandoTarjeta || cargandoPresupuesto || !presupuesto ? 'not-allowed' : 'pointer',
-                marginTop: '4px',
-              }}
-            >
-              {procesandoTarjeta ? 'Procesando...' : 'Confirmar pago con tarjeta'}
-            </button>
+      {/* Pago con tarjeta simulada (Feature 6): diálogo accesible (foco atrapado, Esc cierra). */}
+      <Modal isOpen={mostrarModalTarjeta} onClose={() => setMostrarModalTarjeta(false)} title="Pago con tarjeta"
+        description={`Estudio ${codigoEstudio(estudio.id_estudio)} · ${moneda(importeTotal, 'USD')}. Es un pago simulado: la tarjeta no se envía a ningún banco.`}>
+        <form className="flex flex-col gap-4" noValidate onSubmit={(e) => { e.preventDefault(); void handlePagarTarjeta(); }}>
+          <Input label="Número de tarjeta" inputMode="numeric" autoComplete="off" placeholder="4532 0151 1234 5678" maxLength={19}
+            value={tarjetaNumero} error={erroresTarjeta.numero}
+            onChange={(e) => { setTarjetaNumero(soloDigitos(e.target.value, 16).replace(/(\d{4})(?=\d)/g, '$1 ')); setErroresTarjeta((p) => ({ ...p, numero: undefined as unknown as string })); }} />
+          <Input label="Titular" autoComplete="off" placeholder="Como figura en la tarjeta" value={tarjetaTitular} error={erroresTarjeta.titular}
+            maxLength={LARGO.nombre} onChange={(e) => { setTarjetaTitular(soloNombre(e.target.value).toUpperCase()); setErroresTarjeta((p) => ({ ...p, titular: undefined as unknown as string })); }} />
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Vencimiento (MM/AA)" autoComplete="off" placeholder="12/30" maxLength={5} value={tarjetaVencimiento} error={erroresTarjeta.vencimiento}
+              onChange={(e) => { const d = soloDigitos(e.target.value, 4); setTarjetaVencimiento(d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d); setErroresTarjeta((p) => ({ ...p, vencimiento: undefined as unknown as string })); }} />
+            <Input label="Código de seguridad" autoComplete="off" inputMode="numeric" placeholder="123" maxLength={4} value={tarjetaCVV} error={erroresTarjeta.cvv}
+              onChange={(e) => { setTarjetaCVV(soloDigitos(e.target.value, 4)); setErroresTarjeta((p) => ({ ...p, cvv: undefined as unknown as string })); }} />
           </div>
-        </div>
-      )}
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Presupuesto y habilitación económica</h1>
-        <p className="page-subtitle">
-          Estudio {estudio?.id_estudio} · Solicitado por Dr/a. {estudio?.medico_nombre}. El turno se habilita después del pago o de la autorización de la obra social.
-        </p>
-      </div>
+          <Button variant="ghost" size="sm" onClick={autocompletarTarjetaPrueba} className="self-start">Usar una tarjeta de prueba</Button>
+          <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted p-3">
+            <span className="text-sm font-medium">Cuotas</span>
+            <SegmentedControl ariaLabel="Cantidad de cuotas" value={String(cuotasSeleccionadas) as '1' | '3' | '6' | '12'}
+              options={[{ value: '1', label: '1' }, { value: '3', label: '3' }, { value: '6', label: '6' }, { value: '12', label: '12' }]}
+              onChange={(v) => setCuotasSeleccionadas(Number(v) as 1 | 3 | 6 | 12)} />
+            <div className="flex justify-between text-sm"><span>Total</span><span className="tabular-nums">{moneda(importeTotal, 'USD')}</span></div>
+            <div className="flex justify-between text-sm"><span>Por cuota</span><span className="tabular-nums">{moneda(importeTotal / cuotasSeleccionadas, 'USD')}</span></div>
+          </div>
+          {(errorPago || error) && <Alert variant="danger">{errorPago || error}</Alert>}
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setMostrarModalTarjeta(false)} disabled={procesandoTarjeta}>Cancelar</Button>
+            <Button variant="primary" type="submit" isLoading={procesandoTarjeta} disabled={cargandoPresupuesto || !presupuesto}>
+              Pagar {moneda(importeTotal, 'USD')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        title="Presupuesto y pago"
+        description={`El turno de extracción se habilita después del pago o de la autorización de tu obra social.${medicoDelEstudio ? ` Estudio solicitado por ${medicoDelEstudio}.` : ''}`}
+      />
 
       {/* Un error de una acción se muestra arriba sin reemplazar la pantalla: se puede reintentar o cambiar de estudio. */}
       {error && (
-        <Alert variant="danger" style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
-          <span>{error}</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={clearError}>Cerrar</button>
+        <Alert variant="danger">
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            <Button size="sm" variant="ghost" onClick={clearError}>Cerrar</Button>
+          </span>
         </Alert>
       )}
+      {errorPago && <Alert variant="danger">{errorPago}</Alert>}
 
-      {/* Selector de estudios del paciente */}
       {estudios.length > 0 && (
-        <div style={{ marginBottom: '24px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '12px' }}>
-            <label style={{ fontWeight: 600, fontSize: 'var(--text-md)', color: 'var(--color-text)' }}>Seleccionar estudio:</label>
-            <select
-              value={String(estudio.id_estudio)}
-              onChange={e => handleChangeEstudio(Number(e.target.value))}
-              style={{
-                padding: '8px 12px',
-                borderRadius: '6px',
-                border: '1px solid var(--color-border)',
-                background: 'var(--color-card-bg)',
-                fontSize: 'var(--text-md)',
-                minWidth: '260px',
-              }}
-            >
-              {estudios
-                .filter(e => {
-                  if (filtroEstudios === 'pendientes') {
-                    const estado = getEstadoEconomico(e);
-                    return estado.label === 'Pendiente de pago';
-                  }
-                  return true;
-                })
-                .map(e => {
-                  const tienePago = pagosUnificados.some(p => Number(p.id_estudio) === Number(e.id_estudio));
-                  const estado = getEstadoEconomico(e);
-                  return (
-                    <option key={e.id_estudio} value={e.id_estudio}>
-                      #{String(e.id_estudio).padStart(4, '0')} · {e.patologias?.join(', ') || 'Estudio'}
-                      {tienePago ? ' · Pagado' : estado.label === 'Pendiente de pago' ? ' · Pendiente de pago' : ''}
-                    </option>
-                  );
-                })}
-            </select>
-            <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-              {estudios.filter(e => {
-                if (filtroEstudios === 'pendientes') {
-                  const estado = getEstadoEconomico(e);
-                  return estado.label === 'Pendiente de pago';
-                }
-                return true;
-              }).length} de {estudios.length} estudios
-            </span>
+        <Card>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-full sm:w-96">
+              <Select
+                label="Estudio"
+                value={String(estudio.id_estudio)}
+                onValueChange={(v) => handleChangeEstudio(Number(v))}
+                options={estudiosVisibles.map((e) => ({
+                  value: String(e.id_estudio),
+                  label: `${codigoEstudio(e.id_estudio)} · ${e.patologias?.join(', ') || 'Estudio'} · ${getEstadoEconomico(e).label}`,
+                }))}
+              />
+            </div>
+            <SegmentedControl ariaLabel="Qué estudios mostrar" value={filtroEstudios}
+              options={[{ value: 'pendientes', label: 'Pendientes de pago' }, { value: 'todos', label: 'Todos' }]}
+              onChange={(v) => setFiltroEstudios(v as 'todos' | 'pendientes')} />
+            <span className="text-sm text-muted-foreground">{estudiosVisibles.length} de {estudios.length} estudios</span>
           </div>
-          <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => setFiltroEstudios('pendientes')}
-              style={{
-                padding: '6px 12px',
-                borderRadius: '6px',
-                border: '1px solid var(--color-border)',
-                background: filtroEstudios === 'pendientes' ? 'var(--color-primary)' : 'transparent',
-                color: filtroEstudios === 'pendientes' ? 'white' : 'inherit',
-                cursor: 'pointer',
-                fontSize: 'var(--text-sm)'
-              }}
-            >
-              Pendientes de pago
-            </button>
-            <button
-              type="button"
-              onClick={() => setFiltroEstudios('todos')}
-              style={{
-                padding: '6px 12px',
-                borderRadius: '6px',
-                border: '1px solid var(--color-border)',
-                background: filtroEstudios === 'todos' ? 'var(--color-primary)' : 'transparent',
-                color: filtroEstudios === 'todos' ? 'white' : 'inherit',
-                cursor: 'pointer',
-                fontSize: 'var(--text-sm)'
-              }}
-            >
-              Todos
-            </button>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
-            {estudios
-              .filter(e => {
-                if (filtroEstudios === 'pendientes') {
-                  const estado = getEstadoEconomico(e);
-                  return estado.label === 'Pendiente de pago';
-                }
-                return true;
-              })
-              .map(e => {
-                const estado = getEstadoEconomico(e);
-                const pagoEstudio = pagosUnificados.find(p => Number(p.id_estudio) === Number(e.id_estudio));
-                const nombreEstudio = e.patologias?.join(', ') || 'Estudio';
-                const importe = pagoEstudio ? `USD ${pagoEstudio.importe}` : '—';
-                const activo = e.id_estudio === estudio.id_estudio;
-                return (
-                  <div
-                    key={e.id_estudio}
-                    onClick={() => handleChangeEstudio(e.id_estudio)}
-                    style={{
-                      border: activo ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
-                      borderRadius: '8px',
-                      padding: '12px',
-                      background: 'var(--color-card-bg)',
-                      cursor: 'pointer',
-                      boxShadow: activo ? '0 0 0 2px rgba(0,123,255,0.2)' : 'none'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
-                      <div style={{ fontWeight: 600, fontSize: 'var(--text-md)' }}>
-                        #{String(e.id_estudio).padStart(4, '0')} · {nombreEstudio}
-                      </div>
-                      <Tag variant={estado.variant}>{estado.label}</Tag>
-                    </div>
-                    <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', lineHeight: 1.4 }}>
-                      <div>Estado: {estado.label}</div>
-                      <div>Médico: {estudio.medico_nombre}</div>
-                      <div>Importe: {importe}</div>
-                    </div>
-                  </div>
-                );
-              })}
-          </div>
-        </div>
+        </Card>
       )}
 
       {confirmandoPago && (mpStatus === 'success' || mpStatus === 'approved') && (
-        <Alert variant="info" style={{ marginBottom: '16px' }}>Verificando el pago con Mercado Pago…</Alert>
+        <Alert variant="info">Verificando el pago con Mercado Pago…</Alert>
       )}
-      {resultadoMP && (
-        <Alert variant={resultadoMP.ok ? 'success' : 'danger'} style={{ marginBottom: '16px' }}>
-          {resultadoMP.mensaje}
-        </Alert>
-      )}
+      {resultadoMP && <Alert variant={resultadoMP.ok ? 'success' : 'danger'}>{resultadoMP.mensaje}</Alert>}
       {mpStatus === 'failure' && (
-        <Alert variant="danger" style={{ marginBottom: '16px' }}>
-          <strong>Pago fallido</strong>
-          <br />
-          No se pudo completar el pago con Mercado Pago. Podés intentar nuevamente.
-        </Alert>
+        <Alert variant="danger"><strong>No se completó el pago con Mercado Pago.</strong> Podés intentarlo de nuevo.</Alert>
       )}
-
       {isPagoRegistrado && (
-        <Alert variant="info" style={{ marginBottom: '16px' }}>
-          <strong>Habilitación económica completa</strong>
-          <br />
-          El estudio ya cuenta con un pago registrado. No se pueden registrar nuevos pagos. Consultá el historial de pagos a continuación.
-        </Alert>
-      )}
-
-      {pagosPrevios > 0 && (
-        <Alert variant="warn">
-          <strong>Estudio nuevamente Por pagar: más de cinco inasistencias</strong>
-          <br />
-          Existe un pago anterior conservado. Esta es una nueva instancia de pago. El pago anterior no se devuelve ni borra.
+        <Alert variant="success">
+          <strong>Pago registrado.</strong> Este estudio ya está pago: podés <Link to="/paciente/turno">reservar el turno de extracción</Link>.
         </Alert>
       )}
 
       <Card>
-        <SectionHeader title="Presupuesto" />
+        <SectionHeader title={`Presupuesto · ${codigoEstudio(estudio.id_estudio)}`} />
         {cargandoPresupuesto ? (
           <Skeleton etiqueta="Cargando presupuesto" />
         ) : presupuesto ? (
-          <>
-            <div className="row"><span>Estudio base (hasta 5 genes)</span><span>USD {presupuesto.estudio_base_usd}</span></div>
-            <div className="row"><span>Genes adicionales: {presupuesto.cantidad_genes_adicionales} × USD {presupuesto.genes_adicionales_usd}</span><span>USD {presupuesto.cantidad_genes_adicionales * presupuesto.genes_adicionales_usd}</span></div>
-            <div className="row"><span>Hallazgos secundarios</span><span>{presupuesto.hallazgos_secundarios_registrados ? 'Registrados' : 'No solicitados'}</span></div>
-            <div className="row" style={{ fontWeight: 600, borderBottom: 'none' }}><span>Total</span><span>USD {presupuesto.total_usd}</span></div>
-          </>
+          <dl className="m-0 flex flex-col text-sm">
+            <div className="flex justify-between border-b border-[var(--color-divider)] py-2"><dt>Estudio base (hasta 5 genes)</dt><dd className="m-0 tabular-nums">{moneda(presupuesto.estudio_base_usd, 'USD')}</dd></div>
+            <div className="flex justify-between border-b border-[var(--color-divider)] py-2">
+              <dt>Genes adicionales: {presupuesto.cantidad_genes_adicionales} × {moneda(presupuesto.genes_adicionales_usd, 'USD')}</dt>
+              <dd className="m-0 tabular-nums">{moneda(presupuesto.cantidad_genes_adicionales * Number(presupuesto.genes_adicionales_usd), 'USD')}</dd>
+            </div>
+            <div className="flex justify-between border-b border-[var(--color-divider)] py-2"><dt>Hallazgos secundarios</dt><dd className="m-0">{presupuesto.hallazgos_secundarios_registrados ? 'Incluidos' : 'No solicitados'}</dd></div>
+            <div className="flex justify-between py-2 text-base font-semibold"><dt>Total</dt><dd className="m-0 tabular-nums">{moneda(presupuesto.total_usd, 'USD')}</dd></div>
+          </dl>
         ) : (
-          <div style={{ padding: '20px', textAlign: 'center', color: 'var(--color-text-muted)' }}>
-            Aún no se ha emitido un presupuesto para este estudio. Solicitá al administrativo que lo genere.
-          </div>
+          <p className="m-0 text-sm text-muted-foreground">Todavía no hay presupuesto para este estudio. El laboratorio lo emite y te avisamos.</p>
         )}
       </Card>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px' }}>
+      {presupuesto && !isPagoRegistrado && (
+      <div className="grid gap-4 md:grid-cols-2">
         <Card>
-          <SectionHeader title="Opción A · Pago particular" />
-          <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>Pago en una única operación.</p>
-          <div className="form-group">
-            <Label>Cupón asignado por su médico (opcional)</Label>
-            {cuponAsignado ? (
-              <label className="checkbox-label">
-                <input type="checkbox" checked={aplicarCupon} onChange={e => setAplicarCupon(e.target.checked)} disabled={isPagoRegistrado} />
-                Cupón {cuponAsignado.codigo} · {cuponAsignado.porcentaje}% · asignado el {new Date(cuponAsignado.fecha_asignacion).toLocaleDateString('es-AR')} · Vence {new Date(cuponAsignado.fecha_vencimiento).toLocaleDateString('es-AR')}
-              </label>
-            ) : (
-              <div style={{ padding: '12px', background: 'var(--color-surface-raised)', borderRadius: '6px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-                No tenés cupones de descuento activos para este estudio.
-              </div>
-            )}
-            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>Aplicarla a este pago es una operación distinta de la asignación.</p>
-          </div>
-
+          <SectionHeader title="Opción A · Pago particular" subtitle="Pagás el estudio en una sola operación." />
+          {cuponAsignado ? (
+            <Checkbox checked={aplicarCupon} onChange={setAplicarCupon} disabled={isPagoRegistrado}
+              label={`Usar mi cupón ${cuponAsignado.codigo} (${cuponAsignado.porcentaje}% de descuento)`}
+              description={`Te lo asignó tu médico. Vence el ${fecha(cuponAsignado.fecha_vencimiento)}.`} />
+          ) : (
+            <p className="m-0 text-sm text-muted-foreground">No tenés cupones de descuento activos.</p>
+          )}
           {aplicarCupon && cuponAsignado && (() => {
             const subtotal = Number(presupuesto?.total_usd) || 0;
             const porcentajeDescuento = Number(cuponAsignado.porcentaje);
             const montoDescuento = subtotal * (porcentajeDescuento / 100);
-            const montoFinal = subtotal - montoDescuento;
             return (
-              <div style={{ marginTop: '12px', padding: '12px', background: 'var(--color-surface-raised)', borderRadius: '6px' }}>
-                <div className="row" style={{ marginBottom: '4px' }}>
-                  <span>Subtotal</span>
-                  <span>USD {subtotal.toFixed(2)}</span>
-                </div>
-                <div className="row" style={{ marginBottom: '4px', color: 'var(--color-primary)' }}>
-                  <span>Descuento cupón ({porcentajeDescuento.toFixed(2)}%)</span>
-                  <span>- USD {montoDescuento.toFixed(2)}</span>
-                </div>
-                <div className="row" style={{ borderBottom: 'none', fontWeight: 700, fontSize: 'var(--text-lg)', marginTop: '4px' }}>
-                  <span>A pagar</span>
-                  <span>USD {montoFinal.toFixed(2)}</span>
-                </div>
-              </div>
+              <dl className="m-0 mt-3 flex flex-col rounded-lg bg-muted p-3 text-sm">
+                <div className="flex justify-between"><dt>Subtotal</dt><dd className="m-0 tabular-nums">{moneda(subtotal, 'USD')}</dd></div>
+                <div className="flex justify-between text-[var(--color-nav-active-text)]"><dt>Descuento ({porcentajeDescuento}%)</dt><dd className="m-0 tabular-nums">− {moneda(montoDescuento, 'USD')}</dd></div>
+                <div className="mt-1 flex justify-between text-base font-semibold"><dt>A pagar</dt><dd className="m-0 tabular-nums">{moneda(subtotal - montoDescuento, 'USD')}</dd></div>
+              </dl>
             );
           })()}
-          <button
-            type="button"
-            onClick={() => setMostrarModalTarjeta(true)}
-            disabled={cargandoPresupuesto || confirmandoPago || !presupuesto}
-            className="btn btn-primary"
-            style={{ width: '100%', marginTop: '12px' }}
-          >
-            {procesandoTarjeta ? 'Procesando pago con tarjeta...' : 'Pagar con tarjeta'}
-          </button>
-          <button
-            type="button"
-            onClick={handlePagarMP}
-            disabled={cargandoPresupuesto || confirmandoPago || !presupuesto}
-            className="btn"
-            style={{ width: '100%', marginTop: '8px' }}
-          >
-            {confirmandoPago ? 'Confirmando acreditación con Mercado Pago...' : 'Pagar con Mercado Pago'}
-          </button>
+          <div className="mt-4 flex flex-col gap-2">
+            <Button variant="primary" block onClick={() => setMostrarModalTarjeta(true)} disabled={cargandoPresupuesto || confirmandoPago}>
+              <CreditCard aria-hidden="true" /> Pagar con tarjeta
+            </Button>
+            <Button block onClick={() => void handlePagarMP()} isLoading={redirigiendoMP} disabled={cargandoPresupuesto || confirmandoPago}>
+              {confirmandoPago ? 'Confirmando el pago con Mercado Pago…' : 'Pagar con Mercado Pago'}
+            </Button>
+          </div>
         </Card>
 
         <Card>
-          <SectionHeader title="Opción B · Obra social" />
-          <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>La autorización se gestiona por fuera del sistema. El administrativo registra la decisión.</p>
-
+          <SectionHeader title="Opción B · Obra social" subtitle="Tu obra social decide la cobertura; el laboratorio registra la respuesta." />
           {tieneAutorizada ? (
-            <div style={{ padding: '12px', borderRadius: '6px', background: 'var(--color-state-pill-bg)', fontSize: 'var(--text-sm)' }}>
-              <strong style={{ color: 'var(--color-primary-hover)' }}>Decisión registrada: Autorizada</strong>
-              <br />{autorizacion?.fecha_creacion ? new Date(autorizacion.fecha_creacion).toLocaleDateString() : ''} · cargada por administrativo
-            </div>
+            <Alert variant="success"><strong>Cobertura autorizada</strong> el {fecha(autorizacion?.fecha_creacion)}. Ya podés <Link to="/paciente/turno">reservar el turno</Link>.</Alert>
           ) : tieneRechazada ? (
-            <>
-              <div style={{ padding: '12px', borderRadius: '6px', background: 'var(--color-danger-bg)', fontSize: 'var(--text-sm)' }}>
-                <strong style={{ color: 'var(--color-error)' }}>Decisión registrada: Rechazada</strong>
-                <br />{autorizacion?.fecha_creacion ? new Date(autorizacion.fecha_creacion).toLocaleDateString() : ''} · cargada por administrativo
-              </div>
-            </>
+            <Alert variant="danger">
+              <strong>Cobertura rechazada</strong> el {fecha(autorizacion?.fecha_creacion)}. Podés reclamar directamente ante tu obra social o pagar como particular.
+            </Alert>
           ) : (
-            <>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '12px' }}>
-                <label style={{ fontSize: 'var(--text-sm)', fontWeight: 500, color: 'var(--color-text)' }}>Obra social</label>
-                <select
-                  style={{ padding: '8px', borderRadius: '6px', border: '1px solid var(--color-border)', width: '100%' }}
-                  disabled
-                >
-                  <option value="">Seleccionar obra social</option>
-                  {obrasSociales.map(o => (
-                    <option key={o.id} value={o.id}>{o.nombre}</option>
-                  ))}
-                </select>
-              </div>
-              <Input label="Número de afiliado" placeholder="Ingresá tu N° de afiliado" disabled />
-            </>
+            <p className="m-0 text-sm text-muted-foreground">
+              Presentá la orden en tu obra social. Cuando el laboratorio registre su respuesta, la vas a ver acá.
+            </p>
           )}
         </Card>
       </div>
+      )}
 
       {/* Historial de pagos */}
-      <Card>
-        <SectionHeader title="Historial de pagos" />
-        <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--text-sm)' }}>
-            <input type="checkbox" checked={mostrarTodosPagos} onChange={e => setMostrarTodosPagos(e.target.checked)} />
-            Todos mis estudios
-          </label>
-          {mostrarTodosPagos && (
-            <input
-              type="text"
-              placeholder="Buscar por #estudio, nombre, pago u origen"
-              value={filtroHistorial}
-              onChange={e => setFiltroHistorial(e.target.value)}
-              style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--color-border)', fontSize: 'var(--text-sm)', flex: '1 1 240px' }}
-            />
-          )}
+      <Card className="p-0">
+        <div className="flex flex-col gap-3 px-4 pt-4">
+          <SectionHeader title="Historial de pagos" />
+          <div className="flex flex-wrap items-end gap-3">
+            <Checkbox checked={mostrarTodosPagos} onChange={setMostrarTodosPagos} label="De todos mis estudios" />
+            {mostrarTodosPagos && (
+              <div className="min-w-60 flex-1">
+                <Input type="search" aria-label="Buscar pagos" placeholder="Buscar por estudio o patología" maxLength={LARGO.busqueda} value={filtroHistorial}
+                  onChange={(e) => setFiltroHistorial(e.target.value)} />
+              </div>
+            )}
+          </div>
         </div>
         <Table
           columns={[
-            { key: 'estudio', header: 'Estudio', render: (item: Pago) => { const est = estudios.find(e => Number(e.id_estudio) === Number(item.id_estudio)); const nombre = est?.patologias?.join(', ') || 'Estudio'; return `#${String(item.id_estudio).padStart(4, '0')} - ${nombre}`; } },
-            { key: 'id_pago', header: 'Pago' },
-            { key: 'fecha', header: 'Fecha', render: (item: Pago) => new Date(item.fecha_creacion).toLocaleDateString('es-AR') },
-            { key: 'importe', header: 'Importe', render: (item: Pago) => `USD ${item.importe}` },
-            { key: 'origen', header: 'Origen' },
+            { key: 'estudio', header: 'Estudio', render: (item: Pago) => { const est = estudios.find(e => Number(e.id_estudio) === Number(item.id_estudio)); return `${codigoEstudio(item.id_estudio)} · ${est?.patologias?.join(', ') || 'Estudio'}`; } },
+            { key: 'fecha', header: 'Fecha', render: (item: Pago) => fecha(item.fecha_creacion) },
+            { key: 'importe', header: 'Importe', render: (item: Pago) => moneda(item.importe_neto ?? item.importe, 'USD') },
+            { key: 'descuento', header: 'Descuento', render: (item: Pago) => item.porcentaje_descuento_aplicado ? `${item.porcentaje_descuento_aplicado}% con cupón` : '—' },
+            { key: 'medio', header: 'Medio', render: (item: Pago) => MEDIO_PAGO[item.origen ?? ''] ?? 'Pago particular' },
             { key: 'cuotas', header: 'Cuotas', render: (item: Pago) => {
               const totales = item.cuotas_totales ?? 1;
-              return totales > 1 ? `${totales} cuotas · USD ${Number(item.monto_por_cuota ?? item.importe).toFixed(2)}/cuota` : '1 cuota';
+              return totales > 1 ? `${totales} de ${moneda(item.monto_por_cuota ?? item.importe, 'USD')}` : 'Una cuota';
             }},
-            { key: 'comprobante', header: 'Comprobante ARCA', render: (item: Pago) => {
+            { key: 'comprobante', header: 'Factura', render: (item: Pago) => {
               const comp = item.comprobante_arca;
               if (!comp) return '—';
               if (comp.estado === 'emitido') {
                 const pv = String(comp.punto_venta).padStart(4, '0');
                 const nro = comp.numero_comprobante ? String(comp.numero_comprobante).padStart(8, '0') : '';
-                const cae = comp.cae;
-                const vto = comp.vencimiento_cae ? new Date(comp.vencimiento_cae).toLocaleDateString('es-AR') : '';
                 return (
-                  <div style={{display:'flex', flexDirection:'column', gap:'2px'}}>
-                    <span style={{fontWeight:600}}>Factura C {pv}-{nro}</span>
-                    <span style={{fontSize: 'var(--text-xs)'}}>CAE {cae} vto {vto}</span>
-                    <button onClick={() => setComprobanteSeleccionado({pago: item})} style={{fontSize: 'var(--text-xs)', color:'var(--color-info-text)', background:'none', border:'none', cursor:'pointer'}}>Ver comprobante</button>
-                  </div>
+                  <Button size="sm" variant="ghost" onClick={() => setComprobanteSeleccionado({ pago: item })}>
+                    <FileText aria-hidden="true" /> Factura C {pv}-{nro}
+                  </Button>
                 );
               }
-              if (comp.estado === 'pendiente_reintento' || comp.estado === 'rechazado') {
-                return <span style={{color:'var(--color-warn-text)'}}>Pendiente</span>;
-              }
-              return <span style={{color:'var(--color-text-muted)'}}>En proceso</span>;
+              return <span className="text-muted-foreground">En proceso</span>;
             }},
-            { key: 'importe_neto', header: 'Neto', render: (item: Pago) => item.importe_neto ? `USD ${item.importe_neto}` : '—' },
-            { key: 'porcentaje_descuento_aplicado', header: 'Descuento', render: (item: Pago) => item.porcentaje_descuento_aplicado ? `${item.porcentaje_descuento_aplicado}%` : '—' },
-            { key: 'id_cupon', header: 'Cupón', render: (item: Pago) => item.id_cupon ? `Cupón ${item.id_cupon}` : '—' },
           ]}
           data={(mostrarTodosPagos ? pagosUnificados : pagos).filter(item => {
             if (!mostrarTodosPagos) return true;
@@ -1066,26 +707,24 @@ export function Presupuesto() {
             if (!q) return true;
             const est = estudios.find(e => Number(e.id_estudio) === Number(item.id_estudio));
             const nombre = est?.patologias?.join(', ') || '';
-            const matchesEstudio = `#${String(item.id_estudio).padStart(4,'0')}`.toLowerCase().includes(q) || nombre.toLowerCase().includes(q);
-            const matchesPago = String(item.id_pago).includes(q);
-            const matchesOrigen = (item.origen || '').toLowerCase().includes(q);
-            return matchesEstudio || matchesPago || matchesOrigen;
+            return codigoEstudio(item.id_estudio).toLowerCase().includes(q) || nombre.toLowerCase().includes(q);
           })}
           keyExtractor={(item) => `${item.id_estudio}-${item.id_pago}`}
-          emptyMessage="No hay pagos registrados"
+          emptyMessage="Todavía no hay pagos registrados"
         />
       </Card>
 
       <Card>
-        <SectionHeader title="Reclamo ante rechazo de obra social" />
-        <p style={{ margin: '0 0 12px', fontSize: 'var(--text-md)', lineHeight: 1.5 }}>
-          Si su obra social rechazó la cobertura, usted gestiona el reclamo <strong>directamente ante su obra social</strong>, sin intermediación del laboratorio. Presentar el reclamo no habilita el turno: el turno se habilita cuando el administrativo registra una nueva decisión Autorizada.
+        <SectionHeader title="Si tu obra social rechaza la cobertura" />
+        <p className="m-0 text-sm leading-relaxed">
+          El reclamo lo hacés <strong>directamente ante tu obra social</strong>, sin intermediación del laboratorio. El turno se habilita
+          recién cuando el laboratorio registre una nueva respuesta autorizada, o si pagás como particular.
         </p>
       </Card>
 
       {comprobanteSeleccionado && createPortal(
         <div id="comprobante-arca-print-sheet" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={() => setComprobanteSeleccionado(null)}>
-          <div id="comprobante-arca-printable" className="tema-claro" style={{ background: 'var(--color-card-bg)', borderRadius: '8px', width: '740px', padding: '24px', boxShadow: '0 8px 32px rgba(0,0,0,0.25)' }} onClick={e => e.stopPropagation()}>
+          <div id="comprobante-arca-printable" role="dialog" aria-modal="true" aria-label="Factura C" className="tema-claro" style={{ background: 'var(--color-card-bg)', borderRadius: '8px', width: 'min(740px, 100%)', maxHeight: '92vh', overflowY: 'auto', padding: '24px', boxShadow: '0 8px 32px rgba(0,0,0,0.25)' }} onClick={e => e.stopPropagation()}>
             {(() => {
               const pago = comprobanteSeleccionado.pago;
               const comp = pago.comprobante_arca;
@@ -1099,7 +738,7 @@ export function Presupuesto() {
               const importeArsStr = formatearARS(importeArs);
               const importeUsdStr = formatearUSD(importeUsd);
               const ctzStr = formatearARS(ctz);
-              const pacienteNombre = estudio?.paciente_nombre || 'Consumidor Final';
+              const pacienteNombre = comp?.receptor_nombre || user?.nombre_completo || 'Consumidor Final';
               const qrPayload = armarPayloadQR(comp, fechaEmision);
               const qrSrc = `https://www.afip.gob.ar/fe/qr/?p=${btoa(unescape(encodeURIComponent(qrPayload)))}`;
 
@@ -1170,7 +809,7 @@ export function Presupuesto() {
                       <tbody>
                         <tr style={{ borderBottom: '1px solid var(--color-border)' }}>
                           <td style={{ padding: '6px 0', fontSize: 'var(--text-xs)', paddingRight: '16px' }}>0001</td>
-                          <td style={{ padding: '6px 0', fontSize: 'var(--text-xs)' }}>Servicios de análisis genético clínico - Estudio #{String(pago.id_estudio).padStart(4,'0')}</td>
+                          <td style={{ padding: '6px 0', fontSize: 'var(--text-xs)' }}>Servicios de análisis genético clínico - Estudio {codigoEstudio(pago.id_estudio)}</td>
                           <td style={{ padding: '6px 0', fontSize: 'var(--text-xs)', textAlign: 'center' }}>1</td>
                           <td style={{ padding: '6px 8px', fontSize: 'var(--text-xs)', textAlign: 'right' }}>USD {importeUsdStr}</td>
                           <td style={{ padding: '6px 8px', fontSize: 'var(--text-xs)', textAlign: 'right' }}>1 USD = ARS {ctzStr}</td>
@@ -1204,9 +843,8 @@ export function Presupuesto() {
 
                   {/* Botones de acción (no imprimibles) */}
                   <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '20px', borderTop: '1px solid var(--color-border)', paddingTop: '12px' }}>
-                    <button className="no-print" onClick={handleImprimirComprobante} style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid var(--color-text-muted)', background: 'var(--color-card-bg)', cursor: 'pointer', fontSize: 'var(--text-sm)' }}>Imprimir / Guardar PDF</button>
-                    <button className="no-print" onClick={() => setComprobanteSeleccionado(null)} style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', background: 'var(--color-text)', color: '#fff', cursor: 'pointer', fontSize: 'var(--text-sm)' }}>Cerrar</button>
-                    <button className="no-print" onClick={() => setComprobanteSeleccionado(null)} style={{ border: 'none', background: 'transparent', fontSize: '1.5rem', cursor: 'pointer', padding: '0', lineHeight: 1, marginLeft: 'auto' }}>×</button>
+                    <Button className="no-print" onClick={handleImprimirComprobante}>Imprimir o guardar PDF</Button>
+                    <Button className="no-print" variant="primary" onClick={() => setComprobanteSeleccionado(null)}>Cerrar</Button>
                   </div>
                 </>
               );

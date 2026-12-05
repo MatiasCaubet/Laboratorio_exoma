@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { LARGO as LARGO_CAMPO, sinEspacios } from '@/lib/validaciones';
 import { Alert, Button, Input, PasswordInput } from '@/components/ui';
 import logoGenomit from '@/assets/logo-genomit-blanco.png';
 
@@ -47,7 +48,7 @@ function Helice() {
 export function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, requiere2fa } = useAuth();
+  const { login } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -116,7 +117,8 @@ export function Login() {
               label="Usuario"
               type="text"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              maxLength={LARGO_CAMPO.login}
+              onChange={(e) => setUsername(sinEspacios(e.target.value, LARGO_CAMPO.login))}
               autoComplete="username"
               required
               disabled={submitting}

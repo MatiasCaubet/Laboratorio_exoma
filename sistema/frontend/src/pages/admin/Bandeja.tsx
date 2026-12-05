@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Card, Label, Paginador, SectionHeader, StatePill, Table, Tag, Skeleton } from '@/components/ui';
+import { ArrowRight } from 'lucide-react';
+import {
+  Alert, Card, DatoLectura, PageHeader, Paginador, SectionHeader, Sheet, SheetContent, SheetDescription, SheetHeader,
+  SheetTitle, StatePill, Table, Tag, Skeleton,
+} from '@/components/ui';
+import { cn } from '@/lib/utils';
 import { notificacionesService } from '@/services/notificaciones';
 import { formatearFechaHora } from '@/services/logistica';
 import { TAMANIO_PAGINA } from '@/services/resultados';
@@ -61,37 +66,36 @@ export function Bandeja() {
   }, []);
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Bandeja de actividades pendientes</h1>
-        <p className="page-subtitle">Actividades pendientes agrupadas por tipo, con su cantidad. La bandeja es compartida por todos los administrativos.</p>
-      </div>
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Bandeja de actividades pendientes"
+        description="Elegí un grupo para ver sus elementos. La bandeja es compartida por todos los administrativos." />
 
-      {error && <Alert variant="danger" role="alert">{error}</Alert>}
+      {error && <Alert variant="danger">{error}</Alert>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '16px' }}>
-        {grupos === null && !error && <Skeleton etiqueta="Cargando" />}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {grupos === null && !error && <Card><Skeleton etiqueta="Cargando la bandeja" /></Card>}
+        {grupos?.length === 0 && <Card><p className="m-0 text-sm text-muted-foreground">No hay actividades pendientes.</p></Card>}
         {grupos?.map((g) => (
-          <Card key={g.clave}>
-            <button type="button" onClick={() => abrir(g)} aria-pressed={grupo?.clave === g.clave}
-              style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}>
-              <span className="sec">{g.nombre}</span>
-              <div style={{ fontSize: '2.0rem', fontWeight: 600, margin: '8px 0' }}>{g.cantidad}</div>
-              {g.solo_lectura && <Tag variant="pend">Solo lectura · se actualiza automáticamente</Tag>}
-            </button>
-          </Card>
+          <button key={g.clave} type="button" onClick={() => abrir(g)} aria-pressed={grupo?.clave === g.clave}
+            className={cn('flex cursor-pointer flex-col items-start gap-1 rounded-xl border border-border bg-card p-4 text-left shadow-xs outline-none transition-colors',
+              'hover:border-primary hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/30',
+              grupo?.clave === g.clave && 'border-primary bg-accent/60')}>
+            <span className="text-sm font-medium text-foreground">{g.nombre}</span>
+            <span className="text-3xl font-semibold tabular-nums">{g.cantidad}</span>
+            {g.solo_lectura && <Tag variant="muted">Informativo · se actualiza solo</Tag>}
+          </button>
         ))}
       </div>
 
       {grupo && (
-        <Card>
-          <SectionHeader title={`${grupo.nombre} · ${total} elemento(s)`} />
+        <Card className="p-0">
+          <div className="px-4 pt-4"><SectionHeader title={`${grupo.nombre} · ${total} elemento${total === 1 ? '' : 's'}`} subtitle="Elegí una fila para ver el detalle." /></div>
           {grupo.solo_lectura && (
             <Alert variant="info">
               La Autorización del Ministerio se recibe automáticamente: este grupo es informativo y no requiere acción.
             </Alert>
           )}
-          {cargando ? <Skeleton etiqueta="Cargando" /> : (
+          {cargando ? <div className="p-4"><Skeleton etiqueta="Cargando elementos" /></div> : (
             <Table<ElementoBandeja>
               columns={[
                 { key: 'codigo', header: grupo.tipo === 'estudio' ? 'Estudio' : 'Sample set', render: (e) => e.codigo },
@@ -104,6 +108,7 @@ export function Bandeja() {
               data={elementos}
               keyExtractor={(e) => `${e.tipo}-${e.id}`}
               onRowClick={setSeleccionado}
+              selectedKey={seleccionado ? `${seleccionado.tipo}-${seleccionado.id}` : null}
               emptyMessage="No hay elementos pendientes en este grupo."
             />
           )}
@@ -112,41 +117,49 @@ export function Bandeja() {
         </Card>
       )}
 
-      {grupo && seleccionado && (
-        <Card>
-          <SectionHeader title={`Detalle · ${seleccionado.codigo}`} />
-          <div className="grid-3" style={{ marginBottom: '16px', fontSize: 'var(--text-md)' }}>
-            <div><Label>{seleccionado.tipo === 'estudio' ? 'Paciente' : 'Muestras'}</Label> {seleccionado.detalle}</div>
-            <div><Label>{seleccionado.tipo === 'estudio' ? 'Estado actual' : 'Etapa'}</Label><StatePill variant="default">{seleccionado.estado}</StatePill></div>
-            <div><Label>Creado</Label> {formatearFechaHora(seleccionado.fecha)}</div>
-          </div>
-          {seleccionado.tipo === 'estudio' && (
-            <div style={{ paddingTop: '12px', borderTop: '1px solid var(--color-divider)' }}>
-              <Label style={{ marginBottom: '8px' }}>Circuito del estudio</Label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', fontSize: 'var(--text-xs)' }}>
-                {CIRCUITO.map((paso, i) => (
-                  <span key={paso.join('/')} style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
-                    {i > 0 && <span aria-hidden="true">→</span>}
-                    {paso.map((estado, j) => (
-                      <span key={estado} style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
-                        {j > 0 && <span aria-hidden="true">/</span>}
-                        <StatePill variant={estado === seleccionado.estado ? 'default' : 'muted'}
-                          aria-current={estado === seleccionado.estado ? 'step' : undefined}>{estado}</StatePill>
-                      </span>
-                    ))}
-                  </span>
-                ))}
+      <Sheet open={Boolean(grupo && seleccionado)} onOpenChange={(abierto) => { if (!abierto) setSeleccionado(null); }}>
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
+          {grupo && seleccionado && (
+            <>
+              <SheetHeader>
+                <SheetTitle>{seleccionado.codigo}</SheetTitle>
+                <SheetDescription>{grupo.nombre}</SheetDescription>
+              </SheetHeader>
+              <div className="flex flex-col gap-5 px-4 pb-6">
+                <dl className="m-0 grid gap-3">
+                  <DatoLectura etiqueta={seleccionado.tipo === 'estudio' ? 'Paciente' : 'Muestras'}>{seleccionado.detalle}</DatoLectura>
+                  <DatoLectura etiqueta={seleccionado.tipo === 'estudio' ? 'Estado actual' : 'Etapa'}>
+                    <StatePill>{seleccionado.estado}</StatePill>
+                  </DatoLectura>
+                  <DatoLectura etiqueta="Creado">{formatearFechaHora(seleccionado.fecha)}</DatoLectura>
+                </dl>
+                {seleccionado.tipo === 'estudio' && (
+                  <div className="border-t border-[var(--color-divider)] pt-4">
+                    <p className="m-0 mb-2 text-sm font-medium">Circuito del estudio</p>
+                    <ol className="m-0 flex list-none flex-col gap-1.5 p-0 text-xs">
+                      {CIRCUITO.map((paso) => (
+                        <li key={paso.join('/')} className="flex flex-wrap items-center gap-1">
+                          {paso.map((estado, j) => (
+                            <span key={estado} className="inline-flex items-center gap-1">
+                              {j > 0 && <span aria-hidden="true">o</span>}
+                              <StatePill variant={estado === seleccionado.estado ? 'default' : 'muted'}
+                                aria-current={estado === seleccionado.estado ? 'step' : undefined}>{estado}</StatePill>
+                            </span>
+                          ))}
+                        </li>
+                      ))}
+                    </ol>
+                    <p className="m-0 mt-2 text-xs text-muted-foreground">Los estados de la Muestra y del Sample set se registran aparte.</p>
+                  </div>
+                )}
+                <Link to={grupo.ruta} className="inline-flex h-10 w-fit items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground no-underline hover:text-primary-foreground hover:no-underline hover:opacity-90">
+                  {grupo.solo_lectura ? 'Ver en Muestras y sample sets' : 'Ir a resolverlo'} <ArrowRight className="size-4" aria-hidden="true" />
+                </Link>
               </div>
-              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '8px' }}>
-                Los estados de la Muestra y del Sample set se registran aparte.
-              </p>
-            </div>
+            </>
           )}
-          <p style={{ marginTop: '16px' }}>
-            <Link to={grupo.ruta}>{grupo.solo_lectura ? 'Ver en Muestras y sample sets' : 'Ir a la pantalla para resolverlo'}</Link>
-          </p>
-        </Card>
-      )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

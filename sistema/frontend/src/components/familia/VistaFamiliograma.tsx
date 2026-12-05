@@ -1,5 +1,6 @@
 // Familiograma del Paciente (O22). El SVG del módulo se muestra siempre con <img>, nunca insertado como HTML (P-34 a).
 // D-11: si la Información familiar cambió después de generarlo, se avisa y no se presenta como actual.
+import { fechaHora } from '@/lib/formato';
 import { Alert, Button, Tag } from '@/components/ui';
 
 interface Props {
@@ -30,7 +31,7 @@ export function VistaFamiliograma({
       {src ? (
         <figure style={{ margin: 0 }}>
           <div style={{
-            border: '1px solid var(--color-border)', borderRadius: '6px', background: '#fff', padding: '8px',
+            border: '1px solid var(--color-border)', borderRadius: '6px', background: '#fff', /* fondo blanco fijo: el SVG del módulo tiene trazos negros, legibles también en tema oscuro */ padding: '8px',
             display: 'flex', justifyContent: 'center', opacity: actual ? 1 : 0.55,
           }}>
             <img src={src} alt="Familiograma generado por el Módulo de familiograma a partir de la información familiar"
@@ -38,7 +39,7 @@ export function VistaFamiliograma({
           </div>
           <figcaption style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginTop: '8px',
             fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-            {fechaGeneracion && <span>Generado el {new Date(fechaGeneracion).toLocaleString()}</span>}
+            {fechaGeneracion && <span>Generado el {fechaHora(fechaGeneracion)}</span>}
             {actual && <Tag variant="bd">Actual</Tag>}
             {simulado && <Tag variant="pend">Simulado</Tag>}
           </figcaption>

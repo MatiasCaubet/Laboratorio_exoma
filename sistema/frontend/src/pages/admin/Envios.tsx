@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Paginador, SectionHeader, StatePill, Table, Tag, Skeleton } from '@/components/ui';
+// Ministerio, FedEx y Facility (Administrativo): sellado confirmado (no se puede reabrir), retiro de FedEx en un
+// diálogo con calendario y horarios de 9 a 18, y avisos de resultado (Nielsen N1, N5, N10).
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Download, Truck } from 'lucide-react';
+import {
+  Alert, Button, Card, DatePicker, Input, Modal, PageHeader, Paginador, SectionHeader, StatePill, Table, Tag,
+  Skeleton, useConfirmar,
+} from '@/components/ui';
+import { avisarExito } from '@/lib/toast';
+import { aIsoDia, fechaLarga } from '@/lib/formato';
+import { validarTexto } from '@/lib/validaciones';
 import { codigoLote, esUrlSegura, formatearFechaHora, logisticaService } from '@/services/logistica';
 import { listarEstudiosAdministrativo } from '@/services/estudios';
 import { TAMANIO_PAGINA } from '@/services/resultados';
@@ -38,6 +47,26 @@ interface Formulario {
   lugar: string;
 }
 
+// Retiro de FedEx (V14, ESC-21, D-24): cualquier momento futuro entre las 9 y las 18; el backend repite la validación.
+const hoy = () => aIsoDia(new Date());
+
+function errorHora(fecha: string, hora: string): string | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hora.trim());
+  if (!m) return 'Escribí la hora como HH:MM, por ejemplo 10:15.';
+  const minutos = Number(m[1]) * 60 + Number(m[2]);
+  if (Number(m[2]) > 59 || minutos < 9 * 60 || minutos > 18 * 60) return 'El retiro tiene que ser entre las 9:00 y las 18:00.';
+  if (fecha === hoy()) {
+    const ahora = new Date();
+    if (minutos <= ahora.getHours() * 60 + ahora.getMinutes()) return 'Esa hora ya pasó: elegí una más tarde.';
+  }
+  return null;
+}
+
+const normalizarHora = (hora: string) => {
+  const [h, mm] = hora.trim().split(':');
+  return `${h.padStart(2, '0')}:${mm}`;
+};
+
 export function Envios() {
   const [lotes, setLotes] = useState<SampleSetLote[]>([]);
   const [total, setTotal] = useState(0);
@@ -46,9 +75,9 @@ export function Envios() {
   const [conteosFacility, setConteosFacility] = useState<ConteosFacility | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<number | null>(null);
-  const [formularios, setFormularios] = useState<Record<number, Formulario>>({});
+  const [retiro, setRetiro] = useState<{ id: number; form: Formulario } | null>(null);
+  const confirmar = useConfirmar();
 
   // El filtro por etapa y los contadores los resuelve el servidor: no dependen de la página cargada.
   const cargar = useCallback((numero: number) =>
@@ -74,10 +103,9 @@ export function Envios() {
   const accion = async (id: number, operacion: () => Promise<unknown>, exito: string, recargarTrasError = false) => {
     setOcupado(id);
     setError(null);
-    setAviso(null);
     try {
       await operacion();
-      setAviso(exito);
+      avisarExito(exito);
       await cargar(pagina);
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : 'No se pudo completar la operación.';
@@ -89,15 +117,37 @@ export function Envios() {
     }
   };
 
-  const form = (id: number): Formulario => formularios[id] ?? { fecha: '', hora: '10:00', lugar: 'Laboratorio central, La Plata' };
-  const editar = (id: number, campo: keyof Formulario, valor: string) =>
-    setFormularios({ ...formularios, [id]: { ...form(id), [campo]: valor } });
+  const abrirRetiro = (id: number) =>
+    setRetiro({ id, form: { fecha: hoy(), hora: '', lugar: 'Laboratorio central, La Plata' } });
+  const editar = (campo: keyof Formulario, valor: string) =>
+    setRetiro((r) => (r ? { ...r, form: { ...r.form, [campo]: valor } } : r));
 
-  const programar = (id: number) => {
-    const { fecha, hora, lugar } = form(id);
+  const programar = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!retiro) return;
+    const { id } = retiro;
+    if (errorHora(retiro.form.fecha, retiro.form.hora)) return;
+    const form = { ...retiro.form, hora: normalizarHora(retiro.form.hora) };
+    const ok = await confirmar({
+      titulo: `¿Programar el retiro de ${codigoLote(id)}?`,
+      descripcion: `${fechaLarga(form.fecha)} a las ${form.hora} en ${form.lugar}. FedEx recibe el pedido y no se vuelve a emitir.`,
+      confirmar: 'Programar retiro',
+    });
+    if (!ok) return;
+    setRetiro(null);
     // Hora argentina explícita (UTC−3); el backend valida la franja de 9 a 18 (V14).
-    const fechaHora = `${fecha}T${hora}:00-03:00`;
-    void accion(id, () => logisticaService.programarRetiro(id, fechaHora, lugar), `Retiro de ${codigoLote(id)} programado.`, true);
+    const fechaHora = `${form.fecha}T${form.hora}:00-03:00`;
+    void accion(id, () => logisticaService.programarRetiro(id, fechaHora, form.lugar), `Retiro de ${codigoLote(id)} programado.`, true);
+  };
+
+  const sellar = async (l: SampleSetLote) => {
+    const ok = await confirmar({
+      titulo: `¿Sellar ${codigoLote(l.id_sample_set)}?`,
+      descripcion: `${l.cantidad} muestras. Un lote sellado ya no se puede reabrir ni sumar muestras.`,
+      confirmar: 'Sellar lote',
+      peligro: true,
+    });
+    if (ok) void accion(l.id_sample_set, () => logisticaService.registrarSellado(l.id_sample_set), `${codigoLote(l.id_sample_set)} sellado.`);
   };
 
   const CONTADORES: { nombre: string; clave: EtapaLote }[] = [
@@ -108,41 +158,43 @@ export function Envios() {
   ];
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Ministerio, FedEx y Facility de secuenciación</h1>
-        <p className="page-subtitle">
-          Sample sets autorizados por el Ministerio: sellado, programación del retiro de FedEx y seguimiento del envío.
-        </p>
-      </div>
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Ministerio, FedEx y Facility de secuenciación"
+        description="Sample sets autorizados por el Ministerio: sellado, programación del retiro de FedEx y seguimiento del envío." />
 
-      <div className="grid-3" style={{ marginBottom: '16px' }}>
+      <dl className="m-0 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {CONTADORES.map(({ nombre, clave }) => (
-          <Card key={nombre}><span className="sec">{nombre}</span><div style={{ fontSize: 'var(--text-2xl)', fontWeight: 600 }}>{resumen ? resumen[clave] : '—'}</div></Card>
+          <Card key={nombre} className="flex flex-col gap-1">
+            <dt className="text-sm text-muted-foreground">{nombre}</dt>
+            <dd className="m-0 text-2xl font-semibold tabular-nums">{resumen ? resumen[clave] : '—'}</dd>
+          </Card>
         ))}
-      </div>
+      </dl>
 
-      {error && <Alert variant="danger" role="alert">{error}</Alert>}
-      {aviso && <Alert variant="info" role="status">{aviso}</Alert>}
+      {error && <Alert variant="danger">{error}</Alert>}
 
-      <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ padding: '16px 20px' }}>
+      <Card className="p-0">
+        <div className="px-4 pt-4">
           <SectionHeader
             title="Sample sets para envío"
             subtitle="La autorización del Ministerio se gestiona automáticamente; esta pantalla no tiene acciones sobre ella."
           />
         </div>
-        {cargando ? <Skeleton etiqueta="Cargando" /> : (
+        {cargando ? <div className="p-4"><Skeleton etiqueta="Cargando sample sets" /></div> : (
           <Table<SampleSetLote>
             columns={[
               { key: 'lote', header: 'Sample set', render: (l) => `${codigoLote(l.id_sample_set)} · ${l.cantidad} muestras` },
               {
                 key: 'ministerio', header: 'Ministerio', render: (l) => (
-                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                    <Button size="sm" type="button" disabled={!l.tiene_csv}
-                      onClick={() => void logisticaService.descargarCsv(l.id_sample_set).catch((e) => setError(e.message))}>CSV</Button>
-                    <Button size="sm" type="button"
-                      onClick={() => void logisticaService.descargarAutorizacion(l.id_sample_set).catch((e) => setError(e.message))}>Autorización PDF</Button>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button size="sm" disabled={!l.tiene_csv}
+                      onClick={() => void logisticaService.descargarCsv(l.id_sample_set).catch((e) => setError(e.message))}>
+                      <Download aria-hidden="true" /> CSV
+                    </Button>
+                    <Button size="sm"
+                      onClick={() => void logisticaService.descargarAutorizacion(l.id_sample_set).catch((e) => setError(e.message))}>
+                      <Download aria-hidden="true" /> Autorización
+                    </Button>
                   </div>
                 ),
               },
@@ -151,32 +203,20 @@ export function Envios() {
                 key: 'accion', header: 'Acción', render: (l) => {
                   if (!l.sellado) {
                     return (
-                      <Button size="sm" variant="primary" type="button" isLoading={ocupado === l.id_sample_set}
-                        onClick={() => void accion(l.id_sample_set, () => logisticaService.registrarSellado(l.id_sample_set),
-                          `${codigoLote(l.id_sample_set)} sellado.`)}>
+                      <Button size="sm" variant="primary" isLoading={ocupado === l.id_sample_set} onClick={() => void sellar(l)}>
                         Registrar sellado
                       </Button>
                     );
                   }
                   if (!l.fecha_hora_retiro_fedex) {
-                    const f = form(l.id_sample_set);
                     return (
-                      <form style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'flex-end' }}
-                        onSubmit={(e) => { e.preventDefault(); programar(l.id_sample_set); }}>
-                        <label className="lbl">Día<input className="in" type="date" required value={f.fecha}
-                          onChange={(e) => editar(l.id_sample_set, 'fecha', e.target.value)} /></label>
-                        <label className="lbl">Hora<input className="in" type="time" required min="09:00" max="18:00" value={f.hora}
-                          onChange={(e) => editar(l.id_sample_set, 'hora', e.target.value)} /></label>
-                        <label className="lbl">Lugar<input className="in" required maxLength={500} value={f.lugar}
-                          onChange={(e) => editar(l.id_sample_set, 'lugar', e.target.value)} /></label>
-                        <Button size="sm" variant="primary" type="submit" isLoading={ocupado === l.id_sample_set}>
-                          Programar retiro
-                        </Button>
-                      </form>
+                      <Button size="sm" variant="primary" isLoading={ocupado === l.id_sample_set} onClick={() => abrirRetiro(l.id_sample_set)}>
+                        <Truck aria-hidden="true" /> Programar retiro
+                      </Button>
                     );
                   }
                   return (
-                    <span style={{ fontSize: 'var(--text-sm)' }}>
+                    <span className="text-sm">
                       {l.url_retiro_fedex ? (
                         <>
                           Retiro {formatearFechaHora(l.fecha_hora_retiro_fedex)} ·{' '}
@@ -200,20 +240,37 @@ export function Envios() {
           unidad="sample sets" onCambiar={(n) => { setCargando(true); void cargar(n); }} />
       </Card>
 
-      <div style={{ marginTop: 'var(--space-lg)' }}>
-        <SectionHeader title="Seguimiento en la Facility de secuenciación (estudios)" />
-      </div>
-      <div className="grid-3" style={{ marginTop: 'var(--space-md)' }}>
+      <SectionHeader title="Seguimiento de estudios en la Facility de secuenciación" />
+      <dl className="m-0 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {SITUACIONES_FACILITY.map(({ estado, detalle, variante }) => (
-          <Card key={estado}>
-            <span className="sec">{estado}</span>
-            <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 600 }}>
-              {conteosFacility ? conteosFacility[estado] : '—'}
-            </div>
+          <Card key={estado} className="flex flex-col gap-2">
+            <dt className="text-sm text-muted-foreground">{estado}</dt>
+            <dd className="m-0 text-2xl font-semibold tabular-nums">{conteosFacility ? conteosFacility[estado] : '—'}</dd>
             <Tag variant={variante}>{detalle}</Tag>
           </Card>
         ))}
-      </div>
+      </dl>
+
+      <Modal isOpen={retiro !== null} onClose={() => setRetiro(null)} title={`Programar el retiro de ${retiro ? codigoLote(retiro.id) : ''}`}
+        description="FedEx retira el lote el día y la hora indicados, entre las 9 y las 18.">
+        {retiro && (
+          <form onSubmit={programar} className="flex flex-col gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <DatePicker label="Día" required value={retiro.form.fecha} min={hoy()}
+                onChange={(v) => editar('fecha', v)} />
+              <Input label="Hora" required inputMode="numeric" placeholder="10:15" maxLength={5} value={retiro.form.hora}
+                onChange={(e) => editar('hora', e.target.value.replace(/[^\d:]/g, ''))} helperText="Entre las 9:00 y las 18:00."
+                error={retiro.form.hora.trim() && errorHora(retiro.form.fecha, retiro.form.hora) ? errorHora(retiro.form.fecha, retiro.form.hora) ?? undefined : undefined} />
+            </div>
+            <Input label="Lugar de retiro" required maxLength={500} value={retiro.form.lugar} onChange={(e) => editar('lugar', e.target.value)}
+              error={validarTexto(retiro.form.lugar, 'el lugar de retiro', 500) ?? undefined} />
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setRetiro(null)}>Cancelar</Button>
+              <Button variant="primary" type="submit" disabled={!retiro.form.fecha || !retiro.form.lugar.trim() || Boolean(errorHora(retiro.form.fecha, retiro.form.hora))}>Continuar</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

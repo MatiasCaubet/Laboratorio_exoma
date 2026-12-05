@@ -1,4 +1,6 @@
 # AGENTS.md — Backend Django sistema/app/
+**Versión:** 1.20 · **Fecha:** 2026-12-04 · v1.20 agrega el criterio técnico del frontend con shadcn/ui + Tailwind v4, la navegación al inicio por rol y las reglas de usabilidad (Nielsen y Mandel). No cambia reglas de dominio. Se conserva [v1.19](../historial/app_AGENTS_v1.19_2026-12-04.md).
+
 **Versión:** 1.19 · **Fecha:** 2026-12-04 · v1.19 agrega el historial de recorridos del Transportista (P-54) y la regla de no mostrar identificadores internos ni datos de maqueta en la interfaz. Se conserva [v1.18](../historial/app_AGENTS_v1.18_2026-12-03.md).
 
 **Versión:** 1.18 · **Fecha:** 2026-12-03 · v1.18 agrega coordenadas opcionales de Centros, optimización previa a la Orden y mapa Leaflet de solo lectura, sin reoptimizar una Orden persistida ni cerrar P-11/P-26/P-27. Se conserva v1.17.
@@ -56,7 +58,7 @@ La arquitectura, la estructura interna de un módulo, la distribución funcional
 - La API SNOMED es externa, desarrollada por nuestro equipo (decisión D-09). Código completo en tag `archivo-api-snomed`. Contrato e instructivo en `sistema/app/docs/integraciones/snomed/`. No modificar ni tomar como referencia de convenciones.
 - `sistema/Documentación de requerimientos/` — documentación de requerimientos, solo leer.
 - `sistema/historial/` — versiones anteriores, solo referencia.
-- `sistema/frontend/` — React + Vite + TypeScript ya inicializado; modificar solo dentro de la feature correspondiente y siguiendo las skills de UI y contrato.
+- `sistema/frontend/` — React + Vite + TypeScript con shadcn/ui y Tailwind v4; modificar solo dentro de la feature correspondiente y siguiendo las skills de UI (`exoma-ux-ui`) y contrato.
 
 ## Flujo de lectura
 Antes de implementar o revisar código del backend:
@@ -97,7 +99,15 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
 - **D-30 — Instantánea y acceso clínico del Paciente (2026-12-02):** `DiagnosticoPresuntivoGen` conserva los Genes obligatorios de cada Diagnóstico presuntivo. Alta Estudio los precarga sin reconsultar Apigen; solo consulta Apigen para nuevas Patologías y Genes adicionales. Los símbolos se guardan como `Gen.nombre` y R14 se sincroniza en `SeAsocia`. `Paciente.id_medico_alta` permite la primera precarga; después, el acceso clínico exige ser el médico del alta o haber solicitado un Estudio del Paciente, sin resolver el alcance general de P-43. La asociación posterior es aditiva, sin retiro (P-21). No ejecutar migraciones contra PostgreSQL compartido sin aviso. Detalle: `plans/features/estudios/plan-patologias-genes-paciente-estudio.md`.
-- **Frontend:** la tecnología (React + Vite) la fija el padre (§2 y `Estructura_Repositorio_Exoma.md`). Para el backend implica una API JSON bajo `/api/` consumida por una SPA separada. El uso de TypeScript está pendiente de confirmar por el equipo.
+- **Frontend:** la tecnología (React + Vite) la fija el padre (§2 y `Estructura_Repositorio_Exoma.md`). Para el backend implica una API JSON bajo `/api/` consumida por una SPA separada, escrita en TypeScript; la librería de interfaz se describe en «Frontend UI».
+- **Frontend UI: shadcn/ui + Tailwind v4 (2026-12-04, instrucción del usuario):**
+  - Los componentes de shadcn (Radix) se generan con su CLI en `frontend/src/components/ui/shadcn/` (`components.json`) y no se editan a mano, salvo tres ajustes de integración registrados: import de `cn` desde `@/lib/utils` en todos (la CLI generó una ruta inválida), `sonner.tsx` toma el tema de `hooks/usePreferencias` en lugar de `next-themes` y `calendar.tsx` muestra los meses en es-AR. Si se regeneran con la CLI hay que repetirlos. Las páginas usan los primitivos de `frontend/src/components/ui/`, que los envuelven con la misma API de antes.
+  - Tailwind v4 se carga sin preflight (`@tailwindcss/vite`, `styles/shadcn-theme.css`); `tokens.css` queda en la capa `legacy`. Las variables de shadcn se derivan de los tokens de GenomIT (D-29), así que valen los temas claro, oscuro y de contraste alto.
+  - En las páginas no se usan controles nativos (`<select>`, fecha, hora, casillas, `window.confirm`) ni modales armados a mano. Las acciones irreversibles se confirman con `useConfirmar` y el resultado se avisa con un toast.
+  - Inicio por rol en `frontend/src/routes/inicio.ts`: el logo del Header lleva al inicio del rol (decisión del usuario: la pantalla principal actual de cada rol), `/` redirige ahí y las rutas inexistentes muestran una 404.
+  - Las reglas de usabilidad (Nielsen y Mandel) y el checklist están en `.claude/skills/exoma-ux-ui/SKILL.md` §2.7. No hay cambios de backend.
+
+  Detalle en `plans/features/frontend/plan-ui-shadcn-ux.md`.
 - **Integraciones:** cada API externa tiene un cliente HTTP y un stub intercambiables, que se eligen con `INTEGRACION_<API>_MODO`. Las claves solo las usa el backend. Instrucción del usuario del 2026-11-07; el detalle está en `docs/guias/integraciones.md`.
 - **Base de datos:** no se ejecuta `migrate` contra la base PostgreSQL compartida sin aviso del equipo.
 - **Efectos externos en Logística (2026-12-02; precisiones Ministerio y FedEx 2026-12-03):** FedEx y Ministerio se invocan fuera de la transacción local, tras validar los datos. Al persistir se rechequean idempotencia y retiro único. Si el guardado local falla, se registra el identificador externo para revisión; no se presenta el rollback como si el recurso externo no existiera. En FedEx, `fecha_hora_retiro_fedex` se persiste antes de llamar al proveedor como marca técnica de solicitud iniciada: si no hay `id_retiro_fedex` pero sí esa marca, la solicitud queda pendiente de conciliación y no se vuelve a emitir; la UI no vuelve a mostrar el formulario. En Ministerio, el CSV persistido marca una solicitud iniciada: ante falla de registro local con respuesta ya obtenida, se conservan la marca y la respuesta en storage para conciliar sin reenviar; ante timeout, red, 5xx u otra excepción cuyo resultado sea incierto, se conserva la marca y no se reenvía automáticamente. Solo se libera la marca de Ministerio ante una falla que garantice que no hubo emisión (rechazo explícito del proveedor o error de validación local antes de enviar). Los contratos TypeScript de Logística se sincronizan con `logistica/schemas.py`.

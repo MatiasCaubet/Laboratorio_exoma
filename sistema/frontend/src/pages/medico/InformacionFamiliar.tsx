@@ -2,14 +2,17 @@
 // Solo el Médico tratante, con el alcance provisorio de P-43: Pacientes con al menos un Estudio suyo.
 // Al guardar se desactualiza el Familiograma y se pide uno nuevo (D-11, P-20 a).
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { Alert, Button, Card, SectionHeader, Skeleton } from '@/components/ui';
+import { useParams } from 'react-router-dom';
+import { Alert, Button, Card, PageHeader, SectionHeader, Skeleton } from '@/components/ui';
+import { useAvisoCambiosSinGuardar } from '@/hooks/useAvisoCambiosSinGuardar';
+import { avisarExito } from '@/lib/toast';
+import { nombrePaciente } from '@/lib/personas';
 import { EditorInformacionFamiliar } from '@/components/familia/EditorInformacionFamiliar';
 import { familiarAPayload, familiarDesdeApi, type FamiliarEditable } from '@/components/familia/familiares';
 import { VistaFamiliograma } from '@/components/familia/VistaFamiliograma';
 import { ApiError } from '@/services/api';
 import { pacientesService } from '@/services/pacientes';
-import type { GeneracionFamiliograma, InformacionFamiliar as Informacion } from '@/types';
+import type { GeneracionFamiliograma, InformacionFamiliar as Informacion, PacienteResumen } from '@/types';
 
 const firma = (lista: FamiliarEditable[]) => JSON.stringify(lista.map(familiarAPayload));
 
@@ -23,6 +26,7 @@ export function InformacionFamiliar() {
   const [regenerando, setRegenerando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [generacion, setGeneracion] = useState<GeneracionFamiliograma | null>(null);
+  const [paciente, setPaciente] = useState<PacienteResumen | null>(null);
 
   const aplicar = useCallback((datos: Informacion) => {
     setInfo(datos);
@@ -32,6 +36,7 @@ export function InformacionFamiliar() {
 
   useEffect(() => {
     let activo = true;
+    pacientesService.obtener(idPaciente).then((p) => activo && setPaciente(p)).catch(() => undefined);
     pacientesService.informacionFamiliar(idPaciente)
       .then((datos) => activo && aplicar(datos))
       .catch((e) => activo && setError(e instanceof ApiError ? e.detail : 'No se pudo cargar la información familiar.'))
@@ -45,12 +50,16 @@ export function InformacionFamiliar() {
     () => info !== null && firma(familiares) !== firma(info.familiares.map(familiarDesdeApi)),
     [familiares, info],
   );
+  useAvisoCambiosSinGuardar(sinGuardar);
 
   const guardar = async () => {
     setError(null);
     setGuardando(true);
     try {
-      aplicar(await pacientesService.guardarInformacionFamiliar(idPaciente, familiares.map(familiarAPayload)));
+      const datos = await pacientesService.guardarInformacionFamiliar(idPaciente, familiares.map(familiarAPayload));
+      aplicar(datos);
+      avisarExito('Información familiar guardada',
+        datos.generacion?.estado === 'generado' ? 'El familiograma se actualizó.' : undefined);
     } catch (e) {
       setError(e instanceof ApiError ? e.detail : 'No se pudo guardar la información familiar.');
     } finally {
@@ -63,6 +72,7 @@ export function InformacionFamiliar() {
     setRegenerando(true);
     try {
       aplicar(await pacientesService.regenerarFamiliograma(idPaciente));
+      avisarExito('Familiograma generado');
     } catch (e) {
       setError(e instanceof ApiError ? e.detail : 'No se pudo generar el familiograma.');
     } finally {
@@ -74,14 +84,13 @@ export function InformacionFamiliar() {
   const puedeRegenerar = !sinGuardar && (info?.familiares.length ?? 0) > 0 && !familiograma?.actual;
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Información familiar</h1>
-        <p className="page-subtitle">
-          Paciente ID {idPaciente}. La información familiar es el origen del familiograma: al guardarla, el familiograma
-          anterior queda desactualizado y se pide uno nuevo al módulo.
-        </p>
-      </div>
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        title="Información familiar"
+        description={`${nombrePaciente(paciente)}. Al guardar los cambios se genera un familiograma nuevo; el anterior queda como desactualizado.`}
+        breadcrumbs={[{ label: 'Estudios de mis pacientes', to: '/medico/estudios' }, { label: 'Información familiar' }]}
+        volver={{ to: '/medico/estudios', label: 'Volver a Estudios de mis pacientes' }}
+      />
 
       {error && <Alert variant="danger">{error}</Alert>}
 
@@ -123,10 +132,6 @@ export function InformacionFamiliar() {
           </Card>
         </>
       ) : null}
-
-      <Link to="/medico/estudios">
-        <Button variant="secondary" type="button">Volver a Estudios de mis pacientes</Button>
-      </Link>
     </div>
   );
 }

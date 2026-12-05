@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from './Button';
 
 interface PaginadorProps {
@@ -9,19 +10,23 @@ interface PaginadorProps {
   onCambiar: (pagina: number) => void;
 }
 
-/** Controles Anterior/Siguiente para listados paginados del backend (PageNumberPagination). */
+/** Paginación de listados (patrón Pagination de shadcn/ui). Se oculta si todo entra en una página. */
 export function Paginador({ pagina, total, tamanio, cargando = false, unidad, onCambiar }: PaginadorProps) {
   if (total <= tamanio) return null;
   const paginas = Math.max(1, Math.ceil(total / tamanio));
   return (
-    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-sm)', padding: '10px 20px' }}>
-      <Button size="sm" type="button" disabled={pagina <= 1 || cargando} onClick={() => onCambiar(pagina - 1)}>
-        Anterior
-      </Button>
-      <span>Página {pagina} de {paginas} · {total} {unidad}</span>
-      <Button size="sm" type="button" disabled={pagina >= paginas || cargando} onClick={() => onCambiar(pagina + 1)}>
-        Siguiente
-      </Button>
-    </div>
+    <nav aria-label={`Paginación de ${unidad}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+      <span className="text-muted-foreground" aria-live="polite">
+        Página {pagina} de {paginas} · {total} {unidad}
+      </span>
+      <div className="flex gap-2">
+        <Button size="sm" disabled={pagina <= 1 || cargando} onClick={() => onCambiar(pagina - 1)} aria-label="Página anterior">
+          <ChevronLeft aria-hidden="true" /> Anterior
+        </Button>
+        <Button size="sm" disabled={pagina >= paginas || cargando} onClick={() => onCambiar(pagina + 1)} aria-label="Página siguiente">
+          Siguiente <ChevronRight aria-hidden="true" />
+        </Button>
+      </div>
+    </nav>
   );
 }

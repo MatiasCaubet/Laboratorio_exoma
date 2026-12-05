@@ -1,5 +1,6 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { EmptyState } from './Estados';
+import { cn } from '@/lib/utils';
 
 interface Column<T> {
   key: string;
@@ -13,6 +14,8 @@ interface TableProps<T> {
   data: T[];
   keyExtractor: (item: T) => string;
   emptyMessage?: string;
+  /** Acción del estado vacío (p. ej. un botón para crear el primero). */
+  emptyAction?: ReactNode;
   className?: string;
   onRowClick?: (item: T) => void;
   /** Clave de la fila elegida, para marcarla (aria-selected). */
@@ -20,17 +23,19 @@ interface TableProps<T> {
   striped?: boolean;
 }
 
+/** Tabla de shadcn/ui. En pantallas angostas cada fila se apila como tarjeta con la etiqueta de cada dato. */
 export function Table<T>({
   columns,
   data,
   keyExtractor,
-  emptyMessage = 'No hay datos disponibles',
-  className = '',
+  emptyMessage = 'No hay datos para mostrar',
+  emptyAction,
+  className,
   onRowClick,
   selectedKey,
 }: TableProps<T>) {
   if (data.length === 0) {
-    return <EmptyState titulo={emptyMessage} />;
+    return <EmptyState titulo={emptyMessage} accion={emptyAction} />;
   }
 
   // Las filas con acción también se operan con teclado (Enter o espacio).
@@ -43,32 +48,37 @@ export function Table<T>({
   };
 
   return (
-    <div className={`table-container ${className}`.trim()}>
-      <table>
-        <thead>
-          <tr>
+    <div data-slot="table-container" className={cn('tabla-apilable relative w-full overflow-x-auto', className)}>
+      <table data-slot="table" className="w-full caption-bottom text-sm">
+        <thead data-slot="table-header">
+          <tr data-slot="table-row" className="border-b border-border">
             {columns.map((col) => (
-              <th key={col.key} scope="col" className={col.className}>
+              <th key={col.key} scope="col" data-slot="table-head"
+                className={cn('h-10 bg-[var(--color-table-header-bg)] px-3 text-left align-middle font-medium whitespace-nowrap text-muted-foreground', col.className)}>
                 {col.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody data-slot="table-body">
           {data.map((item, index) => {
             const clave = keyExtractor(item);
             const elegida = selectedKey != null && clave === selectedKey;
-            const clases = [onRowClick ? 'fila-accion' : '', elegida ? 'fila-seleccionada' : ''].filter(Boolean).join(' ');
             return (
               <tr
                 key={clave}
-                className={clases || undefined}
+                data-slot="table-row"
+                aria-selected={onRowClick ? elegida : undefined}
+                className={cn('border-b border-[var(--color-divider)] transition-colors last:border-0',
+                  onRowClick && 'cursor-pointer hover:bg-accent/60 focus-visible:bg-accent/60 outline-none',
+                  elegida && 'bg-accent')}
                 onClick={onRowClick ? () => onRowClick(item) : undefined}
                 onKeyDown={onRowClick ? alTeclear(item) : undefined}
                 tabIndex={onRowClick ? 0 : undefined}
               >
                 {columns.map((col) => (
-                  <td key={col.key} className={col.className}>
+                  <td key={col.key} data-slot="table-cell" data-label={col.header}
+                    className={cn('px-3 py-2.5 align-middle tabular-nums', col.className)}>
                     {col.render ? col.render(item, index) : String(item[col.key as keyof T] ?? '')}
                   </td>
                 ))}
