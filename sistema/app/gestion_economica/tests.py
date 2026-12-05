@@ -4,7 +4,8 @@ from django.test import TestCase, Client, override_settings
 from django.urls import resolve
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, transaction, models
+from django.utils import timezone
 from decimal import Decimal
 import os
 import shutil
@@ -2438,6 +2439,143 @@ class SolicitudAutorizarRechazarServicioTests(TestCase):
         """Solicitud inexistente: RecursoNoEncontrado."""
         with self.assertRaises(RecursoNoEncontrado):
             autorizar_solicitud(self.admin, 999999)
+
+    def test_autorizar_desde_en_reclamo_presentado_200(self):
+        """Autorizar desde en_reclamo con demanda_presentada_en no nula: 200."""
+        self.solicitud.estado = SolicitudEstado.EN_RECLAMO
+        self.solicitud.demanda_presentada_en = timezone.now()
+        self.solicitud.save(update_fields=['estado', 'demanda_presentada_en', 'fecha_actualizacion'])
+
+        mock_cliente = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            resultado = autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+
+        self.assertEqual(resultado.estado, SolicitudEstado.AUTORIZADA)
+        self.assertIsNotNone(resultado.demanda_presentada_en)
+        # Conservar archivo y fecha de demanda
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.AUTORIZADA)
+        self.assertIsNotNone(solicitud.demanda_presentada_en)
+
+    def test_rechazar_desde_en_reclamo_presentado_200(self):
+        """Rechazar desde en_reclamo con demanda_presentada_en no nula: 200."""
+        self.solicitud.estado = SolicitudEstado.EN_RECLAMO
+        self.solicitud.demanda_presentada_en = timezone.now()
+        self.solicitud.save(update_fields=['estado', 'demanda_presentada_en', 'fecha_actualizacion'])
+
+        mock_cliente = self._mock_rechazar()
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            resultado = rechazar_solicitud(self.admin, self.solicitud.id_solicitud, 'motivo de rechazo')
+
+        self.assertEqual(resultado.estado, SolicitudEstado.RECHAZADA)
+        self.assertEqual(resultado.motivo_rechazo, 'motivo de rechazo')
+        # Conservar archivo y fecha de demanda
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.RECHAZADA)
+        self.assertIsNotNone(solicitud.demanda_presentada_en)
+
+    def test_autorizar_desde_en_reclamo_sin_presentar_409(self):
+        """Autorizar desde en_reclamo sin demanda_presentada_en: 409."""
+        self.solicitud.estado = SolicitudEstado.EN_RECLAMO
+        self.solicitud.demanda_presentada_en = None
+        self.solicitud.save(update_fields=['estado', 'demanda_presentada_en', 'fecha_actualizacion'])
+
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            with self.assertRaises(ConflictoDeDominio):
+                autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+            self.assertEqual(mock_obtener.call_count, 0)
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertIsNone(self.solicitud.demanda_presentada_en)
+
+    def test_rechazar_desde_en_reclamo_sin_presentar_409(self):
+        """Rechazar desde en_reclamo sin demanda_presentada_en: 409."""
+        self.solicitud.estado = SolicitudEstado.EN_RECLAMO
+        self.solicitud.demanda_presentada_en = None
+        self.solicitud.save(update_fields=['estado', 'demanda_presentada_en', 'fecha_actualizacion'])
+
+        with patch('gestion_economica.services.obtener_cliente') as mock_obtener:
+            with self.assertRaises(ConflictoDeDominio):
+                rechazar_solicitud(self.admin, self.solicitud.id_solicitud, 'motivo')
+            self.assertEqual(mock_obtener.call_count, 0)
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertIsNone(self.solicitud.demanda_presentada_en)
+
+    def test_flujo_completo_pendiente_rechazada_reclamo_presentar_autorizada(self):
+        """Flujo completo: pendiente -> rechazada -> en_reclamo -> presentada -> autorizada."""
+        # 1. Rechazar solicitud pendiente
+        mock_rechazar = self._mock_rechazar()
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_rechazar):
+            rechazar_solicitud(self.admin, self.solicitud.id_solicitud, 'No cubre')
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.RECHAZADA)
+
+        # 2. Cargar reclamo (pasa a en_reclamo con archivo)
+        cargar_reclamo(
+            self.paciente, self.solicitud.id_solicitud,
+            SimpleUploadedFile(
+                "reclamo.pdf", b"%PDF-1.4 contenido de reclamo",
+                content_type='application/pdf'))
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertIsNone(self.solicitud.demanda_presentada_en)
+        self.assertTrue(bool(self.solicitud.archivo_demanda))
+
+        # 3. Presentar reclamo (administrativo presenta)
+        mock_cliente_presentar = MagicMock()
+        mock_cliente_presentar.presentar_demanda_con_pdf.return_value = MagicMock(
+            id_demanda='dem-123', estado='demanda_en_curso', demandas_presentadas=1)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente_presentar):
+            presentar_reclamo(self.admin, self.solicitud.id_solicitud)
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.EN_RECLAMO)
+        self.assertIsNotNone(self.solicitud.demanda_presentada_en)
+
+        # 4. Autorizar desde en_reclamo con demanda presentada
+        mock_autorizar = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_autorizar):
+            resultado = autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+
+        self.assertEqual(resultado.estado, SolicitudEstado.AUTORIZADA)
+        self.assertEqual(resultado.porcentaje_cobertura, Decimal('40'))
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.AUTORIZADA)
+        # Conservar archivo y fecha de demanda
+        self.assertTrue(bool(solicitud.archivo_demanda))
+        self.assertIsNotNone(solicitud.demanda_presentada_en)
+
+        # Habilitación vigente
+        self.assertTrue(habilitacion_vigente(self.estudio))
+
+        # Un solo RegistroFinanciero (solo para la autorización, no para el rechazo)
+        self.assertEqual(
+            RegistroFinanciero.objects.filter(
+                models.Q(pago__id_estudio=self.estudio) |
+                models.Q(autorizacion__id_estudio=self.estudio)
+            ).count(),
+            1)
+
+    def test_roles_paciente_y_medico_403_desde_en_reclamo(self):
+        """Paciente y Médico no pueden autorizar ni rechazar desde en_reclamo: 403."""
+        self.solicitud.estado = SolicitudEstado.EN_RECLAMO
+        self.solicitud.demanda_presentada_en = timezone.now()
+        self.solicitud.save(update_fields=['estado', 'demanda_presentada_en', 'fecha_actualizacion'])
+
+        mock_cliente = self._mock_autorizar(porcentaje=40)
+        mock_cliente.rechazar_solicitud.return_value = MagicMock(
+            motivo='No cubre', estado='rechazada')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            with self.assertRaises(PermisoDenegado):
+                autorizar_solicitud(self.paciente, self.solicitud.id_solicitud)
+            with self.assertRaises(PermisoDenegado):
+                autorizar_solicitud(self.medico, self.solicitud.id_solicitud)
+            with self.assertRaises(PermisoDenegado):
+                rechazar_solicitud(self.paciente, self.solicitud.id_solicitud, 'motivo')
+            with self.assertRaises(PermisoDenegado):
+                rechazar_solicitud(self.medico, self.solicitud.id_solicitud, 'motivo')
+            self.assertEqual(mock_cliente.autorizar_solicitud.call_count, 0)
+            self.assertEqual(mock_cliente.rechazar_solicitud.call_count, 0)
 
 
 class SolicitudAutorizarRechazarEndpointTests(TestCase):

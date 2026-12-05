@@ -1279,12 +1279,22 @@ def autorizar_solicitud(actor, id_solicitud: int) -> Solicitud:
         except Solicitud.DoesNotExist as exc:
             raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
 
-        # Solo desde pendiente (criterio P-59: desistida/autorizada/rechazada
-        # -> 409; la desistida bloquea acciones del Administrativo, P-56).
-        if solicitud.estado != SolicitudEstado.PENDIENTE:
+        # Solo desde pendiente o desde en_reclamo con demanda presentada
+        # (criterio P-59: desistida/autorizada/rechazada -> 409; la desistida
+        # bloquea acciones del Administrativo, P-56).
+        if solicitud.estado == SolicitudEstado.PENDIENTE:
+            pass
+        elif solicitud.estado == SolicitudEstado.EN_RECLAMO:
+            if solicitud.demanda_presentada_en is None:
+                raise ConflictoDeDominio(
+                    "No se puede autorizar: la solicitud está 'en_reclamo' "
+                    "pero la demanda aún no fue presentada."
+                )
+        else:
             raise ConflictoDeDominio(
                 f"No se puede autorizar: la solicitud está '{solicitud.estado}'. "
-                "Solo se puede autorizar desde pendiente."
+                "Solo se puede autorizar desde pendiente o desde en_reclamo "
+                "con demanda presentada."
             )
 
         estudio = solicitud.referencia_externa
@@ -1363,10 +1373,22 @@ def rechazar_solicitud(actor, id_solicitud: int, motivo: str) -> Solicitud:
         except Solicitud.DoesNotExist as exc:
             raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
 
-        if solicitud.estado != SolicitudEstado.PENDIENTE:
+        # Solo desde pendiente o desde en_reclamo con demanda presentada
+        # (criterio P-59: desistida/autorizada/rechazada -> 409; la desistida
+        # bloquea acciones del Administrativo, P-56).
+        if solicitud.estado == SolicitudEstado.PENDIENTE:
+            pass
+        elif solicitud.estado == SolicitudEstado.EN_RECLAMO:
+            if solicitud.demanda_presentada_en is None:
+                raise ConflictoDeDominio(
+                    "No se puede rechazar: la solicitud está 'en_reclamo' "
+                    "pero la demanda aún no fue presentada."
+                )
+        else:
             raise ConflictoDeDominio(
                 f"No se puede rechazar: la solicitud está '{solicitud.estado}'. "
-                "Solo se puede rechazar desde pendiente."
+                "Solo se puede rechazar desde pendiente o desde en_reclamo "
+                "con demanda presentada."
             )
 
         estudio = solicitud.referencia_externa
