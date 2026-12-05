@@ -20,6 +20,13 @@ def orden_del_dia(request, fecha: date | None = Query(None)):
     return services.orden_del_dia(actor=request.auth, fecha=fecha or timezone.localdate())
 
 
+@router.get("/historial", response=list[schemas.RecorridoHistorialOut])
+@paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)
+def historial_recorridos(request):
+    # CT (P-54): Órdenes del día anteriores del Transportista, solo lectura
+    return services.historial_recorridos(actor=request.auth)
+
+
 @router.post("/recogidas", response={201: list[schemas.MuestraTransporteOut]})
 def registrar_recogida(request, payload: schemas.RecogidaIn):
     # V10, ESC-19, D-18 (origen)

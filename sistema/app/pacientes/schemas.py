@@ -56,8 +56,8 @@ class AltaPacienteIn(Schema):
     devuelve un arreglo que `api.ts` reduce a «Datos inválidos.».
     `sintomas` es opcional en el schema porque V01 y la exención P-01 son reglas del servicio, no estructura JSON.
     `patologias` admite los IDs mostrados por la vista previa, pero D-31 autoincluye todas las coincidencias V01 ∩
-    CDSS ∩ D-01 recalculadas por el servidor; el cliente nunca es el origen del Diagnóstico presuntivo. No se
-    fijan en el schema reglas que dependen de P-01 ni del tutor P-29.
+    CDSS ∩ D-01 recalculadas por el servidor; el cliente nunca es el origen del Diagnóstico presuntivo. No se fijan
+    en el schema reglas que dependen de P-01 ni del tutor P-29.
     """
     dni: str | None = None
     nombre: str | None = None
@@ -74,8 +74,8 @@ class AltaPacienteIn(Schema):
 class GeneracionFamiliogramaOut(Schema):
     """Resultado de pedir el Familiograma al módulo (ESC-04/66). `estado`: generado, no_generado o sin_informacion.
 
-    `imagen_base64` (SVG) solo viene en el alta, porque el Médico que da de alta a un Paciente sin Estudio todavía no
-    puede consultarlo por los demás endpoints (P-43). La SPA lo muestra siempre con <img>.
+    `imagen_base64` (SVG) viene en el alta. Desde D-32, el Médico también puede consultar Familia/Familiograma de
+    Pacientes que dio de alta o con Estudios propios, incluidos propios sin Estudio. La SPA lo muestra con <img>.
     """
     estado: str
     mensaje: str | None = None

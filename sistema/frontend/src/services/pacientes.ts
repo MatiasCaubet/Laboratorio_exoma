@@ -5,6 +5,7 @@ import type {
   AltaPacienteResultado,
   FamiliarPayload,
   InformacionFamiliar,
+  PacienteResumen,
   ParentescosOut,
   PatologiasSugeridasResultado,
   PreconfiguracionEstudio,
@@ -21,12 +22,19 @@ export const pacientesService = {
    */
   alta: (payload: AltaPacientePayload) => api.post<AltaPacienteResultado>(`${BASE}/`, payload),
 
+  /** D-32: búsqueda por DNI, nombre o apellido, limitada por backend a Pacientes del Médico. */
+  buscar: (consulta: string) =>
+    api.get<PacienteResumen[]>(`${BASE}/?${new URLSearchParams({ buscar: consulta }).toString()}`),
+
   /**
    * Vista previa de la Patología sospechada (D-10, D-23, P-19 provisorio). No escribe nada: el alta vuelve a
    * consultar al CDSS. 422 sin síntomas; 503/502 si el CDSS no responde o rechaza el pedido.
    */
   sugerirPatologias: (sintomas: SintomaAltaPayload[]) =>
     api.post<PatologiasSugeridasResultado>(`${BASE}/patologias-sugeridas/`, { sintomas }),
+
+  /** Identificación del Paciente (DNI, nombre y apellido), con el mismo alcance D-32 que `buscar`. */
+  obtener: (idPaciente: number) => api.get<PacienteResumen>(`${BASE}/${idPaciente}`),
 
   /** D-30: instantánea registrada en el alta del Paciente para precargar el Estudio. */
   preconfiguracionEstudio: (idPaciente: number) =>

@@ -16,9 +16,12 @@ EtapaLote = Literal["pendiente_autorizacion", "autorizados", "autorizado", "sell
 
 # ---------------------------------------------------------------- Transportista
 class ParadaOut(Schema):
+    id_recorre: int
     posicion: int
     id_centro: int
     centro: str
+    lat: float | None = None
+    lon: float | None = None
     muestras_para_retirar: list[int]
     recogidas: int
 
@@ -28,6 +31,30 @@ class OrdenDelDiaOut(Schema):
     fecha: date
     paradas: list[ParadaOut]
     en_transporte: int
+    # null = no se aplicó optimización previa; bool = marca de la integración utilizada.
+    optimizacion_simulada: bool | None = None
+
+
+class ParadaHistorialOut(Schema):
+    posicion: int
+    centro: str
+
+    @staticmethod
+    def resolve_centro(obj):
+        return obj.id_centro_de_extraccion.ubicacion
+
+
+class RecorridoHistorialOut(Schema):
+    """CT (P-54): Orden del día anterior. Las Muestras se atribuyen por fecha de recogida, no por la Orden."""
+    id_orden: int
+    fecha: date
+    paradas: list[ParadaHistorialOut]
+    muestras_recogidas: int
+    muestras_con_llegada: int
+
+    @staticmethod
+    def resolve_paradas(obj):
+        return list(obj.recorre_set.all())
 
 
 class RecogidaIn(Schema):

@@ -1,5 +1,6 @@
 """Consultas reutilizables del módulo logística (fase 10). Sin mutaciones."""
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, IntegerField, OuterRef, Prefetch, Q, Subquery, Value
+from django.db.models.functions import Coalesce
 
 from extracciones.models import Muestra
 
@@ -17,6 +18,25 @@ def orden_del_dia(actor, fecha):
             .prefetch_related(Prefetch("recorre_set", queryset=Recorre.objects.select_related(
                 "id_centro_de_extraccion").order_by("posicion")))
             .first())
+
+
+def historial_ordenes(actor, antes_de):
+    """CT (P-54): Órdenes del día anteriores a `antes_de` del Transportista, de la más reciente a la más antigua.
+
+    Las Muestras se cuentan por correlación de fecha (Muestra no tiene FK a la Orden): recogidas por ese
+    Transportista ese día, y de ellas cuántas tienen la llegada al Laboratorio central registrada."""
+    del_dia = Muestra.objects.filter(id_transportista=actor, fecha_recogida__date=OuterRef("fecha"))
+
+    def contar(qs):
+        return Coalesce(Subquery(qs.order_by().values("id_transportista").annotate(n=Count("pk")).values("n")[:1],
+                                 output_field=IntegerField()), Value(0))
+
+    return (OrdenDelDia.objects.filter(id_usuario=actor, fecha__lt=antes_de)
+            .annotate(muestras_recogidas=contar(del_dia),
+                      muestras_con_llegada=contar(del_dia.filter(fecha_llegada_central__isnull=False)))
+            .prefetch_related(Prefetch("recorre_set", queryset=Recorre.objects.select_related(
+                "id_centro_de_extraccion").order_by("posicion")))
+            .order_by("-fecha", "-id_orden"))
 
 
 def muestras_para_retirar(id_centro):

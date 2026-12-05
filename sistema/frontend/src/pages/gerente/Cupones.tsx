@@ -1,15 +1,14 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Card, SectionHeader, Button, Input, Table, Select } from '@/components/ui';
+// Cupones del Gerente médico (D-19): crear un lote y asignar unidades a un médico. Validación con mensajes claros (falta
+// el médico, más unidades por médico que las creadas), confirmación antes de crear y asignar, diálogo accesible y
+// avisos de resultado (Nielsen N1, N5, N9).
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Alert, Button, Card, Combobox, Input, Modal, PageHeader, SectionHeader, Skeleton, Table, useConfirmar } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { useAuth } from '@/hooks/useAuth';
-import { ApiError } from '@/services/api';
+import { api } from '@/services/api';
+import { avisarExito } from '@/lib/toast';
 import type { Cupon } from '@/types';
 import { DetalleCupon, EstadoCupon, VigenciaCupon } from '@/components/cupones/DetalleCupon';
-
-interface Medico {
-  value: string;
-  label: string;
-}
 
 interface UsuarioMedico {
   id_usuario: number;
@@ -17,273 +16,170 @@ interface UsuarioMedico {
   login?: string;
 }
 
+interface FormCrear { cantidad: string; porcentaje: string; medico: string; porMedico: string }
+const FORM_INICIAL: FormCrear = { cantidad: '1', porcentaje: '10', medico: '', porMedico: '1' };
+
 export function Cupones() {
   const { user } = useAuth();
-  const {
-    crearCuponesGerencia,
-    listarCuponesGerente,
-    asignarCuponAMedico,
-    error: hookError,
-    errorDetalleProveedor: hookErrorDetalleProveedor,
-  } = useGestionEconomica();
+  const { crearCuponesGerencia, listarCuponesGerente, asignarCuponAMedico, error, errorDetalleProveedor } = useGestionEconomica();
+  const confirmar = useConfirmar();
 
-  const [cupones, setCupones] = useState<Cupon[]>([]);
-  const [medicos, setMedicos] = useState<Medico[]>([]);
-  const [errorCupones, setErrorCupones] = useState<string | null>(null);
+  const [cupones, setCupones] = useState<Cupon[] | null>(null);
+  const [medicos, setMedicos] = useState<Array<{ value: string; label: string }>>([]);
   const [errorMedicos, setErrorMedicos] = useState<string | null>(null);
-  const [showReasignarModal, setShowReasignarModal] = useState(false);
-  const [selectedCupon, setSelectedCupon] = useState<Cupon | null>(null);
+  const [form, setForm] = useState<FormCrear>(FORM_INICIAL);
+  const [errores, setErrores] = useState<Partial<Record<keyof FormCrear, string>>>({});
+  const [creando, setCreando] = useState(false);
+  const [asignando, setAsignando] = useState<Cupon | null>(null);
+  const [medicoAsignar, setMedicoAsignar] = useState('');
+  const [enviando, setEnviando] = useState(false);
   const [detalle, setDetalle] = useState<Cupon | null>(null);
-  const [creandoLote, setCreandoLote] = useState(false);
-
-  const [crearForm, setCrearForm] = useState({
-    cantidad: 1,
-    porcentaje_descuento: 10,
-    medico_id: '',
-    cantidad_por_medico: 1,
-  });
-
-  const [reasignarForm, setReasignarForm] = useState({
-    medico_id: '',
-  });
 
   const cargarCupones = useCallback(async () => {
-    setErrorCupones(null);
-    try {
-      const result = await listarCuponesGerente(1, 50);
-      if (result) setCupones(result.items);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Error cargando cupones';
-      setErrorCupones(msg);
-    }
+    const r = await listarCuponesGerente(1, 50);
+    setCupones(r ? r.items : []);
   }, [listarCuponesGerente]);
 
-  const cargarMedicos = useCallback(async () => {
-    setErrorMedicos(null);
-    try {
-      const res = await fetch('/api/usuarios/medicos', { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        const medicosData = Array.isArray(data) ? data : data.items || [];
-        setMedicos(
-          (medicosData as UsuarioMedico[]).map((m) => ({
-            value: String(m.id_usuario),
-            label: m.nombre_completo || m.login || `Usuario ${m.id_usuario}`,
-          }))
-        );
-      } else {
-        setErrorMedicos(`No se pudieron cargar los médicos (${res.status})`);
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Error cargando médicos';
-      setErrorMedicos(msg);
-    }
-  }, []);
-
   useEffect(() => {
-    const cargarTodo = async () => {
-      await cargarCupones();
-      await cargarMedicos();
-    };
-    cargarTodo();
-  }, [cargarCupones, cargarMedicos]);
+    listarCuponesGerente(1, 50).then((r) => setCupones(r ? r.items : []));
+    api.get<UsuarioMedico[] | { items: UsuarioMedico[] }>('/usuarios/medicos')
+      .then((data) => {
+        const lista = Array.isArray(data) ? data : data.items ?? [];
+        setMedicos(lista.map((m) => ({ value: String(m.id_usuario), label: m.nombre_completo || m.login || 'Médico sin nombre' })));
+      })
+      .catch(() => setErrorMedicos('No se pudo cargar la lista de médicos. Recargá la página para intentar de nuevo.'));
+  }, [listarCuponesGerente]);
 
-  const handleCrearSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!crearForm.medico_id || !crearForm.cantidad_por_medico) return;
+  const nombreMedico = (id: string) => medicos.find((m) => m.value === id)?.label ?? 'el médico elegido';
+  const editar = (campo: keyof FormCrear, valor: string) => {
+    setForm((f) => ({ ...f, [campo]: valor }));
+    setErrores((e) => ({ ...e, [campo]: undefined }));
+  };
 
-    setCreandoLote(true);
+  const validar = () => {
+    const e: Partial<Record<keyof FormCrear, string>> = {};
+    const cantidad = Number(form.cantidad);
+    const porcentaje = Number(form.porcentaje);
+    const porMedico = Number(form.porMedico);
+    if (!Number.isInteger(cantidad) || cantidad < 1) e.cantidad = 'Ingresá cuántos cupones crear (1 o más).';
+    if (!Number.isInteger(porcentaje) || porcentaje < 1 || porcentaje > 100) e.porcentaje = 'El descuento va de 1 a 100 %.';
+    if (!form.medico) e.medico = 'Elegí a qué médico asignarlos.';
+    if (!Number.isInteger(porMedico) || porMedico < 1) e.porMedico = 'Asigná al menos 1 cupón.';
+    else if (porMedico > cantidad) e.porMedico = `No puede superar la cantidad creada (${form.cantidad}).`;
+    setErrores(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const crear = async (ev: FormEvent) => {
+    ev.preventDefault();
+    if (!validar()) return;
+    const cantidad = Number(form.cantidad);
+    const porMedico = Number(form.porMedico);
+    const ok = await confirmar({
+      titulo: `¿Crear ${cantidad} cupón${cantidad === 1 ? '' : 'es'} del ${form.porcentaje} %?`,
+      descripcion: `${porMedico} se asigna${porMedico === 1 ? '' : 'n'} a ${nombreMedico(form.medico)}. Cada cupón se usa una sola vez; la vigencia se informa en el listado.`,
+      confirmar: 'Crear cupones',
+    });
+    if (!ok) return;
+    setCreando(true);
     try {
-      const result = await crearCuponesGerencia({
-        gerente_id: String(user?.id_usuario),
-        cantidad: crearForm.cantidad,
-        porcentaje_descuento: crearForm.porcentaje_descuento,
-      });
-
-      // Capturar error antes de que cargarCupones() lo limpie (handleRequest hace setError(null) al inicio)
-      const errorDesdeCrear = hookErrorDetalleProveedor || hookError;
-      if (errorDesdeCrear) {
-        setErrorCupones(errorDesdeCrear);
-        setCreandoLote(false);
-        return;
+      const lote = await crearCuponesGerencia({ gerente_id: String(user?.id_usuario), cantidad, porcentaje_descuento: Number(form.porcentaje) });
+      if (!lote) return;
+      let asignados = 0;
+      for (const cupon of lote.cupones.slice(0, porMedico)) {
+        const r = await asignarCuponAMedico(cupon.codigo, { gerente_id: String(user?.id_usuario), medico_id: form.medico });
+        if (!r) break;
+        asignados += 1;
       }
-
-      if (result && result.cupones.length > 0) {
-        if (crearForm.medico_id && crearForm.cantidad_por_medico > 0) {
-          const cuponesAsignar = result.cupones.slice(0, crearForm.cantidad_por_medico);
-          for (const cupon of cuponesAsignar) {
-            await asignarCuponAMedico(cupon.codigo, {
-              gerente_id: String(user?.id_usuario),
-              medico_id: crearForm.medico_id,
-            });
-            const errorDesdeAsignar = hookErrorDetalleProveedor || hookError;
-            if (errorDesdeAsignar) {
-              setErrorCupones(errorDesdeAsignar);
-              setCreandoLote(false);
-              return;
-            }
-          }
-        }
-      }
-      setCrearForm({ cantidad: 1, porcentaje_descuento: 10, medico_id: '', cantidad_por_medico: 1 });
+      avisarExito(`${lote.cupones.length} cupones creados`, `${asignados} asignado${asignados === 1 ? '' : 's'} a ${nombreMedico(form.medico)}.`);
+      setForm(FORM_INICIAL);
       await cargarCupones();
-    } catch (err) {
-      const msg = err instanceof ApiError ? (err.detalleProveedor || err.detail || err.message) : (err instanceof Error ? err.message : 'Error creando cupones');
-      setErrorCupones(msg);
     } finally {
-      setCreandoLote(false);
+      setCreando(false);
     }
   };
 
-  const handleReasignarClick = (cupon: Cupon) => {
-    setSelectedCupon(cupon);
-    setReasignarForm({ medico_id: '' });
-    setShowReasignarModal(true);
-  };
-
-  const handleReasignarSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedCupon || !reasignarForm.medico_id) return;
-
+  const asignar = async (ev: FormEvent) => {
+    ev.preventDefault();
+    if (!asignando || !medicoAsignar) return;
+    setEnviando(true);
     try {
-      await asignarCuponAMedico(selectedCupon.codigo, {
-        gerente_id: String(user?.id_usuario),
-        medico_id: reasignarForm.medico_id,
-      });
-      const errorDesdeReasignar = hookErrorDetalleProveedor || hookError;
-      if (errorDesdeReasignar) {
-        setErrorCupones(errorDesdeReasignar);
-        return;
+      const r = await asignarCuponAMedico(asignando.codigo, { gerente_id: String(user?.id_usuario), medico_id: medicoAsignar });
+      if (r) {
+        avisarExito(`Cupón ${asignando.codigo} asignado`, nombreMedico(medicoAsignar));
+        setAsignando(null);
+        await cargarCupones();
       }
-      setShowReasignarModal(false);
-      setReasignarForm({ medico_id: '' });
-      await cargarCupones();
-    } catch (err) {
-      const msg = err instanceof ApiError ? (err.detalleProveedor || err.detail || err.message) : (err instanceof Error ? err.message : 'Error reasignando cupón');
-      setErrorCupones(msg);
+    } finally {
+      setEnviando(false);
     }
   };
 
-  const alerta = (mensaje: string) => (
-    <div style={{
-      padding: '8px 12px',
-      marginBottom: '12px',
-      borderRadius: '6px',
-      background: '#fdecea',
-      border: '1px solid #e57373',
-      color: '#c62828',
-      fontSize: 'var(--text-sm)',
-      display: 'flex',
-      alignItems: 'center',
-      gap: '8px',
-    }}>
-      <span style={{ fontWeight: 600 }}>Atención:</span> {mensaje}
-    </div>
-  );
+  const mensajeError = errorDetalleProveedor || error;
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Cupones</h1>
-        <p className="page-subtitle">Creá cupones de descuento y asignalos a los médicos, que los entregan a sus pacientes.</p>
-      </div>
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Cupones" description="Creá cupones de descuento y asignalos a los médicos, que los entregan a sus pacientes." />
 
-      {hookError && alerta(hookError)}
-      {errorCupones && alerta(errorCupones)}
-      {errorMedicos && alerta(errorMedicos)}
+      {mensajeError && <Alert variant="danger">{mensajeError}</Alert>}
+      {errorMedicos && <Alert variant="warn">{errorMedicos}</Alert>}
 
       <Card>
-        <SectionHeader title="Crear cupones" />
-        <form onSubmit={handleCrearSubmit}>
-          <div className="grid-3" style={{ marginBottom: '12px' }}>
-            <Input label="Cantidad de unidades" type="number" value={crearForm.cantidad} onChange={e => setCrearForm({ ...crearForm, cantidad: parseInt(e.target.value) || 1 })} min={1} />
-            <Input label="Descuento porcentual" type="number" value={crearForm.porcentaje_descuento} onChange={e => setCrearForm({ ...crearForm, porcentaje_descuento: parseInt(e.target.value) || 10 })} min={1} max={100} />
+        <SectionHeader title="Crear cupones" subtitle="Cada cupón se puede usar una sola vez, al pagar un estudio; la vigencia figura en el listado." />
+        <form onSubmit={crear} className="flex flex-col gap-4" noValidate>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Input label="Cantidad de cupones" type="number" min={1} required value={form.cantidad}
+              onChange={(e) => editar('cantidad', e.target.value)} error={errores.cantidad} />
+            <Input label="Descuento (%)" type="number" min={1} max={100} required value={form.porcentaje}
+              onChange={(e) => editar('porcentaje', e.target.value)} error={errores.porcentaje} />
+            <Combobox label="Médico" required options={medicos} value={form.medico} onChange={(v) => editar('medico', v)}
+              placeholder="Buscá al médico" vacio="No encontramos ese médico." error={errores.medico} disabled={Boolean(errorMedicos)} />
+            <Input label="Cupones para ese médico" type="number" min={1} required value={form.porMedico}
+              onChange={(e) => editar('porMedico', e.target.value)} error={errores.porMedico} />
           </div>
-          <div className="grid-3" style={{ marginBottom: '12px' }}>
-            <Select
-              label="Asignar a medico"
-              value={crearForm.medico_id}
-              onChange={e => setCrearForm({ ...crearForm, medico_id: e.target.value })}
-              options={medicos.map(m => ({ value: m.value, label: m.label }))}
-              placeholder="Seleccionar medico"
-              disabled={!!errorMedicos}
-            />
-            {errorMedicos && <span style={{ fontSize: 'var(--text-sm)', color: '#c62828' }}>No se cargaron médicos</span>}
-            <Input label="Cantidad por medico" type="number" value={crearForm.cantidad_por_medico} onChange={e => setCrearForm({ ...crearForm, cantidad_por_medico: parseInt(e.target.value) || 0 })} min={1} />
-          </div>
-          <p className="text-muted text-sm" style={{ marginBottom: '12px' }}>
-            Cada cupón vence a los 30 días y se puede usar una sola vez, al pagar un estudio.
-          </p>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-            <Button variant="primary" type="submit" disabled={creandoLote}>
-              {creandoLote ? 'Creando...' : 'Crear cupones'}
-            </Button>
+          <div className="flex justify-end">
+            <Button variant="primary" type="submit" isLoading={creando}>Crear cupones</Button>
           </div>
         </form>
       </Card>
 
-      <Card>
-        <SectionHeader title="Cupones creados" />
-        {errorCupones && <p style={{ fontSize: 'var(--text-sm)', color: '#c62828', marginBottom: '8px' }}>{errorCupones}</p>}
-        <Table
-          columns={[
-            { key: 'codigo', header: 'Cupón' },
-            { key: 'porcentaje', header: 'Descuento', render: (item) => `${item.porcentaje_descuento}%` },
-            { key: 'medico', header: 'Médico asignado', render: (item: Cupon) => item.medico_nombre || (item.id_medico ? `Médico ${item.id_medico}` : '—') },
-            { key: 'paciente', header: 'Paciente', render: (item: Cupon) => (item.id_paciente ? 'Asignado' : '—') },
-            {
-              key: 'estado',
-              header: 'Estado',
-              render: (item: Cupon) => <EstadoCupon estado={item.estado} />,
-            },
-            {
-              key: 'vigencia',
-              header: 'Vigencia',
-              render: (item: Cupon) => <VigenciaCupon cupon={item} />,
-            },
-            {
-              key: 'actions',
-              header: 'Acciones',
-              render: (item: Cupon) =>
-                item.estado === 'disponible' ? (
-                  <Button size="sm" variant="secondary" onClick={() => handleReasignarClick(item)}>Asignar a médico</Button>
-                ) : (
-                  <Button size="sm" variant="secondary" onClick={() => setDetalle(item)}>Ver detalle</Button>
-                ),
-            },
-          ]}
-          data={cupones}
-          keyExtractor={(item) => String(item.id_cupon)}
-          emptyMessage="No hay cupones creados"
-        />
+      <Card className="p-0">
+        <div className="px-4 pt-4"><SectionHeader title="Cupones creados" /></div>
+        {cupones === null ? <div className="p-4"><Skeleton etiqueta="Cargando cupones" /></div> : (
+          <Table<Cupon>
+            columns={[
+              { key: 'codigo', header: 'Cupón', render: (c) => <span className="font-mono">{c.codigo}</span> },
+              { key: 'porcentaje', header: 'Descuento', render: (c) => `${c.porcentaje_descuento}%` },
+              { key: 'medico', header: 'Médico asignado', render: (c) => c.medico_nombre || (c.id_medico ? 'Médico asignado' : '—') },
+              { key: 'paciente', header: 'Paciente', render: (c) => (c.id_paciente ? c.paciente_nombre || 'Asignado' : '—') },
+              { key: 'estado', header: 'Estado', render: (c) => <EstadoCupon estado={c.estado} /> },
+              { key: 'vigencia', header: 'Vigencia', render: (c) => <VigenciaCupon cupon={c} /> },
+              {
+                key: 'acciones', header: 'Acciones', render: (c) => c.estado === 'disponible'
+                  ? <Button size="sm" onClick={() => { setAsignando(c); setMedicoAsignar(''); }}>Asignar a médico</Button>
+                  : <Button size="sm" variant="ghost" onClick={() => setDetalle(c)}>Ver detalle</Button>,
+              },
+            ]}
+            data={cupones}
+            keyExtractor={(c) => String(c.id_cupon || c.codigo)}
+            emptyMessage="Todavía no creaste cupones"
+          />
+        )}
       </Card>
 
       <DetalleCupon cupon={detalle} onClose={() => setDetalle(null)} />
 
-      {showReasignarModal && selectedCupon && (
-        <div className="modal-overlay" onClick={() => setShowReasignarModal(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <h3>Asignar cupón {selectedCupon.codigo} a médico</h3>
-            <form onSubmit={handleReasignarSubmit}>
-              <div className="grid-2" style={{ marginBottom: '12px' }}>
-                <Select
-                  label="Nuevo medico"
-                  value={reasignarForm.medico_id}
-                  onChange={e => setReasignarForm({ ...reasignarForm, medico_id: e.target.value })}
-                  options={medicos.map(m => ({ value: m.value, label: m.label }))}
-                  placeholder="Seleccionar medico"
-                  disabled={!!errorMedicos}
-                />
-                {errorMedicos && <span style={{ fontSize: 'var(--text-sm)', color: '#c62828' }}>No se cargaron médicos</span>}
-              </div>
-              <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-                <Button variant="primary" type="submit">Asignar</Button>
-                <Button variant="secondary" type="button" onClick={() => setShowReasignarModal(false)}>Cancelar</Button>
-              </div>
-            </form>
+      <Modal isOpen={asignando !== null} onClose={() => setAsignando(null)} title={`Asignar el cupón ${asignando?.codigo ?? ''}`}
+        description="El médico lo va a poder entregar a uno de sus pacientes.">
+        <form onSubmit={asignar} className="flex flex-col gap-4">
+          <Combobox label="Médico" required options={medicos} value={medicoAsignar} onChange={setMedicoAsignar}
+            placeholder="Buscá al médico" vacio="No encontramos ese médico." disabled={Boolean(errorMedicos)} />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" type="button" onClick={() => setAsignando(null)}>Cancelar</Button>
+            <Button variant="primary" type="submit" isLoading={enviando} disabled={!medicoAsignar}>Asignar</Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
     </div>
   );
 }

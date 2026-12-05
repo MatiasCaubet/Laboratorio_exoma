@@ -73,9 +73,9 @@ Ninguna de las dos resuelve el P-xx correspondiente. Se registran en DECISIONES 
 
 **Acceso y límites**
 12. **Acceso (provisorio, P-43):**
-    - Solo el Médico tratante, con el alcance de `pacientes_visibles`: Pacientes con al menos un Estudio suyo.
+    - Solo el Médico tratante, con el alcance D-32 de `pacientes_visibles`: `id_medico_alta=actor` o Pacientes con al menos un Estudio solicitado, incluidos propios sin Estudio.
     - El alta genera el Familiograma inicial dentro del mismo pedido y devuelve la imagen en la respuesta.
-    - Límite conocido del alcance de esta feature: el Médico que dio de alta a un Paciente sin Estudio no puede editar ni reintentar hasta crear un Estudio (P-43). **Actualización D-30 (2026-12-02):** ahora existe `id_medico_alta`, pero solo autoriza la preconfiguración clínica del nuevo flujo; no cambia este alcance del Familiograma ni el padrón general.
+    - Límite conocido original de esta feature: el Médico que dio de alta a un Paciente sin Estudio no podía editar ni reintentar hasta crear un Estudio (P-43). **Actualización D-32 (2026-12-05):** el alcance vigente incluye `id_medico_alta=actor` además de Estudios solicitados, por lo que propios sin Estudio sí pueden usar estos endpoints; Pacientes ajenos siguen excluidos y P-43 continúa abierto para el alcance general.
     - Ni el Paciente, ni el Bioinformático, ni el Administrativo ven el Familiograma: ninguna fuente lo respalda.
 13. **Paciente existente en el alta:** se ignora la Información familiar enviada, igual que el resto de los datos (feature 1).
 14. **Topes:**

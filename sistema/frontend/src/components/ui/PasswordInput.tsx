@@ -1,6 +1,9 @@
 import type { InputHTMLAttributes } from 'react';
 import { forwardRef, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { Field } from './Field';
+import { CLASE_CAMPO } from './Input';
+import { cn } from '@/lib/utils';
 
 interface PasswordInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   label?: string;
@@ -9,19 +12,21 @@ interface PasswordInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>,
   showToggle?: boolean; // por defecto true
 }
 
+/** Campo de contraseña con botón para mostrarla u ocultarla (skill exoma-ux-ui §2.1). */
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
-  ({ label, error, helperText, showToggle = true, className = '', id, required, ...props }, ref) => {
+  ({ label, error, helperText, showToggle = true, className, id, required, ...props }, ref) => {
     const [visible, setVisible] = useState(false);
 
     return (
       <Field label={label} hint={helperText} error={error} required={required} id={id}>
         {({ id: controlId, describedBy, invalid }) => (
-          <div className="password-campo">
+          <div className="relative">
             <input
               ref={ref}
               id={controlId}
               type={visible ? 'text' : 'password'}
-              className={`in ${className}`.trim()}
+              data-slot="input"
+              className={cn(CLASE_CAMPO, 'h-10 py-1', showToggle && 'pr-11', className)}
               required={required}
               aria-invalid={invalid || undefined}
               aria-describedby={describedBy}
@@ -30,24 +35,13 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
             {showToggle && (
               <button
                 type="button"
-                className="password-ojo"
+                data-slot="button"
+                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/30 outline-none"
                 onClick={() => setVisible((v) => !v)}
                 aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-pressed={visible}
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"
-                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  {visible ? (
-                    <>
-                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                      <line x1="1" y1="1" x2="23" y2="23" />
-                    </>
-                  ) : (
-                    <>
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </>
-                  )}
-                </svg>
+                {visible ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
               </button>
             )}
           </div>

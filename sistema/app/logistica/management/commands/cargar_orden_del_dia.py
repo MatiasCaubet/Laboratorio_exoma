@@ -6,6 +6,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from extracciones.models import CentroDeExtraccion
+from integraciones.recorridos.protocolo import Coordenada
+from logistica import services
 from logistica.models import OrdenDelDia, Recorre
 from usuarios.models import Usuario
 from usuarios.roles import TRANSPORTISTA
@@ -21,8 +23,12 @@ class Command(BaseCommand):
         parser.add_argument("--centros", required=True, help="Ids de Centros separados por coma, en orden.")
         parser.add_argument("--feriado", required=True, choices=["si", "no"],
                             help="Declaración explícita: no hay fuente de feriados configurada (ESC-19, O34).")
+        parser.add_argument("--optimizar", action="store_true",
+                            help="CT P-11/P-26: optimiza antes de crear; exige coordenadas de origen y destino.")
+        for extremo in ("origen", "destino"):
+            parser.add_argument(f"--{extremo}-lat", type=float, help=f"Latitud de {extremo} para --optimizar.")
+            parser.add_argument(f"--{extremo}-lon", type=float, help=f"Longitud de {extremo} para --optimizar.")
 
-    @transaction.atomic
     def handle(self, *args, **opciones):
         try:
             transportista = Usuario.objects.get(login=opciones["transportista"], id_rol__nombre=TRANSPORTISTA)
@@ -33,6 +39,11 @@ class Command(BaseCommand):
             raise CommandError("La Orden del día se emite de lunes a viernes (ESC-19).")
         if opciones["feriado"] == "si":
             raise CommandError("La Orden del día no se emite en feriados (ESC-19).")
+        extremos = [opciones[f"{extremo}_{eje}"] for extremo in ("origen", "destino") for eje in ("lat", "lon")]
+        if not opciones["optimizar"] and any(valor is not None for valor in extremos):
+            raise CommandError("Las coordenadas de origen/destino solo se usan con --optimizar.")
+        if opciones["optimizar"] and any(valor is None for valor in extremos):
+            raise CommandError("--optimizar exige --origen-lat/--origen-lon y --destino-lat/--destino-lon.")
         try:
             ids = [int(x) for x in opciones["centros"].split(",") if x.strip()]
         except ValueError as exc:
@@ -45,7 +56,24 @@ class Command(BaseCommand):
             raise CommandError("Todos los Centros deben ser de la provincia del Transportista (S07).")
         if OrdenDelDia.objects.filter(id_usuario=transportista, fecha=fecha).exists():
             raise CommandError("Ya existe una Orden del día para esa fecha: queda fija (ESC-19).")
-        orden = OrdenDelDia.objects.create(id_usuario=transportista, fecha=fecha)
-        Recorre.objects.bulk_create([Recorre(id_orden_del_dia=orden, id_centro_de_extraccion=centros[i], posicion=p)
-                                     for p, i in enumerate(ids, start=1)])
-        self.stdout.write(f"Orden del día {orden.pk} cargada (simulación) con {len(ids)} paradas.")
+        optimizacion_simulada = None
+        if opciones["optimizar"]:
+            # CT P-11/P-26: la llamada externa queda fuera de la transacción y antes de persistir la Orden.
+            ids, optimizacion_simulada = services.optimizar_paradas_para_orden(
+                centros=[centros[pk] for pk in ids],
+                origen=Coordenada(opciones["origen_lat"], opciones["origen_lon"]),
+                destino=Coordenada(opciones["destino_lat"], opciones["destino_lon"]),
+            )
+        with transaction.atomic():
+            if OrdenDelDia.objects.filter(id_usuario=transportista, fecha=fecha).exists():
+                raise CommandError("Ya existe una Orden del día para esa fecha: queda fija (ESC-19).")
+            orden = OrdenDelDia.objects.create(
+                id_usuario=transportista, fecha=fecha, optimizacion_simulada=optimizacion_simulada)
+            Recorre.objects.bulk_create([
+                Recorre(id_orden_del_dia=orden, id_centro_de_extraccion=centros[pk], posicion=posicion)
+                for posicion, pk in enumerate(ids, start=1)
+            ])
+        salida = f"Orden del día {orden.pk} cargada (simulación) con {len(ids)} paradas."
+        if optimizacion_simulada is not None:
+            salida += f" Optimización previa simulada={optimizacion_simulada}."
+        self.stdout.write(salida)

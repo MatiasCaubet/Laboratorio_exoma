@@ -18,7 +18,7 @@ from . import services
 
 
 class AlcancePacientesTests(TestCase):
-    """GET /api/pacientes y /api/pacientes/{id}: solo Administrativo (todos) y Médico tratante (los de sus Estudios)."""
+    """GET /api/pacientes: Administrativo (todos); Médico (sus altas o con Estudios propios, D-32)."""
 
     def setUp(self):
         self.medico = usuario('medico-a', MEDICO_TRATANTE)
@@ -29,6 +29,27 @@ class AlcancePacientesTests(TestCase):
         estudio_extra = estudio(medico=self.medico, paciente_usuario=usuario('pac-extra', PACIENTE))
         estudio_extra.id_paciente = self.propio
         estudio_extra.save()
+        self.propio_sin_estudio = self._paciente_sin_estudio(
+            'pac-propio-sin-estudio', self.medico, 'Mara', 'Misma', '40111111',
+        )
+        self.ajeno_sin_estudio = self._paciente_sin_estudio(
+            'pac-ajeno-sin-estudio', self.otro_medico, 'Mara', 'Misma', '40222222',
+        )
+
+    def _paciente_sin_estudio(self, login, medico, nombre, apellido, dni):
+        usuario_paciente = usuario(login, PACIENTE)
+        persona = usuario_paciente.id_persona
+        persona.nombre = nombre
+        persona.apellido = apellido
+        persona.dni = dni
+        persona.save(update_fields=['nombre', 'apellido', 'dni'])
+        return Paciente.objects.create(
+            id_usuario=usuario_paciente,
+            id_medico_alta=medico,
+            fecha_nacimiento=date(2000, 1, 1),
+            resumen_historia_clinica='',
+            tipo_sospecha='Familiar',
+        )
 
     def _cliente(self, user):
         c = Client()
@@ -38,10 +59,23 @@ class AlcancePacientesTests(TestCase):
     def _ids(self, respuesta):
         return sorted(p['id_paciente'] for p in respuesta.json())
 
-    def test_medico_ve_solo_los_pacientes_de_sus_estudios(self):
+    def test_d32_medico_ve_estudios_y_altas_propias_sin_duplicados(self):
         r = self._cliente(self.medico).get('/api/pacientes/')
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(self._ids(r), [self.propio.pk])
+        self.assertEqual(self._ids(r), sorted([self.propio.pk, self.propio_sin_estudio.pk]))
+
+    def test_d32_busca_por_nombre_y_apellido_sin_exponer_pacientes_ajenos(self):
+        for consulta in ('Mara', 'Misma', 'Mara Misma', '  Mara   Misma  ', '40111111'):
+            with self.subTest(consulta=consulta):
+                r = self._cliente(self.medico).get('/api/pacientes/', {'buscar': consulta})
+                self.assertEqual(r.status_code, 200)
+                self.assertEqual(self._ids(r), [self.propio_sin_estudio.pk])
+                self.assertNotIn(self.ajeno_sin_estudio.pk, self._ids(r))
+
+    def test_d32_detalle_propio_sin_estudio_es_visible_y_ajeno_no(self):
+        cliente = self._cliente(self.medico)
+        self.assertEqual(cliente.get(f'/api/pacientes/{self.propio_sin_estudio.pk}').status_code, 200)
+        self.assertEqual(cliente.get(f'/api/pacientes/{self.ajeno_sin_estudio.pk}').status_code, 404)
 
     def test_medico_no_ve_el_detalle_de_un_paciente_ajeno(self):
         c = self._cliente(self.medico)
@@ -95,7 +129,7 @@ class AltaPacienteTests(TestCase):
         datos = {
             'dni': '30111222', 'nombre': 'Ana', 'apellido': 'Gómez', 'fecha_nacimiento': '1990-05-17',
             'telefono': '221-5551234', 'email': 'Ana.Gomez@Ejemplo.com',
-            'resumen_historia_clinica': 'Dolor neuropático desde la infancia.', 'tipo_sospecha': 'Clínica',
+            'resumen_historia_clinica': 'Dolor neuropático desde la infancia.', 'tipo_sospecha': 'Familiar',
         }
         datos.update(cambios)
         return datos
@@ -131,7 +165,7 @@ class AltaPacienteTests(TestCase):
         self.assertTrue(usuario_p.has_usable_password())
         self.assertEqual(usuario_p.id_persona.correo, 'ana.gomez@ejemplo.com')   # normalizado
         self.assertEqual(paciente.fecha_nacimiento, date(1990, 5, 17))
-        self.assertEqual(paciente.tipo_sospecha, 'Clínica')
+        self.assertEqual(paciente.tipo_sospecha, 'Familiar')
 
     def test_esc03_la_respuesta_no_expone_la_contrasena_inicial(self):
         r = self._post()
@@ -237,7 +271,7 @@ class AltaPacienteTests(TestCase):
         self.assertEqual(paciente.id_usuario.id_persona.nombre, 'Ana')
         self.assertEqual(paciente.id_usuario.id_persona.correo, 'ana.gomez@ejemplo.com')
         self.assertEqual(paciente.resumen_historia_clinica, 'Dolor neuropático desde la infancia.')
-        self.assertEqual(paciente.tipo_sospecha, 'Clínica')
+        self.assertEqual(paciente.tipo_sospecha, 'Familiar')
         self.assertEqual(paciente.id_usuario.password, clave)          # no se genera otra contraseña
 
     def test_paciente_existente_solo_devuelve_identificacion(self):

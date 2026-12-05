@@ -33,9 +33,40 @@ function detalleDeError(cuerpo: unknown, status: number): { detail: string; deta
     return { detail, detalleProveedor };
   }
   if (Array.isArray(detail)) {
-    return { detail: 'Datos inválidos.', detalleProveedor };
+    return { detail: mensajeValidacion(detail), detalleProveedor };
   }
-  return { detail: `Error ${status}`, detalleProveedor };
+  return { detail: MENSAJE_POR_ESTADO[status] ?? MENSAJE_GENERICO, detalleProveedor };
+}
+
+// Mensajes legibles cuando el servidor no manda un `detail` en texto (Nielsen N9: qué pasó y qué hacer).
+const MENSAJE_GENERICO = 'Algo salió mal. Probá de nuevo en unos minutos.';
+const MENSAJE_POR_ESTADO: Record<number, string> = {
+  400: 'No se pudo completar la operación con esos datos. Revisalos y probá de nuevo.',
+  401: 'Tu sesión venció. Volvé a ingresar.',
+  403: 'No tenés permiso para hacer esto.',
+  404: 'No encontramos lo que buscás. Puede que ya no exista.',
+  409: 'La operación choca con el estado actual. Recargá la página y revisá los datos.',
+  413: 'El archivo o los datos son demasiado grandes.',
+  429: 'Hiciste demasiados intentos. Esperá un momento y probá de nuevo.',
+  500: 'Hubo un problema en el servidor. Probá de nuevo en unos minutos.',
+  502: 'Un servicio externo respondió con un error. Probá de nuevo en unos minutos.',
+  503: 'Un servicio externo no está disponible en este momento. Probá de nuevo en unos minutos.',
+  504: 'El servidor tardó demasiado en responder. Probá de nuevo.',
+};
+
+/** 422 de Django Ninja: lista de errores por campo ({loc, msg}). Se nombran los campos para poder corregirlos. */
+function mensajeValidacion(errores: unknown[]): string {
+  const campos = errores
+    .map((e) => {
+      const loc = (e as { loc?: unknown[] })?.loc;
+      const campo = Array.isArray(loc) ? loc.filter((x) => typeof x === 'string' && !['body', 'query', 'path', 'payload'].includes(x)).pop() : null;
+      return typeof campo === 'string' ? campo.replace(/_/g, ' ') : null;
+    })
+    .filter((c): c is string => Boolean(c));
+  const unicos = Array.from(new Set(campos));
+  return unicos.length
+    ? `Revisá ${unicos.length === 1 ? 'el campo' : 'los campos'}: ${unicos.join(', ')}.`
+    : 'Algunos datos no son válidos. Revisalos y probá de nuevo.';
 }
 
 interface RequestOptions extends RequestInit {
@@ -74,7 +105,16 @@ async function request<T>(
   }
 
   if (response.status === 403) {
-    throw new ApiError(403, 'Sin permiso');
+    let detail = 'Sin permiso';
+    try {
+      const cuerpo = await response.json();
+      if (cuerpo && typeof cuerpo.detail === 'string') {
+        detail = cuerpo.detail;
+      }
+    } catch {
+      // Se usa el respaldo 'Sin permiso' si no se puede leer el cuerpo.
+    }
+    throw new ApiError(403, detail);
   }
 
   if (!response.ok) {

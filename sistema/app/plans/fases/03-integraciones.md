@@ -69,7 +69,7 @@ Proxy de síntomas: solo **Médico tratante** (S13 I1, ESC-03 ep. 3). El Gerente
 
 ## Notas
 - Los paquetes de simuladores se agrupan en un solo módulo (`simuladores.py`) con protocolo e implementación por sistema; no tienen modo http.
-- Los stubs con estado (Vouchers, Avisos, FedEx) lo guardan en memoria del proceso: sirven para desarrollo y tests, no persisten (CT).
+- Los stubs con estado (Vouchers y Avisos) lo guardan en memoria del proceso: sirven para desarrollo y tests, no persisten (CT). El stub de FedEx es deliberadamente **stateless**: su identificador codifica la fecha programada para que `consultar_retiros_fedex` funcione también en otro proceso.
 - Códigos de Apigen: POMPE y ASMD están documentados; FABRY, GAUCHER y MPS1 se verifican con `listar_patologias` antes de pasar a http (GenLab P05).
 - Divergencias GenLab ↔ nivel 0 registradas en `docs/guias/integraciones.md` §5; prevalece el nivel 0.
 

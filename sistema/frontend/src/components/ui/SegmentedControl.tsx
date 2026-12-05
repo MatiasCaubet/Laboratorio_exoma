@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from 'react';
+import { ToggleGroup, ToggleGroupItem } from './shadcn/toggle-group';
 
 interface Opcion<T extends string> {
   value: T;
@@ -12,38 +12,16 @@ interface SegmentedControlProps<T extends string> {
   ariaLabel: string;
 }
 
-/** Grupo de opciones excluyentes (role="radiogroup") con flechas del teclado, al estilo shadcn ToggleGroup. */
+/** Grupo de opciones excluyentes (shadcn ToggleGroup), operable con las flechas del teclado. */
 export function SegmentedControl<T extends string>({ value, options, onChange, ariaLabel }: SegmentedControlProps<T>) {
-  const grupo = useRef<HTMLDivElement>(null);
-
-  const alTeclear = (evento: KeyboardEvent<HTMLDivElement>) => {
-    const delta = evento.key === 'ArrowRight' || evento.key === 'ArrowDown' ? 1
-      : evento.key === 'ArrowLeft' || evento.key === 'ArrowUp' ? -1 : 0;
-    if (!delta) return;
-    evento.preventDefault();
-    const actual = options.findIndex((o) => o.value === value);
-    const siguiente = (actual + delta + options.length) % options.length;
-    onChange(options[siguiente].value);
-    grupo.current?.querySelectorAll<HTMLButtonElement>('button')[siguiente]?.focus();
-  };
-
   return (
-    <div ref={grupo} className="segmentado" role="radiogroup" aria-label={ariaLabel} onKeyDown={alTeclear}>
-      {options.map((opcion) => {
-        const elegida = opcion.value === value;
-        return (
-          <button
-            key={opcion.value}
-            type="button"
-            role="radio"
-            aria-checked={elegida}
-            tabIndex={elegida ? 0 : -1}
-            onClick={() => onChange(opcion.value)}
-          >
-            {opcion.label}
-          </button>
-        );
-      })}
-    </div>
+    <ToggleGroup type="single" variant="outline" value={value} aria-label={ariaLabel}
+      onValueChange={(v) => { if (v) onChange(v as T); }} className="flex-wrap">
+      {options.map((o) => (
+        <ToggleGroupItem key={o.value} value={o.value} className="h-10 px-4 cursor-pointer data-[state=on]:bg-accent data-[state=on]:text-accent-foreground">
+          {o.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
 }

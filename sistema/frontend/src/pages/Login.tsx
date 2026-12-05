@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { LARGO as LARGO_CAMPO, sinEspacios } from '@/lib/validaciones';
 import { Alert, Button, Input, PasswordInput } from '@/components/ui';
 import logoGenomit from '@/assets/logo-genomit-blanco.png';
 
@@ -61,8 +62,12 @@ export function Login() {
     setSubmitting(true);
 
     try {
-      await login(username, password);
-      navigate(from, { replace: true });
+      const { requiere2fa } = await login(username, password);
+      if (requiere2fa) {
+        navigate('/login/2fa', { replace: true });
+      } else {
+        navigate(from, { replace: true });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Credenciales inválidas');
     } finally {
@@ -112,7 +117,8 @@ export function Login() {
               label="Usuario"
               type="text"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              maxLength={LARGO_CAMPO.login}
+              onChange={(e) => setUsername(sinEspacios(e.target.value, LARGO_CAMPO.login))}
               autoComplete="username"
               required
               disabled={submitting}

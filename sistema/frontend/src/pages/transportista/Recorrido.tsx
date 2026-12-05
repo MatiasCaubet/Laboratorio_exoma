@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, StatePill, Skeleton } from '@/components/ui';
+import { Alert, Button, PageHeader, StatePill, Skeleton, useConfirmar } from '@/components/ui';
+import { avisarExito } from '@/lib/toast';
+import { fechaLarga } from '@/lib/formato';
 import { ApiError } from '@/services/api';
 import { logisticaService } from '@/services/logistica';
+import { MapaRecorrido } from '@/components/logistica/MapaRecorrido';
 import type { Llegada, OrdenDelDia } from '@/types';
 
 function estadoParada(muestras: number, recogidas: number) {
@@ -18,6 +21,7 @@ export function Recorrido() {
   const [registrando, setRegistrando] = useState(false);
   const [llegada, setLlegada] = useState<Llegada | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const confirmar = useConfirmar();
 
   const cargar = useCallback(() =>
     logisticaService.ordenDelDia()
@@ -37,11 +41,19 @@ export function Recorrido() {
   }, [cargar]);
 
   const registrarLlegada = async () => {
+    const ok = await confirmar({
+      titulo: '¿Registrar la llegada al laboratorio central?',
+      descripcion: 'Se entregan todas las muestras que tenés en transporte. Con la llegada se arman los lotes automáticamente.',
+      confirmar: 'Registrar llegada',
+    });
+    if (!ok) return;
     setRegistrando(true);
     setError(null);
     setInfo(null);
     try {
-      setLlegada(await logisticaService.registrarLlegada());
+      const resultado = await logisticaService.registrarLlegada();
+      setLlegada(resultado);
+      avisarExito('Llegada registrada', `${resultado.recibidas.length} muestras recibidas en el laboratorio central.`);
       await cargar();
     } catch (e) {
       // 409: no hay Muestras en transporte; se informa sin tratarlo como falla.
@@ -57,12 +69,7 @@ export function Recorrido() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <header style={{ padding: '16px', background: 'var(--color-header)', color: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: '4px', borderRadius: '8px' }}>
-        <span style={{ fontWeight: 600, fontSize: '0.9375rem' }}>Orden del día</span>
-        <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-light)' }}>
-          {orden ? new Date(`${orden.fecha}T00:00:00`).toLocaleDateString('es-AR') : 'Hoy'} · orden fijo de paradas
-        </span>
-      </header>
+      <PageHeader title="Orden del día" description={`${orden ? fechaLarga(orden.fecha) : 'Hoy'}. Seguí las paradas en el orden indicado.`} />
 
       {error && <Alert variant="danger" role="alert">{error}</Alert>}
       {info && <Alert variant="info" role="status">{info}</Alert>}
@@ -91,6 +98,7 @@ export function Recorrido() {
         </>
       ) : (
         <>
+          <MapaRecorrido paradas={orden.paradas} optimizacionSimulada={orden.optimizacion_simulada} />
           {orden.paradas.map((parada) => {
             const estado = estadoParada(parada.muestras_para_retirar.length, parada.recogidas);
             return (

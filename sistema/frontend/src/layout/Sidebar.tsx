@@ -1,38 +1,47 @@
 import { NavLink, useLocation } from 'react-router-dom';
+import {
+  Bell, BookOpen, ClipboardList, Dna, FilePlus2, FlaskConical, History, House, Inbox, MapPinned, Package, Receipt,
+  CalendarClock, Ticket, Truck, UserPlus, UserRound, type LucideIcon,
+} from 'lucide-react';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
+import { inicioDe } from '@/routes/inicio';
+import { cn } from '@/lib/utils';
 
-const MENU_ITEMS: Record<string, { label: string; path: string }[]> = {
+interface ItemMenu { label: string; path: string; icono: LucideIcon }
+
+const MENU_ITEMS: Record<string, ItemMenu[]> = {
   medico: [
-    { label: 'Alta de paciente', path: '/medico/pacientes/alta' },
-    { label: 'Alta de estudio', path: '/medico/estudios/alta' },
-    { label: 'Estudios de mis pacientes', path: '/medico/estudios' },
-    { label: 'Cupones', path: '/medico/cupones' },
+    { label: 'Estudios de mis pacientes', path: '/medico/estudios', icono: ClipboardList },
+    { label: 'Alta de paciente', path: '/medico/pacientes/alta', icono: UserPlus },
+    { label: 'Alta de estudio', path: '/medico/estudios/alta', icono: FilePlus2 },
+    { label: 'Cupones', path: '/medico/cupones', icono: Ticket },
   ],
   paciente: [
-    { label: 'Presupuesto y pago', path: '/paciente/presupuesto' },
-    { label: 'Turno de extracción', path: '/paciente/turno' },
-    { label: 'Historial e informe', path: '/paciente/historial' },
-    { label: 'Mis datos de contacto', path: '/paciente/perfil' },
+    { label: 'Presupuesto y pago', path: '/paciente/presupuesto', icono: Receipt },
+    { label: 'Turno de extracción', path: '/paciente/turno', icono: CalendarClock },
+    { label: 'Historial e informe', path: '/paciente/historial', icono: History },
+    { label: 'Mis datos de contacto', path: '/paciente/perfil', icono: UserRound },
   ],
   administrativo: [
-    { label: 'Bandeja de actividades pendientes', path: '/admin/bandeja' },
-    { label: 'Presupuestos y obras sociales', path: '/admin/presupuestos' },
-    { label: 'Muestras y sample sets', path: '/admin/muestras' },
-    { label: 'Ministerio, FedEx y Facility', path: '/admin/envios' },
+    { label: 'Bandeja de actividades pendientes', path: '/admin/bandeja', icono: Inbox },
+    { label: 'Presupuestos y obras sociales', path: '/admin/presupuestos', icono: Receipt },
+    { label: 'Muestras y sample sets', path: '/admin/muestras', icono: Package },
+    { label: 'Ministerio, FedEx y Facility', path: '/admin/envios', icono: Truck },
   ],
   transportista: [
-    { label: 'Recorrido', path: '/transportista/recorrido' },
-    { label: 'Historial', path: '/transportista/historial' },
-    { label: 'Mis datos', path: '/transportista/perfil' },
+    { label: 'Recorrido', path: '/transportista/recorrido', icono: MapPinned },
+    { label: 'Historial', path: '/transportista/historial', icono: History },
+    { label: 'Mis datos', path: '/transportista/perfil', icono: UserRound },
   ],
   bioinformatico: [
-    { label: 'Estudios disponibles', path: '/bioinformatico/bandeja' },
-    { label: 'Estudios asignados en análisis', path: '/bioinformatico/bandeja?tab=asignados' },
-    { label: 'Informados', path: '/bioinformatico/informados' },
+    { label: 'Estudios disponibles', path: '/bioinformatico/bandeja', icono: FlaskConical },
+    { label: 'Estudios asignados en análisis', path: '/bioinformatico/bandeja?tab=asignados', icono: Dna },
+    { label: 'Informados', path: '/bioinformatico/informados', icono: BookOpen },
   ],
   gerente: [
-    { label: 'Patologías y síntomas', path: '/gerente/catalogo' },
-    { label: 'Cupones', path: '/gerente/cupones' },
+    { label: 'Patologías y síntomas', path: '/gerente/catalogo', icono: BookOpen },
+    { label: 'Cupones', path: '/gerente/cupones', icono: Ticket },
   ],
 };
 
@@ -44,19 +53,22 @@ export function Sidebar({ isOpen, onClose, isMobile }: { isOpen: boolean; onClos
     return null;
   }
 
-  // Avisos internos (ESC-48, Deseable): disponible para cualquier rol.
-  const menuItems = [...(MENU_ITEMS[user.rol] || []), { label: 'Mis avisos', path: '/avisos' }];
+  const inicio = inicioDe(user);
+  // La pantalla de inicio del rol va primero, con su nombre de siempre (p. ej. «Estudios de mis pacientes», D-15),
+  // el ícono de casa y la marca «Inicio». Avisos internos (ESC-48, Deseable) para cualquier rol.
+  const propios = MENU_ITEMS[user.rol] || [];
+  const menuItems: ItemMenu[] = [
+    ...propios.filter((item) => item.path === inicio).map((item) => ({ ...item, icono: House })),
+    ...propios.filter((item) => item.path !== inicio),
+    { label: 'Mis avisos', path: '/avisos', icono: Bell },
+  ];
 
-  const nav = (
-    <nav
-      id={isMobile ? 'mobile-menu' : undefined}
-      className={`sidebar sidebar-panel ${isMobile && isOpen ? 'open' : ''}`.trim()}
-      aria-label="Menú principal"
-    >
-      <div className="sidebar-titulo">{user.rol_nombre}</div>
-      <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {menuItems.map((item) => (
-          <li key={item.path}>
+  const lista = (
+    <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+      {menuItems.map((item) => {
+        const Icono = item.icono;
+        return (
+          <li key={item.label}>
             <NavLink
               to={item.path}
               end
@@ -64,26 +76,44 @@ export function Sidebar({ isOpen, onClose, isMobile }: { isOpen: boolean; onClos
               className={({ isActive }) => {
                 const [, query = ''] = item.path.split('?');
                 const activo = isActive && location.search.replace(/^\?/, '') === query;
-                return `nav-link ${activo ? 'active' : ''}`.trim();
+                return cn(
+                  'flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm text-foreground no-underline transition-colors outline-none',
+                  'hover:bg-[var(--color-nav-hover)] hover:text-foreground hover:no-underline focus-visible:ring-[3px] focus-visible:ring-ring/30',
+                  activo && 'bg-[var(--color-nav-active)] font-medium text-[var(--color-nav-active-text)] hover:text-[var(--color-nav-active-text)]',
+                );
               }}
               onClick={onClose}
             >
-              {item.label}
+              <Icono className="size-4 shrink-0" aria-hidden="true" />
+              <span className="flex-1">{item.label}</span>
+              {item.path === inicio && (
+                <span className="rounded-full border border-[var(--color-logo-stroke)] px-1.5 text-[0.6875rem] text-[var(--color-nav-active-text)]">Inicio</span>
+              )}
             </NavLink>
           </li>
-        ))}
-      </ul>
-    </nav>
+        );
+      })}
+    </ul>
   );
 
   if (isMobile) {
     return (
-      <>
-        <div className={`sidebar-overlay ${isOpen ? 'open' : ''}`.trim()} onClick={onClose} aria-hidden="true" />
-        {nav}
-      </>
+      <Sheet open={isOpen} onOpenChange={(abierto) => { if (!abierto) onClose(); }}>
+        <SheetContent side="left" id="mobile-menu" className="w-72 bg-[var(--color-nav-bg)] p-4">
+          <SheetHeader className="p-0">
+            <SheetTitle>{user.rol_nombre}</SheetTitle>
+            <SheetDescription className="sr-only">Menú principal</SheetDescription>
+          </SheetHeader>
+          <nav aria-label="Menú principal">{lista}</nav>
+        </SheetContent>
+      </Sheet>
     );
   }
 
-  return nav;
+  return (
+    <nav className="sidebar sidebar-panel" aria-label="Menú principal">
+      <div className="sidebar-titulo">{user.rol_nombre}</div>
+      {lista}
+    </nav>
+  );
 }

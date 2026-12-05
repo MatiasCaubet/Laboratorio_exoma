@@ -393,6 +393,8 @@ def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
     patologias_nuevas = list(Patologia.objects.filter(pk__in=ids_nuevos).order_by("pk"))
     if len(patologias_nuevas) != len(ids_nuevos):
         raise ErrorDeDominio("Una o más patologías no existen.")
+    if any(_normalizar_patologia(p.nombre) not in _CODIGOS_APIGEN for p in patologias_nuevas):
+        raise ErrorDeDominio("Una o más patologías no pertenecen al catálogo habilitado.")
     if any(not d.genes.exists() for d in presuntivos):
         raise ErrorDeDominio("El Paciente no tiene todos los genes obligatorios registrados.")
 
@@ -455,6 +457,8 @@ def asociar_patologias(*, actor, id_estudio: int, patologias: list[int], cliente
     nuevas = list(Patologia.objects.filter(pk__in=ids_nuevos).order_by("pk"))
     if len(nuevas) != len(ids_nuevos):
         raise ErrorDeDominio("Una o más patologías no existen.")
+    if any(_normalizar_patologia(p.nombre) not in _CODIGOS_APIGEN for p in nuevas):
+        raise ErrorDeDominio("Una o más patologías no pertenecen al catálogo habilitado.")
     genes_nuevos = genes_obligatorios_desde_apigen(actor=actor, patologias=nuevas, cliente=cliente_apigen)
 
     with transaction.atomic():
@@ -565,9 +569,12 @@ def configurar_sintomas_patologia_leer(*, actor, id_patologia: int):
 
 
 def listar_patologias(*, actor) -> list:
-    """Listar todas las Patologías del catálogo. Médico tratante y Gerente médico. ESC-08/09."""
+    """Lista solo las cinco Patologías habilitadas por D-01, para el Gerente y Alta Estudio."""
     requiere_rol(actor, MEDICO_TRATANTE, GERENTE_MEDICO)  # S02, S08
-    return Patologia.objects.all().order_by("nombre")
+    return [
+        patologia for patologia in Patologia.objects.all().order_by("nombre")
+        if _normalizar_patologia(patologia.nombre) in _CODIGOS_APIGEN
+    ]
 
 
 @transaction.atomic

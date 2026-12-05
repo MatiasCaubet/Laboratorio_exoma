@@ -68,8 +68,8 @@ def listar_parentescos(request):
 
 @router.get("", response=list[schemas.PacienteListOut])
 def listar_pacientes(request, buscar: str = None):
-    """Pacientes visibles para el actor (Administrativo: todos; Médico tratante: los de sus Estudios), con búsqueda
-    opcional por DNI, nombre o apellido. Otros roles: 403."""
+    """Pacientes visibles para el actor (Administrativo: todos; Médico: sus altas o con Estudios propios, D-32),
+    con búsqueda opcional por DNI, nombre, apellido o nombre y apellido juntos. Otros roles: 403."""
     return [_resumen(p) for p in services.obtener_pacientes(request.user, buscar=buscar)]
 
 

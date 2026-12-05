@@ -1,7 +1,8 @@
 """Optimización de recorrido (módulo 9; O34). Deseable (P-11).
 
-No define quién arma la Orden del día ni cuándo queda fija (P-26) y no hay coordenadas de Centros de
-extracción en el modelo (P-27). Una vez fijada, el Transportista no altera el orden (ESC-19).
+No define quién arma la Orden del día ni cuándo queda fija (P-26). Los Centros tienen un par lat/lon
+opcional como CT; su alta, mantenimiento, dirección y responsable siguen abiertos (P-27), sin geocodificación.
+Una vez fijada, el Transportista no altera el orden (ESC-19).
 Contrato: primera coordenada = origen, última = destino; solo se ordenan las intermedias (GenLab §12).
 """
 from __future__ import annotations

@@ -35,5 +35,13 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
     },
   },
+  {
+    // Componentes generados por la CLI de shadcn/ui: se actualizan con la CLI, no a mano.
+    files: ['src/components/ui/shadcn/**/*.tsx'],
+    rules: {
+      'react/prop-types': 'off',
+      'react-refresh/only-export-components': 'off',
+    },
+  },
   prettierConfig
 )

@@ -162,7 +162,7 @@ class ProxySintomasApiTests(TestCase):
 
 
 class ListarEstudiosApiTests(TestCase):
-    """GET /api/estudios/ — listado paginado con filtro por estado. Solo ADMINISTRATIVO."""
+    """GET /api/estudios/administrativo — listado paginado con filtro por estado. Solo ADMINISTRATIVO."""
 
     def setUp(self):
         import uuid
@@ -213,6 +213,12 @@ class ListarEstudiosApiTests(TestCase):
 
         self.estudio_creado = crear_estudio('Creado', f'{uid}-creado')
         self.estudio_por_pagar = crear_estudio('Por pagar', f'{uid}-porpagar')
+        # Dos en viaje prueban que count es el total filtrado y no la cantidad de la página.
+        crear_estudio(EstadoEstudio.EN_VIAJE, f'{uid}-viaje-1')
+        crear_estudio(EstadoEstudio.EN_VIAJE, f'{uid}-viaje-2')
+        crear_estudio(EstadoEstudio.PROCESANDO, f'{uid}-procesando')
+        crear_estudio(EstadoEstudio.DATOS_RECIBIDOS, f'{uid}-datos')
+        crear_estudio(EstadoEstudio.EN_ANALISIS, f'{uid}-analisis')
 
     def get(self, user, **params):
         from django.test import Client
@@ -255,14 +261,32 @@ class ListarEstudiosApiTests(TestCase):
         for item in cuerpo['items']:
             self.assertEqual(item['estado'], 'Por pagar')
 
+    def test_d02_seguimiento_facility_filtra_estados_y_cuenta_fuera_de_pagina(self):
+        esperados = {
+            EstadoEstudio.EN_VIAJE: 2,
+            EstadoEstudio.PROCESANDO: 1,
+            EstadoEstudio.DATOS_RECIBIDOS: 1,
+            EstadoEstudio.EN_ANALISIS: 1,
+        }
+        for estado, cantidad in esperados.items():
+            with self.subTest(estado=estado):
+                r = self.get(self.admin, estado=estado, pagina=1, por_pagina=1)
+                self.assertEqual(r.status_code, 200)
+                cuerpo = r.json()
+                self.assertEqual(cuerpo['count'], cantidad)
+                self.assertEqual(len(cuerpo['items']), 1)
+                self.assertTrue(all(item['estado'] == estado for item in cuerpo['items']))
+        # Un estado sin Estudios devuelve cero; Creado y Por pagar quedan fuera de los cuatro filtros.
+        r = self.get(self.admin, estado=EstadoEstudio.INFORMADO, pagina=1, por_pagina=1)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {'items': [], 'count': 0, 'page': 1, 'page_size': 1})
+
     def test_medico_no_puede_listar(self):
         r = self.get(self.medico, estado='Creado')
         self.assertEqual(r.status_code, 403)
 
     def test_sin_sesion_401(self):
-        from django.test import Client
-        cliente = Client()
-        r = cliente.get('/api/estudios/', {'estado': 'Creado'})
+        r = self.get(None, estado='Creado')
         self.assertEqual(r.status_code, 401)
 
     def test_paginacion_pagina_2(self):
@@ -341,6 +365,28 @@ class DarAltaEstudioServiciosTests(TestCase):
                             patologias=[self.pat1.pk], genes_adicionales=[simbolo],
                         )
                 buscar.assert_not_called()
+
+    def test_d31_varios_genes_adicionales_quedan_separados_de_los_obligatorios(self):
+        otro_adicional = Gen.objects.create(nombre='BRCA2')
+        estudio_nuevo = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk, patologias=[self.pat1.pk],
+            genes_adicionales=[self.gen_ad.nombre, otro_adicional.nombre],
+        )
+        self.assertEqual(
+            set(Incluye.objects.filter(id_estudio=estudio_nuevo, agregado_por_medico=True)
+                .values_list('id_gen__nombre', flat=True)),
+            {'BRCA1', 'BRCA2'},
+        )
+        self.assertTrue(Incluye.objects.filter(
+            id_estudio=estudio_nuevo, id_gen=self.gen1, agregado_por_medico=False,
+        ).exists())
+
+    def test_d31_patologia_fuera_de_las_cinco_es_rechazada(self):
+        otra = Patologia.objects.create(nombre='MPS2')
+        with self.assertRaises(ErrorDeDominio):
+            services.dar_alta_estudio(
+                actor=self.medico, id_paciente=self.paciente.pk, patologias=[self.pat1.pk, otra.pk],
+            )
 
     def test_r01_rol_no_medico_no_puede_dar_alta(self):
         with self.assertRaises(PermisoDenegado):
@@ -917,6 +963,12 @@ class ListarPatologiasApiTests(TestCase):
         self.assertEqual(r.status_code, 200)
         cuerpo = r.json()
         self.assertEqual(len(cuerpo), 3)
+
+    def test_d31_listado_excluye_patologias_fuera_de_las_cinco(self):
+        Patologia.objects.create(nombre='MPS2')
+        r = self.client.get('/patologias/', user=self.medico)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual({p['nombre'] for p in r.json()}, {'Pompe', 'Fabry', 'Gaucher'})
 
     def test_rol_no_medico_ni_gerente_no_puede_listar_patologias(self):
         otro_usr = usuario('otro-patologias', PACIENTE)
