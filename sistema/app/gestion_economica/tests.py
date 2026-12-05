@@ -11,7 +11,7 @@ import os
 import shutil
 import tempfile
 from config.factories import estudio, usuario
-from config.errores import (ConflictoDeDominio, ErrorDeDominio,
+from config.errores import (ConflictoDeDominio, DatosInvalidos, ErrorDeDominio,
                             IntegracionNoDisponible, RecursoNoEncontrado,
                             PermisoDenegado)
 from .models import (Pago, ObraSocial, Autorizacion, RegistroFinanciero,
@@ -49,6 +49,7 @@ from .services import (
 from .controller import (cargar_reclamo_endpoint, presentar_reclamo_endpoint,
                          descargar_reclamo_endpoint,
                          obtener_solicitud_estudio_endpoint)
+from integraciones.obras_sociales.cliente_http import _mensaje, _mapear_error
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
 from integraciones import obtener_cliente
@@ -2274,6 +2275,9 @@ class SolicitudAutorizarRechazarServicioTests(TestCase):
             id_externo=self.ID_EXTERNO_OS)
         self.solicitud = crear_solicitud(
             self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '12345678')
+        self.id_solicitud = self.solicitud.id_solicitud
+        self.cliente = Client()
+        self.cliente.force_login(self.admin)
 
     def _mock_autorizar(self, porcentaje=40):
         from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
@@ -2448,7 +2452,7 @@ class SolicitudAutorizarRechazarServicioTests(TestCase):
 
         mock_cliente = self._mock_autorizar(porcentaje=40)
         with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
-            resultado = autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+            resultado = autorizar_solicitud(self.admin, self.solicitud.id_solicitud, porcentaje=40)
 
         self.assertEqual(resultado.estado, SolicitudEstado.AUTORIZADA)
         self.assertIsNotNone(resultado.demanda_presentada_en)
@@ -2535,7 +2539,7 @@ class SolicitudAutorizarRechazarServicioTests(TestCase):
         # 4. Autorizar desde en_reclamo con demanda presentada
         mock_autorizar = self._mock_autorizar(porcentaje=40)
         with patch('gestion_economica.services.obtener_cliente', return_value=mock_autorizar):
-            resultado = autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+            resultado = autorizar_solicitud(self.admin, self.solicitud.id_solicitud, porcentaje=40)
 
         self.assertEqual(resultado.estado, SolicitudEstado.AUTORIZADA)
         self.assertEqual(resultado.porcentaje_cobertura, Decimal('40'))
@@ -2577,10 +2581,132 @@ class SolicitudAutorizarRechazarServicioTests(TestCase):
             self.assertEqual(mock_cliente.autorizar_solicitud.call_count, 0)
             self.assertEqual(mock_cliente.rechazar_solicitud.call_count, 0)
 
+    def test_autorizar_desde_en_reclamo_sin_porcentaje_400(self):
+        """Autorizar desde en_reclamo sin porcentaje: 400 DatosInvalidos, sin llamar al adaptador."""
+        self.solicitud.estado = SolicitudEstado.EN_RECLAMO
+        self.solicitud.demanda_presentada_en = timezone.now()
+        self.solicitud.save(update_fields=['estado', 'demanda_presentada_en', 'fecha_actualizacion'])
+
+        mock_cliente = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            with self.assertRaises(DatosInvalidos) as ctx:
+                autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+            self.assertEqual(mock_cliente.autorizar_solicitud.call_count, 0)
+        self.assertIn("porcentaje", str(ctx.exception).lower())
+
+    def test_autorizar_desde_pendiente_con_porcentaje_ignorado_200(self):
+        """Autorizar desde pendiente con porcentaje: se ignora el parámetro, 200."""
+        self.solicitud.estado = SolicitudEstado.PENDIENTE
+        self.solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+
+        mock_cliente = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            resultado = autorizar_solicitud(self.admin, self.solicitud.id_solicitud, porcentaje=99)
+        self.assertEqual(resultado.estado, SolicitudEstado.AUTORIZADA)
+        self.assertEqual(resultado.porcentaje_cobertura, Decimal('40'))
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.AUTORIZADA)
+        self.assertEqual(solicitud.porcentaje_cobertura, Decimal('40'))
+
+    def test_autorizar_desde_pendiente_porcentaje_se_envia_none_al_adaptador(self):
+        """Desde pendiente con porcentaje=70: el adaptador recibe porcentaje=None."""
+        self.solicitud.estado = SolicitudEstado.PENDIENTE
+        self.solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+
+        mock_cliente = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            resultado = autorizar_solicitud(self.admin, self.solicitud.id_solicitud, porcentaje=70)
+        self.assertEqual(resultado.estado, SolicitudEstado.AUTORIZADA)
+        self.assertEqual(mock_cliente.autorizar_solicitud.call_args[1]['porcentaje'], None)
+
+    def test_autorizar_desde_en_reclamo_porcentaje_50_200(self):
+        """Autorizar desde en_reclamo con porcentaje 50: 200, se pasa al adaptador."""
+        self.solicitud.estado = SolicitudEstado.EN_RECLAMO
+        self.solicitud.demanda_presentada_en = timezone.now()
+        self.solicitud.save(update_fields=['estado', 'demanda_presentada_en', 'fecha_actualizacion'])
+
+        mock_cliente = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            resultado = autorizar_solicitud(self.admin, self.solicitud.id_solicitud, porcentaje=50)
+        self.assertEqual(resultado.estado, SolicitudEstado.AUTORIZADA)
+        self.assertEqual(mock_cliente.autorizar_solicitud.call_args[1]['porcentaje'], 50)
+        solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
+        self.assertEqual(solicitud.estado, SolicitudEstado.AUTORIZADA)
+
+    def test_mensaje_con_detalle_campos(self):
+        """_mensaje lee error.detalle.campos con claves campo/problema."""
+        cuerpo = {
+            "error": {
+                "codigo": 400,
+                "mensaje": "Error de validación",
+                "detalle": {
+                    "campos": [
+                        {"campo": "porcentaje", "problema": "debe estar entre 1 y 100"},
+                        {"campo": "motivo", "problema": "es requerido"},
+                    ]
+                }
+            }
+        }
+        respuesta = type("Respuesta", (), {"json": lambda self: cuerpo})()
+        resultado = _mensaje(respuesta, "fallback")
+        self.assertEqual(resultado, "Error de validación: porcentaje: debe estar entre 1 y 100; motivo: es requerido")
+
+    def test_mensaje_sin_campos_devuelve_mensaje_base(self):
+        """_mensaje sin detalle.campos devuelve el mensaje base."""
+        cuerpo = {"error": {"codigo": 400, "mensaje": "falló"}}
+        respuesta = type("Respuesta", (), {"json": lambda self: cuerpo})()
+        resultado = _mensaje(respuesta, "fallback")
+        self.assertEqual(resultado, "falló")
+
+    def test_mapear_error_400_devuelve_DatosInvalidos(self):
+        """_mapear_error con 400 devuelve DatosInvalidos."""
+        respuesta = type("Respuesta", (), {"status_code": 400, "json": lambda self: {}})()
+        error = _mapear_error(respuesta, "obras_sociales")
+        self.assertIsInstance(error, DatosInvalidos)
+
+    def test_autorizar_desde_en_reclamo_envia_porcentaje_al_adaptador(self):
+        """Autorizar desde en_reclamo envía porcentaje al adaptador."""
+        self.solicitud.estado = SolicitudEstado.EN_RECLAMO
+        self.solicitud.demanda_presentada_en = timezone.now()
+        self.solicitud.save(update_fields=['estado', 'demanda_presentada_en', 'fecha_actualizacion'])
+
+        mock_cliente = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            autorizar_solicitud(self.admin, self.solicitud.id_solicitud, porcentaje=75)
+        self.assertEqual(mock_cliente.autorizar_solicitud.call_args[1]['porcentaje'], 75)
+
+    def test_mensaje_409_conserva_mensaje_api(self):
+        """_mensaje con 409 conserva el mensaje de la API."""
+        cuerpo = {"mensaje": "La solicitud ya está autorizada."}
+        respuesta = type("Respuesta", (), {"status_code": 409, "json": lambda self: cuerpo})()
+        resultado = _mensaje(respuesta, "fallback")
+        self.assertEqual(resultado, "La solicitud ya está autorizada.")
+
+    def test_mensaje_error_como_string_no_revienta(self):
+        """_mensaje con error como string no revienta."""
+        cuerpo = {"error": "algo falló"}
+        respuesta = type("Respuesta", (), {"json": lambda self: cuerpo})()
+        resultado = _mensaje(respuesta, "fallback")
+        self.assertEqual(resultado, "algo falló")
+
+    def test_autorizar_desde_pendiente_body_vacio_200(self):
+        """Endpoint POST /solicitudes/{id}/autorizar desde pendiente con body {}: 200."""
+        self.solicitud.estado = SolicitudEstado.PENDIENTE
+        self.solicitud.save(update_fields=['estado', 'fecha_actualizacion'])
+
+        self.cliente.force_login(self.admin)
+        respuesta = self.cliente.post(
+            f"/api/gestion-economica/solicitudes/{self.id_solicitud}/autorizar",
+            data={},
+            content_type="application/json",
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, SolicitudEstado.AUTORIZADA)
+
 
 class SolicitudAutorizarRechazarEndpointTests(TestCase):
     """Commit 6: endpoints POST /solicitudes/{id}/autorizar y /rechazar."""
-
     ID_EXTERNO_OS = "sim-os-001"
 
     def setUp(self):

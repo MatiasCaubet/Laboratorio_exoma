@@ -178,14 +178,14 @@ def desistir_solicitud_endpoint(request: HttpRequest, id_solicitud: int):
 
 
 @router.post("/solicitudes/{id_solicitud}/autorizar", response=schemas.SolicitudOut)
-def autorizar_solicitud_endpoint(request: HttpRequest, id_solicitud: int):
-    """ADMINISTRATIVO autoriza una solicitud pendiente (D-25).
+def autorizar_solicitud_endpoint(request: HttpRequest, id_solicitud: int, payload: schemas.AutorizarSolicitudIn):
+    """ADMINISTRATIVO autoriza una solicitud pendiente o en_reclamo (D-25).
 
     Devuelve SolicitudOut (con url_autorizar y url_rechazar, solo el
     Administrativo las ve). Errores: 403 rol, 404 inexistente, 409 estado
-    no pendiente (incluida desistida, P-56).
+    no pendiente (incluida desistida, P-56), 400 porcentaje inválido.
     """
-    solicitud = services.autorizar_solicitud(request.user, id_solicitud)
+    solicitud = services.autorizar_solicitud(request.user, id_solicitud, payload.porcentaje)
     return {
         "id_solicitud": solicitud.id_solicitud,
         "referencia_externa": solicitud.referencia_externa_id,

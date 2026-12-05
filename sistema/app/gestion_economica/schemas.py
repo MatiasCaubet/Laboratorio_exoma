@@ -299,8 +299,11 @@ class ReclamoIn(Schema):
 
 
 class AutorizarSolicitudIn(Schema):
-    """Payload de POST /solicitudes/{id}/autorizar (commit 6). Cuerpo vacío."""
-    pass
+    """Payload de POST /solicitudes/{id}/autorizar (commit 6).
+    porcentaje: porcentaje de cobertura (1-100), obligatorio cuando la solicitud
+    está en en_reclamo con demanda presentada.
+    """
+    porcentaje: Optional[int] = None
 
 
 class RechazarSolicitudIn(Schema):

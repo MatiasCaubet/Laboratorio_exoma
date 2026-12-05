@@ -11,7 +11,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 import types
 
-from config.errores import (ConflictoDeDominio, ErrorDeDominio,
+from config.errores import (ConflictoDeDominio, DatosInvalidos, ErrorDeDominio,
                             IntegracionNoDisponible, RecursoNoEncontrado,
                             PermisoDenegado)
 from usuarios.services import requiere_rol
@@ -1253,7 +1253,8 @@ def desistir_solicitud(actor, id_solicitud: int) -> Solicitud:
     return solicitud
 
 
-def autorizar_solicitud(actor, id_solicitud: int) -> Solicitud:
+def autorizar_solicitud(actor, id_solicitud: int,
+                        porcentaje: Optional[int] = None) -> Solicitud:
     """ADMINISTRATIVO autoriza una solicitud de obra social (D-25).
 
     Orden: valida rol, abre transaction.atomic, select_for_update sobre la
@@ -1261,6 +1262,10 @@ def autorizar_solicitud(actor, id_solicitud: int) -> Solicitud:
     Estudio; revalida estado dentro del lock; llama al adaptador; y hace
     todas las escrituras locales (Solicitud, Autorizacion, RegistroFinanciero,
     estudio) en esa misma transacción.
+
+    Desde en_reclamo, porcentaje es obligatorio (no puede ser None ni booleano);
+    se pasa al adaptador. Desde pendiente, porcentaje se ignora y se envía None
+    al adaptador.
 
     Si la API responde 409 (ya resuelta), se propaga sin cambios locales.
     Si el guardado local falla, rollback y la solicitud no queda resuelta.
@@ -1290,6 +1295,13 @@ def autorizar_solicitud(actor, id_solicitud: int) -> Solicitud:
                     "No se puede autorizar: la solicitud está 'en_reclamo' "
                     "pero la demanda aún no fue presentada."
                 )
+            if porcentaje is None:
+                raise DatosInvalidos(
+                    "El porcentaje es obligatorio para autorizar una solicitud "
+                    "en estado en_reclamo."
+                )
+            if isinstance(porcentaje, bool):
+                raise DatosInvalidos("El porcentaje no puede ser un booleano.")
         else:
             raise ConflictoDeDominio(
                 f"No se puede autorizar: la solicitud está '{solicitud.estado}'. "
@@ -1318,7 +1330,11 @@ def autorizar_solicitud(actor, id_solicitud: int) -> Solicitud:
         # módulo, así que si lo resolvió por su web el core no puede reconciliarla.
         try:
             cliente = obtener_cliente("obras_sociales")
-            resultado_api = cliente.autorizar_solicitud(url_autorizar=solicitud.url_autorizar)
+            porcentaje_api = (
+                porcentaje if solicitud.estado == SolicitudEstado.EN_RECLAMO else None
+            )
+            resultado_api = cliente.autorizar_solicitud(
+                url_autorizar=solicitud.url_autorizar, porcentaje=porcentaje_api)
         except ConflictoDeDominio:
             raise
 

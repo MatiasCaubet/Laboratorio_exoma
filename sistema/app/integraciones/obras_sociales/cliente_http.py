@@ -38,20 +38,44 @@ def _mensaje(respuesta: httpx.Response, por_defecto: str) -> str:
         cuerpo = respuesta.json()
     except ValueError:
         return por_defecto
-    if isinstance(cuerpo, dict):
-        for clave in ("message", "mensaje", "detail", "error"):
-            if isinstance(cuerpo.get(clave), str) and cuerpo[clave].strip():
-                return cuerpo[clave].strip()
-        error = cuerpo.get("error")
-        if isinstance(error, dict) and isinstance(error.get("mensaje"), str) and error["mensaje"].strip():
-            return error["mensaje"].strip()
-    return por_defecto
+    if not isinstance(cuerpo, dict):
+        return por_defecto
+    base = None
+    for clave in ("message", "mensaje", "detail"):
+        valor = cuerpo.get(clave)
+        if isinstance(valor, str) and valor.strip():
+            base = valor.strip()
+            break
+    error = cuerpo.get("error")
+    if base is None:
+        if isinstance(error, str) and error.strip():
+            base = error.strip()
+        elif isinstance(error, dict):
+            texto = error.get("mensaje")
+            if isinstance(texto, str) and texto.strip():
+                base = texto.strip()
+    detalle = error.get("detalle") if isinstance(error, dict) else None
+    campos = detalle.get("campos") if isinstance(detalle, dict) else None
+    partes = []
+    if isinstance(campos, list):
+        for c in campos:
+            if isinstance(c, dict):
+                nombre = c.get("campo") or "campo"
+                problema = c.get("problema")
+                partes.append(f"{nombre}: {problema}" if problema else str(nombre))
+    if base and partes:
+        return f"{base}: " + "; ".join(partes)
+    if partes:
+        return "; ".join(partes)
+    return base or por_defecto
 
 
 def _mapear_error(respuesta: httpx.Response, servicio: str) -> ErrorDeDominio:
     """Traduce códigos de negocio del módulo a excepciones del core (config/errores.py)."""
     codigo = respuesta.status_code
     mensaje = _mensaje(respuesta, "El módulo de obras sociales rechazó la operación.")
+    if codigo == 400:
+        return DatosInvalidos(mensaje)
     if codigo == 404:
         return RecursoNoEncontrado(mensaje)
     if codigo == 409:
@@ -118,11 +142,12 @@ class ClienteHttpObrasSociales(ClienteHttpBase):
             return self._solicitud_desde_respuesta(data)
         raise _mapear_error(respuesta, self.servicio)
 
-    def autorizar_solicitud(self, *, url_autorizar: str) -> ResultadoAutorizacion:
+    def autorizar_solicitud(self, *, url_autorizar: str, porcentaje: int | None = None) -> ResultadoAutorizacion:
         self.configuracion.requerir("url", "clave")
         self._validar_url_mismo_host(url_autorizar)
+        cuerpo = {"porcentaje": porcentaje} if porcentaje is not None else None
         # La URL de simulación ya es absoluta (devuelta por crear_solicitud).
-        respuesta = self.solicitar("POST", url_autorizar, estados_validos=(200, *ESTADOS_NEGOCIO))
+        respuesta = self.solicitar("POST", url_autorizar, json=cuerpo, estados_validos=(200, *ESTADOS_NEGOCIO))
         if respuesta.status_code == 200:
             data = self.json(respuesta)
             return ResultadoAutorizacion(

@@ -76,14 +76,16 @@ class StubObrasSociales:
             obra_social=_solicitudes[solicitud_id]["obra_social"],
         )
 
-    def autorizar_solicitud(self, *, url_autorizar: str) -> ResultadoAutorizacion:
+    def autorizar_solicitud(self, *, url_autorizar: str,
+                            porcentaje: int | None = None) -> ResultadoAutorizacion:
         """El stub no valida que la URL sea la devuelta al crear; solo responde el resultado."""
-        porcentaje = next((o.porcentaje_cobertura_informado for o in _CATALOGO
-                           if o.id in _solicitudes.get(next(iter(_solicitudes)), {}).get("obra_social", {}).get("id", "")),
-                          Decimal("50")) if _solicitudes else Decimal("50")
-        # El porcentaje se toma de la obra social de la solicitud asociada a la URL, si existe;
-        # si no hay solicitudes, usa 50 como valor por defecto del módulo.
-        return ResultadoAutorizacion(porcentaje_cobertura=int(porcentaje) if porcentaje is not None else 50,
+        if porcentaje is not None:
+            porcentaje_cobertura = porcentaje
+        else:
+            porcentaje_cobertura = next((o.porcentaje_cobertura_informado for o in _CATALOGO
+                                          if o.id in _solicitudes.get(next(iter(_solicitudes)), {}).get("obra_social", {}).get("id", "")),
+                                         Decimal("50")) if _solicitudes else Decimal("50")
+        return ResultadoAutorizacion(porcentaje_cobertura=int(porcentaje_cobertura),
                                      estado="autorizada")
 
     def rechazar_solicitud(self, *, url_rechazar: str, motivo: str) -> ResultadoRechazo:
