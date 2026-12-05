@@ -42,6 +42,7 @@ from .services import (
     presentar_reclamo,
     descargar_reclamo,
     obtener_solicitud_estudio,
+    listar_solicitudes,
     obtener_o_crear_obra_social_local,
 )
 from .controller import (cargar_reclamo_endpoint, presentar_reclamo_endpoint,
@@ -3801,3 +3802,306 @@ class SolicitudEstudioEndpointTests(TestCase):
         self.assertIsNot(match_estudio.func, match_archivo.func)
         self.assertIsNot(match_estudio.func, match_reclamo.func)
         self.assertIsNot(match_estudio.func, match_desistir.func)
+
+
+# ---------------------------------------------------------------------------
+# Commit 8b: servicio listar_solicitudes y endpoint
+# GET /solicitudes (ADMINISTRATIVO)
+# ---------------------------------------------------------------------------
+
+class SolicitudListarServicioTests(TestCase):
+    """Commit 8b: servicio listar_solicitudes (ADMINISTRATIVO)."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.admin = usuario(f'admin-ls-{sufijo}', ADMINISTRATIVO)
+        self.paciente = usuario(f'paciente-ls-{sufijo}', PACIENTE)
+        self.medico = usuario(f'medico-ls-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        self.obra_social = ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+
+        # Para estados terminales (no pendiente/en_reclamo) usamos el mismo estudio
+        self.sol_autorizada = Solicitud.objects.create(
+            referencia_externa=self.estudio,
+            id_obra_social=self.obra_social,
+            numero_afiliado='11111111',
+            estado=SolicitudEstado.AUTORIZADA,
+            url_autorizar='https://sim.test/aut/1',
+            url_rechazar='https://sim.test/rech/1',
+        )
+        self.sol_rechazada = Solicitud.objects.create(
+            referencia_externa=self.estudio,
+            id_obra_social=self.obra_social,
+            numero_afiliado='22222222',
+            estado=SolicitudEstado.RECHAZADA,
+            url_autorizar='https://sim.test/aut/2',
+            url_rechazar='https://sim.test/rech/2',
+        )
+        self.sol_desistida = Solicitud.objects.create(
+            referencia_externa=self.estudio,
+            id_obra_social=self.obra_social,
+            numero_afiliado='33333333',
+            estado=SolicitudEstado.DESISTIDA,
+            url_autorizar='https://sim.test/aut/3',
+            url_rechazar='https://sim.test/rech/3',
+        )
+        # Para pendiente y en_reclamo necesitamos estudios distintos (constraint único)
+        self.estudio_pendiente = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=self.paciente)
+        self.estudio_pendiente.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio_pendiente.id_paciente.save()
+        self.sol_pendiente = Solicitud.objects.create(
+            referencia_externa=self.estudio_pendiente,
+            id_obra_social=self.obra_social,
+            numero_afiliado='44444444',
+            estado=SolicitudEstado.PENDIENTE,
+            url_autorizar='https://sim.test/aut/4',
+            url_rechazar='https://sim.test/rech/4',
+        )
+        self.estudio_en_reclamo = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=self.paciente)
+        self.estudio_en_reclamo.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio_en_reclamo.id_paciente.save()
+        self.sol_en_reclamo = Solicitud.objects.create(
+            referencia_externa=self.estudio_en_reclamo,
+            id_obra_social=self.obra_social,
+            numero_afiliado='55555555',
+            estado=SolicitudEstado.EN_RECLAMO,
+            url_autorizar='https://sim.test/aut/5',
+            url_rechazar='https://sim.test/rech/5',
+            archivo_demanda=SimpleUploadedFile("r.pdf", b"%PDF-1.4", content_type='application/pdf'),
+        )
+
+    def test_listar_sin_filtro(self):
+        """Sin filtro estado: devuelve todas ordenadas por -id_solicitud."""
+        res = listar_solicitudes(self.admin)
+        self.assertEqual(len(res), 5)
+        # Orden -id_solicitud (más reciente primero): en_reclamo, pendiente, desistida, rechazada, autorizada
+        estados = [s.estado for s in res]
+        self.assertEqual(estados[0], SolicitudEstado.EN_RECLAMO)
+        self.assertEqual(estados[-1], SolicitudEstado.AUTORIZADA)
+
+    def test_listar_filtro_en_reclamo(self):
+        """Filtro estado=en_reclamo: solo la que está en_reclamo."""
+        res = listar_solicitudes(self.admin, estado=SolicitudEstado.EN_RECLAMO)
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0].estado, SolicitudEstado.EN_RECLAMO)
+        self.assertTrue(bool(res[0].archivo_demanda))
+
+    def test_listar_filtro_pendiente(self):
+        """Filtro estado=pendiente: solo la pendiente."""
+        res = listar_solicitudes(self.admin, estado=SolicitudEstado.PENDIENTE)
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0].estado, SolicitudEstado.PENDIENTE)
+
+    def test_listar_estado_invalido_422(self):
+        """Estado inválido: 422 (ErrorDeDominio)."""
+        with self.assertRaises(ErrorDeDominio) as ctx:
+            listar_solicitudes(self.admin, estado='inexistente')
+        self.assertIn('Estado inválido', str(ctx.exception))
+
+    def test_paginacion(self):
+        """Paginación pagina/por_pagina."""
+        # página 1, 2 por página (orden -id_solicitud): en_reclamo, pendiente
+        res = listar_solicitudes(self.admin, por_pagina=2, pagina=1)
+        self.assertEqual(len(res), 2)
+        self.assertEqual(res[0].estado, SolicitudEstado.EN_RECLAMO)
+        self.assertEqual(res[1].estado, SolicitudEstado.PENDIENTE)
+        # página 2: desistida, rechazada
+        res = listar_solicitudes(self.admin, por_pagina=2, pagina=2)
+        self.assertEqual(len(res), 2)
+        self.assertEqual(res[0].estado, SolicitudEstado.DESISTIDA)
+        self.assertEqual(res[1].estado, SolicitudEstado.RECHAZADA)
+        # página 3: autorizada
+        res = listar_solicitudes(self.admin, por_pagina=2, pagina=3)
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0].estado, SolicitudEstado.AUTORIZADA)
+
+    def test_por_pagina_tope_100(self):
+        """por_pagina > 100 se recorta a 100."""
+        res = listar_solicitudes(self.admin, por_pagina=200)
+        self.assertEqual(len(res), 5)  # solo hay 5 en total
+
+    def test_lista_vacia(self):
+        """Otro ADMINISTRATIVO ve las mismas solicitudes (lista global, no filtrada por usuario)."""
+        admin_otro = usuario(f'admin-otro-{uuid4().hex[:8]}', ADMINISTRATIVO)
+        res = listar_solicitudes(admin_otro)
+        self.assertEqual(len(res), 5)  # ve todas las solicitudes del sistema
+
+    def test_paciente_403(self):
+        """PACIENTE no puede listar: 403."""
+        with self.assertRaises(PermisoDenegado):
+            listar_solicitudes(self.paciente)
+
+    def test_medico_403(self):
+        """Médico tratante no puede listar: 403."""
+        with self.assertRaises(PermisoDenegado):
+            listar_solicitudes(self.medico)
+
+
+class SolicitudListarEndpointTests(TestCase):
+    """Commit 8b: tests del endpoint GET /solicitudes (ADMINISTRATIVO)."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        obras_sociales_stub.reiniciar()
+        sufijo = uuid4().hex[:8]
+        self.admin = usuario(f'admin-le-{sufijo}', ADMINISTRATIVO)
+        self.paciente = usuario(f'paciente-le-{sufijo}', PACIENTE)
+        self.medico = usuario(f'medico-le-{sufijo}', MEDICO_TRATANTE)
+        self.estudio = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=self.paciente)
+        self.estudio.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio.id_paciente.save()
+        self.obra_social = ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        # autorizada en el estudio principal (terminal)
+        self.sol_autorizada = Solicitud.objects.create(
+            referencia_externa=self.estudio,
+            id_obra_social=self.obra_social,
+            numero_afiliado='11111111',
+            estado=SolicitudEstado.AUTORIZADA,
+            url_autorizar='https://sim.test/aut/1',
+            url_rechazar='https://sim.test/rech/1',
+        )
+        # pendiente en estudio aparte (constraint único)
+        self.estudio_pendiente = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=self.paciente)
+        self.estudio_pendiente.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio_pendiente.id_paciente.save()
+        self.sol_pendiente = Solicitud.objects.create(
+            referencia_externa=self.estudio_pendiente,
+            id_obra_social=self.obra_social,
+            numero_afiliado='22222222',
+            estado=SolicitudEstado.PENDIENTE,
+            url_autorizar='https://sim.test/aut/2',
+            url_rechazar='https://sim.test/rech/2',
+        )
+        # en_reclamo en otro estudio aparte
+        self.estudio_en_reclamo = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=self.paciente)
+        self.estudio_en_reclamo.id_paciente.id_persona_id = self.paciente.id_persona_id
+        self.estudio_en_reclamo.id_paciente.save()
+        self.sol_en_reclamo = Solicitud.objects.create(
+            referencia_externa=self.estudio_en_reclamo,
+            id_obra_social=self.obra_social,
+            numero_afiliado='33333333',
+            estado=SolicitudEstado.EN_RECLAMO,
+            url_autorizar='https://sim.test/aut/3',
+            url_rechazar='https://sim.test/rech/3',
+            archivo_demanda=SimpleUploadedFile("r.pdf", b"%PDF-1.4", content_type='application/pdf'),
+        )
+
+    def _cliente(self, user):
+        cliente = Client()
+        cliente.force_login(user)
+        cliente.get('/api/gestion-economica/solicitudes/')
+        csrf_cookie = cliente.cookies.get('csrftoken')
+        csrf_token = csrf_cookie.value if csrf_cookie else ''
+        return cliente, csrf_token
+
+    def _get_solicitudes(self, cliente, csrf_token, params=None):
+        query = ''
+        if params:
+            query = '?' + '&'.join(f'{k}={v}' for k, v in params.items())
+        return cliente.get(
+            f'/api/gestion-economica/solicitudes{query}',
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+
+    def test_endpoint_filtro_en_reclamo(self):
+        """GET /solicitudes?estado=en_reclamo: 200, lista con 1 item,
+        incluye url_autorizar, url_rechazar, reclamo_cargado=True,
+        demanda_presentada_en, sin ruta de archivo."""
+        cliente, csrf = self._cliente(self.admin)
+        resp = self._get_solicitudes(cliente, csrf, {'estado': SolicitudEstado.EN_RECLAMO})
+        self.assertEqual(resp.status_code, 200, resp.content)
+        data = resp.json()
+        self.assertEqual(len(data), 1)
+        item = data[0]
+        self.assertEqual(item['id_solicitud'], self.sol_en_reclamo.id_solicitud)
+        self.assertEqual(item['estado'], SolicitudEstado.EN_RECLAMO)
+        self.assertEqual(item['url_autorizar'], self.sol_en_reclamo.url_autorizar)
+        self.assertEqual(item['url_rechazar'], self.sol_en_reclamo.url_rechazar)
+        self.assertTrue(item['reclamo_cargado'])
+        self.assertIsNone(item['demanda_presentada_en'])
+        self.assertNotIn('archivo_demanda', item)
+        self.assertNotIn('media/', str(item))
+
+    def test_endpoint_sin_filtro(self):
+        """GET /solicitudes sin filtro: 200, todas las solicitudes."""
+        cliente, csrf = self._cliente(self.admin)
+        resp = self._get_solicitudes(cliente, csrf)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        data = resp.json()
+        self.assertEqual(len(data), 3)
+
+    def test_endpoint_estado_invalido_400(self):
+        """Estado inválido: 400 (ErrorDeDominio)."""
+        cliente, csrf = self._cliente(self.admin)
+        resp = self._get_solicitudes(cliente, csrf, {'estado': 'inexistente'})
+        self.assertEqual(resp.status_code, 400, resp.content)
+
+    def test_endpoint_paginacion(self):
+        """Paginación: pagina=1, por_pagina=1 (orden -id_solicitud)."""
+        cliente, csrf = self._cliente(self.admin)
+        resp = self._get_solicitudes(cliente, csrf, {'por_pagina': 1, 'pagina': 1})
+        self.assertEqual(resp.status_code, 200, resp.content)
+        data = resp.json()
+        self.assertEqual(len(data), 1)
+        # el más reciente (en_reclamo en este setup)
+        self.assertEqual(data[0]['estado'], SolicitudEstado.EN_RECLAMO)
+        # página 2
+        resp = self._get_solicitudes(cliente, csrf, {'por_pagina': 1, 'pagina': 2})
+        data = resp.json()
+        self.assertEqual(len(data), 1)
+        self.assertEqual(data[0]['estado'], SolicitudEstado.PENDIENTE)
+
+    def test_endpoint_paciente_403(self):
+        """PACIENTE no puede listar: 403."""
+        cliente, csrf = self._cliente(self.paciente)
+        resp = self._get_solicitudes(cliente, csrf)
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def test_endpoint_medico_403(self):
+        """Médico tratante no puede listar: 403."""
+        cliente, csrf = self._cliente(self.medico)
+        resp = self._get_solicitudes(cliente, csrf)
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def test_endpoint_rutas_no_se_tapan(self):
+        """/solicitudes (literal) convive con /solicitudes/estudio/{id} y
+        /solicitudes/{id_solicitud}/... Cada URL resuelve a su vista."""
+        match_listar = resolve('/api/gestion-economica/solicitudes')
+        match_estudio = resolve(
+            f'/api/gestion-economica/solicitudes/estudio/'
+            f'{self.estudio.id_estudio}')
+        match_archivo = resolve(
+            f'/api/gestion-economica/solicitudes/'
+            f'{self.sol_en_reclamo.id_solicitud}/reclamo/archivo')
+        match_reclamo = resolve(
+            f'/api/gestion-economica/solicitudes/'
+            f'{self.sol_en_reclamo.id_solicitud}/reclamo/presentar')
+        match_desistir = resolve(
+            f'/api/gestion-economica/solicitudes/'
+            f'{self.sol_en_reclamo.id_solicitud}/desistir')
+        self.assertIsNot(match_listar.func, match_estudio.func)
+        self.assertIsNot(match_listar.func, match_archivo.func)
+        self.assertIsNot(match_listar.func, match_reclamo.func)
+        self.assertIsNot(match_listar.func, match_desistir.func)

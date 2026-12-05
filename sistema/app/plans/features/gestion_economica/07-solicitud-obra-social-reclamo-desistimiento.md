@@ -198,7 +198,7 @@ Cada commit de código (modelo, migración, adaptador, servicios, endpoints) inc
 ## Cómo se verifica
 
 - Tests backend: `poetry run python manage.py test gestion_economica --settings=config.test_settings`
-- Checklist endpoints: `.claude/skills/django-ninja-api/recursos/checklist_endpoint.md` completo para 8 endpoints (`POST /solicitudes`, `POST /solicitudes/{id}/desistir`, `POST /solicitudes/{id}/autorizar`, `POST /solicitudes/{id}/rechazar`, `POST /solicitudes/{id}/reclamo`, `POST /solicitudes/{id}/reclamo/presentar`, `GET /solicitudes/{id}/reclamo/archivo`, `GET /solicitudes/estudio/{id_estudio}`).
+- Checklist endpoints: `.claude/skills/django-ninja-api/recursos/checklist_endpoint.md` completo para 9 endpoints (`POST /solicitudes`, `POST /solicitudes/{id}/desistir`, `POST /solicitudes/{id}/autorizar`, `POST /solicitudes/{id}/rechazar`, `POST /solicitudes/{id}/reclamo`, `POST /solicitudes/{id}/reclamo/presentar`, `GET /solicitudes/{id}/reclamo/archivo`, `GET /solicitudes/estudio/{id_estudio}`, `GET /solicitudes?estado=`).
 - Frontend: `npm run build && npm run lint && npm run typecheck` OK.
 - Revisión: `revisor-backend` (iteraciones hasta APROBADO) y luego `revisor-calidad`.
 - Criterios: `sistema/app/docs/guias/revision.md`.
@@ -211,6 +211,7 @@ Cada commit de código (modelo, migración, adaptador, servicios, endpoints) inc
 - El PDF (hasta 5 MB) solo viaja en el reclamo (demanda), nunca en la solicitud inicial.
 - No hay endpoint de "cancelar" en el módulo; el desistimiento es cierre local (D-33).
 - **El acceso a `descargar_reclamo` se decide por rol (mismo mecanismo que `requiere_rol`: `actor.id_rol.nombre` contra la constante); un PACIENTE sin perfil recibe 403 (fix 63409ef).**
+- **Nuevo endpoint `GET /solicitudes?estado=` (ADMINISTRATIVO): lista paginada de solicitudes con filtro opcional por estado (validado contra SolicitudEstado), orden -id_solicitud; usado para tabla de reclamos en_reclamo. Response: List[SolicitudOut] con reclamo_cargado y demanda_presentada_en; nunca la ruta del archivo.**
 - `P-54` (fecha de referencia del plazo de vencimiento) está abierto y no afecta a esta feature.
 - `P-56` (pendiente del PO, PROPUESTO): después de desistir, el Paciente puede crear una nueva solicitud para el mismo Estudio; las acciones del Administrativo sobre una solicitud desistida se bloquean. Implementado aislado en una validación fácil de cambiar, con comentario que referencia P-56.
 - Pendiente abierto para el PO (PROPUESTO, no resuelto): ¿se retira el endpoint viejo `POST /autorizaciones` (decisión sin solicitud previa) cuando exista el flujo nuevo de `Solicitud`? Se mantienen ambos flujos por ahora, sin romper tests existentes.

@@ -1747,3 +1747,37 @@ def obtener_solicitud_estudio(actor, id_estudio: int) -> Solicitud:
     if solicitud is None:
         raise RecursoNoEncontrado("El estudio no tiene solicitudes de obra social.")
     return solicitud
+
+
+def listar_solicitudes(actor, estado: Optional[str] = None, pagina: int = 1, por_pagina: int = 20):
+    """ADMINISTRATIVO lista solicitudes con filtro opcional por estado.
+
+    Orden de operaciones:
+    1. requiere_rol(ADMINISTRATIVO). PACIENTE y Médico: 403.
+    2. Validar estado contra SolicitudEstado.values si se proporciona (422 si inválido).
+    3. Paginación: pagina >= 1, por_pagina 1..100 (tope).
+    4. Orden: -id_solicitud (más recientes primero).
+    5. Response: lista de SolicitudOut con reclamo_cargado y demanda_presentada_en; nunca la ruta del archivo.
+    """
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    # Validar estado contra los valores permitidos
+    if estado is not None:
+        estados_validos = [c[0] for c in SolicitudEstado.choices]
+        if estado not in estados_validos:
+            raise ErrorDeDominio(f"Estado inválido: '{estado}'. Valores permitidos: {', '.join(estados_validos)}")
+
+    # Validar y normalizar paginación
+    if pagina < 1:
+        pagina = 1
+    if por_pagina < 1:
+        por_pagina = 20
+    if por_pagina > 100:
+        por_pagina = 100
+
+    qs = Solicitud.objects.all().order_by('-id_solicitud')
+    if estado is not None:
+        qs = qs.filter(estado=estado)
+
+    offset = (pagina - 1) * por_pagina
+    return list(qs[offset:offset + por_pagina])

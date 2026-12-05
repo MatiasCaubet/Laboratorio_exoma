@@ -310,6 +310,44 @@ def presentar_reclamo_endpoint(request: HttpRequest, id_solicitud: int):
     }
 
 
+@router.get("/solicitudes", response=List[schemas.SolicitudOut])
+def listar_solicitudes_endpoint(
+    request: HttpRequest,
+    estado: Optional[str] = Query(None, description="Filtrar por estado: pendiente, autorizada, rechazada, desistida, en_reclamo"),
+    pagina: int = Query(1, ge=1),
+    por_pagina: int = Query(20, ge=1, le=100),
+):
+    """ADMINISTRATIVO lista solicitudes con filtro opcional por estado.
+
+    Uso principal: estado=en_reclamo para la tabla de reclamos pendientes de presentar.
+    Solo ADMINISTRATIVO (rol por nombre persistido: id_rol.nombre == ADMINISTRATIVO).
+    PACIENTE y Médico: 403.
+    Paginación: pagina (>=1), por_pagina (1..100). Orden: -id_solicitud.
+    Response: List[SolicitudOut] con reclamo_cargado y demanda_presentada_en; nunca la ruta del archivo.
+    Errores: 403 rol, 422 estado inválido.
+    """
+    solicitudes = services.listar_solicitudes(request.user, estado, pagina, por_pagina)
+    return [
+        {
+            "id_solicitud": s.id_solicitud,
+            "referencia_externa": s.referencia_externa_id,
+            "id_solicitud_externa": s.id_solicitud_externa,
+            "id_obra_social": s.id_obra_social_id,
+            "numero_afiliado": s.numero_afiliado,
+            "estado": s.estado,
+            "url_autorizar": s.url_autorizar,
+            "url_rechazar": s.url_rechazar,
+            "porcentaje_cobertura": s.porcentaje_cobertura,
+            "motivo_rechazo": s.motivo_rechazo,
+            "reclamo_cargado": bool(s.archivo_demanda),
+            "demanda_presentada_en": s.demanda_presentada_en,
+            "fecha_creacion": s.fecha_creacion,
+            "fecha_actualizacion": s.fecha_actualizacion,
+        }
+        for s in solicitudes
+    ]
+
+
 @router.get("/solicitudes/estudio/{id_estudio}",
             response=Union[schemas.SolicitudOutPaciente, schemas.SolicitudOut])
 def obtener_solicitud_estudio_endpoint(request: HttpRequest, id_estudio: int):
