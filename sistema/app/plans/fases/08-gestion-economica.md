@@ -6,7 +6,11 @@
 2. **Catálogo de obras sociales** (solo lectura, % informado por el módulo, D-25).
 3. **Solicitud de cobertura de obra social** creada por el Paciente (obra social + número de afiliado, POST /solicitudes, referencia_externa = id del Estudio; se guardan id y URLs de simulación; el PDF NO es parte de la solicitud inicial, solo del reclamo — D-31).
 4. **Registro de decisión de obra social** por Administrativo (Autorizar / Rechazar, con URLs de simulación; el rechazo lleva motivo — D-25).
-5. **Reclamo del Paciente ante rechazo** con carga de PDF (hasta 5 MB), presentado por el Administrativo (POST /solicitudes/{id}/demanda); el reclamo puede repetirse, de a uno (D-20).
+5. **Reclamo del Paciente ante rechazo** con carga de PDF (hasta 5 MB), presentado por el Administrativo en dos pasos:
+   - POST /solicitudes/{id}/reclamo (PACIENTE, multipart): carga el PDF, pasa la solicitud a `en_reclamo`;
+   - POST /solicitudes/{id}/reclamo/presentar (ADMINISTRATIVO): presenta la demanda al módulo de obras sociales, registra `demanda_presentada_en`;
+   - GET /solicitudes/{id}/reclamo/archivo (PACIENTE dueño, ADMINISTRATIVO): descarga el PDF.
+   El reclamo puede repetirse, de a uno (D-20). "Demanda" queda solo para el adaptador (`presentar_demanda_con_pdf`).
 6. **Desistimiento** del Paciente de la solicitud (cierre local, habilita el pago; la API no tiene "cancelar" — D-33).
 7. **Bloqueo de pagos** (tarjeta y Mercado Pago) mientras la solicitud esté pendiente o haya un reclamo en curso (D-32).
 8. **Exclusividad de habilitación económica**: un Estudio no puede tener a la vez un Pago y una Autorizada; el backend lo valida (D-35).
@@ -21,7 +25,7 @@ Conectar las 4 pantallas frontend existentes (`Admin_Presupuestos`, `Paciente_Pr
 **Análisis:** La documentación de nivel 0 (LEL v3.2, Escenarios v1.1, ACLARACIONES PO-20261021, DECISIONES.md, CONTEXTO_DOMINIO v1.6) y el prototipo en `sistema/Documentación de requerimientos/Prototipo/` definen los requisitos. Fases 1–5 implementadas y testeadas: autenticación sesión+CSRF, roles, modelos conciliados v1.3 (incluye `gestion_economica` con `ObraSocial`, `Presupuesto`, `Cupon`, `Pago`, `Autorizacion`, `RegistroFinanciero`), primitivas de integridad `_registrar_pago()` y `_registrar_cobertura()` en `integridad.py`. Fase 3 (integraciones) aprobada: fábrica `integraciones.obtener_cliente()`, stub/HTTP, SNOMED real, `ObrasSociales` solo catálogo (D-25), `Vouchers` solo stub. Fase 4 (frontend) aprobada: 22 pantallas base, tokens CSS, TypeScript, guards, proxy `/api`. Fase 6–7 pendientes (pacientes, estudios). Fase 9 aprobada (extracciones), Fase 10 en curso (logística), Fase 11 aprobada (resultados). Reglas de actualización 2026-11-15: contratos técnicos subordinados al dominio; Vouchers no incluido en conciliación; no copiar credenciales ni activar flujos incompatibles.
 
 Decisiones clave aplicadas (DECISIONES.md, decisión del usuario del 2026-12-03, del proyecto y no del PO: el PO indicó optar por la opción más lógica):
-- D-20: reclamo con PDF (hasta 5 MB), Administrativo presenta (POST /solicitudes/{id}/demanda), repetición de a uno. Cierra P-25.
+- D-20: reclamo con PDF (hasta 5 MB) en dos pasos: PACIENTE carga (POST /solicitudes/{id}/reclamo, multipart) → `en_reclamo`; ADMINISTRATIVO presenta (POST /solicitudes/{id}/reclamo/presentar) → `demanda_presentada_en`; descarga (GET /solicitudes/{id}/reclamo/archivo). Repetición de a uno. "Demanda" solo en el adaptador. Cierra P-25.
 - D-25: Administrativo registra Autorizar/Rechazar (URLs de simulación); rechazo lleva motivo; % de cobertura se aplica al cobro (D-36).
 - D-31: solicitud creada por Paciente (POST /solicitudes, referencia_externa = id Estudio); se guardan id y URLs de simulación; PDF solo del reclamo. Cierra P-32.
 - D-32: bloqueo de tarjeta y Mercado Pago mientras solicitud pendiente o reclamo en curso.
@@ -83,8 +87,8 @@ Decisiones clave aplicadas (DECISIONES.md, decisión del usuario del 2026-12-03,
 
 ### Feature 7 — Solicitud de obra social, reclamo con PDF y desistimiento **NUEVA (por planificar)**
 Dependencias: Feature 1 (existe estudio con presupuesto y obra social en catálogo), D-20/D-25/D-31/D-33/D-34.
-- Backend: modelo `Solicitud` (tabla propia, sin estados nuevos en Estudio) con `id_estudio` (referencia_externa), `id_obra_social`, `numero_afiliado`, `estado` (pendiente/autorizada/rechazada/desistida/en_reclamo), `urls_simulacion` (autorizar/rechazar), `fecha_creacion`, `fecha_actualizacion`.
-- Backend: `POST /solicitudes` (PACIENTE) crea solicitud; `POST /solicitudes/{id}/desistir` (PACIENTE) cierra localmente; `POST /solicitudes/{id}/demanda` (ADMINISTRATIVO) presenta reclamo con PDF (hasta 5 MB).
+- Backend: modelo `Solicitud` (tabla propia, sin estados nuevos en Estudio) con `id_estudio` (referencia_externa), `id_obra_social`, `numero_afiliado`, `estado` (pendiente/autorizada/rechazada/desistida/en_reclamo), `urls_simulacion` (autorizar/rechazar), `archivo_demanda` (FileField, PDF del reclamo), `demanda_presentada_en` (DateTimeField, cuando el Administrativo presentó la demanda), `fecha_creacion`, `fecha_actualizacion`.
+- Backend: `POST /solicitudes` (PACIENTE) crea solicitud; `POST /solicitudes/{id}/desistir` (PACIENTE) cierra localmente; `POST /solicitudes/{id}/reclamo` (PACIENTE, multipart) carga PDF y pasa a `en_reclamo`; `POST /solicitudes/{id}/reclamo/presentar` (ADMINISTRATIVO) presenta demanda y registra `demanda_presentada_en`; `GET /solicitudes/{id}/reclamo/archivo` (PACIENTE dueño, ADMINISTRATIVO) descarga PDF.
 - Frontend: pantalla de solicitud de obra social (select OS + número de afiliado), pantalla de reclamo (carga PDF), botón desistir.
 - Tests: creación de solicitud, desistimiento, bloqueo de pago mientras pendiente, rechazo + reclamo con PDF.
 
@@ -106,15 +110,15 @@ Dependencias: Feature 1, Feature 3, Feature 5, Feature 6, Feature 8, D-37, P-54.
 
 ### Backend — Core `gestion_economica`
 - `sistema/app/gestion_economica/schemas.py` — schemas existentes + nuevos (Solicitud, reclamo, desistir, validaciones de habilitación)
-- `sistema/app/gestion_economica/services.py` — servicios existentes + nuevos (solicitud, desistir, demanda, validaciones de bloqueo, cálculo importe, vencimiento)
-- `sistema/app/gestion_economica/controller.py` — endpoints existentes + nuevos (`POST /solicitudes`, `POST /solicitudes/{id}/desistir`, `POST /solicitudes/{id}/demanda`, validaciones transversales)
+- `sistema/app/gestion_economica/services.py` — servicios existentes + nuevos (solicitud, desistir, reclamo, validaciones de bloqueo, cálculo importe, vencimiento)
+- `sistema/app/gestion_economica/controller.py` — endpoints existentes + nuevos (`POST /solicitudes`, `POST /solicitudes/{id}/desistir`, `POST /solicitudes/{id}/reclamo` (multipart), `POST /solicitudes/{id}/reclamo/presentar`, `GET /solicitudes/{id}/reclamo/archivo`, validaciones transversales)
 - `sistema/app/gestion_economica/tests.py` — ampliar tests para flujo de obras sociales
 - `sistema/app/gestion_economica/integridad.py` — ya existe (`_registrar_pago`, `_registrar_cobertura`), no tocar salvo bug
 - `sistema/app/gestion_economica/models.py` — posible nuevo modelo `Solicitud` (sin migraciones en esta documentación; solo se especifica)
 - `sistema/app/gestion_economica/migrations/` — **NO CREAR** migraciones en esta tarea (solo documentación)
 
 ### Backend — Integración `obras_sociales`
-- `sistema/app/integraciones/obras_sociales/` — **AMPLIAR**: actualmente solo tiene `listar_obras_sociales`. Falta: crear solicitud, desistir, presentar demanda con PDF, consultar URLs de simulación. (ver PASO 4)
+- `sistema/app/integraciones/obras_sociales/` — implementa `crear_solicitud`, `autorizar_solicitud`, `rechazar_solicitud`, `presentar_demanda_con_pdf` (stub + HTTP). No tiene `desistir_solicitud` (la API no tiene "cancelar", D-33) ni `consultar_urls_simulacion` (la API no expone GET /solicitudes/{id}). `listar_obras_sociales` ya existía.
 
 ### Frontend
 - `sistema/frontend/src/types/index.ts` — agregar tipos `Solicitud`, `Reclamo`, `Desistir`, validaciones de habilitación
@@ -140,7 +144,7 @@ Dependencias: Feature 1, Feature 3, Feature 5, Feature 6, Feature 8, D-37, P-54.
 ## Notas
 
 - **D-25 / P-06 (cerrado):** % de cobertura se guarda del catálogo y se aplica al cobro (D-36): primero % de obra social, luego cupón sobre el resto.
-- **D-20 / P-25 (cerrado):** reclamo con PDF (hasta 5 MB), Administrativo presenta (POST /solicitudes/{id}/demanda), repetición de a uno.
+- **D-20 / P-25 (cerrado):** reclamo con PDF (hasta 5 MB) en dos pasos: PACIENTE carga (POST /solicitudes/{id}/reclamo, multipart) → `en_reclamo`; ADMINISTRATIVO presenta (POST /solicitudes/{id}/reclamo/presentar) → `demanda_presentada_en`; descarga (GET /solicitudes/{id}/reclamo/archivo). Repetición de a uno. "Demanda" solo en el adaptador.
 - **D-31 / P-32 (cerrado):** solicitud creada por Paciente (POST /solicitudes, referencia_externa = id Estudio); se guardan id y URLs de simulación; PDF solo del reclamo. El sistema no invoca alta de estudio en el módulo.
 - **D-32:** bloqueo de tarjeta y Mercado Pago mientras solicitud pendiente o reclamo en curso.
 - **D-33:** desistimiento cierra la solicitud localmente (sin endpoint de cancelar en la API).
@@ -152,7 +156,7 @@ Dependencias: Feature 1, Feature 3, Feature 5, Feature 6, Feature 8, D-37, P-54.
 - **Contratos API:** `ninja-react-contract`: schemas backend = fuente de verdad → `src/types/index.ts` espejo `camelCase`.
 - **Error handling:** `api-error-handling`: `api.ts` centraliza 401→redirect, 403→"Sin permiso", 422→`detail`.
 - **Tests:** `pytest-ninja`: `django.test.TestCase` + `ninja.testing.TestClient`, `poetry run python manage.py test --settings=config.test_settings`.
-- **Integración Obras Sociales:** solo catálogo ya implementado (GET /obras-sociales proxy). **Pendiente ampliar** con solicitud, desistir, demanda con PDF (D-31 a D-34).
+- **Integración Obras Sociales:** solo catálogo ya implementado (GET /obras-sociales proxy). **Pendiente ampliar** con solicitud, desistir, reclamo en dos pasos (cargar PDF / presentar demanda) (D-31 a D-34). "Demanda" solo en el adaptador (`presentar_demanda_con_pdf`).
 - **Integración Cupones:** Contrato real Grupo 4 (`CUPONES-API.md`, Edge Function `cupones-api`, header `X-API-Key`, sin `p_grupo_id` ni Bearer). Estados: `disponible` → `medico` → `paciente` → `usado`. Vencimiento 30 días. `409` si paciente ya tuvo cupón en el grupo.
 - **Cupones CT-06/07:** `@transaction.atomic` + `select_for_update()` en servicios de asignación/canje.
 - **Pago y RegistroFinanciero:** Cada operación confirmada invoca `_registrar_pago()` (inmutable, O26). `Pago.id_cupon` OneToOne (UNIQUE → CT-07). Nueva instancia de pago tras >5 inasistencias (D-16) conserva `Pago` anterior intacto.
