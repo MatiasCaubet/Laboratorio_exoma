@@ -283,6 +283,7 @@ class SolicitudOut(Schema):
     demanda_presentada_en: Optional[datetime] = None
     fecha_creacion: datetime
     fecha_actualizacion: datetime
+    porcentaje_cobertura_defecto: Optional[Decimal] = None
 
 
 class CrearSolicitudIn(Schema):

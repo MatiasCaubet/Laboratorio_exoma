@@ -2581,11 +2581,27 @@ class SolicitudAutorizarRechazarServicioTests(TestCase):
             self.assertEqual(mock_cliente.autorizar_solicitud.call_count, 0)
             self.assertEqual(mock_cliente.rechazar_solicitud.call_count, 0)
 
-    def test_autorizar_desde_en_reclamo_sin_porcentaje_400(self):
-        """Autorizar desde en_reclamo sin porcentaje: 400 DatosInvalidos, sin llamar al adaptador."""
+    def test_autorizar_desde_en_reclamo_sin_porcentaje_usa_obra_social(self):
+        """Sin porcentaje desde en_reclamo: se usa el de la obra social (75) y se envía al adaptador."""
         self.solicitud.estado = SolicitudEstado.EN_RECLAMO
         self.solicitud.demanda_presentada_en = timezone.now()
         self.solicitud.save(update_fields=['estado', 'demanda_presentada_en', 'fecha_actualizacion'])
+        self.solicitud.id_obra_social.porcentaje_cobertura = Decimal('75')
+        self.solicitud.id_obra_social.save(update_fields=['porcentaje_cobertura'])
+
+        mock_cliente = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            resultado = autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+        self.assertEqual(resultado.estado, SolicitudEstado.AUTORIZADA)
+        self.assertEqual(mock_cliente.autorizar_solicitud.call_args[1]['porcentaje'], 75)
+
+    def test_autorizar_desde_en_reclamo_sin_porcentaje_y_os_sin_cobertura_400(self):
+        """Sin porcentaje y obra social sin porcentaje_cobertura: DatosInvalidos, adaptador no se llama."""
+        self.solicitud.estado = SolicitudEstado.EN_RECLAMO
+        self.solicitud.demanda_presentada_en = timezone.now()
+        self.solicitud.save(update_fields=['estado', 'demanda_presentada_en', 'fecha_actualizacion'])
+        self.solicitud.id_obra_social.porcentaje_cobertura = None
+        self.solicitud.id_obra_social.save(update_fields=['porcentaje_cobertura'])
 
         mock_cliente = self._mock_autorizar(porcentaje=40)
         with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
@@ -4313,6 +4329,38 @@ class SolicitudListarEndpointTests(TestCase):
         self.assertIsNone(item['demanda_presentada_en'])
         self.assertNotIn('archivo_demanda', item)
         self.assertNotIn('media/', str(item))
+
+    def test_endpoint_en_reclamo_porcentaje_cobertura_defecto_obra_social(self):
+        """Solicitud en_reclamo con obra social porcentaje_cobertura=75:
+        GET /solicitudes?estado=en_reclamo devuelve
+        porcentaje_cobertura_defecto == 75."""
+        obra_social_75 = ObraSocial.objects.create(
+            nombre='Otra OS', porcentaje_cobertura=Decimal('75'),
+            id_externo=f'sim-os-75-{uuid4().hex[:8]}',
+        )
+        estudio_75 = estudio(
+            estado=EstadoEstudio.CREADO, medico=self.medico,
+            paciente_usuario=self.paciente)
+        estudio_75.id_paciente.id_persona_id = self.paciente.id_persona_id
+        estudio_75.id_paciente.save()
+        solicitud_75 = Solicitud.objects.create(
+            referencia_externa=estudio_75,
+            id_obra_social=obra_social_75,
+            numero_afiliado='77777777',
+            estado=SolicitudEstado.EN_RECLAMO,
+            url_autorizar='https://sim.test/aut/75',
+            url_rechazar='https://sim.test/rech/75',
+        )
+        cliente, csrf = self._cliente(self.admin)
+        resp = self._get_solicitudes(cliente, csrf,
+                                     {'estado': SolicitudEstado.EN_RECLAMO})
+        self.assertEqual(resp.status_code, 200, resp.content)
+        data = resp.json()
+        items_75 = [item for item in data
+                    if item['id_solicitud'] == solicitud_75.id_solicitud]
+        self.assertEqual(len(items_75), 1)
+        self.assertEqual(Decimal(items_75[0]['porcentaje_cobertura_defecto']),
+                         Decimal('75'))
 
     def test_endpoint_sin_filtro(self):
         """GET /solicitudes sin filtro: 200, todas las solicitudes."""

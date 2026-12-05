@@ -1263,9 +1263,10 @@ def autorizar_solicitud(actor, id_solicitud: int,
     todas las escrituras locales (Solicitud, Autorizacion, RegistroFinanciero,
     estudio) en esa misma transacción.
 
-    Desde en_reclamo, porcentaje es obligatorio (no puede ser None ni booleano);
-    se pasa al adaptador. Desde pendiente, porcentaje se ignora y se envía None
-    al adaptador.
+    Desde en_reclamo, si no se informa porcentaje se usa el de la obra social
+    de la solicitud (id_obra_social.porcentaje_cobertura); si la obra social no
+    tiene ninguno, DatosInvalidos sin llamar al adaptador. Desde pendiente,
+    porcentaje se ignora y se envía None al adaptador.
 
     Si la API responde 409 (ya resuelta), se propaga sin cambios locales.
     Si el guardado local falla, rollback y la solicitud no queda resuelta.
@@ -1295,13 +1296,14 @@ def autorizar_solicitud(actor, id_solicitud: int,
                     "No se puede autorizar: la solicitud está 'en_reclamo' "
                     "pero la demanda aún no fue presentada."
                 )
-            if porcentaje is None:
-                raise DatosInvalidos(
-                    "El porcentaje es obligatorio para autorizar una solicitud "
-                    "en estado en_reclamo."
-                )
             if isinstance(porcentaje, bool):
                 raise DatosInvalidos("El porcentaje no puede ser un booleano.")
+            if porcentaje is None:
+                porcentaje = solicitud.id_obra_social.porcentaje_cobertura
+                if porcentaje is None:
+                    raise DatosInvalidos(
+                        "La obra social no tiene porcentaje de cobertura informado."
+                    )
         else:
             raise ConflictoDeDominio(
                 f"No se puede autorizar: la solicitud está '{solicitud.estado}'. "
@@ -1331,7 +1333,7 @@ def autorizar_solicitud(actor, id_solicitud: int,
         try:
             cliente = obtener_cliente("obras_sociales")
             porcentaje_api = (
-                porcentaje if solicitud.estado == SolicitudEstado.EN_RECLAMO else None
+                int(porcentaje) if solicitud.estado == SolicitudEstado.EN_RECLAMO else None
             )
             resultado_api = cliente.autorizar_solicitud(
                 url_autorizar=solicitud.url_autorizar, porcentaje=porcentaje_api)
@@ -1813,7 +1815,7 @@ def listar_solicitudes(actor, estado: Optional[str] = None, pagina: int = 1, por
     if por_pagina > 100:
         por_pagina = 100
 
-    qs = Solicitud.objects.all().order_by('-id_solicitud')
+    qs = Solicitud.objects.select_related('id_obra_social').all().order_by('-id_solicitud')
     if estado is not None:
         qs = qs.filter(estado=estado)
 
