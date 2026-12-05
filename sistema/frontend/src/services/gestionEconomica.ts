@@ -13,6 +13,10 @@ import type {
   CuponPage,
   CuponAsignadoOut,
   MPPreferenciaOut,
+  CrearSolicitudPayload,
+  SolicitudOut,
+  SolicitudOutPaciente,
+  EstadoSolicitud,
 } from '@/types';
 
 const BASE = '/gestion-economica';
@@ -108,4 +112,53 @@ export async function obtenerRegistroFinanciero(estudioId: number): Promise<{ id
 
 export async function crearPreferenciaMP(payload: { id_estudio: number; cupon_codigo?: string; cuotas?: number }) {
   return api.post<MPPreferenciaOut>(`${BASE}/pagos/mercadopago/preferencia`, payload);
+}
+
+// ============================================================
+// Feature 07: Solicitudes de Obra Social
+// ============================================================
+
+/** POST /solicitudes - Paciente crea solicitud de cobertura. */
+export async function crearSolicitud(payload: CrearSolicitudPayload): Promise<SolicitudOut> {
+  return api.post<SolicitudOut>(`${BASE}/solicitudes`, payload);
+}
+
+/** POST /solicitudes/{id_solicitud}/desistir - Paciente desiste de la solicitud. */
+export async function desistirSolicitud(idSolicitud: number): Promise<SolicitudOutPaciente> {
+  return api.post<SolicitudOutPaciente>(`${BASE}/solicitudes/${idSolicitud}/desistir`, {});
+}
+
+/** POST /solicitudes/{id_solicitud}/reclamo - Paciente carga PDF de reclamo (multipart). */
+export async function cargarReclamo(idSolicitud: number, archivo: File): Promise<SolicitudOutPaciente> {
+  const formData = new FormData();
+  formData.append('archivo', archivo);
+  return api.postForm<SolicitudOutPaciente>(`${BASE}/solicitudes/${idSolicitud}/reclamo`, formData);
+}
+
+/** POST /solicitudes/{id_solicitud}/reclamo/presentar - Administrativo presenta reclamo. */
+export async function presentarReclamo(idSolicitud: number): Promise<SolicitudOut> {
+  return api.post<SolicitudOut>(`${BASE}/solicitudes/${idSolicitud}/reclamo/presentar`, {});
+}
+
+/** GET /solicitudes/{id_solicitud}/reclamo/archivo - Descarga PDF del reclamo. */
+export async function descargarReclamoArchivo(idSolicitud: number, nombreArchivo: string): Promise<void> {
+  return api.descargar(`${BASE}/solicitudes/${idSolicitud}/reclamo/archivo`, nombreArchivo);
+}
+
+/** GET /solicitudes/estudio/{id_estudio} - Obtiene solicitud vigente de un estudio. */
+export async function obtenerSolicitudEstudio(idEstudio: number): Promise<SolicitudOut | SolicitudOutPaciente> {
+  return api.get<SolicitudOut | SolicitudOutPaciente>(`${BASE}/solicitudes/estudio/${idEstudio}`);
+}
+
+/** GET /solicitudes - Administrativo lista solicitudes con filtro y paginación. */
+export async function listarSolicitudes(params?: {
+  estado?: EstadoSolicitud;
+  pagina?: number;
+  por_pagina?: number;
+}): Promise<SolicitudOut[]> {
+  const query = new URLSearchParams();
+  if (params?.estado) query.append('estado', params.estado);
+  if (params?.pagina) query.append('pagina', params.pagina.toString());
+  if (params?.por_pagina) query.append('por_pagina', params.por_pagina.toString());
+  return api.get<SolicitudOut[]>(`${BASE}/solicitudes?${query.toString()}`);
 }

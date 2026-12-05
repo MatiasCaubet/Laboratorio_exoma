@@ -135,6 +135,16 @@ export const api = {
       ...options,
     }),
 
+  /** POST multipart/form-data (para subir PDFs, etc.).
+   *  No fija Content-Type: el navegador lo hace automáticamente con el boundary.
+   *  Preserva X-CSRFToken igual que el resto de métodos. */
+  postForm: <T>(endpoint: string, formData: FormData, options?: RequestOptions) =>
+    request<T>(endpoint, {
+      method: 'POST',
+      body: formData,
+      ...options,
+    }),
+
   patch: <T>(endpoint: string, data: unknown, options?: RequestOptions) =>
     request<T>(endpoint, {
       method: 'PATCH',

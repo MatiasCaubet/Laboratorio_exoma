@@ -12,6 +12,10 @@ import type {
   Pago,
   RegistroFinanciero,
   MPPreferenciaOut,
+  CrearSolicitudPayload,
+  SolicitudOut,
+  SolicitudOutPaciente,
+  EstadoSolicitud,
 } from '@/types';
 import {
   emitirPresupuesto,
@@ -32,6 +36,13 @@ import {
   obtenerPagos,
   obtenerRegistroFinanciero,
   crearPreferenciaMP,
+  crearSolicitud,
+  desistirSolicitud,
+  cargarReclamo,
+  presentarReclamo,
+  descargarReclamoArchivo,
+  obtenerSolicitudEstudio,
+  listarSolicitudes,
 } from '@/services/gestionEconomica';
 import { ApiError } from '@/services/api';
 
@@ -54,6 +65,14 @@ interface UseGestionEconomicaReturn {
   obtenerPagos: (estudioId: number) => Promise<Pago[] | null>;
   obtenerRegistroFinanciero: (estudioId: number) => Promise<RegistroFinanciero | null>;
   crearPreferenciaMP: (payload: { id_estudio: number, cupon_codigo?: string, cuotas?: number }) => Promise<MPPreferenciaOut | null>;
+  // Feature 07: Solicitudes de Obra Social
+  crearSolicitud: (payload: CrearSolicitudPayload) => Promise<SolicitudOut | null>;
+  desistirSolicitud: (idSolicitud: number) => Promise<SolicitudOutPaciente | null>;
+  cargarReclamo: (idSolicitud: number, archivo: File) => Promise<SolicitudOutPaciente | null>;
+  presentarReclamo: (idSolicitud: number) => Promise<SolicitudOut | null>;
+  descargarReclamoArchivo: (idSolicitud: number, nombreArchivo: string) => Promise<void | null>;
+  obtenerSolicitudEstudio: (idEstudio: number) => Promise<SolicitudOut | SolicitudOutPaciente | null>;
+  listarSolicitudes: (params?: { estado?: EstadoSolicitud; pagina?: number; por_pagina?: number }) => Promise<SolicitudOut[] | null>;
   loading: boolean;
   error: string | null;
   errorDetalleProveedor: string | null;
@@ -182,6 +201,42 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
     [handleRequest]
   );
 
+  // Feature 07: Solicitudes de Obra Social
+  const crearSolicitudFn = useCallback(
+    (payload: CrearSolicitudPayload) => handleRequest(() => crearSolicitud(payload)),
+    [handleRequest]
+  );
+
+  const desistirSolicitudFn = useCallback(
+    (idSolicitud: number) => handleRequest(() => desistirSolicitud(idSolicitud)),
+    [handleRequest]
+  );
+
+  const cargarReclamoFn = useCallback(
+    (idSolicitud: number, archivo: File) => handleRequest(() => cargarReclamo(idSolicitud, archivo)),
+    [handleRequest]
+  );
+
+  const presentarReclamoFn = useCallback(
+    (idSolicitud: number) => handleRequest(() => presentarReclamo(idSolicitud)),
+    [handleRequest]
+  );
+
+  const descargarReclamoArchivoFn = useCallback(
+    (idSolicitud: number, nombreArchivo: string) => handleRequest(() => descargarReclamoArchivo(idSolicitud, nombreArchivo)),
+    [handleRequest]
+  );
+
+  const obtenerSolicitudEstudioFn = useCallback(
+    (idEstudio: number) => handleRequest(() => obtenerSolicitudEstudio(idEstudio)),
+    [handleRequest]
+  );
+
+  const listarSolicitudesFn = useCallback(
+    (params?: { estado?: EstadoSolicitud; pagina?: number; por_pagina?: number }) => handleRequest(() => listarSolicitudes(params)),
+    [handleRequest]
+  );
+
   return {
     emitirPresupuesto: emitirPresupuestoFn,
     obtenerPresupuesto: obtenerPresupuestoFn,
@@ -201,6 +256,14 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
     obtenerPagos: obtenerPagosFn,
     obtenerRegistroFinanciero: obtenerRegistroFinancieroFn,
     crearPreferenciaMP: crearPreferenciaMPFn,
+    // Feature 07: Solicitudes de Obra Social
+    crearSolicitud: crearSolicitudFn,
+    desistirSolicitud: desistirSolicitudFn,
+    cargarReclamo: cargarReclamoFn,
+    presentarReclamo: presentarReclamoFn,
+    descargarReclamoArchivo: descargarReclamoArchivoFn,
+    obtenerSolicitudEstudio: obtenerSolicitudEstudioFn,
+    listarSolicitudes: listarSolicitudesFn,
     loading,
     error,
     errorDetalleProveedor,
