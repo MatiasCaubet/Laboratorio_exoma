@@ -200,7 +200,8 @@ Cada commit de código (modelo, migración, adaptador, servicios, endpoints) inc
 15. **Commit 9b (hecho) — Pantallas del Paciente:** `SolicitudObraSocial.tsx`, `ReclamoObraSocial.tsx`, enlace en `Presupuesto.tsx`, rutas `/paciente/solicitud-obra-social` y `/paciente/reclamo-obra-social/:id_solicitud`. + verificación manual.
 16. **Commit 9c-1 (hecho) — Pantalla del Administrativo:** `Presupuestos.tsx` tabla de solicitudes `pendientes` con Autorizar/Rechazar (motivo en diálogo propio). El formulario anterior queda rotulado como "Decisión sin solicitud previa (flujo anterior)". + verificación manual.
 17. **Commit 9c-2 (hecho) — Pantalla del Administrativo:** `Presupuestos.tsx` tabla de reclamos `en_reclamo` con descargar PDF y botón "Presentar". + verificación manual.
-18. **Commit 10 — Verificación general:** build, lint, typecheck y recorrido manual contra SQLite. Suite completa en verde.
+18. **Commit 9c-3 (hecho) — Pantalla del Administrativo:** `Presupuestos.tsx` botones Autorizar/Rechazar en las filas de reclamos ya presentados (P-60). + verificación manual.
+19. **Commit 10 — Verificación general:** build, lint, typecheck y recorrido manual contra SQLite. Suite completa en verde.
 
 ---
 
