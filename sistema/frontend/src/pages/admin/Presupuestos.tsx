@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback, FormEvent } from 'react';
-import { Card, SectionHeader, Tag, Button, Input, Table, Alert } from '@/components/ui';
+import { Card, SectionHeader, Tag, Button, Input, Table, Alert, Skeleton } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { listarEstudiosAdministrativo } from '@/services/estudios';
+import { listarSolicitudes, autorizarSolicitud, rechazarSolicitud } from '@/services/gestionEconomica';
+import { ApiError } from '@/services/api';
+import type { SolicitudOut } from '@/types';
 
 interface EstudioPendiente {
   id: string;
@@ -39,6 +42,76 @@ export function Presupuestos() {
   const [selectedEstudio, setSelectedEstudio] = useState<EstudioPendiente | null>(null);
   const [emitirForm, setEmitirForm] = useState({ genes_adicionales: 0, hallazgos_secundarios: false });
   const [autorizacionForm, setAutorizacionForm] = useState({ estudio_id: '', obra_social_id: '', numero_afiliado: '', resultado: 'Autorizada' as 'Autorizada' | 'Rechazada' });
+
+  // ===== FLUJO NUEVO: Solicitudes pendientes =====
+  const [solicitudesPendientes, setSolicitudesPendientes] = useState<SolicitudOut[]>([]);
+  const [cargandoSolicitudes, setCargandoSolicitudes] = useState(true);
+  const [errorSolicitudes, setErrorSolicitudes] = useState<string | null>(null);
+  const [procesandoId, setProcesandoId] = useState<number | null>(null);
+  const [rechazarDialog, setRechazarDialog] = useState<{ idSolicitud: number; abierto: boolean }>({ idSolicitud: 0, abierto: false });
+  const [motivoRechazo, setMotivoRechazo] = useState('');
+  const [errorRechazo, setErrorRechazo] = useState<string | null>(null);
+
+  const cargarSolicitudesPendientes = useCallback(async () => {
+    try {
+      const data = await listarSolicitudes({ estado: 'pendiente', por_pagina: 100 });
+      setSolicitudesPendientes(data);
+    } catch (e) {
+      setErrorSolicitudes(e instanceof ApiError ? e.detail : 'No se pudo cargar la lista de solicitudes.');
+    } finally {
+      setCargandoSolicitudes(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const cargar = async () => {
+      await cargarSolicitudesPendientes();
+    };
+    cargar();
+  }, [cargarSolicitudesPendientes]);
+
+  const handleAutorizar = async (idSolicitud: number) => {
+    setProcesandoId(idSolicitud);
+    setErrorSolicitudes(null);
+    try {
+      await autorizarSolicitud(idSolicitud);
+      // Sacar la fila de la lista
+      setSolicitudesPendientes(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
+    } catch (e) {
+      setErrorSolicitudes(e instanceof ApiError ? e.detail : 'No se pudo autorizar la solicitud.');
+      cargarSolicitudesPendientes(); // recargar para sincronizar estado
+    } finally {
+      setProcesandoId(null);
+    }
+  };
+
+  const abrirRechazar = (idSolicitud: number) => {
+    setRechazarDialog({ idSolicitud, abierto: true });
+    setMotivoRechazo('');
+    setErrorRechazo(null);
+  };
+
+  const cerrarRechazar = () => {
+    setRechazarDialog({ idSolicitud: 0, abierto: false });
+    setMotivoRechazo('');
+  };
+
+  const confirmarRechazar = async () => {
+    const motivo = motivoRechazo.trim();
+    if (!motivo) return;
+    const { idSolicitud } = rechazarDialog;
+    setProcesandoId(idSolicitud);
+    setErrorRechazo(null);
+    try {
+      await rechazarSolicitud(idSolicitud, motivo);
+      setSolicitudesPendientes(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
+      cerrarRechazar();
+    } catch (e) {
+      setErrorRechazo(e instanceof ApiError ? e.detail : 'No se pudo rechazar la solicitud.');
+    } finally {
+      setProcesandoId(null);
+    }
+  };
 
   const cargarDatos = useCallback(async () => {
     try {
@@ -126,10 +199,113 @@ export function Presupuestos() {
         <p className="page-subtitle">Emisión de presupuestos (USD 500 hasta cinco genes y USD 30 por cada gen que exceda los cinco) y registro de la decisión de la obra social.</p>
       </div>
 
+      {/* ===== FLUJO NUEVO: Solicitudes de obra social pendientes ===== */}
       <Card>
-        <SectionHeader
-          title="Pendientes de presupuesto"
-        />
+        <SectionHeader title="Solicitudes de obra social pendientes" />
+        {errorSolicitudes && (
+          <Alert variant="danger" role="alert" style={{ marginBottom: '12px', display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
+            <span>{errorSolicitudes}</span>
+            <Button variant="ghost" size="sm" onClick={cargarSolicitudesPendientes}>Reintentar</Button>
+          </Alert>
+        )}
+        {cargandoSolicitudes ? (
+          <Skeleton etiqueta="Cargando solicitudes" />
+        ) : solicitudesPendientes.length === 0 ? (
+          <p style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: '24px' }}>
+            No hay solicitudes pendientes de respuesta de obra social.
+          </p>
+        ) : (
+          <Table
+            columns={[
+              { key: 'estudio', header: 'Estudio', render: (s: SolicitudOut) => `#${String(s.referencia_externa).padStart(4, '0')}` },
+              { key: 'afiliado', header: 'N° de afiliado', render: (s: SolicitudOut) => s.numero_afiliado },
+              { key: 'fecha', header: 'Fecha de creación', render: (s: SolicitudOut) => new Date(s.fecha_creacion).toLocaleDateString('es-AR') },
+              {
+                key: 'actions',
+                header: 'Acciones',
+                render: (s: SolicitudOut) => (
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={procesandoId === s.id_solicitud}
+                      isLoading={procesandoId === s.id_solicitud}
+                      onClick={() => handleAutorizar(s.id_solicitud)}
+                    >
+                      Autorizar
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={procesandoId === s.id_solicitud}
+                      onClick={() => abrirRechazar(s.id_solicitud)}
+                    >
+                      Rechazar
+                    </Button>
+                  </div>
+                ),
+              },
+            ]}
+            data={solicitudesPendientes}
+            keyExtractor={(s) => String(s.id_solicitud)}
+            emptyMessage="No hay solicitudes pendientes"
+          />
+        )}
+      </Card>
+
+      {/* Modal diálogo rechazar (inline, no window.confirm) */}
+      {rechazarDialog.abierto && (
+        <div
+          style={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 9999, padding: '24px',
+          }}
+          onClick={cerrarRechazar}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rechazar-titulo"
+        >
+          <div
+            style={{
+              background: 'var(--color-card-bg)', borderRadius: '12px', boxShadow: '0 24px 80px rgba(0,0,0,0.25)',
+              width: '100%', maxWidth: '420px', padding: '24px',
+              display: 'flex', flexDirection: 'column', gap: '16px',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="rechazar-titulo" style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: '600' }}>Rechazar solicitud</h3>
+            <p style={{ margin: 0, color: 'var(--color-text)', lineHeight: 1.5 }}>
+              Ingresá el motivo del rechazo. La solicitud quedará rechazada.
+            </p>
+            {errorRechazo && (
+              <Alert variant="danger" style={{ marginTop: '8px', marginBottom: '8px' }}>
+                {errorRechazo}
+              </Alert>
+            )}
+            <label className="lbl" style={{ display: 'block' }}>
+              Motivo
+              <textarea
+                className="in"
+                rows={4}
+                value={motivoRechazo}
+                onChange={e => setMotivoRechazo(e.target.value)}
+                placeholder="Motivo del rechazo..."
+                required
+              />
+            </label>
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '8px' }}>
+              <Button variant="ghost" type="button" onClick={cerrarRechazar}>Cancelar</Button>
+              <Button variant="destructive" type="button" isLoading={procesandoId === rechazarDialog.idSolicitud} onClick={confirmarRechazar}>
+                {procesandoId === rechazarDialog.idSolicitud ? 'Rechazando…' : 'Sí, rechazar'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Card>
+        <SectionHeader title="Pendientes de presupuesto" />
         <Table
           columns={[
             { key: 'id', header: 'Estudio' },
@@ -187,8 +363,9 @@ export function Presupuestos() {
         </div>
       ) : null}
 
+      {/* ===== FLUJO ANTERIOR: Decisión sin solicitud previa ===== */}
       <Card>
-        <SectionHeader title="Registro de decisión de obra social" />
+        <SectionHeader title="Decisión sin solicitud previa (flujo anterior)" />
         <Table
           columns={[
             { key: 'id', header: 'Estudio' },

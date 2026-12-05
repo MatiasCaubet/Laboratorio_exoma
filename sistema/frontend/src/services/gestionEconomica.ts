@@ -162,3 +162,13 @@ export async function listarSolicitudes(params?: {
   if (params?.por_pagina) query.append('por_pagina', params.por_pagina.toString());
   return api.get<SolicitudOut[]>(`${BASE}/solicitudes?${query.toString()}`);
 }
+
+/** POST /solicitudes/{id_solicitud}/autorizar - Administrativo autoriza solicitud. */
+export async function autorizarSolicitud(idSolicitud: number): Promise<SolicitudOut> {
+  return api.post<SolicitudOut>(`${BASE}/solicitudes/${idSolicitud}/autorizar`, {});
+}
+
+/** POST /solicitudes/{id_solicitud}/rechazar - Administrativo rechaza solicitud con motivo. */
+export async function rechazarSolicitud(idSolicitud: number, motivo: string): Promise<SolicitudOut> {
+  return api.post<SolicitudOut>(`${BASE}/solicitudes/${idSolicitud}/rechazar`, { motivo });
+}
