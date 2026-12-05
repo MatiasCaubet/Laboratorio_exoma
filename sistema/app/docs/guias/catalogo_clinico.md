@@ -1,6 +1,6 @@
 # Guía — Catálogo clínico inicial (Síntomas Cardinales y Secundarios por Patología)
 
-**Versión 1.1 · 2026-12-03.** §7 y §9: la validación V01 ya la evalúa el alta de Paciente (feature 5). Se conserva v1.0. **Versión 1.0 · 2026-12-02.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md`. Surge de la feature 4 de la fase 06 (`plans/features/pacientes/plan-catalogo-clinico.md`). No define reglas de dominio: las cita por identificador.
+**Versión 1.2 · 2026-12-05.** §9 se actualiza a D-31: intersección V01 local ∩ CDSS ∩ D-01 y autoinclusión. Se eliminan referencias a la primera implementación paralela y a campos que ya no existen. Se conserva v1.1 como antecedente. **Versión 1.0 · 2026-12-02.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md`. Surge de la feature 4 de la fase 06 (`plans/features/pacientes/plan-catalogo-clinico.md`). No define reglas de dominio: las cita por identificador.
 
 ## 1. Para qué sirve
 
@@ -105,13 +105,14 @@ Es **idempotente**: correrlo dos veces con el mismo archivo no cambia nada ni co
 - `estudios/tests_catalogo_clinico.py` — tests.
 - `docs/catalogo_clinico/catalogo_clinico.ejemplo.json` — plantilla de formato.
 
-## 9. Cómo usa V01 este catálogo (feature 5, 2026-12-03)
+## 9. Cómo usa V01 este catálogo (D-31 vigente)
 
-Plan: `plans/features/pacientes/plan-validacion-v01.md`. En el alta de Paciente con Síntomas, cada Patología elegida como Diagnóstico presuntivo se valida con `se_caracteriza` (D-23): se cumple si el Paciente tiene el **Cardinal** de esa Patología o **al menos dos Secundarios** de ella (O17 I4–I7, O18, O19, V01 p.9, ESC-37).
+Guía vigente: `plans/features/pacientes/plan-validacion-clinica-autoinclusion.md`. En el alta de Paciente, `_patologias_que_cumplen_v01` evalúa cada Patología con `se_caracteriza`: se cumple si el Paciente seleccionó su **Cardinal** o **al menos dos Secundarios distintos** de esa misma Patología (O17 I4–I7, O18, O19, V01 p.9, ESC-37).
 
-- Solo cuentan los Síntomas clasificados para esa Patología. El Cardinal de otra no sirve; un mismo Síntoma no cuenta dos veces.
-- **Una Patología sin catálogo no puede validarse y el alta con ella se rechaza** (400, mensaje propio). Por eso, para dar de alta Pacientes hay que cargar antes este catálogo (§4) o configurarlo con el Gerente médico.
-- Una Patología con cero Cardinales (§3, advertencia) sigue siendo válida para V01 si el Paciente tiene dos Secundarios.
-- Con varias Patologías elegidas deben cumplir todas (criterio del proyecto, a confirmar).
-- Sin Síntomas no se evalúa V01 (P-01 provisorio, feature 6).
-- Los tests no usan datos clínicos reales: arman el catálogo con SCTID ficticios (`pacientes/tests_helpers.py`).
+- Solo cuentan los Síntomas clasificados para esa Patología. El Cardinal de otra no sirve; un mismo Síntoma no cuenta dos veces ni se suman Secundarios de Patologías distintas.
+- **Una Patología sin catálogo no cumple V01.** Para el recorrido real hay que configurar el catálogo con el Gerente médico mediante SNOMED.
+- Una Patología con cero Cardinales (§3, advertencia) puede cumplir V01 con dos Secundarios.
+- El resultado final es **V01 local ∩ CDSS ∩ D-01**: se autoincluyen todas las coincidencias y no se elige ni se descarta un subconjunto. La primera implementación paralela fue retirada.
+- En altas nuevas con sospecha Clínica se exige ingresar Síntomas. La exención provisoria de P-01 es solo para la sospecha familiar asintomática.
+- La vista previa no expone `cumple_validacion` ni `mensaje_validacion`; esos campos pertenecen a la primera implementación retirada.
+- Los tests usan SCTID ficticios. `tests_validacion_clinica.py` es la cobertura vigente; `tests_helpers.catalogo_v01` quedó sin uso.

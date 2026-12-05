@@ -1,6 +1,8 @@
 # AGENTS.md — Backend Django sistema/app/
 
-**Versión:** 1.25 · **Fecha:** 2026-12-03 · v1.13 agrega a «Criterios técnicos derivados» los de la validación V01 del alta de Paciente (fase 06, feature 5) y la tabla de errores de CT-O1 no cambia; no cambia reglas de dominio. Se conserva v1.12.
+**Versión:** 1.26 · **Fecha:** 2026-12-05 · v1.26 corrige las referencias históricas de V01: la primera implementación paralela fue retirada y la regla vigente es D-31. No cambia código ni reglas de dominio. Se conserva v1.25 como antecedente.
+
+**Versión:** 1.25 · **Fecha:** 2026-12-03 · v1.25 registra la primera implementación paralela de V01, parcialmente superada por D-31; no usar esa sección como guía de desarrollos nuevos. Se conserva como antecedente.
 
 **Versión:** 1.24 · **Fecha:** 2026-12-05 · v1.24 corrige el merge de Alta Paciente/Estudio/Cupones conservando D-30/D-31/D-32 y la UI shadcn, con doble búsqueda y precarga verificadas en Chromium. Se conserva v1.23.
 
@@ -225,14 +227,14 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
 
   Detalle en `plans/features/pacientes/plan-catalogo-clinico.md` y `docs/guias/catalogo_clinico.md`.
 
-- **Pacientes, validación V01 del alta (fase 06, feature 5, 2026-12-03):**
-  - Con Síntomas, `dar_alta_paciente` valida cada Patología elegida con el catálogo propio del core (`se_caracteriza`, D-23): su Síntoma Cardinal o al menos dos Secundarios entre los Síntomas registrados (O17 I4–I7, O18, O19, V01 p.9, ESC-37). Si alguna no cumple, 400 (`ErrorDeDominio`, CT-O1) y no se registra nada. La consulta del catálogo está en `pacientes/queries.py` (`catalogo_clinico_de`), la regla en `pacientes/services.py` (`_evaluar_v01`).
-  - Solo cuentan los Síntomas del catálogo de esa Patología; Secundario es todo Síntoma de la Patología que no es su Cardinal (O19). Criterio del proyecto, a confirmar (P-19 abierto): con varias Patologías elegidas **todas** deben cumplir. Una Patología **sin catálogo** se rechaza con un mensaje propio.
-  - V01 corre antes de llamar a Apigen y de confirmar Síntomas nuevos en SNOMED: un rechazo no hace llamadas externas ni escribe. Sin Síntomas no se evalúa (P-01 provisorio, feature 6) y el Paciente existente no se revalida.
-  - La vista previa de Patologías (`POST /api/pacientes/patologias-sugeridas/`) agrega `cumple_validacion` y `mensaje_validacion` por Patología (valores por defecto `true` y `null`). El alta repite V01: el cliente nunca es la fuente de verdad.
-  - Los tests que dan de alta con Síntomas deben armar el catálogo con `pacientes/tests_helpers.catalogo_v01`; no se relaja V01 para que pasen.
+- **Pacientes, validación V01 vigente (D-31, 2026-12-04):**
+  - `_patologias_que_cumplen_v01` evalúa cada Patología con `se_caracteriza`: su Cardinal o al menos dos Secundarios distintos de esa misma Patología. No mezcla Secundarios entre Patologías y una Patología sin catálogo no cumple.
+  - `_sugerencia_cdss` devuelve la intersección V01 local ∩ CDSS ∩ D-01. La vista previa y el alta autoincluyen todas las coincidencias; no se elige ni se descarta un subconjunto. Una Patología explícita ajena se rechaza.
+  - En altas nuevas con sospecha Clínica se exige ingresar Síntomas. La sospecha familiar asintomática conserva la exención provisoria de P-01 y un Paciente existente no se revalida.
+  - La vista previa devuelve solo `id_patologia`, `nombre` y `genes_obligatorios`: **no** incluye `cumple_validacion` ni `mensaje_validacion`. El tipo frontend `PatologiaSugeridaPrevia` que quedó como resto histórico no representa el contrato actual y no debe usarse en desarrollos nuevos.
+  - La primera implementación paralela (`_evaluar_v01`, `evaluar_validacion_clinica`, `validar_diagnostico_presuntivo`, `validacion_clinica_de_sugerencia` y `catalogo_clinico_de`) fue retirada. `tests_validacion_clinica.py` conserva la cobertura vigente. `tests_helpers.catalogo_v01` quedó sin uso, pero su existencia no cambia comportamiento.
 
-  Detalle en `plans/features/pacientes/plan-validacion-v01.md`.
+  Guía vigente: `plans/features/pacientes/plan-validacion-clinica-autoinclusion.md`. `plan-validacion-v01.md` quedó solo como antecedente histórico.
 
 - **Pendientes técnicos:**
   - Protección contra intentos repetidos de **login** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.
