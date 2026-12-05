@@ -13,7 +13,8 @@ from django.test import Client, TestCase
 
 from config.errores import ErrorDeDominio, IntegracionNoDisponible, IntegracionRechazada
 from config.factories import usuario
-from estudios.models import DiagnosticoPresuntivo, DiagnosticoPresuntivoGen, Patologia, Presentar, Sintoma
+from estudios.estados import TipoSintoma
+from estudios.models import DiagnosticoPresuntivo, DiagnosticoPresuntivoGen, Patologia, Presentar, SeCaracteriza, Sintoma
 from integraciones.apigen.stub import StubApigen
 from integraciones.snomed.stub import StubSnomed
 from usuarios.models import Persona, Rol, Usuario
@@ -53,6 +54,10 @@ class _Base(TestCase):
         self.gaucher = Patologia.objects.create(nombre="Gaucher")
         Sintoma.objects.create(sctid="1001", termino_preferido="Uno")
         Sintoma.objects.create(sctid="1002", termino_preferido="Dos")
+        for patologia in (self.fabry, self.pompe, self.gaucher):
+            SeCaracteriza.objects.create(
+                id_patologia=patologia, id_sintoma_id="1001", tipo=TipoSintoma.CARDINAL,
+            )
         self.cliente = Client()
         self.cliente.force_login(self.medico)
 
@@ -128,6 +133,7 @@ class SugerirPatologiasApiTests(_Base):
 
     def test_el_codigo_mps1_se_relaciona_con_mucopolisacaridosis_i(self):
         mps = Patologia.objects.create(nombre="Mucopolisacaridosis I")
+        SeCaracteriza.objects.create(id_patologia=mps, id_sintoma_id="1001", tipo=TipoSintoma.CARDINAL)
         r = self._sugerir(_cdss_falso(("MPS1", None)))
         self.assertEqual(r.json()["patologias"], [
             {"id_patologia": mps.pk, "nombre": "Mucopolisacaridosis I", "genes_obligatorios": ["IDUA"]},
@@ -194,6 +200,66 @@ class SugerirPatologiasApiTests(_Base):
         self.assertNotIn("secreto-del-proveedor", r.content.decode())
 
 
+class ValidacionClinicaLocalApiTests(_Base):
+    """D-31/V01: la vista previa solo incluye la intersección del catálogo local y el CDSS."""
+
+    def test_d31_un_solo_secundario_no_habilita_la_patologia(self):
+        SeCaracteriza.objects.filter(id_patologia=self.fabry).update(tipo=TipoSintoma.SECUNDARIO)
+        r = self._post(URL_SUGERIR, {"sintomas": [{"sctid": "1001", "termino_preferido": "Uno"}]},
+                       cdss=_cdss_falso(("FABRY", None)))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["estado"], "sin_coincidencias")
+        self.assertEqual(r.json()["patologias"], [])
+
+    def test_d31_dos_secundarios_de_la_misma_patologia_la_habilitan(self):
+        SeCaracteriza.objects.filter(id_patologia=self.fabry).update(tipo=TipoSintoma.SECUNDARIO)
+        SeCaracteriza.objects.create(id_patologia=self.fabry, id_sintoma_id="1002", tipo=TipoSintoma.SECUNDARIO)
+        r = self._post(URL_SUGERIR, {"sintomas": [
+            {"sctid": "1001", "termino_preferido": "Uno"},
+            {"sctid": "1002", "termino_preferido": "Dos"},
+        ]}, cdss=_cdss_falso(("FABRY", None)))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual([p["id_patologia"] for p in r.json()["patologias"]], [self.fabry.pk])
+
+    def test_d31_no_suma_secundarios_de_patologias_diferentes(self):
+        SeCaracteriza.objects.all().delete()
+        SeCaracteriza.objects.create(id_patologia=self.fabry, id_sintoma_id="1001", tipo=TipoSintoma.SECUNDARIO)
+        SeCaracteriza.objects.create(id_patologia=self.pompe, id_sintoma_id="1002", tipo=TipoSintoma.SECUNDARIO)
+        r = self._post(URL_SUGERIR, {"sintomas": [
+            {"sctid": "1001", "termino_preferido": "Uno"},
+            {"sctid": "1002", "termino_preferido": "Dos"},
+        ]}, cdss=_cdss_falso(("FABRY", None), ("POMPE", None)))
+        self.assertEqual(r.json()["estado"], "sin_coincidencias")
+
+    def test_d31_descarta_sugerencia_cdss_que_no_cumple_v01(self):
+        SeCaracteriza.objects.filter(id_patologia=self.pompe).delete()
+        r = self._post(URL_SUGERIR, {"sintomas": [{"sctid": "1001", "termino_preferido": "Uno"}]},
+                       cdss=_cdss_falso(("FABRY", None), ("POMPE", None)))
+        self.assertEqual([p["id_patologia"] for p in r.json()["patologias"]], [self.fabry.pk])
+
+    def test_d31_no_incluye_una_patologia_local_valida_que_cdss_no_sugirio(self):
+        r = self._post(URL_SUGERIR, {"sintomas": [{"sctid": "1001", "termino_preferido": "Uno"}]},
+                       cdss=_cdss_falso(("FABRY", None)))
+        self.assertEqual([p["id_patologia"] for p in r.json()["patologias"]], [self.fabry.pk])
+
+    def test_d31_una_sexta_patologia_local_queda_fuera_aunque_cdss_la_sugiera(self):
+        otra = Patologia.objects.create(nombre="MPS2")
+        SeCaracteriza.objects.create(id_patologia=otra, id_sintoma_id="1001", tipo=TipoSintoma.CARDINAL)
+        r = self._post(URL_SUGERIR, {"sintomas": [{"sctid": "1001", "termino_preferido": "Uno"}]},
+                       cdss=_cdss_falso(("FABRY", None), ("MPS2", "Mucopolisacaridosis II")))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual([p["id_patologia"] for p in r.json()["patologias"]], [self.fabry.pk])
+
+    def test_d31_dos_secundarios_no_anulan_un_no_compatible_del_cdss(self):
+        SeCaracteriza.objects.filter(id_patologia=self.fabry).update(tipo=TipoSintoma.SECUNDARIO)
+        SeCaracteriza.objects.create(id_patologia=self.fabry, id_sintoma_id="1002", tipo=TipoSintoma.SECUNDARIO)
+        r = self._post(URL_SUGERIR, {"sintomas": [
+            {"sctid": "1001", "termino_preferido": "Uno"},
+            {"sctid": "1002", "termino_preferido": "Dos"},
+        ]}, cdss=_cdss_falso(compatible=False))
+        self.assertEqual(r.json()["estado"], "no_compatible")
+
+
 class PatologiaEnAltaPacienteTests(_Base):
     """Alta: el servidor vuelve a consultar al CDSS y guarda el Diagnóstico presuntivo (D-10, CA-01)."""
 
@@ -229,27 +295,26 @@ class PatologiaEnAltaPacienteTests(_Base):
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(cdss.llamadas, [["1001"]])
 
-    def test_varias_el_medico_elige_una(self):
+    def test_d31_varias_se_autoincluyen_todas_aunque_el_cliente_envie_una(self):
         r = self._alta(_cdss_falso(("FABRY", None), ("POMPE", None)), patologias=[self.pompe.pk])
         self.assertEqual(r.status_code, 201, r.content)
-        self.assertEqual(self._guardadas(), {self.pompe.pk})
+        self.assertEqual(self._guardadas(), {self.fabry.pk, self.pompe.pk})
 
-    def test_varias_el_medico_elige_dos(self):
+    def test_d31_varias_se_autoincluyen_todas_aunque_el_cliente_envie_dos(self):
         r = self._alta(_cdss_falso(("FABRY", None), ("POMPE", None), ("GAUCHER", None)),
                        patologias=[self.fabry.pk, self.gaucher.pk, self.fabry.pk])
         self.assertEqual(r.status_code, 201, r.content)
-        self.assertEqual(self._guardadas(), {self.fabry.pk, self.gaucher.pk})
+        self.assertEqual(self._guardadas(), {self.fabry.pk, self.pompe.pk, self.gaucher.pk})
 
     def test_la_respuesta_del_alta_no_expone_patologias(self):
         r = self._alta(_cdss_falso(("FABRY", None)))
         self.assertEqual(set(r.json()), {"id_paciente", "dni", "nombre", "apellido", "existente", "familiograma"})
 
     # ---- P-19 provisorio: bloqueos
-    def test_varias_sin_elegir_422_y_no_se_crea_nada(self):
+    def test_d31_varias_sin_eleccion_del_cliente_se_autoincluyen_todas(self):
         r = self._alta(_cdss_falso(("FABRY", None), ("POMPE", None)))
-        self.assertEqual(r.status_code, 422)
-        self.assertIsInstance(r.json()["detail"], str)
-        self._sin_registros()
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(self._guardadas(), {self.fabry.pk, self.pompe.pk})
 
     def test_patologia_no_sugerida_por_el_cdss_400_y_no_se_crea_nada(self):
         r = self._alta(_cdss_falso(("FABRY", None)), patologias=[self.pompe.pk])
@@ -309,13 +374,23 @@ class PatologiaEnAltaPacienteTests(_Base):
         self.assertFalse(Sintoma.objects.filter(pk="22253000").exists())
 
     # ---- compatibilidad con las features 1 y 2 (P-01 provisorio)
-    def test_sin_sintomas_no_se_consulta_al_cdss_y_el_alta_sigue_funcionando(self):
-        for datos in (self._datos(sintomas=None), self._datos(sintomas=[], dni="30111223", email="b@ejemplo.com")):
+    def test_p01_familiar_sin_sintomas_no_consulta_cdss_y_el_alta_sigue_funcionando(self):
+        for datos in (
+            self._datos(sintomas=None, tipo_sospecha="Familiar"),
+            self._datos(sintomas=[], dni="30111223", email="b@ejemplo.com", tipo_sospecha="Familiar"),
+        ):
             cdss = _cdss_falso(("FABRY", None))
             r = self._post(URL_ALTA, datos, cdss=cdss)
             self.assertEqual(r.status_code, 201, r.content)
             self.assertEqual(cdss.llamadas, [])
         self.assertEqual(DiagnosticoPresuntivo.objects.count(), 0)
+
+    def test_esc37_clinica_sin_sintomas_422_y_no_consulta_cdss(self):
+        cdss = _cdss_falso(("FABRY", None))
+        r = self._alta(cdss, sintomas=[])
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(cdss.llamadas, [])
+        self._sin_registros()
 
     def test_patologias_sin_sintomas_422(self):
         r = self._alta(_cdss_falso(("FABRY", None)), sintomas=[], patologias=[self.fabry.pk])
@@ -330,6 +405,14 @@ class PatologiaEnAltaPacienteTests(_Base):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(cdss.llamadas, [])
         self.assertEqual(self._guardadas(), {self.fabry.pk})
+
+    def test_paciente_existente_clinico_sin_sintomas_se_selecciona_sin_revalidar(self):
+        self.assertEqual(self._alta(_cdss_falso(("FABRY", None))).status_code, 201)
+        cdss = _cdss_falso(("POMPE", None))
+        r = self._alta(cdss, sintomas=[])
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["existente"])
+        self.assertEqual(cdss.llamadas, [])
 
     # ---- atomicidad
     def test_atomicidad_si_falla_el_diagnostico_no_quedan_persona_ni_usuario_ni_paciente(self):

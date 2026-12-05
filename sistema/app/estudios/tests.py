@@ -366,6 +366,28 @@ class DarAltaEstudioServiciosTests(TestCase):
                         )
                 buscar.assert_not_called()
 
+    def test_d31_varios_genes_adicionales_quedan_separados_de_los_obligatorios(self):
+        otro_adicional = Gen.objects.create(nombre='BRCA2')
+        estudio_nuevo = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk, patologias=[self.pat1.pk],
+            genes_adicionales=[self.gen_ad.nombre, otro_adicional.nombre],
+        )
+        self.assertEqual(
+            set(Incluye.objects.filter(id_estudio=estudio_nuevo, agregado_por_medico=True)
+                .values_list('id_gen__nombre', flat=True)),
+            {'BRCA1', 'BRCA2'},
+        )
+        self.assertTrue(Incluye.objects.filter(
+            id_estudio=estudio_nuevo, id_gen=self.gen1, agregado_por_medico=False,
+        ).exists())
+
+    def test_d31_patologia_fuera_de_las_cinco_es_rechazada(self):
+        otra = Patologia.objects.create(nombre='MPS2')
+        with self.assertRaises(ErrorDeDominio):
+            services.dar_alta_estudio(
+                actor=self.medico, id_paciente=self.paciente.pk, patologias=[self.pat1.pk, otra.pk],
+            )
+
     def test_r01_rol_no_medico_no_puede_dar_alta(self):
         with self.assertRaises(PermisoDenegado):
             services.dar_alta_estudio(
@@ -941,6 +963,12 @@ class ListarPatologiasApiTests(TestCase):
         self.assertEqual(r.status_code, 200)
         cuerpo = r.json()
         self.assertEqual(len(cuerpo), 3)
+
+    def test_d31_listado_excluye_patologias_fuera_de_las_cinco(self):
+        Patologia.objects.create(nombre='MPS2')
+        r = self.client.get('/patologias/', user=self.medico)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual({p['nombre'] for p in r.json()}, {'Pompe', 'Fabry', 'Gaucher'})
 
     def test_rol_no_medico_ni_gerente_no_puede_listar_patologias(self):
         otro_usr = usuario('otro-patologias', PACIENTE)

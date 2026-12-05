@@ -1,18 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Alert, Button, Card, Chip, Input, SectionHeader, Tag } from '@/components/ui';
+import { Alert, Button, Card, Chip, Input, SectionHeader } from '@/components/ui';
 import { useEstudios } from '@/hooks/useEstudios';
 import { ApiError } from '@/services/api';
 import { buscarGenes, genesPorPatologia } from '@/services/estudios';
 import { pacientesService } from '@/services/pacientes';
-import type { AltaEstudioPayload, PatologiaOut, PatologiaSugerida } from '@/types';
+import type { AltaEstudioPayload, PacienteResumen, PatologiaOut, PatologiaSugerida } from '@/types';
+import { avanzarSolicitud, esSolicitudVigente, fusionarPatologiasPrecargadas } from './altaEstudioUtils';
+
+function nombrePaciente(paciente: PacienteResumen): string {
+  return [paciente.nombre, paciente.apellido].filter(Boolean).join(' ') || 'Paciente sin nombre';
+}
 
 export function AltaEstudio() {
   const navigate = useNavigate();
   const location = useLocation();
-  const idInicial = (location.state as { idPaciente?: number } | null)?.idPaciente;
-  const [paciente, setPaciente] = useState(idInicial ? String(idInicial) : '');
-  const [dni, setDni] = useState('');
+  const estadoInicial = location.state as { idPaciente?: number; paciente?: PacienteResumen } | null;
+  const idInicial = estadoInicial?.idPaciente;
+  const pacienteInicial = estadoInicial?.paciente ?? null;
+  const [paciente, setPaciente] = useState<number | null>(idInicial ?? null);
+  const [busquedaPaciente, setBusquedaPaciente] = useState(pacienteInicial ? nombrePaciente(pacienteInicial) : '');
+  const [pacienteSeleccionado, setPacienteSeleccionado] = useState<PacienteResumen | null>(pacienteInicial);
+  const [candidatosPacientes, setCandidatosPacientes] = useState<PacienteResumen[]>([]);
+  const [buscandoPacientes, setBuscandoPacientes] = useState(false);
+  const [consultaPacienteResuelta, setConsultaPacienteResuelta] = useState('');
+  const [busquedaDni, setBusquedaDni] = useState(pacienteInicial?.dni ?? '');
+  const [candidatosDni, setCandidatosDni] = useState<PacienteResumen[]>([]);
+  const [buscandoDni, setBuscandoDni] = useState(false);
+  const [consultaDniResuelta, setConsultaDniResuelta] = useState('');
   const [patologias, setPatologias] = useState<PatologiaSugerida[]>([]);
   const [genesAdicionales, setGenesAdicionales] = useState<string[]>([]);
   const [solicitaHallazgos, setSolicitaHallazgos] = useState(false);
@@ -21,13 +36,15 @@ export function AltaEstudio() {
   const [mostrarPatologias, setMostrarPatologias] = useState(false);
   const [pacienteValido, setPacienteValido] = useState(false);
   const [cargandoPaciente, setCargandoPaciente] = useState(false);
-  const [cargandoGenesPatologia, setCargandoGenesPatologia] = useState(false);
+  const [cargandoGenesPatologia, setCargandoGenesPatologia] = useState(0);
   const [errorPaciente, setErrorPaciente] = useState<string | null>(null);
   const [busquedaGen, setBusquedaGen] = useState('');
   const [candidatosGenes, setCandidatosGenes] = useState<string[]>([]);
   const [buscandoGenes, setBuscandoGenes] = useState(false);
   const [errorGenes, setErrorGenes] = useState<string | null>(null);
   const solicitudPaciente = useRef(0);
+  const solicitudBusquedaPaciente = useRef(0);
+  const solicitudDni = useRef(0);
   const solicitudGenes = useRef(0);
 
   const {
@@ -51,11 +68,11 @@ export function AltaEstudio() {
 
   useEffect(() => {
     const pedido = ++solicitudPaciente.current;
-    const id = Number(paciente);
+    const id = paciente;
     const espera = window.setTimeout(() => {
       setPacienteValido(false);
       setErrorPaciente(null);
-      if (!Number.isInteger(id) || id <= 0) {
+      if (id === null || !Number.isInteger(id) || id <= 0) {
         setPatologias([]);
         setGenesAdicionales([]);
         setCargandoPaciente(false);
@@ -65,8 +82,7 @@ export function AltaEstudio() {
       pacientesService.preconfiguracionEstudio(id)
         .then((resultado) => {
           if (pedido !== solicitudPaciente.current) return;
-          setPatologias(resultado.patologias);
-          setGenesAdicionales([]);
+          setPatologias((actuales) => fusionarPatologiasPrecargadas(resultado.patologias, actuales));
           setPacienteValido(true);
         })
         .catch((e) => {
@@ -81,6 +97,56 @@ export function AltaEstudio() {
     }, 300);
     return () => window.clearTimeout(espera);
   }, [paciente]);
+
+  useEffect(() => {
+    const consulta = busquedaPaciente.trim();
+    const pedido = avanzarSolicitud(solicitudBusquedaPaciente);
+    if (pacienteSeleccionado || consulta.length < 2) return undefined;
+    const espera = window.setTimeout(() => {
+      setBuscandoPacientes(true);
+      setErrorPaciente(null);
+      pacientesService.buscar(consulta)
+        .then((resultado) => {
+          if (!esSolicitudVigente(solicitudBusquedaPaciente, pedido)) return;
+          setConsultaPacienteResuelta(consulta);
+          setCandidatosPacientes(resultado);
+        })
+        .catch((e) => {
+          if (!esSolicitudVigente(solicitudBusquedaPaciente, pedido)) return;
+          setCandidatosPacientes([]);
+          setErrorPaciente(e instanceof ApiError ? e.detail : 'No se pudo buscar el paciente.');
+        })
+        .finally(() => {
+          if (esSolicitudVigente(solicitudBusquedaPaciente, pedido)) setBuscandoPacientes(false);
+        });
+    }, 300);
+    return () => window.clearTimeout(espera);
+  }, [busquedaPaciente, pacienteSeleccionado]);
+
+  useEffect(() => {
+    const consulta = busquedaDni.trim();
+    const pedido = avanzarSolicitud(solicitudDni);
+    if (pacienteSeleccionado || consulta.length < 2) return undefined;
+    const espera = window.setTimeout(() => {
+      setBuscandoDni(true);
+      setErrorPaciente(null);
+      pacientesService.buscar(consulta)
+        .then((resultado) => {
+          if (!esSolicitudVigente(solicitudDni, pedido)) return;
+          setConsultaDniResuelta(consulta);
+          setCandidatosDni(resultado);
+        })
+        .catch((e) => {
+          if (!esSolicitudVigente(solicitudDni, pedido)) return;
+          setCandidatosDni([]);
+          setErrorPaciente(e instanceof ApiError ? e.detail : 'No se pudo buscar el paciente por DNI.');
+        })
+        .finally(() => {
+          if (esSolicitudVigente(solicitudDni, pedido)) setBuscandoDni(false);
+        });
+    }, 300);
+    return () => window.clearTimeout(espera);
+  }, [busquedaDni, pacienteSeleccionado]);
 
   useEffect(() => {
     const pedido = ++solicitudGenes.current;
@@ -110,15 +176,60 @@ export function AltaEstudio() {
     return () => window.clearTimeout(espera);
   }, [busquedaGen]);
 
-  const cambiarPaciente = (valor: string) => {
-    // Invalida la precarga anterior antes del debounce: nunca se combina con el ID del Paciente nuevo.
+  const cambiarPaciente = (id: number | null) => {
+    // Invalida la precarga anterior: nunca se combinan datos de Pacientes diferentes.
     ++solicitudPaciente.current;
-    setPaciente(valor);
+    setPaciente(id);
     setPacienteValido(false);
-    setCargandoPaciente(Number.isInteger(Number(valor)) && Number(valor) > 0);
+    setCargandoPaciente(id !== null && id > 0);
     setPatologias([]);
     setGenesAdicionales([]);
     setErrorPaciente(null);
+  };
+
+  const escribirPaciente = (valor: string) => {
+    avanzarSolicitud(solicitudBusquedaPaciente);
+    avanzarSolicitud(solicitudDni);
+    setConsultaPacienteResuelta('');
+    setConsultaDniResuelta('');
+    setBusquedaPaciente(valor);
+    setBusquedaDni('');
+    setPacienteSeleccionado(null);
+    setCandidatosPacientes([]);
+    setCandidatosDni([]);
+    setBuscandoPacientes(false);
+    setBuscandoDni(false);
+    cambiarPaciente(null);
+  };
+
+  const escribirDni = (valor: string) => {
+    avanzarSolicitud(solicitudDni);
+    avanzarSolicitud(solicitudBusquedaPaciente);
+    setConsultaDniResuelta('');
+    setConsultaPacienteResuelta('');
+    setBusquedaDni(valor);
+    setBusquedaPaciente('');
+    setPacienteSeleccionado(null);
+    setCandidatosDni([]);
+    setCandidatosPacientes([]);
+    setBuscandoDni(false);
+    setBuscandoPacientes(false);
+    cambiarPaciente(null);
+  };
+
+  const seleccionarPaciente = (elegido: PacienteResumen) => {
+    avanzarSolicitud(solicitudBusquedaPaciente);
+    avanzarSolicitud(solicitudDni);
+    setBusquedaPaciente(nombrePaciente(elegido));
+    setBusquedaDni(elegido.dni ?? '');
+    setPacienteSeleccionado(elegido);
+    setCandidatosPacientes([]);
+    setCandidatosDni([]);
+    setBuscandoPacientes(false);
+    setBuscandoDni(false);
+    setConsultaPacienteResuelta('');
+    setConsultaDniResuelta('');
+    cambiarPaciente(elegido.id_paciente);
   };
 
   const filtrarPatologias = (query: string) => {
@@ -136,16 +247,23 @@ export function AltaEstudio() {
       setMostrarPatologias(false);
       return;
     }
-    setCargandoGenesPatologia(true);
+    const pacienteVigente = solicitudPaciente.current;
+    setCargandoGenesPatologia((cantidad) => cantidad + 1);
     setErrorGenes(null);
     try {
       const { genes } = await genesPorPatologia(patologia.id_patologia);
-      setPatologias((actuales) => [...actuales, { ...patologia, genes_obligatorios: genes }]);
+      // Una respuesta de una selección anterior no debe mezclarse con el Paciente recién identificado.
+      if (pacienteVigente !== solicitudPaciente.current) return;
+      setPatologias((actuales) => actuales.some((p) => p.id_patologia === patologia.id_patologia)
+        ? actuales
+        : [...actuales, { ...patologia, genes_obligatorios: genes }]);
       setMostrarPatologias(false);
     } catch (e) {
-      setErrorGenes(e instanceof ApiError ? e.detail : 'No se pudieron obtener los genes de la patología.');
+      if (pacienteVigente === solicitudPaciente.current) {
+        setErrorGenes(e instanceof ApiError ? e.detail : 'No se pudieron obtener los genes de la patología.');
+      }
     } finally {
-      setCargandoGenesPatologia(false);
+      setCargandoGenesPatologia((cantidad) => Math.max(0, cantidad - 1));
     }
   };
 
@@ -161,12 +279,16 @@ export function AltaEstudio() {
 
   const manejarGuardar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (paciente === null || !pacienteValido) {
+      setErrorPaciente('Buscá y seleccioná un paciente antes de crear el estudio.');
+      return;
+    }
     setGuardando(true);
     setMensajeExito(null);
     clearError();
     try {
       const payload: AltaEstudioPayload = {
-        id_paciente: Number(paciente),
+        id_paciente: paciente as number,
         patologias: patologias.map((p) => p.id_patologia),
         genes_adicionales: genesAdicionales,
         solicita_hallazgos_secundarios: solicitaHallazgos,
@@ -197,10 +319,82 @@ export function AltaEstudio() {
           <Card>
             <SectionHeader title="Paciente" />
             <div className="grid-2" style={{ marginBottom: '12px' }}>
-              <Input label="Paciente" required inputMode="numeric" value={paciente}
-                onChange={(e) => cambiarPaciente(e.target.value)} />
-              <Input label="DNI" value={dni} onChange={(e) => setDni(e.target.value)} />
+              <div style={{ position: 'relative' }}>
+                <Input
+                  label="Buscar por nombre o apellido"
+                  value={busquedaPaciente}
+                  onChange={(e) => escribirPaciente(e.target.value)}
+                  onBlur={() => window.setTimeout(() => setCandidatosPacientes([]), 150)}
+                  placeholder="Nombre, apellido o ambos"
+                  autoComplete="off"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={candidatosPacientes.length > 0}
+                  aria-controls="pacientes-candidatos"
+                  helperText={buscandoPacientes ? 'Buscando pacientes…' : undefined}
+                />
+                {candidatosPacientes.length > 0 && !pacienteSeleccionado && (
+                  <ul id="pacientes-candidatos" role="listbox" className="menu-panel" aria-label="Pacientes encontrados por nombre o apellido"
+                    style={{ left: 0, right: 0, top: 'calc(100% - 4px)', listStyle: 'none', margin: 0, maxHeight: 280, overflowY: 'auto' }}>
+                    {candidatosPacientes.map((candidato) => (
+                      <li key={candidato.id_paciente} role="option" aria-selected={false}>
+                        <button type="button" className="menu-item" onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => seleccionarPaciente(candidato)}>
+                          <span style={{ flex: 1 }}>{nombrePaciente(candidato)}</span>
+                          <span className="codigo text-muted">DNI {candidato.dni ?? 'sin dato'}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div style={{ position: 'relative' }}>
+                <Input
+                  label="Buscar por DNI"
+                  inputMode="numeric"
+                  value={busquedaDni}
+                  onChange={(e) => escribirDni(e.target.value)}
+                  onBlur={() => window.setTimeout(() => setCandidatosDni([]), 150)}
+                  placeholder="DNI del paciente"
+                  autoComplete="off"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={candidatosDni.length > 0}
+                  aria-controls="pacientes-candidatos-dni"
+                  helperText={buscandoDni ? 'Buscando por DNI…' : undefined}
+                />
+                {candidatosDni.length > 0 && !pacienteSeleccionado && (
+                  <ul id="pacientes-candidatos-dni" role="listbox" className="menu-panel" aria-label="Pacientes encontrados por DNI"
+                    style={{ left: 0, right: 0, top: 'calc(100% - 4px)', listStyle: 'none', margin: 0, maxHeight: 280, overflowY: 'auto' }}>
+                    {candidatosDni.map((candidato) => (
+                      <li key={candidato.id_paciente} role="option" aria-selected={false}>
+                        <button type="button" className="menu-item" onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => seleccionarPaciente(candidato)}>
+                          <span style={{ flex: 1 }}>{nombrePaciente(candidato)}</span>
+                          <span className="codigo text-muted">DNI {candidato.dni ?? 'sin dato'}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
+            {pacienteSeleccionado && (
+              <p className="text-sm text-muted">
+                Paciente seleccionado: {nombrePaciente(pacienteSeleccionado)}
+                {pacienteSeleccionado.dni ? ` · DNI ${pacienteSeleccionado.dni}` : ''}
+              </p>
+            )}
+            {!buscandoPacientes && !pacienteSeleccionado && !errorPaciente
+              && consultaPacienteResuelta === busquedaPaciente.trim()
+              && busquedaPaciente.trim().length >= 2 && candidatosPacientes.length === 0 && (
+              <p className="text-sm text-muted">No se encontraron pacientes para esa búsqueda.</p>
+            )}
+            {!buscandoDni && !pacienteSeleccionado && !errorPaciente
+              && consultaDniResuelta === busquedaDni.trim()
+              && busquedaDni.trim().length >= 2 && candidatosDni.length === 0 && (
+              <p className="text-sm text-muted">No se encontraron pacientes para ese DNI.</p>
+            )}
             {cargandoPaciente && <p className="text-sm text-muted">Cargando patologías y genes del paciente…</p>}
           </Card>
 
@@ -210,7 +404,6 @@ export function AltaEstudio() {
               {patologias.map((patologia) => (
                 <Chip key={patologia.id_patologia} style={{ background: 'var(--color-info-bg)', border: '1px solid var(--color-info-border)', color: 'var(--color-text)' }}>
                   {patologia.nombre}
-                  <Tag variant="bd" style={{ marginLeft: '6px', fontSize: '0.625rem' }}>Obligatorio</Tag>
                 </Chip>
               ))}
               <div style={{ position: 'relative', display: 'inline-flex' }}>
@@ -245,7 +438,7 @@ export function AltaEstudio() {
                 )}
               </div>
             </div>
-            {cargandoGenesPatologia && <p className="text-sm text-muted">Consultando genes en Apigen…</p>}
+            {cargandoGenesPatologia > 0 && <p className="text-sm text-muted">Consultando genes en Apigen…</p>}
           </Card>
 
           <Card>
@@ -307,7 +500,7 @@ export function AltaEstudio() {
               Cancelar
             </Button>
             <Button variant="primary" type="button" onClick={manejarGuardar}
-              disabled={guardando || cargandoPaciente || cargandoGenesPatologia || !pacienteValido || patologias.length === 0}>
+              disabled={guardando || cargandoPaciente || cargandoGenesPatologia > 0 || !pacienteValido || patologias.length === 0}>
               {guardando ? 'Guardando…' : 'Crear estudio'}
             </Button>
           </div>

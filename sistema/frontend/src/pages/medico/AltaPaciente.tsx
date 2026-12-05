@@ -64,10 +64,9 @@ export function AltaPaciente() {
   // Paciente existente: la Información familiar enviada se ignora (feature 1); se avisa solo si se había cargado.
   const [familiaDescartada, setFamiliaDescartada] = useState(false);
 
-  // Feature 3 (D-10, P-19 provisorio): el sistema consulta al CDSS al cambiar los síntomas y autocompleta la
-  // Patología sospechada. Con varias sugeridas el médico elige una o más; sin coincidencias o «no compatible» no se
-  // puede dar el alta. El backend vuelve a consultar al CDSS al guardar. La consulta se dispara desde los handlers
-  // (no desde un efecto): `solicitud` descarta respuestas de consultas viejas.
+  // D-31: el sistema intersecta V01 local con el CDSS y autoincluye todas las coincidencias de las cinco Patologías.
+  // Sin coincidencias o «no compatible» no se puede dar el alta. El backend recalcula todo al guardar. La consulta
+  // se dispara desde los handlers (no desde un efecto): `solicitud` descarta respuestas de consultas viejas.
   const [sugerencia, setSugerencia] = useState<PatologiasSugeridasResultado | null>(null);
   const [consultandoCdss, setConsultandoCdss] = useState(false);
   const [errorCdss, setErrorCdss] = useState<string | null>(null);
@@ -115,9 +114,6 @@ export function AltaPaciente() {
     setSintomas(nuevos);
     consultarPatologias(nuevos);
   };
-
-  const alternarPatologia = (id: number) =>
-    setPatologiasElegidas((actual) => (actual.includes(id) ? actual.filter((x) => x !== id) : [...actual, id]));
 
   const cambiar = (campo: keyof typeof FORMULARIO_VACIO) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((actual) => ({ ...actual, [campo]: e.target.value }));
@@ -196,7 +192,19 @@ export function AltaPaciente() {
 
   const guardarYCrearEstudio = async () => {
     const paciente = await guardar();
-    if (paciente) navigate('/medico/estudios/alta', { state: { idPaciente: paciente.id_paciente } });
+    if (paciente) {
+      navigate('/medico/estudios/alta', {
+        state: {
+          idPaciente: paciente.id_paciente,
+          paciente: {
+            id_paciente: paciente.id_paciente,
+            dni: paciente.dni,
+            nombre: paciente.nombre,
+            apellido: paciente.apellido,
+          },
+        },
+      });
+    }
   };
 
   const familiograma = creado?.familiograma ?? null;
@@ -273,12 +281,11 @@ export function AltaPaciente() {
           ) : sugerencia && !sugerencia.puede_continuar ? (
             <Alert variant="warn">{sugerencia.mensaje}</Alert>
           ) : sugerencia?.puede_continuar ? (
-            <div role="group" aria-label="Patologías sospechadas" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <div role="group" aria-label="Patologías incluidas automáticamente" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {sugerencia.patologias.map((p) => (
                 <div key={p.id_patologia}>
                   <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-sm)' }}>
-                    <input type="checkbox" checked={patologiasElegidas.includes(p.id_patologia)}
-                      disabled={sugerencia.patologias.length === 1} onChange={() => alternarPatologia(p.id_patologia)} />
+                    <input type="checkbox" checked readOnly disabled aria-label={`${p.nombre} incluida automáticamente`} />
                     {p.nombre}
                   </label>
                   {patologiasElegidas.includes(p.id_patologia) && p.genes_obligatorios.length > 0 && (
@@ -315,7 +322,7 @@ export function AltaPaciente() {
           simulado={familiograma?.simulado}
           mensaje={familiograma && familiograma.estado !== 'generado'
             ? `${familiograma.mensaje ?? 'No se pudo generar el familiograma.'} La información familiar quedó guardada: `
-              + 'podés volver a generarlo desde la Información familiar del paciente, una vez creado su estudio.'
+              + 'podés volver a generarlo desde la Información familiar del paciente.'
             : null}
         />
       </Card>

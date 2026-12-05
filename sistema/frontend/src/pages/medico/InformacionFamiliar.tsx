@@ -1,5 +1,5 @@
 // Información familiar y Familiograma de un Paciente (fase 06, features 7 y 8; ESC-65 y ESC-66).
-// Solo el Médico tratante, con el alcance provisorio de P-43: Pacientes con al menos un Estudio suyo.
+// Solo el Médico tratante, para Pacientes que dio de alta o con Estudios propios (D-32), incluidos propios sin Estudio.
 // Al guardar se desactualiza el Familiograma y se pide uno nuevo (D-11, P-20 a).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';

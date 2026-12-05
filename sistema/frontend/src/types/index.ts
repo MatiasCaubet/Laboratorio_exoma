@@ -752,11 +752,11 @@ export interface AltaPacientePayload {
   email: string;
   resumen_historia_clinica: string;
   tipo_sospecha: TipoSospecha;
-  /** Opcionales: V01 (un cardinal o dos secundarios) es de la feature 5. Se ignoran si el DNI ya existe. */
+  /** Opcionales en el contrato: V01 y la exención P-01 se validan en el servicio. Se ignoran si el DNI ya existe. */
   sintomas?: SintomaAltaPayload[];
   /**
-   * Feature 3 (D-10, P-19 provisorio): `id_patologia` que el Médico elige entre las que sugirió el sistema. El backend
-   * las revalida contra el CDSS; nunca son el origen del Diagnóstico presuntivo. Se omiten si no hay síntomas.
+   * IDs mostrados por la vista previa. D-31: el backend recalcula V01 ∩ CDSS ∩ D-01 y autoincluye todas las
+   * coincidencias, aunque el cliente omita alguna; una explícita ajena se rechaza. Se omiten si no hay síntomas.
    */
   patologias?: number[];
 
@@ -771,6 +771,14 @@ export interface PatologiaSugerida {
   id_patologia: number;
   nombre: string;
   genes_obligatorios: string[];
+}
+
+/** Identificación devuelta por GET /api/pacientes; el ID solo se usa internamente. */
+export interface PacienteResumen {
+  id_paciente: number;
+  dni: string | null;
+  nombre: string | null;
+  apellido: string | null;
 }
 
 export interface PreconfiguracionEstudio {

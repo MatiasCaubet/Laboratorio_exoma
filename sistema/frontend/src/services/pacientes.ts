@@ -6,6 +6,7 @@ import type {
   FamiliarPayload,
   InformacionFamiliar,
   ParentescosOut,
+  PacienteResumen,
   PatologiasSugeridasResultado,
   PreconfiguracionEstudio,
   SintomaAltaPayload,
@@ -20,6 +21,10 @@ export const pacientesService = {
    * Con `familiares`, la respuesta trae el Familiograma inicial (ESC-04).
    */
   alta: (payload: AltaPacientePayload) => api.post<AltaPacienteResultado>(`${BASE}/`, payload),
+
+  /** D-32: búsqueda por DNI, nombre o apellido, limitada por backend a Pacientes del Médico. */
+  buscar: (consulta: string) =>
+    api.get<PacienteResumen[]>(`${BASE}/?${new URLSearchParams({ buscar: consulta }).toString()}`),
 
   /**
    * Vista previa de la Patología sospechada (D-10, D-23, P-19 provisorio). No escribe nada: el alta vuelve a

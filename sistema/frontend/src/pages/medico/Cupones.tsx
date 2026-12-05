@@ -42,7 +42,7 @@ export function Cupones() {
     if (result) setCupones(result.items);
   }, [listarCuponesMedicoHook]);
 
-  // Pacientes de los Estudios del médico (alcance de GET /api/pacientes, P-43), para el buscador y la tabla.
+  // Pacientes dados de alta por el Médico o con Estudios propios (D-32), para el buscador y la tabla.
   const cargarTodosPacientes = useCallback(async () => {
     try {
       const res = await fetch('/api/pacientes/', { credentials: 'include' });

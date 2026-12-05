@@ -11,7 +11,7 @@ interface AuthContextType {
   /** Instante absoluto (ms) en que vuelve a estar disponible el reenvío, o null si el backend no lo informó. */
   reenvioDisponible2fa: number | null;
   dispositivosConfianza: DispositivoConfianzaOut[];
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<{ requiere2fa: boolean }>;
   registerMedico: (data: {
     matricula: string;
     especialidades: number[];

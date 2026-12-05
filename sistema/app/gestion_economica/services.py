@@ -340,7 +340,7 @@ def asignar_cupon_a_paciente(actor, codigo: str, payload) -> dict:
         raise ErrorDeDominio(f"El cupón no está asignado a médico (estado: {cupon.estado}).")
     if cupon.id_medico_id != actor.id_usuario:
         raise PermisoDenegado("El cupón no está asignado a este médico.")
-    # Mismo alcance que GET /api/pacientes: el Médico elige entre los Pacientes de sus Estudios (CT provisorio).
+    # Mismo alcance D-32 que GET /api/pacientes: propios por id_medico_alta o con Estudios del Médico.
     from pacientes.services import pacientes_visibles
     paciente_pk = _id_numerico(payload.paciente_id)
     if not paciente_pk or not pacientes_visibles(actor).filter(pk=paciente_pk).exists():
