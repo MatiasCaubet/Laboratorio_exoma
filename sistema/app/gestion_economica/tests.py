@@ -4633,3 +4633,149 @@ class BloqueoPorSolicitudPagoTests(TestCase):
         result = crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
         self.assertTrue(result.simulado)
         self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
+
+
+# ---------------------------------------------------------------------------
+# Commit 8-2: exclusividad Pago XOR Autorizada (D-35)
+# ---------------------------------------------------------------------------
+
+class ExclusividadPagoAutorizadaTests(TestCase):
+    """Commit 8-2: D-35. Un estudio no puede tener a la vez un Pago y una
+    Autorizada. Se valida en ambos sentidos. Rechazada no bloquea."""
+
+    def setUp(self):
+        self.admin = usuario('admin_excl', rol=ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente_excl', rol=PACIENTE)
+        self.medico = usuario('medico_excl', rol=MEDICO_TRATANTE)
+        from integraciones.obras_sociales import stub as obras_sociales_stub
+        obras_sociales_stub.reiniciar()
+
+    def _crear_estudio_con_presupuesto(self, estado=EstadoEstudio.POR_PAGAR):
+        e = estudio(estado=estado, medico=self.medico, paciente_usuario=self.paciente_user)
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+        return e
+
+    def _payload_pago(self, id_estudio, cupon_codigo=None):
+        return type('obj', (object,), {
+            'id_estudio': id_estudio,
+            'cupon_codigo': cupon_codigo,
+            'origen': 'particular_simulado',
+        })()
+
+    def _payload_mp(self, id_estudio):
+        return type('Payload', (), {
+            'id_estudio': id_estudio, 'cupon_codigo': None, 'cuotas': 1,
+        })()
+
+    def _crear_autorizada(self, e):
+        os = ObraSocial.objects.create(nombre='OS_EXCL', porcentaje_cobertura=80)
+        return Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
+
+    def _crear_pago(self, e):
+        return Pago.objects.create(id_estudio=e, importe=Decimal('500'), origen='particular_simulado')
+
+    def _crear_rechazada(self, e):
+        os = ObraSocial.objects.create(nombre='OS_EXCL', porcentaje_cobertura=80)
+        return Autorizacion.objects.create(id_estudio=e, resultado='Rechazada')
+
+    def _mock_autorizar(self):
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        from unittest.mock import MagicMock
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=40, estado='autorizada')
+        return mock_cliente
+
+    # --- Sentido A: ya existe Autorizada -> no se puede crear Pago ---
+
+    def test_registrar_pago_particular_bloqueado_por_autorizada(self):
+        """Estudio con Autorizada -> registrar_pago_particular lanza 409, sin Pago."""
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_autorizada(e)
+        with self.assertRaises(ConflictoDeDominio) as cm:
+            registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertIn('autorización', str(cm.exception).lower())
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 0)
+        self.assertEqual(RegistroFinanciero.objects.filter(pago__id_estudio=e).count(), 0)
+
+    def test_crear_preferencia_mp_bloqueada_por_autorizada(self):
+        """Estudio con Autorizada -> crear_preferencia_mp lanza 409, sin MPPreference."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_autorizada(e)
+        with self.assertRaises(ConflictoDeDominio):
+            crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 0)
+
+    # --- Sentido B: ya existe Pago -> no se puede registrar Autorizada ---
+
+    def _crear_estudio_creado(self):
+        """Estudio en CREADO (estado que permite registrar autorización)."""
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente_user)
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+        return e
+
+    def test_registrar_decision_autorizacion_bloqueada_por_pago(self):
+        """Flujo viejo: estudio con Pago -> registrar_decision_autorizacion(Autorizada) lanza 409."""
+        e = self._crear_estudio_creado()
+        self._crear_pago(e)
+        os = ObraSocial.objects.get_or_create(nombre='OS_EXCL', defaults={'porcentaje_cobertura': 80})[0]
+        with self.assertRaises(ConflictoDeDominio) as cm:
+            registrar_decision_autorizacion(self.admin, type('obj', (object,), {
+                'id_estudio': e.id_estudio,
+                'id_obra_social': os.id_obra_social,
+                'resultado': 'Autorizada',
+            })())
+        self.assertIn('pago', str(cm.exception).lower())
+
+    def test_autorizar_solicitud_bloqueada_por_pago(self):
+        """Flujo nuevo: estudio con Pago -> autorizar_solicitud(Autorizada) lanza 409, adaptador no se llama."""
+        e = self._crear_estudio_creado()
+        self._crear_pago(e)
+        # Crear solicitud pendiente directamente (con url_autorizar para pasar la validación interna)
+        s = Solicitud.objects.create(
+            referencia_externa=e,
+            id_obra_social=ObraSocial.objects.create(nombre='OS_EXCL2', porcentaje_cobertura=80),
+            numero_afiliado='12345678',
+            estado=SolicitudEstado.PENDIENTE,
+            url_autorizar='https://sim.test/autorizar',
+            url_rechazar='https://sim.test/rechazar',
+        )
+        mock_cliente = self._mock_autorizar()
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            with self.assertRaises(ConflictoDeDominio):
+                autorizar_solicitud(self.admin, s.id_solicitud)
+        self.assertEqual(mock_cliente.autorizar_solicitud.call_count, 0)
+        # La solicitud sigue pendiente (no se resolvió)
+        s.refresh_from_db()
+        self.assertEqual(s.estado, SolicitudEstado.PENDIENTE)
+
+    # --- Rechazada no bloquea: Rechazada seguida de Autorizada sigue andando ---
+
+    def test_rechazada_luego_autorizada_sigue_andando(self):
+        """Rechazada no bloquea: se puede registrar Autorizada tras una Rechazada."""
+        e = self._crear_estudio_creado()
+        self._crear_rechazada(e)
+        os = ObraSocial.objects.get_or_create(nombre='OS_EXCL', defaults={'porcentaje_cobertura': 80})[0]
+        auth = registrar_decision_autorizacion(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'id_obra_social': os.id_obra_social,
+            'resultado': 'Autorizada',
+        })())
+        self.assertEqual(auth.resultado, 'Autorizada')
+        self.assertEqual(Autorizacion.objects.filter(id_estudio=e).count(), 2)
+
+    def test_sin_autorizada_puede_crear_pago(self):
+        """Estudio sin Autorizada -> registrar_pago_particular crea Pago normalmente."""
+        e = self._crear_estudio_con_presupuesto()
+        result = registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertEqual(result['importe'], Decimal('500'))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 1)

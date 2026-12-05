@@ -12,7 +12,7 @@ from django.conf import settings
 import httpx
 from usuarios.services import requiere_rol
 from usuarios.roles import PACIENTE as ROL_PACIENTE_STR
-from gestion_economica.models import MPPreference, MPWebhookEvent, Pago, Cupon
+from gestion_economica.models import MPPreference, MPWebhookEvent, Pago, Cupon, Autorizacion
 from gestion_economica.schemas import MPPreferenciaIn, MPPreferenciaOut
 from gestion_economica.services import (
     validar_cupon_para_canje,
@@ -23,7 +23,7 @@ from gestion_economica.integridad import _registrar_pago
 from estudios.models import Estudio
 from gestion_economica.models import Presupuesto
 from pacientes.models import Paciente
-from config.errores import ErrorDeIntegracion, ErrorDeDominio
+from config.errores import ConflictoDeDominio, ErrorDeIntegracion, ErrorDeDominio
 
 # Modo: con MERCADOPAGO_ACCESS_TOKEN se usa la API real de Mercado Pago. Las credenciales de prueba (TEST-…) ya son
 # el entorno de prueba de MP; no existe otro host de «sandbox». Sin token, o con MERCADOPAGO_SANDBOX=true y sin token,
@@ -157,6 +157,13 @@ def crear_preferencia_mp(actor, payload: MPPreferenciaIn) -> MPPreferenciaOut:
     estudio, presupuesto = _estudio_pagable_del_paciente(actor, payload.id_estudio)
     # D-32: no crear preferencia de Mercado Pago si hay solicitud pendiente o reclamo en curso.
     validar_bloqueo_por_solicitud(estudio.id_estudio)
+    # D-35: no crear preferencia de Mercado Pago si el estudio ya tiene una Autorizada;
+    # así MP nunca llega a cobrar algo que el core rechazaría (P-55: el webhook no se toca).
+    if Autorizacion.objects.filter(id_estudio=estudio, resultado="Autorizada").exists():
+        raise ConflictoDeDominio(
+            "No se puede crear la preferencia de Mercado Pago: el estudio ya tiene "
+            "una autorización de obra social vigente."
+        )
     importe_neto_usd = presupuesto.importe
     cupon_codigo = payload.cupon_codigo
     if cupon_codigo:

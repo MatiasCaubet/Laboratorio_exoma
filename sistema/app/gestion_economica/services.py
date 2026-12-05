@@ -175,6 +175,12 @@ def _registrar_decision_autorizacion_interno(
     if resultado not in ["Autorizada", "Rechazada"]:
         raise ErrorDeDominio("Resultado inválido. Debe ser 'Autorizada' o 'Rechazada'.")
 
+    # D-35: exclusividad Pago XOR Autorizada. No se puede autorizar si ya hay un Pago.
+    if resultado == "Autorizada" and Pago.objects.filter(id_estudio_id=id_estudio).exists():
+        raise ConflictoDeDominio(
+            "No se puede autorizar la obra social: el estudio ya tiene un pago registrado."
+        )
+
     autorizacion = Autorizacion.objects.create(
         id_estudio_id=id_estudio,
         resultado=resultado,
@@ -682,6 +688,12 @@ def registrar_pago_particular(actor, payload) -> dict:
 
     # D-32: bloqueo de pago mientras exista solicitud pendiente o reclamo en curso.
     validar_bloqueo_por_solicitud(estudio.id_estudio)
+
+    # D-35: exclusividad Pago XOR Autorizada. No se puede pagar si ya hay una Autorizada.
+    if Autorizacion.objects.filter(id_estudio=estudio, resultado="Autorizada").exists():
+        raise ConflictoDeDominio(
+            "No se puede pagar: el estudio ya tiene una autorización de obra social vigente."
+        )
 
     importe_bruto = presupuesto.importe
     origen = payload.origen or "particular_simulado"
@@ -1340,6 +1352,13 @@ def autorizar_solicitud(actor, id_solicitud: int,
             raise ErrorDeDominio(
                 f"El estudio no está en un estado que permita autorizar la solicitud "
                 f"(estado actual: {estudio.estado})."
+            )
+
+        # D-35: exclusividad Pago XOR Autorizada. No se autoriza si ya hay un Pago;
+        # se comprueba antes de invocar el adaptador para no llamar a la API externa en vano.
+        if Pago.objects.filter(id_estudio=estudio).exists():
+            raise ConflictoDeDominio(
+                "No se puede autorizar la obra social: el estudio ya tiene un pago registrado."
             )
 
         if not solicitud.url_autorizar:
