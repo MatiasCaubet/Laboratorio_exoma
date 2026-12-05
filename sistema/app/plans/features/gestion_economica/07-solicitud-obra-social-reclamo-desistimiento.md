@@ -201,7 +201,13 @@ Cada commit de código (modelo, migración, adaptador, servicios, endpoints) inc
 16. **Commit 9c-1 (hecho) — Pantalla del Administrativo:** `Presupuestos.tsx` tabla de solicitudes `pendientes` con Autorizar/Rechazar (motivo en diálogo propio). El formulario anterior queda rotulado como "Decisión sin solicitud previa (flujo anterior)". + verificación manual.
 17. **Commit 9c-2 (hecho) — Pantalla del Administrativo:** `Presupuestos.tsx` tabla de reclamos `en_reclamo` con descargar PDF y botón "Presentar". + verificación manual.
 18. **Commit 9c-3 (hecho) — Pantalla del Administrativo:** `Presupuestos.tsx` botones Autorizar/Rechazar en las filas de reclamos ya presentados (P-60). + verificación manual.
-19. **Commit 10 — Verificación general:** build, lint, typecheck y recorrido manual contra SQLite. Suite completa en verde.
+19. **Commit 9c-4 (hecho) — Resolución de demanda (P-60):**
+   - 7621be6: fix del Content-Type. `api.ts` no debe fijar `application/json` cuando el cuerpo es `FormData`; el navegador pone `multipart/form-data` con su boundary. Aplica a cualquier subida de archivos del proyecto.
+   - 5eba7a7: el adaptador envía `{"porcentaje"}` al autorizar y el mapeo de errores incluye el 400 con `detalle.campos`.
+   - 6552154 y fb1c794: el porcentaje sale de la obra social de la solicitud; el listado expone `porcentaje_cobertura_defecto` y `obra_social_nombre` (solo en el listado de Administrativo).
+   - d300bea: diálogo de autorizar con la cobertura de la obra social.
+   - Validación de 3 a 500 caracteres en el diálogo de rechazo (hash pendiente).
+20. **Commit 10 — Verificación general:** build, lint, typecheck y recorrido manual contra SQLite. Suite completa en verde.
 
 ---
 
