@@ -132,6 +132,7 @@ export function Presupuestos() {
     try {
       await rechazarSolicitud(idSolicitud, motivo);
       setSolicitudesPendientes(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
+      setSolicitudesEnReclamo(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
       cerrarRechazar();
     } catch (e) {
       setErrorRechazo(e instanceof ApiError ? e.detail : 'No se pudo rechazar la solicitud.');
@@ -164,6 +165,20 @@ export function Presupuestos() {
       setErrorEnReclamo(e instanceof ApiError ? e.detail : 'No se pudo descargar el PDF del reclamo.');
     } finally {
       setProcesandoDescargaId(null);
+    }
+  };
+
+  const handleAutorizarEnReclamo = async (idSolicitud: number) => {
+    setProcesandoId(idSolicitud);
+    setErrorEnReclamo(null);
+    try {
+      await autorizarSolicitud(idSolicitud);
+      setSolicitudesEnReclamo(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
+    } catch (e) {
+      setErrorEnReclamo(e instanceof ApiError ? e.detail : 'No se pudo autorizar la solicitud.');
+      cargarSolicitudesEnReclamo();
+    } finally {
+      setProcesandoId(null);
     }
   };
 
@@ -354,9 +369,25 @@ export function Presupuestos() {
                 render: (s: SolicitudOut) => {
                   const yaPresentado = s.demanda_presentada_en !== null;
                   return yaPresentado ? (
-                    <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
-                      Presentado
-                    </span>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={procesandoId === s.id_solicitud}
+                        isLoading={procesandoId === s.id_solicitud}
+                        onClick={() => handleAutorizarEnReclamo(s.id_solicitud)}
+                      >
+                        Autorizar
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        disabled={procesandoId === s.id_solicitud}
+                        onClick={() => abrirRechazar(s.id_solicitud)}
+                      >
+                        Rechazar
+                      </Button>
+                    </div>
                   ) : (
                     <Button
                       variant="primary"
