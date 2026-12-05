@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
+import { Switch as SwitchBase } from './shadcn/switch';
 
 interface SwitchProps {
   checked: boolean;
@@ -8,22 +9,17 @@ interface SwitchProps {
   disabled?: boolean;
 }
 
-/** Interruptor accesible (role="switch"). La etiqueta es parte del botón, así todo el renglón es clickeable. */
+/** Interruptor de shadcn/ui (role="switch") con su etiqueta clickeable. */
 export function Switch({ checked, onChange, label, description, disabled }: SwitchProps) {
+  const id = `sw${useId().replace(/:/g, '')}`;
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      className="switch"
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-    >
-      <span className="switch-pista" aria-hidden="true" />
-      <span>
-        <span style={{ display: 'block' }}>{label}</span>
-        {description && <span className="field-hint" style={{ display: 'block' }}>{description}</span>}
-      </span>
-    </button>
+    <div className="flex items-start gap-3 py-1">
+      <SwitchBase id={id} checked={checked} onCheckedChange={onChange} disabled={disabled}
+        aria-describedby={description ? `${id}-desc` : undefined} className="mt-0.5 cursor-pointer" />
+      <label htmlFor={id} className="cursor-pointer text-sm leading-snug">
+        <span className="block font-medium">{label}</span>
+        {description && <span id={`${id}-desc`} className="block text-muted-foreground">{description}</span>}
+      </label>
+    </div>
   );
 }

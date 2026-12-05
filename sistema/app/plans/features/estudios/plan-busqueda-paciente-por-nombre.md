@@ -50,6 +50,12 @@
 - Revisión técnica iteración 3: NO APROBADO solo por textos antiguos que exigían Estudio para Familia/Familiograma. Se corrigieron `AltaPaciente.tsx`, `InformacionFamiliar.tsx`, `gestion_economica/tests.py` y `plan-familiograma.md`; lint/typecheck/build vuelven a pasar. Iteración 4: **APROBADO**.
 - Compuerta final iteración 2: **APROBADO**, V1–V14 sin hallazgos bloqueantes.
 
+## Corrección de merge con la UI shadcn (2026-12-05)
+- Se reconstruyeron `AltaEstudio.tsx`, `AltaPaciente.tsx`, `Cupones.tsx` y `services/pacientes.ts` para eliminar bloques duplicados/incompletos sin perder D-30/D-31/D-32 ni la nueva UI.
+- Alta Estudio conserva `PageHeader`, `Combobox`, `Checkbox` y toasts, con búsquedas independientes por nombre completo y DNI, precarga y carreras protegidas. Alta Paciente conserva validación de campos y autoinclusión D-31. Cupones conserva su nueva tabla/modal y el alcance propio.
+- Verificación: 238 tests Pacientes/Estudios OK; 3 tests frontend OK; lint, `tsc -b` y build OK. Chromium: `joa joa` y `78789789` seleccionan y precargan ASMD+SMPD1, sin etiqueta «Obligatorio».
+- Revisión de calidad iteración 1: NO APROBADO por botones Cancelar sin `type="button"` y texto universal de vigencia 30 días. Se corrigieron ambos formularios de Cupones, se neutralizó el texto de vigencia y se eliminó una declaración duplicada de `PacienteResumen`; las etiquetas de tests de snapshot quedaron D-30. Nueva verificación lint, `tsc -b`, 3 tests y build OK. Iteración 2: **APROBADO**, sin hallazgos bloqueantes.
+
 ## Notas
 - No se crea un endpoint nuevo ni se cambia el schema de salida: solo identificación (ID técnico, DNI, nombre y apellido).
 - El ID viaja al backend porque es la clave interna, pero no se solicita ni se presenta en pantalla.

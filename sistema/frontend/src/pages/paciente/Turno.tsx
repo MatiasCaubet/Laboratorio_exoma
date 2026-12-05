@@ -1,21 +1,31 @@
+// Turno de extracción del Paciente (O30, V07): centros tercerizados, bloques de 15 minutos de lunes a viernes de 9 a
+// 18 sin feriados. El calendario no deja elegir fines de semana; la reserva y la cancelación se confirman y se
+// avisan; si el estudio no está habilitado se explica por qué y se ofrece ir al Presupuesto (Nielsen N5, N9; Mandel 1).
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, SectionHeader, StatePill, Skeleton } from '@/components/ui';
+import { Link } from 'react-router-dom';
+import { Download } from 'lucide-react';
+import {
+  Alert, Button, Card, DatePicker, EmptyState, PageHeader, SectionHeader, Select, Skeleton, StatePill, useConfirmar,
+} from '@/components/ui';
 import { extraccionesService, horaLocal } from '@/services/extracciones';
-import { formatearFechaHora } from '@/services/logistica';
-import { codigoEstudio } from '@/services/resultados';
+import { avisarExito } from '@/lib/toast';
+import { aIsoDia, codigoEstudio, esFinDeSemana, fechaHora, fechaLarga } from '@/lib/formato';
+import { cn } from '@/lib/utils';
 import type { CentroExtraccion, EstudioTurno } from '@/types';
 
-// Fecha local (no UTC): el backend acepta franjas de hoy posteriores a la hora actual.
-const hoyLocal = () => {
+// Primer día hábil desde hoy (el backend acepta franjas de hoy posteriores a la hora actual).
+const primerDiaHabil = () => {
   const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  while (esFinDeSemana(d)) d.setDate(d.getDate() + 1);
+  return aIsoDia(d);
 };
 
 function ReservaForm({ estudio, centros, alReservar }: {
   estudio: EstudioTurno; centros: CentroExtraccion[]; alReservar: () => Promise<void>;
 }) {
+  const confirmar = useConfirmar();
   const [idCentro, setIdCentro] = useState(centros[0]?.id_centro ?? 0);
-  const [fecha, setFecha] = useState(hoyLocal());
+  const [fecha, setFecha] = useState(primerDiaHabil());
   const [recarga, setRecarga] = useState(0);
   const [franjas, setFranjas] = useState<string[] | null>(null);
   const [franja, setFranja] = useState('');
@@ -30,6 +40,7 @@ function ReservaForm({ estudio, centros, alReservar }: {
         if (vigente) {
           setFranjas(libres);
           setFranja('');
+          setError(null);
         }
       })
       .catch((e) => {
@@ -43,11 +54,20 @@ function ReservaForm({ estudio, centros, alReservar }: {
     };
   }, [idCentro, fecha, recarga]);
 
+  const centro = centros.find((c) => c.id_centro === idCentro);
+
   const reservar = async () => {
+    const ok = await confirmar({
+      titulo: '¿Confirmás el turno?',
+      descripcion: `${fechaLarga(fecha)} a las ${horaLocal(franja)} en ${centro?.ubicacion ?? 'el centro elegido'}. Si después no podés ir, podés cancelarlo sin penalidad.`,
+      confirmar: 'Reservar turno',
+    });
+    if (!ok) return;
     setReservando(true);
     setError(null);
     try {
       await extraccionesService.reservar(estudio.id_estudio, idCentro, franja);
+      avisarExito('Turno reservado', 'Descargá la orden de extracción y el consentimiento.');
       await alReservar();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo reservar el turno.');
@@ -57,48 +77,64 @@ function ReservaForm({ estudio, centros, alReservar }: {
     }
   };
 
+  if (centros.length === 0) {
+    return <EmptyState titulo="Todavía no hay centros de extracción disponibles">Probá de nuevo más tarde.</EmptyState>;
+  }
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      {error && <Alert variant="danger" role="alert">{error}</Alert>}
-      <div className="grid-2">
-        <label className="lbl">Centro de extracción
-          <select className="in" value={idCentro} onChange={(e) => setIdCentro(Number(e.target.value))}>
-            {centros.map((c) => <option key={c.id_centro} value={c.id_centro}>{c.ubicacion} · {c.provincia}</option>)}
-          </select>
-        </label>
-        <label className="lbl">Día
-          <input className="in" type="date" value={fecha} min={hoyLocal()} onChange={(e) => setFecha(e.target.value)} />
-        </label>
+    <div className="flex flex-col gap-4">
+      {error && <Alert variant="danger">{error}</Alert>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Select
+          label="Centro de extracción"
+          value={String(idCentro)}
+          options={centros.map((c) => ({ value: String(c.id_centro), label: `${c.ubicacion} · ${c.provincia}` }))}
+          onValueChange={(v) => { setIdCentro(Number(v)); setFranjas(null); }}
+        />
+        <DatePicker
+          label="Día"
+          value={fecha}
+          min={aIsoDia(new Date())}
+          deshabilitar={esFinDeSemana}
+          onChange={(v) => { setFecha(v); setFranjas(null); }}
+          helperText="De lunes a viernes. Los feriados no tienen turnos."
+        />
       </div>
-      <div>
-        <span className="lbl">Franjas libres (15 minutos)</span>
-        {centros.length === 0 ? <p style={{ color: 'var(--color-text-muted)' }}>Todavía no hay centros de extracción disponibles.</p>
-          : franjas === null ? <p aria-live="polite">Consultando…</p> : franjas.length === 0 ? (
-          <p style={{ color: 'var(--color-text-muted)' }}>No hay franjas libres ese día (fin de semana, feriado o agenda completa).</p>
+      <div className="flex flex-col gap-2">
+        <span className="text-sm font-medium">Horarios libres (15 minutos)</span>
+        {franjas === null ? (
+          <Skeleton etiqueta="Buscando horarios libres" lineas={1} />
+        ) : franjas.length === 0 ? (
+          <p className="m-0 text-sm text-muted-foreground">No quedan horarios libres ese día (feriado o agenda completa). Probá con otro día.</p>
         ) : (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }} role="radiogroup" aria-label="Franjas libres">
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Horarios libres">
             {franjas.map((f) => (
-              <button key={f} type="button" role="radio" aria-checked={franja === f}
-                className={`btn btn-sm ${franja === f ? 'btn-primary' : ''}`} onClick={() => setFranja(f)}>
+              <button key={f} type="button" role="radio" aria-checked={franja === f} onClick={() => setFranja(f)}
+                className={cn('h-10 min-w-20 cursor-pointer rounded-md border border-input px-3 text-sm font-medium transition-colors outline-none',
+                  'hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/30',
+                  franja === f && 'border-primary bg-primary text-primary-foreground hover:bg-primary')}>
                 {horaLocal(f)}
               </button>
             ))}
           </div>
         )}
       </div>
-      <Button variant="primary" type="button" disabled={!franja} isLoading={reservando} onClick={() => void reservar()}>
-        Confirmar turno
-      </Button>
+      <div className="flex justify-end">
+        <Button variant="primary" size="lg" disabled={!franja} isLoading={reservando} onClick={() => void reservar()}>
+          Reservar turno
+        </Button>
+      </div>
     </div>
   );
 }
 
 export function Turno() {
+  const confirmar = useConfirmar();
   const [estudios, setEstudios] = useState<EstudioTurno[]>([]);
   const [centros, setCentros] = useState<CentroExtraccion[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [descargando, setDescargando] = useState<string | null>(null);
 
   const cargar = useCallback(() =>
     Promise.all([extraccionesService.misEstudios(), extraccionesService.centros()])
@@ -114,75 +150,89 @@ export function Turno() {
   }, [cargar]);
 
   const cancelar = async (idTurno: number) => {
-    if (!window.confirm('¿Cancelar el turno? No tiene penalidad y no cuenta como inasistencia.')) return;
+    const ok = await confirmar({
+      titulo: '¿Cancelar el turno?',
+      descripcion: 'No tiene penalidad y no cuenta como inasistencia. Después podés reservar otro.',
+      confirmar: 'Cancelar turno',
+      cancelar: 'Mantener turno',
+      peligro: true,
+    });
+    if (!ok) return;
     setError(null);
     try {
       await extraccionesService.cancelar(idTurno);
-      setAviso('Turno cancelado. Podés reservar otro.');
+      avisarExito('Turno cancelado', 'Podés reservar otro cuando quieras.');
       await cargar();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo cancelar el turno.');
     }
   };
 
-  const descargar = (fn: () => Promise<void>) => void fn().catch((e) => setError(e instanceof Error ? e.message : 'No se pudo descargar.'));
+  const descargar = (clave: string, fn: () => Promise<void>) => {
+    setDescargando(clave);
+    fn()
+      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo descargar el archivo.'))
+      .finally(() => setDescargando(null));
+  };
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Turno de extracción</h1>
-        <p className="page-subtitle">Centros de extracción tercerizados. Bloques de 15 minutos, de lunes a viernes de 9 a 18, sin feriados.</p>
-      </div>
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        title="Turno de extracción"
+        description="Reservá en un centro de extracción. Turnos de 15 minutos, de lunes a viernes de 9 a 18, sin feriados."
+      />
 
-      {error && <Alert variant="danger" role="alert">{error}</Alert>}
-      {aviso && <Alert variant="info" role="status">{aviso}</Alert>}
+      {error && <Alert variant="danger">{error}</Alert>}
 
-      {cargando ? <Card><Skeleton etiqueta="Cargando" /></Card> : estudios.length === 0 ? (
-        <Card><p>No tenés estudios registrados.</p></Card>
-      ) : estudios.map((estudio) => (
-        <Card key={estudio.id_estudio}>
-          <SectionHeader title={`${codigoEstudio(estudio.id_estudio)} · ${estudio.patologias.join(', ') || 'Estudio'}`}
-            tag={<StatePill>{estudio.estado}</StatePill>} />
+      {cargando ? <Card><Skeleton etiqueta="Cargando tus estudios" /></Card> : estudios.length === 0 ? (
+        <Card><EmptyState titulo="Todavía no tenés estudios">Cuando tu médico registre un estudio, vas a poder sacar turno acá.</EmptyState></Card>
+      ) : estudios.map((estudio) => {
+        const turno = estudio.turno_activo;
+        return (
+          <Card key={estudio.id_estudio}>
+            <SectionHeader title={`${codigoEstudio(estudio.id_estudio)} · ${estudio.patologias.join(', ') || 'Estudio'}`}
+              tag={<StatePill>{estudio.estado}</StatePill>} />
 
-          {estudio.inasistencias > 0 && (
-            <Alert variant={estudio.inasistencias > 5 ? 'danger' : 'warn'}>
-              Inasistencias registradas: {estudio.inasistencias}. Con más de 5 el estudio vuelve a Por pagar.
-            </Alert>
-          )}
-          {estudio.remuestreo && (
-            <Alert variant="warn">La muestra no alcanzó el volumen requerido: reservá un nuevo turno, sin costo adicional.</Alert>
-          )}
+            {estudio.inasistencias > 0 && (
+              <Alert variant={estudio.inasistencias > 5 ? 'danger' : 'warn'}>
+                Faltaste a {estudio.inasistencias} turno{estudio.inasistencias === 1 ? '' : 's'}. Con más de 5 inasistencias el estudio
+                vuelve a quedar pendiente de pago.
+              </Alert>
+            )}
+            {estudio.remuestreo && (
+              <Alert variant="warn">La muestra no alcanzó el volumen necesario: reservá un nuevo turno, sin costo adicional.</Alert>
+            )}
 
-          {estudio.turno_activo ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <p style={{ margin: 0, fontSize: '0.9375rem' }}>
-                <strong>Turno:</strong> {formatearFechaHora(estudio.turno_activo.fecha_hora)} · {estudio.turno_activo.centro}
-              </p>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <Button type="button" onClick={() => descargar(() => extraccionesService.descargarOrden(estudio.turno_activo!.id_turno))}>
-                  Descargar orden de extracción (PDF)
-                </Button>
-                <Button type="button" onClick={() => descargar(() => extraccionesService.descargarConsentimiento(estudio.turno_activo!.id_turno))}>
-                  Descargar consentimiento (PDF)
-                </Button>
-                <Button type="button" onClick={() => void cancelar(estudio.turno_activo!.id_turno)}>
-                  Cancelar turno (sin penalidad)
-                </Button>
+            {turno ? (
+              <div className="flex flex-col gap-3">
+                <p className="m-0 text-base">
+                  <strong>Tu turno:</strong> {fechaHora(turno.fecha_hora)} · {turno.centro}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button isLoading={descargando === `orden-${turno.id_turno}`}
+                    onClick={() => descargar(`orden-${turno.id_turno}`, () => extraccionesService.descargarOrden(turno.id_turno))}>
+                    <Download aria-hidden="true" /> Orden de extracción (PDF)
+                  </Button>
+                  <Button isLoading={descargando === `cons-${turno.id_turno}`}
+                    onClick={() => descargar(`cons-${turno.id_turno}`, () => extraccionesService.descargarConsentimiento(turno.id_turno))}>
+                    <Download aria-hidden="true" /> Consentimiento (PDF)
+                  </Button>
+                  <Button variant="ghost" onClick={() => void cancelar(turno.id_turno)}>Cancelar turno</Button>
+                </div>
+                <p className="m-0 text-sm text-muted-foreground">
+                  Imprimí el consentimiento, completalo y firmalo en papel. No hace falta preparación especial.
+                </p>
               </div>
-              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', margin: 0 }}>
-                El consentimiento se imprime, se completa y se firma en papel. No hace falta preparación especial.
-              </p>
-            </div>
-          ) : estudio.habilitado ? (
-            <ReservaForm estudio={estudio} centros={centros} alReservar={async () => {
-              setAviso('Turno reservado. Descargá la orden de extracción.');
-              await cargar();
-            }} />
-          ) : (
-            <p style={{ color: 'var(--color-text-muted)', margin: 0 }}>{estudio.motivo}</p>
-          )}
-        </Card>
-      ))}
+            ) : estudio.habilitado ? (
+              <ReservaForm estudio={estudio} centros={centros} alReservar={cargar} />
+            ) : (
+              <Alert variant="info">
+                {estudio.motivo} <Link to="/paciente/presupuesto">Ver presupuesto y pago</Link>
+              </Alert>
+            )}
+          </Card>
+        );
+      })}
     </div>
   );
 }

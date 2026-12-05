@@ -1,123 +1,116 @@
-import { Card, SectionHeader, PasswordInput, Button } from '@/components/ui';
+// Cambio de contraseña. Forzado en el primer acceso (ESC-05): pantalla propia, sin menú, hasta completarlo.
+// Voluntario: dentro del Shell, con migas y «Cancelar» para volver sin cambiar nada (Nielsen N3).
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Alert, Button, Card, PageHeader, PasswordInput } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
-import { useState } from 'react';
 import { validarContrasenaCliente, AYUDA_CONTRASENA } from '@/services/password';
+import { inicioDe } from '@/routes/inicio';
+import { avisarExito } from '@/lib/toast';
 
 export function CambiarContrasena() {
   const { user, cambiarContrasena } = useAuth();
+  const navigate = useNavigate();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [errores, setErrores] = useState<{ actual?: string; nueva?: string; confirmar?: string; general?: string }>({});
   const [loading, setLoading] = useState(false);
 
   const isForced = user?.debe_cambiar_contrasena === true;
+  const inicio = inicioDe(user);
 
-  const handleChangePassword = async (e: React.FormEvent) => {
+  const handleChangePassword = async (e: FormEvent) => {
     e.preventDefault();
-    setError('');
-    setSuccess('');
-
-    if (newPassword !== confirmPassword) {
-      setError('Las contraseñas no coinciden');
-      return;
-    }
-
+    const nuevos: typeof errores = {};
     const errorContrasena = validarContrasenaCliente(newPassword);
-    if (errorContrasena) {
-      setError(errorContrasena);
-      return;
-    }
+    if (errorContrasena) nuevos.nueva = errorContrasena;
+    if (newPassword !== confirmPassword) nuevos.confirmar = 'Las contraseñas no coinciden.';
+    setErrores(nuevos);
+    if (Object.keys(nuevos).length) return;
 
     setLoading(true);
     try {
       await cambiarContrasena(currentPassword, newPassword);
-      setSuccess('Contraseña cambiada correctamente. Redirigiendo...');
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      // La navegación se desbloquea automáticamente tras refreshUser en cambiarContrasena
-      // Redirigir según rol tras breve delay
-      setTimeout(() => {
-        const roleHome: Record<string, string> = {
-          medico: '/medico/estudios',
-          paciente: '/paciente/presupuesto',
-          administrativo: '/admin/bandeja',
-          transportista: '/transportista/recorrido',
-          bioinformatico: '/bioinformatico/bandeja',
-          gerente: '/gerente/catalogo',
-        };
-        window.location.href = roleHome[user?.rol || ''] || '/';
-      }, 1500);
+      // cambiarContrasena ya refrescó la sesión: se vuelve al inicio del rol sin recargar la página.
+      avisarExito('Contraseña cambiada', 'Ya podés seguir usando el sistema.');
+      navigate(inicio, { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al cambiar contraseña');
+      setErrores({ general: err instanceof Error ? err.message : 'No se pudo cambiar la contraseña. Probá de nuevo.' });
     } finally {
       setLoading(false);
     }
   };
 
-  
+  const formulario = (
+    <Card className="w-full max-w-lg">
+      {isForced && (
+        <Alert variant="warn">
+          <strong>Primer acceso.</strong> Para proteger tu cuenta, cambiá la contraseña inicial. Después vas a poder usar
+          todas las secciones.
+        </Alert>
+      )}
+      <form onSubmit={handleChangePassword} className="flex flex-col gap-4" noValidate>
+        <PasswordInput
+          label="Contraseña actual"
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+          required
+          disabled={loading}
+          autoComplete="current-password"
+          error={errores.actual}
+        />
+        <PasswordInput
+          label="Nueva contraseña"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+          required
+          disabled={loading}
+          autoComplete="new-password"
+          helperText={AYUDA_CONTRASENA}
+          error={errores.nueva}
+        />
+        <PasswordInput
+          label="Repetí la nueva contraseña"
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          required
+          disabled={loading}
+          autoComplete="new-password"
+          error={errores.confirmar}
+        />
+        {errores.general && <Alert variant="danger">{errores.general}</Alert>}
+        <div className="mt-2 flex flex-wrap justify-end gap-2">
+          {!isForced && (
+            <Button type="button" variant="ghost" onClick={() => navigate(-1)} disabled={loading}>Cancelar</Button>
+          )}
+          <Button variant="primary" type="submit" isLoading={loading} block={isForced}>
+            {isForced ? 'Guardar y continuar' : 'Cambiar contraseña'}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+
+  if (isForced) {
+    return (
+      <div className="flex w-full flex-col items-center gap-4 py-6">
+        <div className="w-full max-w-lg">
+          <PageHeader title="Cambiá tu contraseña" description="Es el único paso pendiente para empezar a usar GenomIT." />
+        </div>
+        {formulario}
+      </div>
+    );
+  }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
-      <Card style={{ width: '100%', maxWidth: '500px' }}>
-        <SectionHeader 
-          title={isForced ? 'Primer acceso: Cambiar contraseña' : 'Cambiar contraseña'} 
-          subtitle={isForced 
-            ? 'Debe actualizar su contraseña inicial para continuar. Use una contraseña segura.' 
-            : 'GenomIT · Exoma clínico'} 
-        />
-        {isForced && (
-          <div style={{ 
-            marginBottom: '16px', 
-            padding: '12px', 
-            background: 'var(--color-warn-bg)', 
-            border: '1px solid var(--color-warn-border)', 
-            borderRadius: '4px',
-            color: 'var(--color-warn-text)',
-            fontSize: 'var(--text-sm)'
-          }}>
-            <strong>Acceso restringido:</strong> Su cuenta requiere cambio de contraseña obligatorio. 
-            No podrá acceder a otras secciones hasta completar este paso.
-          </div>
-        )}
-        <form onSubmit={handleChangePassword}>
-          <PasswordInput
-            label="Contraseña actual"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            required
-            disabled={loading}
-            autoComplete="current-password"
-            showToggle
-          />
-          <PasswordInput
-            label="Nueva contraseña"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            required
-            disabled={loading}
-            autoComplete="new-password"
-            helperText={AYUDA_CONTRASENA}
-            showToggle
-          />
-          <PasswordInput
-            label="Confirmar nueva contraseña"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            required
-            disabled={loading}
-            autoComplete="new-password"
-            showToggle
-          />
-          {error && <div className="alert alert-danger" style={{ marginBottom: '12px' }}>{error}</div>}
-          {success && <div className="alert alert-info" style={{ marginBottom: '12px' }}>{success}</div>}
-          <Button variant="primary" type="submit" isLoading={loading} style={{ width: '100%', marginTop: 'var(--space-lg)' }}>
-            {isForced ? 'Actualizar y continuar' : 'Cambiar contraseña'}
-          </Button>
-        </form>
-      </Card>
-    </div>
+    <>
+      <PageHeader
+        title="Cambiar contraseña"
+        description="La nueva contraseña reemplaza a la actual en todos tus dispositivos."
+        breadcrumbs={[{ label: 'Inicio', to: inicio }, { label: 'Mi perfil', to: '/mi-perfil' }, { label: 'Cambiar contraseña' }]}
+      />
+      {formulario}
+    </>
   );
 }

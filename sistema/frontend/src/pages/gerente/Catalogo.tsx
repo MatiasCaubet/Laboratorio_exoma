@@ -1,5 +1,13 @@
+// Catálogo clínico del Gerente médico (P-33): síntoma cardinal y secundarios de cada patología. Búsqueda en SNOMED con
+// combobox, tipo con un control segmentado, confirmaciones con el nombre del síntoma y aviso antes de reemplazar el
+// cardinal, que es único (Nielsen N1, N5, N6; Mandel 2).
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Card, SectionHeader, Tag, StatePill, Button, Input, Label, Skeleton } from '@/components/ui';
+import {
+  Alert, Button, Card, Combobox, Label, PageHeader, SectionHeader, SegmentedControl, Skeleton, StatePill, Table, Tag,
+  useConfirmar,
+} from '@/components/ui';
+import { avisarExito } from '@/lib/toast';
+import { cn } from '@/lib/utils';
 import { useEstudios } from '@/hooks/useEstudios';
 import { obtenerSintomasPatologia } from '@/services/estudios';
 import type { PatologiaOut } from '@/types';
@@ -25,6 +33,22 @@ export function Catalogo() {
   const [editandoSintoma, setEditandoSintoma] = useState<{ codigo: string; nombre: string; tipo: string } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const ultimaBusqueda = useRef(0);
+  const confirmar = useConfirmar();
+  type Sintoma = { codigo: string; nombre: string; tipo: string };
+  const cardinalActual = (lista: Sintoma[] = sintomas) => lista.find((x) => x.tipo === 'Cardinal');
+  const codigoCardinalActual = () => cardinalActual()?.codigo ?? '';
+
+  /** Avisa que el cardinal actual se va a reemplazar (es único por patología, decisión del 2026-12-02). */
+  const confirmarReemplazoCardinal = async (nuevo: string, excluir?: string) => {
+    const actual = cardinalActual();
+    if (!actual || actual.codigo === excluir) return true;
+    return confirmar({
+      titulo: '¿Reemplazar el síntoma cardinal?',
+      descripcion: `«${nuevo}» pasa a ser el cardinal y «${actual.nombre}» deja de estar asociado a la patología.`,
+      confirmar: 'Reemplazar cardinal',
+      peligro: true,
+    });
+  };
 
   useEffect(() => {
     listarPatologias().then((data) => {
@@ -95,12 +119,13 @@ export function Catalogo() {
       return;
     }
     // El backend reemplaza la configuración completa (un cardinal + secundarios): se arma con los actuales.
-    const cardinalActual = sintomas.find((s) => s.tipo === 'Cardinal')?.codigo ?? '';
+    const cardinalActual = codigoCardinalActual();
     const secundariosActuales = sintomas.filter((s) => s.tipo === 'Secundario').map((s) => s.codigo);
     if (nuevoSintomaTipo === 'Secundario' && !cardinalActual) {
       setAviso('Primero definí el síntoma cardinal de la patología.');
       return;
     }
+    if (nuevoSintomaTipo === 'Cardinal' && !(await confirmarReemplazoCardinal(elegido.termino_preferido))) return;
     const cardinal = nuevoSintomaTipo === 'Cardinal' ? codigo : cardinalActual;
     // ESC-08/09: el Gerente define o modifica el cardinal; el nuevo reemplaza al anterior (no se reclasifica).
     const secundarios = nuevoSintomaTipo === 'Secundario' ? [...secundariosActuales, codigo] : secundariosActuales;
@@ -113,6 +138,7 @@ export function Catalogo() {
         nuevos: [elegido],
       });
       if (aplicarResultado(resultado)) {
+        avisarExito('Síntoma agregado', `${elegido.termino_preferido} · ${nuevoSintomaTipo}`);
         setElegido(null);
         setBusqueda('');
       }
@@ -142,10 +168,14 @@ export function Catalogo() {
       setAviso('La patología necesita un síntoma cardinal.');
       return;
     }
+    if (nuevoSintomaTipo === 'Cardinal' && !(await confirmarReemplazoCardinal(editandoSintoma.nombre, codigo))) return;
     setGuardandoSintoma(true);
     try {
       const resultado = await configurarSintomasPatologia(patologiaSeleccionada.id_patologia, { cardinal, secundarios });
-      if (aplicarResultado(resultado)) setEditandoSintoma(null);
+      if (aplicarResultado(resultado)) {
+        avisarExito('Tipo actualizado', `${editandoSintoma.nombre} · ${nuevoSintomaTipo}`);
+        setEditandoSintoma(null);
+      }
     } finally {
       setGuardandoSintoma(false);
     }
@@ -158,7 +188,14 @@ export function Catalogo() {
       setAviso('La patología necesita un síntoma cardinal: agregá otro como cardinal para reemplazarlo.');
       return;
     }
-    if (!confirm(`¿Quitar el síntoma ${codigo}?`)) return;
+    const nombre = sintomas.find((s) => s.codigo === codigo)?.nombre ?? codigo;
+    const ok = await confirmar({
+      titulo: `¿Quitar «${nombre}»?`,
+      descripcion: 'Deja de usarse para validar el alta de pacientes con esta patología.',
+      confirmar: 'Quitar síntoma',
+      peligro: true,
+    });
+    if (!ok) return;
 
     try {
       // Reconfigurar sin el síntoma a quitar
@@ -171,6 +208,7 @@ export function Catalogo() {
         secundarios,
       });
       if (resultado) {
+        avisarExito('Síntoma quitado', nombre);
         setSintomas(resultado.map((s) => ({
           codigo: s.sctid,
           nombre: s.termino_preferido,
@@ -182,177 +220,101 @@ export function Catalogo() {
     }
   };
 
+  const opcionesSnomed = candidatos.map((c) => ({ value: c.sctid, label: c.termino_preferido, detalle: c.sctid }));
+  if (elegido && !opcionesSnomed.some((o) => o.value === elegido.sctid)) {
+    opcionesSnomed.unshift({ value: elegido.sctid, label: elegido.termino_preferido, detalle: elegido.sctid });
+  }
+
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Patologías y síntomas</h1>
-        <p className="page-subtitle">Definí el síntoma cardinal y los síntomas secundarios de cada patología. Con este catálogo se valida el alta del paciente: hace falta un síntoma cardinal o al menos dos secundarios.</p>
-      </div>
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Patologías y síntomas"
+        description="Definí el síntoma cardinal y los secundarios de cada patología. Con este catálogo se valida el alta del paciente: hace falta el cardinal o al menos dos secundarios." />
 
-      {error && <div style={{ color: 'var(--color-danger-text)', padding: '0 20px 12px' }}>{error}</div>}
+      {error && <Alert variant="danger">{error}</Alert>}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', alignItems: 'flex-start' }}>
-        <Card style={{ flex: '1 1 260px' }}>
+      <div className="grid gap-4 lg:grid-cols-[minmax(220px,1fr)_3fr]">
+        <Card>
           <SectionHeader title="Patologías" />
-          {loading ? (
-            <Skeleton etiqueta="Cargando" />
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {patologias.map((p) => (
-                <a
-                  key={p.id_patologia}
-                  href="#"
-                  className="pat"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    seleccionarPatologia(p);
-                  }}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '12px',
-                    borderRadius: '6px',
-                    border: '1px solid var(--color-border)',
-                    fontSize: 'var(--text-md)',
-                    textDecoration: 'none',
-                    color: 'var(--color-text)',
-                    minHeight: '44px',
-                    boxSizing: 'border-box',
-                    background: (patologiaSeleccionada?.id_patologia ?? -1) === p.id_patologia ? 'var(--color-success-bg)' : 'var(--color-card-bg)',
-                    borderColor: (patologiaSeleccionada?.id_patologia ?? -1) === p.id_patologia ? 'var(--color-primary)' : 'var(--color-border)',
-                  }}
-                >
-                  <span style={{ fontWeight: 600 }}>{p.nombre}</span>
-                </a>
-              ))}
-              {patologias.length === 0 && <p style={{ padding: '12px', color: 'var(--color-text-muted)' }}>No hay patologías registradas.</p>}
-            </div>
+          {loading && patologias.length === 0 ? <Skeleton etiqueta="Cargando patologías" /> : (
+            <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Patologías">
+              {patologias.map((p) => {
+                const activa = patologiaSeleccionada?.id_patologia === p.id_patologia;
+                return (
+                  <li key={p.id_patologia}>
+                    <button type="button" onClick={() => seleccionarPatologia(p)} aria-pressed={activa}
+                      className={cn('flex min-h-11 w-full cursor-pointer items-center rounded-lg border border-border bg-card px-3 text-left text-sm font-medium outline-none transition-colors',
+                        'hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/30', activa && 'border-primary bg-accent text-accent-foreground')}>
+                      {p.nombre}
+                    </button>
+                  </li>
+                );
+              })}
+              {patologias.length === 0 && <li className="text-sm text-muted-foreground">No hay patologías registradas.</li>}
+            </ul>
           )}
         </Card>
 
-        <Card style={{ flex: '3 1 420px', minWidth: 0 }}>
-          <SectionHeader title={patologiaSeleccionada ? `Síntomas asociados a ${patologiaSeleccionada.nombre}` : 'Seleccione una patología'} />
-          <div style={{ overflowX: 'auto' }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Código SNOMED</th>
-                  <th>Síntoma</th>
-                  <th>Tipo</th>
-                  <th>Acción</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sintomas.map((item) => (
-                  <tr key={item.codigo}>
-                    <td style={{ fontFamily: 'IBM Plex Mono' }}>{item.codigo}</td>
-                    <td>{item.nombre}</td>
-                    <td>
-                      {item.tipo === 'Cardinal' ? (
-                        <StatePill variant="default">{item.tipo}</StatePill>
-                      ) : (
-                        <StatePill variant="muted">{item.tipo}</StatePill>
-                      )}
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: '8px' }}>
-                        <a
-                          href="#"
-                          style={{ color: 'var(--color-primary)', fontSize: 'var(--text-sm)' }}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            iniciarEdicion(item);
-                          }}
-                        >
-                          Editar
-                        </a>
-                        <span style={{ color: 'var(--color-text-muted)' }}>{' · '}</span>
-                        <a
-                          href="#"
-                          style={{ color: 'var(--color-danger-text)', fontSize: 'var(--text-sm)' }}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            manejarQuitarSintoma(item.codigo);
-                          }}
-                        >
-                          Quitar
-                        </a>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {sintomas.length === 0 && patologiaSeleccionada && (
-                  <tr>
-                    <td colSpan={4} style={{ padding: '12px', color: 'var(--color-text-muted)', textAlign: 'center' }}>
-                      No hay síntomas asociados a esta patología.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+        <Card className="min-w-0">
+          <SectionHeader title={patologiaSeleccionada ? `Síntomas de ${patologiaSeleccionada.nombre}` : 'Elegí una patología'}
+            subtitle={patologiaSeleccionada ? undefined : 'Sus síntomas aparecen acá para revisarlos o editarlos.'} />
+          {patologiaSeleccionada && (
+            <Table<Sintoma>
+              columns={[
+                { key: 'nombre', header: 'Síntoma', render: (x) => x.nombre },
+                { key: 'codigo', header: 'Código SNOMED', render: (x) => <span className="font-mono text-xs">{x.codigo}</span> },
+                { key: 'tipo', header: 'Tipo', render: (x) => <StatePill variant={x.tipo === 'Cardinal' ? 'default' : 'muted'}>{x.tipo}</StatePill> },
+                {
+                  key: 'acciones', header: 'Acciones', render: (x) => (
+                    <span className="flex gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => iniciarEdicion(x)}>Cambiar tipo</Button>
+                      <Button size="sm" variant="ghost" onClick={() => void manejarQuitarSintoma(x.codigo)}>Quitar</Button>
+                    </span>
+                  ),
+                },
+              ]}
+              data={sintomas}
+              keyExtractor={(x) => x.codigo}
+              emptyMessage="Esta patología todavía no tiene síntomas"
+            />
+          )}
           {aviso && <Alert variant="warn">{aviso}</Alert>}
           {patologiaSeleccionada && (editandoSintoma ? (
-            <form onSubmit={manejarActualizarSintoma} className="form-acciones" style={{ paddingTop: 12, borderTop: '1px solid var(--color-divider)' }}>
-              <span>
-                <span className="codigo">{editandoSintoma.codigo}</span> · {editandoSintoma.nombre}
-              </span>
-              <div style={{ minWidth: 160 }}>
-                <Label htmlFor="tipo-edicion">Tipo</Label>
-                <select id="tipo-edicion" className="in" value={nuevoSintomaTipo}
-                  onChange={(e) => setNuevoSintomaTipo(e.target.value as 'Cardinal' | 'Secundario')}>
-                  <option value="Cardinal">Cardinal</option>
-                  <option value="Secundario">Secundario</option>
-                </select>
+            <form onSubmit={manejarActualizarSintoma} className="mt-4 flex flex-wrap items-end gap-3 border-t border-[var(--color-divider)] pt-4">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium">{editandoSintoma.nombre}</span>
+                <SegmentedControl ariaLabel="Tipo de síntoma" value={nuevoSintomaTipo}
+                  options={[{ value: 'Cardinal', label: 'Cardinal' }, { value: 'Secundario', label: 'Secundario' }]}
+                  onChange={(v) => setNuevoSintomaTipo(v as 'Cardinal' | 'Secundario')} />
               </div>
+              <Button variant="ghost" onClick={() => setEditandoSintoma(null)}>Cancelar</Button>
               <Button variant="primary" type="submit" isLoading={guardandoSintoma}>Guardar tipo</Button>
-              <Button variant="ghost" type="button" onClick={() => setEditandoSintoma(null)}>Cancelar</Button>
             </form>
           ) : (
-            <form onSubmit={manejarAgregarSintoma} style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 2fr) minmax(140px, 1fr) auto', gap: '12px', alignItems: 'end', paddingTop: 12, borderTop: '1px solid var(--color-divider)' }}>
-              <div style={{ position: 'relative' }}>
-                <Input
-                  label="Buscar síntoma en SNOMED"
-                  placeholder="Escribí al menos 3 letras, p. ej. fiebre"
-                  value={busqueda}
-                  onChange={(e) => {
-                    setBusqueda(e.target.value);
-                    setElegido(null);
-                    if (e.target.value.trim().length < 3) setCandidatos([]);
+            <form onSubmit={manejarAgregarSintoma} className="mt-4 grid items-end gap-3 border-t border-[var(--color-divider)] pt-4 md:grid-cols-[2fr_auto_auto]">
+              <div className="flex flex-col gap-1">
+                <Combobox
+                  label="Agregar síntoma desde SNOMED"
+                  options={opcionesSnomed}
+                  value={elegido?.sctid ?? ''}
+                  onChange={(v) => {
+                    const c = candidatos.find((x) => x.sctid === v) ?? (elegido?.sctid === v ? elegido : null);
+                    if (c) elegirCandidato(c); else setElegido(null);
                   }}
-                  autoComplete="off"
-                  role="combobox"
-                  aria-expanded={candidatos.length > 0}
-                  aria-controls="candidatos-snomed"
-                  helperText={elegido ? `SCTID ${elegido.sctid}` : buscando ? 'Buscando en SNOMED…' : undefined}
+                  onBuscar={(t) => { setBusqueda(t); setElegido(null); if (t.trim().length < 3) setCandidatos([]); }}
+                  cargando={buscando}
+                  placeholder="Buscá el síntoma, por ejemplo fiebre"
+                  buscarPlaceholder="Escribí al menos 3 letras"
+                  vacio={busqueda.trim().length < 3 ? 'Escribí al menos 3 letras.' : 'No encontramos ese síntoma en SNOMED.'}
                 />
-                {busquedaSimulada && <Tag variant="api">Resultados de prueba</Tag>}
-                {candidatos.length > 0 && !elegido && (
-                  <ul id="candidatos-snomed" role="listbox" className="menu-panel" style={{ left: 0, right: 0, top: 'calc(100% - 4px)', listStyle: 'none', margin: 0, maxHeight: 280, overflowY: 'auto' }}>
-                    {candidatos.map((c) => (
-                      <li key={c.sctid} role="option" aria-selected={false}>
-                        <button type="button" className="menu-item" onClick={() => elegirCandidato(c)}>
-                          <span style={{ flex: 1 }}>{c.termino_preferido}</span>
-                          <span className="codigo text-muted">{c.sctid}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                {busquedaSimulada && <Tag variant="pend">Simulado</Tag>}
               </div>
-              <div>
-                <Label htmlFor="tipo-nuevo">Tipo</Label>
-                <select id="tipo-nuevo" className="in" value={nuevoSintomaTipo}
-                  onChange={(e) => setNuevoSintomaTipo(e.target.value as 'Cardinal' | 'Secundario')}>
-                  <option value="Cardinal">Cardinal</option>
-                  <option value="Secundario">Secundario</option>
-                </select>
+              <div className="flex flex-col gap-1.5">
+                <Label>Tipo</Label>
+                <SegmentedControl ariaLabel="Tipo del síntoma nuevo" value={nuevoSintomaTipo}
+                  options={[{ value: 'Cardinal', label: 'Cardinal' }, { value: 'Secundario', label: 'Secundario' }]}
+                  onChange={(v) => setNuevoSintomaTipo(v as 'Cardinal' | 'Secundario')} />
               </div>
-              <Button variant="primary" type="submit" disabled={!elegido} isLoading={guardandoSintoma}>
-                Agregar síntoma
-              </Button>
+              <Button variant="primary" type="submit" disabled={!elegido} isLoading={guardandoSintoma}>Agregar síntoma</Button>
             </form>
           ))}
         </Card>

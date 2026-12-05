@@ -5,8 +5,8 @@ import type {
   AltaPacienteResultado,
   FamiliarPayload,
   InformacionFamiliar,
-  ParentescosOut,
   PacienteResumen,
+  ParentescosOut,
   PatologiasSugeridasResultado,
   PreconfiguracionEstudio,
   SintomaAltaPayload,
@@ -32,6 +32,9 @@ export const pacientesService = {
    */
   sugerirPatologias: (sintomas: SintomaAltaPayload[]) =>
     api.post<PatologiasSugeridasResultado>(`${BASE}/patologias-sugeridas/`, { sintomas }),
+
+  /** Identificación del Paciente (DNI, nombre y apellido), con el mismo alcance D-32 que `buscar`. */
+  obtener: (idPaciente: number) => api.get<PacienteResumen>(`${BASE}/${idPaciente}`),
 
   /** D-30: instantánea registrada en el alta del Paciente para precargar el Estudio. */
   preconfiguracionEstudio: (idPaciente: number) =>

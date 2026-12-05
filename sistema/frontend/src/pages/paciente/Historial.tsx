@@ -1,11 +1,16 @@
+// Historial e informe del Paciente: lista de estudios con acceso al detalle; en el detalle, el informe y el recorrido
+// completo del estudio (pasos hechos, actual y pendientes), con vuelta a la lista (Nielsen N1, N2, N3).
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { Alert, Button, Card, SectionHeader, StatePill, Tag, Table, Skeleton } from '@/components/ui';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Download, FileText } from 'lucide-react';
+import { Alert, Button, Card, PageHeader, SectionHeader, Skeleton, StatePill, Table } from '@/components/ui';
+import { LineaDeTiempoEstudio } from '@/components/estudios/LineaDeTiempoEstudio';
 import { resultadosService } from '@/services/resultados';
+import { codigoEstudio, fecha } from '@/lib/formato';
 import type { EstudioHistorial } from '@/types';
-import { codigoEstudio, formatearFecha } from '@/services/resultados';
 
 export function Historial() {
+  const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const idEstudio = id ? parseInt(id, 10) : null;
   const [estudios, setEstudios] = useState<EstudioHistorial[]>([]);
@@ -13,8 +18,7 @@ export function Historial() {
   const [error, setError] = useState<string | null>(null);
   const [descargando, setDescargando] = useState<number | null>(null);
 
-  // El historial trae todos los estudios del Paciente: el detalle se deriva de la lista,
-  // así que cambiar de :id no requiere recargar ni reiniciar estado dentro del efecto.
+  // El historial trae todos los estudios del Paciente: el detalle se deriva de la lista.
   useEffect(() => {
     resultadosService.historial()
       .then(setEstudios)
@@ -22,13 +26,11 @@ export function Historial() {
       .finally(() => setCargando(false));
   }, []);
 
-  const estudio = idEstudio ? estudios.find((e) => e.id_estudio === idEstudio) ?? null : null;
-
-  const descargar = async (id: number) => {
-    setDescargando(id);
+  const descargar = async (idDescarga: number) => {
+    setDescargando(idDescarga);
     setError(null);
     try {
-      await resultadosService.descargarInforme(id);
+      await resultadosService.descargarInforme(idDescarga);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo descargar el informe.');
     } finally {
@@ -36,174 +38,110 @@ export function Historial() {
     }
   };
 
-  // Estados en orden N-01 para el timeline
-  const estadosOrden = [
-    'Creado',
-    'Por pagar',
-    'Pendiente de autorización',
-    'Turno sacado',
-    'Listo para retirar',
-    'En viaje a la Facility de secuenciación',
-    'Siendo procesado en la Facility de secuenciación',
-    'Datos crudos recibidos desde la Facility de secuenciación',
-    'En análisis de un bioinformático',
-    'Informado',
-  ];
+  const botonInforme = (e: EstudioHistorial, size: 'sm' | 'md' = 'sm') => (
+    <Button size={size} variant="primary" isLoading={descargando === e.id_estudio}
+      onClick={(ev) => { ev.stopPropagation(); void descargar(e.id_estudio); }}>
+      <Download aria-hidden="true" /> Descargar informe
+    </Button>
+  );
 
   if (!idEstudio) {
-    // Vista lista (fallback si no hay ID)
     return (
-      <div>
-        <div className="page-header">
-          <h1 className="page-title">Historial e informe</h1>
-          <div className="page-subtitle">
-            Tus estudios de exoma clínico y el informe individual cuando está disponible.
-          </div>
-        </div>
-
-        {error && <Alert variant="danger" role="alert">{error}</Alert>}
-
-        <Card style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ padding: '16px 20px' }}><SectionHeader title="Historial de estudios" /></div>
+      <div className="flex flex-col gap-4">
+        <PageHeader title="Historial e informe" description="Tus estudios y su informe cuando está listo. Elegí un estudio para ver en qué etapa está." />
+        {error && <Alert variant="danger">{error}</Alert>}
+        <Card className="p-0">
           {cargando ? (
-            <Skeleton etiqueta="Cargando" />
+            <div className="p-4"><Skeleton etiqueta="Cargando tus estudios" /></div>
           ) : (
             <Table<EstudioHistorial>
               columns={[
-                { key: 'estudio', header: 'Estudio', render: (e) => codigoEstudio(e.id_estudio) },
-                { key: 'patologias', header: 'Patologías', render: (e) => e.patologias.join(', ') },
+                { key: 'estudio', header: 'Estudio', render: (e) => <span className="font-mono">{codigoEstudio(e.id_estudio)}</span> },
+                { key: 'patologias', header: 'Patologías', render: (e) => e.patologias.join(', ') || '—' },
                 { key: 'medico', header: 'Médico tratante', render: (e) => e.medico_tratante ?? '—' },
-                { key: 'estado', header: 'Estado', render: (e) => <StatePill>{e.estado}</StatePill> },
-                { key: 'fecha', header: 'Informe', render: (e) => formatearFecha(e.fecha_publicacion) },
+                { key: 'estado', header: 'Estado', render: (e) => <StatePill variant={e.informe_disponible ? 'success' : 'default'}>{e.estado}</StatePill> },
                 {
-                  key: 'accion', header: 'Acción', render: (e) => e.informe_disponible ? (
-                    <Button size="sm" variant="primary" type="button" isLoading={descargando === e.id_estudio}
-                      onClick={() => void descargar(e.id_estudio)}>
-                      Descargar informe PDF
-                    </Button>
-                  ) : <span style={{ color: 'var(--color-text-muted)' }}>En proceso</span>,
+                  key: 'informe', header: 'Informe', render: (e) => e.informe_disponible
+                    ? botonInforme(e)
+                    : <span className="text-sm text-muted-foreground">En proceso</span>,
                 },
               ]}
               data={estudios}
               keyExtractor={(e) => String(e.id_estudio)}
-              emptyMessage="Todavía no tenés estudios registrados."
+              onRowClick={(e) => navigate(`/paciente/historial/${e.id_estudio}`)}
+              emptyMessage="Todavía no tenés estudios registrados"
             />
           )}
         </Card>
-
       </div>
     );
   }
 
+  const estudio = estudios.find((e) => e.id_estudio === idEstudio) ?? null;
+  const migas = [{ label: 'Historial e informe', to: '/paciente/historial' }, { label: codigoEstudio(idEstudio) }];
+  const volver = { to: '/paciente/historial', label: 'Volver al historial' };
+
   if (cargando) {
-    return <Skeleton etiqueta="Cargando" />;
+    return <><PageHeader title={`Estudio ${codigoEstudio(idEstudio)}`} breadcrumbs={migas} /><Card><Skeleton etiqueta="Cargando" /></Card></>;
   }
 
   if (!estudio) {
     return (
-      <div>
-        <div className="page-header">
-          <h1 className="page-title">Estudio no encontrado</h1>
-          <div className="page-subtitle">
-            El estudio solicitado no existe o no tiene permisos para verlo.
-          </div>
-        </div>
-        <Link to="/paciente/historial">
-          <Button variant="secondary" type="button">Volver al historial</Button>
-        </Link>
-      </div>
+      <>
+        <PageHeader title={`Estudio ${codigoEstudio(idEstudio)}`} breadcrumbs={migas} volver={volver} />
+        <Alert variant="danger">{error ?? 'No encontramos este estudio entre los tuyos.'}</Alert>
+      </>
     );
   }
 
-  const estadoActualIndex = estadosOrden.indexOf(estudio.estado);
-  const estadosCompletados = estadosOrden.slice(0, estadoActualIndex + 1);
+  const otros = estudios.filter((e) => e.id_estudio !== estudio.id_estudio);
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Historial del estudio</h1>
-        <div className="page-subtitle">
-          Estudio <strong>{codigoEstudio(estudio.id_estudio)}</strong> · {estudio.patologias.join(', ')} · Dr/a. {estudio.medico_tratante ?? '—'}
-        </div>
-      </div>
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        title={`Estudio ${codigoEstudio(estudio.id_estudio)}`}
+        description={`${estudio.patologias.join(', ') || 'Exoma clínico'} · Médico tratante: ${estudio.medico_tratante ?? '—'}`}
+        breadcrumbs={migas}
+        volver={volver}
+        tag={<StatePill variant={estudio.informe_disponible ? 'success' : 'default'}>{estudio.estado}</StatePill>}
+      />
 
-      {error && <Alert variant="danger" role="alert">{error}</Alert>}
+      {error && <Alert variant="danger">{error}</Alert>}
 
-      {cargando ? (
-        <Skeleton etiqueta="Cargando" />
-      ) : (
-        <>
-          {estudio.informe_disponible ? (
-          <Card style={{ borderColor: 'var(--color-primary)' }}>
-            <SectionHeader title="Informe disponible" />
-            <div style={{ fontSize: '0.9375rem', lineHeight: 1.5, marginBottom: '16px' }}>
-              Su informe individual está listo. Consulte el resultado con su médico tratante.
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
-              <Button variant="primary" type="button" isLoading={descargando === estudio.id_estudio} onClick={() => void descargar(estudio.id_estudio)}>
-                Descargar informe (PDF)
-              </Button>
-              <Tag variant="bd">{formatearFecha(estudio.fecha_publicacion)}</Tag>
-            </div>
-          </Card>
-          ) : (
-          <Card>
-            <SectionHeader title="Informe" />
-            <div style={{ fontSize: 'var(--text-md)', color: 'var(--color-text-muted)' }}>El informe individual todavía no está disponible.</div>
-          </Card>
-          )}
+      <Card className={estudio.informe_disponible ? 'border-primary' : undefined}>
+        <SectionHeader title="Informe" />
+        {estudio.informe_disponible ? (
+          <div className="flex flex-col gap-3">
+            <p className="m-0 flex items-center gap-2 text-sm">
+              <FileText className="size-4 text-primary" aria-hidden="true" />
+              Tu informe está listo desde el {fecha(estudio.fecha_publicacion)}. Revisalo junto con tu médico tratante.
+            </p>
+            <div>{botonInforme(estudio, 'md')}</div>
+          </div>
+        ) : (
+          <p className="m-0 text-sm text-muted-foreground">Todavía no está listo. Te vamos a avisar cuando puedas descargarlo.</p>
+        )}
+      </Card>
 
-          <Card>
-            <SectionHeader title="Recorrido del estudio" />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {estadosCompletados.map((estado, index) => {
-                const esActual = estado === estudio.estado;
-                const esUltimo = index === estadosCompletados.length - 1;
-                return (
-                  <div key={estado} className="step" style={{ display: 'flex', gap: '14px', alignItems: 'flex-start' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                      <div className="dot" style={{
-                        width: '14px',
-                        height: '14px',
-                        borderRadius: '50%',
-                        marginTop: '3px',
-                        background: esActual ? 'var(--color-primary)' : 'var(--color-btn-border)',
-                        boxShadow: esActual ? '0 0 0 4px var(--color-accent-soft)' : 'none',
-                        flexShrink: 0,
-                      }} />
-                      {!esUltimo && <div style={{ width: '2px', height: '40px', background: 'var(--color-divider)', marginTop: '4px' }} />}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="st" style={{ fontSize: 'var(--text-md)', fontWeight: 600, color: esActual ? 'var(--color-primary)' : 'var(--color-text)' }}>
-                        {estado}
-                        {esActual && <Tag variant="bd" style={{ marginLeft: '8px', fontSize: '0.625rem' }}>ACTUAL</Tag>}
-                      </div>
-                      <div className="dt" style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '2px' }}>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
+      <Card>
+        <SectionHeader title="Recorrido del estudio" />
+        <LineaDeTiempoEstudio estado={estudio.estado} />
+      </Card>
 
-          <Card>
-            <SectionHeader title="Otros estudios" />
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', fontSize: 'var(--text-md)', padding: '8px 0', borderBottom: '1px solid var(--color-divider)' }}>
-              <span><strong>Estudio</strong></span>
-              <span style={{ color: 'var(--color-text-muted)' }}>Estado</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {estudios.filter(e => e.id_estudio !== estudio.id_estudio).map((e) => (
-                <div key={e.id_estudio} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: 'var(--text-md)', padding: '8px 0', borderBottom: '1px solid var(--color-divider)' }}>
-                  <span>{codigoEstudio(e.id_estudio)} · {e.patologias.join(', ')}</span>
-                  <span style={{ color: 'var(--color-text-muted)' }}>{e.estado} · <Link to={`/paciente/historial/${e.id_estudio}`} style={{ color: 'var(--color-primary)' }}>Ver detalle</Link></span>
-                </div>
-              ))}
-              {estudios.length <= 1 && <p style={{ fontSize: 'var(--text-md)', color: 'var(--color-text-muted)', padding: '16px 0', textAlign: 'center' }}>No hay otros estudios registrados.</p>}
-            </div>
-          </Card>
-        </>
+      {otros.length > 0 && (
+        <Card className="p-0">
+          <div className="px-4 pt-4"><SectionHeader title="Tus otros estudios" /></div>
+          <Table<EstudioHistorial>
+            columns={[
+              { key: 'estudio', header: 'Estudio', render: (e) => <span className="font-mono">{codigoEstudio(e.id_estudio)}</span> },
+              { key: 'patologias', header: 'Patologías', render: (e) => e.patologias.join(', ') || '—' },
+              { key: 'estado', header: 'Estado', render: (e) => <StatePill>{e.estado}</StatePill> },
+            ]}
+            data={otros}
+            keyExtractor={(e) => String(e.id_estudio)}
+            onRowClick={(e) => navigate(`/paciente/historial/${e.id_estudio}`)}
+          />
+        </Card>
       )}
     </div>
   );

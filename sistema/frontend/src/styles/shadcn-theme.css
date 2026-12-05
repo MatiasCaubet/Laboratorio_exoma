@@ -1,0 +1,125 @@
+/* shadcn/ui + Tailwind v4 sobre la identidad GenomIT (D-29). CT 2026-12-04, plan app/plans/features/frontend/plan-ui-shadcn-ux.md.
+ *
+ * Las variables de shadcn se derivan de los tokens de tokens.css, así los temas claro, oscuro y de contraste alto
+ * (atributos que escribe hooks/usePreferencias en <html>) cambian también los componentes de shadcn.
+ * tokens.css vive en la capa `legacy`, debajo de `components` y `utilities`: las clases propias siguen funcionando,
+ * pero no pisan las utilidades de los componentes de shadcn. No se usa el preflight de Tailwind para no alterar
+ * las pantallas existentes; la base mínima para los componentes de shadcn va abajo, acotada a [data-slot]. */
+@layer theme, base, legacy, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import 'tw-animate-css';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+:root {
+  --background: var(--color-bg);
+  --foreground: var(--color-text);
+  --card: var(--color-card-bg);
+  --card-foreground: var(--color-text);
+  --popover: var(--color-card-bg);
+  --popover-foreground: var(--color-text);
+  --primary: var(--color-btn-primary-bg);
+  --primary-foreground: var(--color-btn-primary-text);
+  --secondary: var(--color-surface-raised);
+  --secondary-foreground: var(--color-text);
+  --muted: var(--color-surface-raised);
+  --muted-foreground: var(--color-text-muted);
+  --accent: var(--color-accent-soft);
+  --accent-foreground: var(--color-nav-active-text);
+  --destructive: var(--color-error);
+  --border: var(--color-border);
+  --input: var(--color-input-border);
+  --ring: var(--color-primary);
+  --radius: var(--radius-md);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  [data-slot],
+  [data-slot] *,
+  [data-slot]::before,
+  [data-slot]::after {
+    box-sizing: border-box;
+    border: 0 solid var(--border);
+  }
+  [data-slot] button,
+  button[data-slot] {
+    font: inherit;
+    color: inherit;
+    background: none;
+    cursor: pointer;
+  }
+  [data-slot] :where(h1, h2, h3, h4, p) {
+    margin: 0;
+  }
+  [data-slot]:where(ul, ol),
+  [data-slot] :where(ul, ol) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+/* Tabla apilable (components/ui/Table.tsx): en pantallas angostas cada fila es una tarjeta y cada celda muestra su
+   encabezado, así no hace falta desplazar horizontalmente (Nielsen N8, uso móvil). */
+@media (max-width: 640px) {
+  .tabla-apilable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .tabla-apilable tbody tr {
+    display: block;
+    padding: 0.5rem 0;
+  }
+  .tabla-apilable tbody td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.35rem 0.75rem;
+    text-align: right;
+  }
+  .tabla-apilable tbody td::before {
+    content: attr(data-label);
+    font-weight: 500;
+    color: var(--muted-foreground);
+    text-align: left;
+  }
+}
+
+/* Las reglas globales de tokens.css para campos «sueltos» (capa legacy) no deben dibujar borde ni sombra en el campo
+   de búsqueda de los menús de shadcn (Command): ya está dentro de su propio contenedor con borde. */
+@layer components {
+  input[data-slot='command-input'],
+  input[data-slot='command-input']:focus {
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+}

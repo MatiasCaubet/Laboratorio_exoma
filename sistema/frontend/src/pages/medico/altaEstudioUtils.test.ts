@@ -17,7 +17,7 @@ function diferido<T>() {
   return { promesa, resolver };
 }
 
-test('D-31: una precarga tardía conserva la Patología manual agregada primero', async () => {
+test('D-30: una precarga tardía conserva la Patología manual agregada primero', async () => {
   const precarga = diferido<PatologiaSugerida[]>();
   const genesManuales = diferido<PatologiaSugerida>();
   let actuales: PatologiaSugerida[] = [];
@@ -41,7 +41,7 @@ test('D-31: una precarga tardía conserva la Patología manual agregada primero'
   assert.deepEqual(actuales, [fabry, pompe]);
 });
 
-test('D-31: la fusión no duplica una Patología presente en el snapshot', () => {
+test('D-30: la fusión no duplica una Patología presente en el snapshot', () => {
   assert.deepEqual(fusionarPatologiasPrecargadas([fabry], [fabry, pompe]), [fabry, pompe]);
 });
 
