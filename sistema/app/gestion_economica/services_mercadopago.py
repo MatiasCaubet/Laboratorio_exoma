@@ -14,7 +14,11 @@ from usuarios.services import requiere_rol
 from usuarios.roles import PACIENTE as ROL_PACIENTE_STR
 from gestion_economica.models import MPPreference, MPWebhookEvent, Pago, Cupon
 from gestion_economica.schemas import MPPreferenciaIn, MPPreferenciaOut
-from gestion_economica.services import validar_cupon_para_canje, canjear_cupon
+from gestion_economica.services import (
+    validar_cupon_para_canje,
+    canjear_cupon,
+    validar_bloqueo_por_solicitud,
+)
 from gestion_economica.integridad import _registrar_pago
 from estudios.models import Estudio
 from gestion_economica.models import Presupuesto
@@ -151,6 +155,8 @@ def crear_preferencia_mp(actor, payload: MPPreferenciaIn) -> MPPreferenciaOut:
         raise ErrorDeDominio(f'Máximo {MP_CUOTAS_MAX} cuotas permitidas.')
 
     estudio, presupuesto = _estudio_pagable_del_paciente(actor, payload.id_estudio)
+    # D-32: no crear preferencia de Mercado Pago si hay solicitud pendiente o reclamo en curso.
+    validar_bloqueo_por_solicitud(estudio.id_estudio)
     importe_neto_usd = presupuesto.importe
     cupon_codigo = payload.cupon_codigo
     if cupon_codigo:

@@ -630,6 +630,21 @@ def _sincronizar_y_paginar_cupones(page, pagina: int, por_pagina: int, actor) ->
 
 # ==================== PAGOS ====================
 
+def validar_bloqueo_por_solicitud(id_estudio: int) -> None:
+    """D-32: mientras exista una Solicitud del estudio en pendiente o
+    en_reclamo, se bloquean tarjeta y Mercado Pago. No bloquean
+    rechazada, desistida ni autorizada."""
+    bloqueada = Solicitud.objects.filter(
+        referencia_externa_id=id_estudio,
+        estado__in=[SolicitudEstado.PENDIENTE, SolicitudEstado.EN_RECLAMO],
+    ).exists()
+    if bloqueada:
+        raise ConflictoDeDominio(
+            "No se puede pagar: existe una solicitud de obra social pendiente "
+            "o un reclamo en curso para este estudio."
+        )
+
+
 @transaction.atomic
 def registrar_pago_particular(actor, payload) -> dict:
     """
@@ -664,6 +679,9 @@ def registrar_pago_particular(actor, payload) -> dict:
         presupuesto = Presupuesto.objects.get(id_estudio=estudio)
     except Presupuesto.DoesNotExist as exc:
         raise RecursoNoEncontrado("Presupuesto no emitido para este estudio.") from exc
+
+    # D-32: bloqueo de pago mientras exista solicitud pendiente o reclamo en curso.
+    validar_bloqueo_por_solicitud(estudio.id_estudio)
 
     importe_bruto = presupuesto.importe
     origen = payload.origen or "particular_simulado"

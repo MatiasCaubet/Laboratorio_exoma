@@ -15,7 +15,8 @@ from config.errores import (ConflictoDeDominio, DatosInvalidos, ErrorDeDominio,
                             IntegracionNoDisponible, RecursoNoEncontrado,
                             PermisoDenegado)
 from .models import (Pago, ObraSocial, Autorizacion, RegistroFinanciero,
-                     Presupuesto, Cupon, Solicitud, SolicitudEstado)
+                     Presupuesto, Cupon, Solicitud, SolicitudEstado,
+                     MPPreference)
 from .integridad import _registrar_pago, _registrar_cobertura
 from .services import (
     emitir_presupuesto,
@@ -4455,3 +4456,180 @@ class SolicitudListarEndpointTests(TestCase):
             HTTP_X_CSRFTOKEN=csrf,
         )
         self.assertEqual(resp.status_code, 405, resp.content)
+
+
+# ---------------------------------------------------------------------------
+# Commit 8-1: bloqueo D-32 por solicitud pendiente o en_reclamo
+# ---------------------------------------------------------------------------
+
+class BloqueoPorSolicitudPagoTests(TestCase):
+    """Commit 8-1: D-32 bloquea pagar mientras exista Solicitud pendiente o
+    en_reclamo. No bloquean rechazada, desistida ni autorizada."""
+
+    def setUp(self):
+        self.admin = usuario('admin_bloqueo', rol=ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente_bloqueo', rol=PACIENTE)
+        self.medico = usuario('medico_bloqueo', rol=MEDICO_TRATANTE)
+        self.gerente = usuario('gerente_bloqueo', rol=GERENTE_MEDICO)
+        from integraciones.vouchers import stub as vouchers_stub
+        vouchers_stub.reiniciar()
+
+    def _crear_estudio_con_presupuesto(self, estado=EstadoEstudio.POR_PAGAR):
+        """Crea estudio del paciente con presupuesto emitido."""
+        e = estudio(estado=estado, medico=self.medico, paciente_usuario=self.paciente_user)
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+        return e
+
+    def _crear_solicitud_directo(self, e, estado):
+        """Crea una Solicitud directamente en BD (sin adaptador)."""
+        os = ObraSocial.objects.create(nombre=f'OS_{estado}', porcentaje_cobertura=80)
+        return Solicitud.objects.create(
+            referencia_externa=e,
+            id_obra_social=os,
+            numero_afiliado='12345678',
+            estado=estado,
+        )
+
+    def _payload_pago(self, id_estudio, cupon_codigo=None):
+        return type('obj', (object,), {
+            'id_estudio': id_estudio,
+            'cupon_codigo': cupon_codigo,
+            'origen': 'particular_simulado',
+        })()
+
+    def _payload_mp(self, id_estudio):
+        return type('Payload', (), {
+            'id_estudio': id_estudio, 'cupon_codigo': None, 'cuotas': 1,
+        })()
+
+    # --- registrar_pago_particular ---
+
+    def test_pago_particular_bloqueado_solicitud_pendiente(self):
+        """Solicitud pendiente -> ConflictoDeDominio (409), sin Pago ni RegistroFinanciero."""
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_solicitud_directo(e, SolicitudEstado.PENDIENTE)
+        with self.assertRaises(ConflictoDeDominio) as cm:
+            registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertIn('solicitud', str(cm.exception).lower())
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 0)
+        self.assertEqual(RegistroFinanciero.objects.filter(pago__id_estudio=e).count(), 0)
+
+    def test_pago_particular_bloqueado_solicitud_en_reclamo(self):
+        """Solicitud en_reclamo -> ConflictoDeDominio (409), sin Pago."""
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_solicitud_directo(e, SolicitudEstado.EN_RECLAMO)
+        with self.assertRaises(ConflictoDeDominio):
+            registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 0)
+        self.assertEqual(RegistroFinanciero.objects.filter(pago__id_estudio=e).count(), 0)
+
+    def test_pago_particular_no_bloqueado_solicitud_rechazada(self):
+        """Solicitud rechazada -> no bloquea, se crea Pago."""
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_solicitud_directo(e, SolicitudEstado.RECHAZADA)
+        result = registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertEqual(result['importe'], Decimal('500'))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 1)
+        self.assertIsNotNone(RegistroFinanciero.objects.filter(pago__id_estudio=e).first())
+
+    def test_pago_particular_no_bloqueado_solicitud_desistida(self):
+        """Solicitud desistida -> no bloquea, se crea Pago."""
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_solicitud_directo(e, SolicitudEstado.DESISTIDA)
+        result = registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertEqual(result['importe'], Decimal('500'))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 1)
+
+    def test_pago_particular_no_bloqueado_solicitud_autorizada(self):
+        """Solicitud autorizada -> no bloquea, se crea Pago."""
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_solicitud_directo(e, SolicitudEstado.AUTORIZADA)
+        result = registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertEqual(result['importe'], Decimal('500'))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 1)
+
+    def test_pago_particular_con_cupon_no_consumido_si_bloqueado(self):
+        """Solicitud pendiente + cupón: se bloquea ANTES de validar/canjar cupón;
+        el cupón sigue en 'paciente' y no se crea Pago."""
+        from integraciones.vouchers import stub as vouchers_stub
+        vouchers_stub.reiniciar()
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_solicitud_directo(e, SolicitudEstado.PENDIENTE)
+
+        cupones = crear_cupones_gerencia(self.gerente, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'cantidad': 1,
+            'porcentaje_descuento': Decimal('20'),
+        })())
+        codigo = cupones[0].codigo
+        from pacientes.models import Paciente
+        paciente = Paciente.objects.get(id_usuario=self.paciente_user)
+        asignar_cupon_a_medico(self.gerente, codigo, type('obj', (object,), {
+            'gerente_id': str(self.gerente.id_usuario),
+            'medico_id': str(self.medico.id_usuario),
+        })())
+        asignar_cupon_a_paciente(self.medico, codigo, type('obj', (object,), {
+            'medico_id': str(self.medico.id_usuario),
+            'paciente_id': str(paciente.id_paciente),
+        })())
+        cupon = Cupon.objects.get(codigo=codigo)
+        self.assertEqual(cupon.estado, 'paciente')
+
+        with self.assertRaises(ConflictoDeDominio):
+            registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio, codigo))
+
+        cupon.refresh_from_db()
+        self.assertEqual(cupon.estado, 'paciente')  # no pasó a 'usado'
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 0)
+        self.assertEqual(RegistroFinanciero.objects.filter(pago__id_estudio=e).count(), 0)
+
+    # --- crear_preferencia_mp ---
+
+    def test_preferencia_mp_bloqueada_solicitud_pendiente(self):
+        """Solicitud pendiente -> ConflictoDeDominio, sin MPPreference."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_solicitud_directo(e, SolicitudEstado.PENDIENTE)
+        with self.assertRaises(ConflictoDeDominio):
+            crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 0)
+
+    def test_preferencia_mp_bloqueada_solicitud_en_reclamo(self):
+        """Solicitud en_reclamo -> ConflictoDeDominio, sin MPPreference."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_solicitud_directo(e, SolicitudEstado.EN_RECLAMO)
+        with self.assertRaises(ConflictoDeDominio):
+            crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 0)
+
+    def test_preferencia_mp_no_bloqueada_solicitud_rechazada(self):
+        """Solicitud rechazada -> no bloquea, se crea MPPreference."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_solicitud_directo(e, SolicitudEstado.RECHAZADA)
+        result = crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertTrue(result.simulado)
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
+
+    def test_preferencia_mp_no_bloqueada_solicitud_desistida(self):
+        """Solicitud desistida -> no bloquea, se crea MPPreference."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_solicitud_directo(e, SolicitudEstado.DESISTIDA)
+        result = crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertTrue(result.simulado)
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
+
+    def test_preferencia_mp_no_bloqueada_solicitud_autorizada(self):
+        """Solicitud autorizada -> no bloquea, se crea MPPreference."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_solicitud_directo(e, SolicitudEstado.AUTORIZADA)
+        result = crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertTrue(result.simulado)
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
