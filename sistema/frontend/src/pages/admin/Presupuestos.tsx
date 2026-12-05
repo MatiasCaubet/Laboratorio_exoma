@@ -6,6 +6,9 @@ import { listarSolicitudes, autorizarSolicitud, rechazarSolicitud, presentarRecl
 import { ApiError } from '@/services/api';
 import type { SolicitudOut } from '@/types';
 
+const MOTIVO_MIN = 3;
+const MOTIVO_MAX = 500;
+
 interface EstudioPendiente {
   id: string;
   paciente: string;
@@ -460,15 +463,19 @@ export function Presupuestos() {
               <textarea
                 className="in"
                 rows={4}
+                maxLength={MOTIVO_MAX}
                 value={motivoRechazo}
                 onChange={e => setMotivoRechazo(e.target.value)}
                 placeholder="Motivo del rechazo..."
                 required
               />
+              <p style={{ marginTop: '6px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
+                {motivoRechazo.length}/{MOTIVO_MAX} · mínimo 3 caracteres
+              </p>
             </label>
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '8px' }}>
               <Button variant="ghost" type="button" onClick={cerrarRechazar}>Cancelar</Button>
-              <Button variant="destructive" type="button" isLoading={procesandoId === rechazarDialog.idSolicitud} onClick={confirmarRechazar}>
+              <Button variant="destructive" type="button" disabled={motivoRechazo.trim().length < MOTIVO_MIN} isLoading={procesandoId === rechazarDialog.idSolicitud} onClick={confirmarRechazar}>
                 {procesandoId === rechazarDialog.idSolicitud ? 'Rechazando…' : 'Sí, rechazar'}
               </Button>
             </div>
