@@ -1,5 +1,7 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.13 · **Fecha:** 2026-12-03 · v1.13 agrega a «Criterios técnicos derivados» los de la validación V01 del alta de Paciente (fase 06, feature 5) y la tabla de errores de CT-O1 no cambia; no cambia reglas de dominio. Se conserva v1.12.
+
 **Versión:** 1.12 · **Fecha:** 2026-12-02 · v1.12 agrega a «Criterios técnicos derivados» los del catálogo clínico inicial (fase 06, feature 4: comando `cargar_catalogo_clinico`) y la guía `docs/guias/catalogo_clinico.md`; no cambia reglas de dominio. Se conserva v1.11.
 
 **Versión:** 1.11 · **Fecha:** 2026-12-02 · v1.11 registra el criterio técnico para conservar la instantánea de Genes por Diagnóstico presuntivo requerida por D-30; no cambia reglas de dominio. Se conserva v1.10.
@@ -176,9 +178,18 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - **A lo sumo un Síntoma Cardinal por Patología** (decisión del usuario del 2026-12-02: el ajuste 19 prevalece sobre la estrategia de varios cardinales del CDSS, P-28, que sigue abierto). Dos o más en una Patología: se rechaza el archivo entero (422). Cero: se carga con una advertencia, porque `validar_catalogo_clinico` exige exactamente uno.
   - Es idempotente y no pisa lo configurado: una Patología con un catálogo distinto (p. ej. el del Gerente médico) es un conflicto (409) y no se modifica ninguna de la corrida; `--reemplazar` lo sustituye de forma explícita. Un Síntoma ya existente nunca se modifica.
   - Por defecto confirma en SNOMED los SCTID que faltan localmente y guarda lo que SNOMED devuelve (reutiliza `_registrar_sintomas_snomed`, igual que el catálogo del Gerente). `--sin-confirmar-snomed` es solo para desarrollo sin red y se aparta de P-33. `--dry-run` valida y compara sin consultar ni escribir.
-  - Todo o nada: la llamada a SNOMED va fuera de la transacción; las relaciones se escriben en una sola transacción. No registra Genes (vienen de Apigen en el alta del Paciente, D-30) ni evalúa V01 (feature 5). Un test de contrato comprueba que las Patologías sembradas (D-01) coincidan con los mapeos por nombre del CDSS y de Apigen.
+  - Todo o nada: la llamada a SNOMED va fuera de la transacción; las relaciones se escriben en una sola transacción. No registra Genes (vienen de Apigen en el alta del Paciente, D-30) ni evalúa V01 (lo hace la feature 5, en el alta del Paciente). Un test de contrato comprueba que las Patologías sembradas (D-01) coincidan con los mapeos por nombre del CDSS y de Apigen.
 
   Detalle en `plans/features/pacientes/plan-catalogo-clinico.md` y `docs/guias/catalogo_clinico.md`.
+
+- **Pacientes, validación V01 del alta (fase 06, feature 5, 2026-12-03):**
+  - Con Síntomas, `dar_alta_paciente` valida cada Patología elegida con el catálogo propio del core (`se_caracteriza`, D-23): su Síntoma Cardinal o al menos dos Secundarios entre los Síntomas registrados (O17 I4–I7, O18, O19, V01 p.9, ESC-37). Si alguna no cumple, 400 (`ErrorDeDominio`, CT-O1) y no se registra nada. La consulta del catálogo está en `pacientes/queries.py` (`catalogo_clinico_de`), la regla en `pacientes/services.py` (`_evaluar_v01`).
+  - Solo cuentan los Síntomas del catálogo de esa Patología; Secundario es todo Síntoma de la Patología que no es su Cardinal (O19). Criterio del proyecto, a confirmar (P-19 abierto): con varias Patologías elegidas **todas** deben cumplir. Una Patología **sin catálogo** se rechaza con un mensaje propio.
+  - V01 corre antes de llamar a Apigen y de confirmar Síntomas nuevos en SNOMED: un rechazo no hace llamadas externas ni escribe. Sin Síntomas no se evalúa (P-01 provisorio, feature 6) y el Paciente existente no se revalida.
+  - La vista previa de Patologías (`POST /api/pacientes/patologias-sugeridas/`) agrega `cumple_validacion` y `mensaje_validacion` por Patología (valores por defecto `true` y `null`). El alta repite V01: el cliente nunca es la fuente de verdad.
+  - Los tests que dan de alta con Síntomas deben armar el catálogo con `pacientes/tests_helpers.catalogo_v01`; no se relaja V01 para que pasen.
+
+  Detalle en `plans/features/pacientes/plan-validacion-v01.md`.
 
 - **Pendientes técnicos:**
   - Protección contra intentos repetidos de **login** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.

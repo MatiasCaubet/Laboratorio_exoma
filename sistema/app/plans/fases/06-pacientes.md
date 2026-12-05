@@ -141,14 +141,19 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
   - Los datos clínicos los aporta el equipo médico en un archivo (como el archivo opcional de especialidades y provincias de `cargar_datos_iniciales`). No se inventan Síntomas, SCTID ni clasificaciones.
   - Respeta el ajuste 19 (a lo sumo un Síntoma Cardinal por Patología, restricción de base) y la unicidad `(id_patologia, id_sintoma)`. «Exactamente un cardinal» sigue en tensión con P-28.
   - Alcance relacionado: confirmar que los nombres de `Patologia` sembrados (D-01) coinciden con el mapeo del CDSS de la feature 3.
-  - Fuera de alcance: la pantalla Gerente_Catalogo (fase 07) y la validación V01 (feature 5).
+  - Fuera de alcance: la pantalla Gerente_Catalogo (fase 07) y la validación V01 (feature 5, implementada después).
     - Decisión del usuario (2026-12-02): a lo sumo un Síntoma Cardinal por Patología; el ajuste 19 prevalece sobre P-28 (que sigue abierto).
   - Comando `cargar_catalogo_clinico` (`estudios/`), con `--dry-run`, `--reemplazar` y `--sin-confirmar-snomed`; guía `docs/guias/catalogo_clinico.md`.
   - Plan propio: `plans/features/pacientes/plan-catalogo-clinico.md`.
+- [ ] Feature 5 — Validación V01 del Diagnóstico presuntivo (D-23, O17–O20, ESC-37): implementada el 2026-12-03; pendiente de verificación en el repositorio (`plans/features/pacientes/plan-validacion-v01.md`).
+  - Alcance: el alta con Síntomas valida cada Patología elegida con el catálogo propio (`se_caracteriza`): Síntoma Cardinal o al menos dos Secundarios. Si no cumple, 400 sin registrar nada; la vista previa informa `cumple_validacion` por Patología y la pantalla no deja avanzar.
+  - Criterios técnicos a confirmar: todas las Patologías elegidas deben cumplir; una Patología sin catálogo se rechaza.
+  - Fuera de alcance: qué se exige sin Síntomas (P-01, feature 6) y la revalidación del Paciente existente.
+  - Impacto: los tests existentes que dan de alta con Síntomas necesitan el catálogo (`tests_helpers.catalogo_v01`); ver el plan.
 - [x] Features 7 y 8 — Información familiar y Familiograma (D-11, CT-01, P-20 a, P-34 a): implementadas el 2026-12-01 (`plans/features/pacientes/plan-familiograma.md`). La evidencia de tests, build y revisiones está en ese plan.
-- [ ] Servicios en `pacientes/services.py` (restan las features 5, 6, 9 y 10; la consulta al CDSS ya está en la feature 3):
+- [ ] Servicios en `pacientes/services.py` (restan las features 6, 9 y 10; la 5 está implementada, pendiente de verificación; la consulta al CDSS ya está en la feature 3):
   - `requiere_rol(MEDICO_TRATANTE)`;
-  - V01 con el catálogo propio;
+  - V01 con el catálogo propio (hecho en la feature 5);
   - consulta al CDSS por `obtener_cliente("cdss")` (hecho en la feature 3);
   - Familiograma por `obtener_cliente("familiograma")`, con la marca de desactualizado (CT-01);
   - `Usuario` del Paciente con `debe_cambiar_contrasena=True`;
@@ -173,6 +178,7 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
 - sistema/app/notificaciones/services.py (evento `EVENTO_CREDENCIALES` y `avisar` con `estudio=None`)
 - sistema/frontend/src/pages/medico/AltaPaciente.tsx, services/ y types/
 - sistema/app/estudios/: catalogo_clinico.py, management/commands/cargar_catalogo_clinico.py y tests_catalogo_clinico.py (feature 4)
+- sistema/app/pacientes/: tests_helpers.py y tests_validacion_clinica.py (feature 5)
 
 ## Cómo se verifica
 - Tests: `poetry run python manage.py test --settings=config.test_settings`, más `makemigrations --check --dry-run`.
