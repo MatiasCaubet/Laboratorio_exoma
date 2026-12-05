@@ -4,6 +4,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { obtenerEspecialidades } from '@/services/auth';
 import { Alert, Card, Button, Input, PasswordInput, SelectChips } from '@/components/ui';
 import { validarContrasenaCliente, AYUDA_CONTRASENA } from '@/services/password';
+import {
+  LARGO, sinEspacios, soloNombre, soloTelefono, validarEmail, validarLogin, validarMatricula, validarNombre, validarTelefono,
+} from '@/lib/validaciones';
 
 export function RegistroMedico() {
   const navigate = useNavigate();
@@ -46,19 +49,26 @@ export function RegistroMedico() {
   type Campo = 'matricula' | 'especialidades' | 'nombre' | 'apellido' | 'telefono' | 'email' | 'login' | 'password' | 'confirmar';
   const [errores, setErrores] = useState<Partial<Record<Campo, string>>>({});
   const limpiar = (campo: Campo) => setErrores((e) => ({ ...e, [campo]: undefined }));
+  // Al salir de un campo con algo escrito, se valida ese campo.
+  const alSalir = (campo: Campo, valor: string, validar: (v: string) => string | null) => () => {
+    if (valor.trim()) setErrores((e) => ({ ...e, [campo]: validar(valor) ?? undefined }));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     // Validación por campo (Nielsen N9): todos los errores juntos, cada uno junto a su campo.
     const nuevos: Partial<Record<Campo, string>> = {};
-    if (!matricula.trim()) nuevos.matricula = 'Ingresá tu matrícula.';
-    if (especialidadesSeleccionadas.length === 0) nuevos.especialidades = 'Elegí al menos una especialidad.';
-    if (!nombre.trim()) nuevos.nombre = 'Ingresá tu nombre.';
-    if (!apellido.trim()) nuevos.apellido = 'Ingresá tu apellido.';
-    if (!telefono.trim()) nuevos.telefono = 'Ingresá un teléfono de contacto.';
-    if (!email.trim()) nuevos.email = 'Ingresá tu email.';
-    if (!login.trim()) nuevos.login = 'Elegí un nombre de usuario.';
+    const reglas: Array<[Campo, string | null]> = [
+      ['matricula', validarMatricula(matricula)],
+      ['especialidades', especialidadesSeleccionadas.length === 0 ? 'Elegí al menos una especialidad.' : null],
+      ['nombre', validarNombre(nombre, 'tu nombre')],
+      ['apellido', validarNombre(apellido, 'tu apellido')],
+      ['telefono', validarTelefono(telefono)],
+      ['email', validarEmail(email)],
+      ['login', validarLogin(login)],
+    ];
+    reglas.forEach(([campo, error]) => { if (error) nuevos[campo] = error; });
     const errorContrasena = password ? validarContrasenaCliente(password) : 'Elegí una contraseña.';
     if (errorContrasena) nuevos.password = errorContrasena;
     if (password && password !== confirmPassword) nuevos.confirmar = 'Las contraseñas no coinciden.';
@@ -102,7 +112,7 @@ export function RegistroMedico() {
           <fieldset className="m-0 flex flex-col gap-4 border-0 p-0">
             <legend className="mb-3 text-sm font-semibold">Datos profesionales</legend>
             <Input label="Matrícula" maxLength={50} value={matricula} autoComplete="off" required disabled={bloqueado || loadingEspecialidades}
-              onChange={(e) => { setMatricula(e.target.value); limpiar('matricula'); }} error={errores.matricula} />
+              onChange={(e) => { setMatricula(e.target.value); limpiar('matricula'); }} onBlur={alSalir('matricula', matricula, validarMatricula)} error={errores.matricula} />
             <SelectChips
               label="Especialidades"
               options={especialidades.map((x) => ({ value: x.id_especialidad, label: x.nombre }))}
@@ -119,21 +129,21 @@ export function RegistroMedico() {
             <legend className="mb-3 text-sm font-semibold">Datos de contacto</legend>
             <div className="grid gap-4 sm:grid-cols-2">
               <Input label="Nombre" maxLength={150} value={nombre} autoComplete="given-name" required disabled={bloqueado}
-                onChange={(e) => { setNombre(e.target.value); limpiar('nombre'); }} error={errores.nombre} />
+                onChange={(e) => { setNombre(soloNombre(e.target.value)); limpiar('nombre'); }} onBlur={alSalir('nombre', nombre, (v) => validarNombre(v, 'tu nombre'))} error={errores.nombre} />
               <Input label="Apellido" maxLength={150} value={apellido} autoComplete="family-name" required disabled={bloqueado}
-                onChange={(e) => { setApellido(e.target.value); limpiar('apellido'); }} error={errores.apellido} />
+                onChange={(e) => { setApellido(soloNombre(e.target.value)); limpiar('apellido'); }} onBlur={alSalir('apellido', apellido, (v) => validarNombre(v, 'tu apellido'))} error={errores.apellido} />
               <Input label="Teléfono" maxLength={30} type="tel" value={telefono} autoComplete="tel" required disabled={bloqueado}
-                onChange={(e) => { setTelefono(e.target.value); limpiar('telefono'); }} error={errores.telefono} />
+                placeholder="221 456-7890" onChange={(e) => { setTelefono(soloTelefono(e.target.value)); limpiar('telefono'); }} onBlur={alSalir('telefono', telefono, validarTelefono)} error={errores.telefono} />
               <Input label="Email" maxLength={254} type="email" value={email} autoComplete="email" required disabled={bloqueado}
-                onChange={(e) => { setEmail(e.target.value); limpiar('email'); }} error={errores.email} />
+                placeholder="nombre@ejemplo.com" onChange={(e) => { setEmail(sinEspacios(e.target.value, LARGO.email)); limpiar('email'); }} onBlur={alSalir('email', email, validarEmail)} error={errores.email} />
             </div>
           </fieldset>
 
           <fieldset className="m-0 flex flex-col gap-4 border-0 p-0">
             <legend className="mb-3 text-sm font-semibold">Acceso al sistema</legend>
             <Input label="Nombre de usuario" maxLength={150} value={login} autoComplete="username" required disabled={bloqueado}
-              helperText="Lo vas a usar para ingresar. Distingue mayúsculas."
-              onChange={(e) => { setLogin(e.target.value); limpiar('login'); }} error={errores.login} />
+              helperText="Lo vas a usar para ingresar. Letras, números y @ . + - _, sin espacios. Distingue mayúsculas."
+              onChange={(e) => { setLogin(sinEspacios(e.target.value, LARGO.login)); limpiar('login'); }} onBlur={alSalir('login', login, validarLogin)} error={errores.login} />
             <div className="grid gap-4 sm:grid-cols-2">
               <PasswordInput label="Contraseña" value={password} autoComplete="new-password" required disabled={bloqueado}
                 helperText={AYUDA_CONTRASENA} onChange={(e) => { setPassword(e.target.value); limpiar('password'); }} error={errores.password} />

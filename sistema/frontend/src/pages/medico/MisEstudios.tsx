@@ -8,6 +8,7 @@ import { useEstudios } from '@/hooks/useEstudios';
 import { useDebounce } from '@/hooks/useDebounce';
 import { OPCIONES_ESTADO_ESTUDIO } from '@/lib/estados';
 import { codigoEstudio } from '@/lib/formato';
+import { LARGO } from '@/lib/validaciones';
 import type { EstudioListOut } from '@/types';
 
 const POR_PAGINA = 20;
@@ -57,6 +58,7 @@ export function MisEstudios() {
               label="Patología"
               placeholder="Buscar por patología"
               value={filtroPatologia}
+              maxLength={LARGO.busqueda}
               onChange={(e) => { setFiltroPatologia(e.target.value); setPagina(1); }}
               type="search"
             />

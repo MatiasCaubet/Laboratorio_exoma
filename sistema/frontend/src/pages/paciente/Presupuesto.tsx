@@ -12,6 +12,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { extraccionesService } from '@/services/extracciones';
 import { resultadosService } from '@/services/resultados';
 import { codigoEstudio, fecha, moneda } from '@/lib/formato';
+import { LARGO, soloDigitos, soloNombre } from '@/lib/validaciones';
 import type { Presupuesto, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut } from '@/types';
 // Presupuesto y pago del Paciente (ESC-11 a ESC-13). Una sola forma de elegir el estudio, resumen y confirmación antes
 // de ir a Mercado Pago, errores visibles, diálogo de tarjeta accesible y el médico real del estudio (antes figuraba
@@ -511,14 +512,14 @@ export function Presupuesto() {
         <form className="flex flex-col gap-4" noValidate onSubmit={(e) => { e.preventDefault(); void handlePagarTarjeta(); }}>
           <Input label="Número de tarjeta" inputMode="numeric" autoComplete="off" placeholder="4532 0151 1234 5678" maxLength={19}
             value={tarjetaNumero} error={erroresTarjeta.numero}
-            onChange={(e) => { setTarjetaNumero(e.target.value); setErroresTarjeta((p) => ({ ...p, numero: undefined as unknown as string })); }} />
+            onChange={(e) => { setTarjetaNumero(soloDigitos(e.target.value, 16).replace(/(\d{4})(?=\d)/g, '$1 ')); setErroresTarjeta((p) => ({ ...p, numero: undefined as unknown as string })); }} />
           <Input label="Titular" autoComplete="off" placeholder="Como figura en la tarjeta" value={tarjetaTitular} error={erroresTarjeta.titular}
-            onChange={(e) => { setTarjetaTitular(e.target.value); setErroresTarjeta((p) => ({ ...p, titular: undefined as unknown as string })); }} />
+            maxLength={LARGO.nombre} onChange={(e) => { setTarjetaTitular(soloNombre(e.target.value).toUpperCase()); setErroresTarjeta((p) => ({ ...p, titular: undefined as unknown as string })); }} />
           <div className="grid grid-cols-2 gap-3">
             <Input label="Vencimiento (MM/AA)" autoComplete="off" placeholder="12/30" maxLength={5} value={tarjetaVencimiento} error={erroresTarjeta.vencimiento}
-              onChange={(e) => { setTarjetaVencimiento(e.target.value); setErroresTarjeta((p) => ({ ...p, vencimiento: undefined as unknown as string })); }} />
+              onChange={(e) => { const d = soloDigitos(e.target.value, 4); setTarjetaVencimiento(d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d); setErroresTarjeta((p) => ({ ...p, vencimiento: undefined as unknown as string })); }} />
             <Input label="Código de seguridad" autoComplete="off" inputMode="numeric" placeholder="123" maxLength={4} value={tarjetaCVV} error={erroresTarjeta.cvv}
-              onChange={(e) => { setTarjetaCVV(e.target.value); setErroresTarjeta((p) => ({ ...p, cvv: undefined as unknown as string })); }} />
+              onChange={(e) => { setTarjetaCVV(soloDigitos(e.target.value, 4)); setErroresTarjeta((p) => ({ ...p, cvv: undefined as unknown as string })); }} />
           </div>
           <Button variant="ghost" size="sm" onClick={autocompletarTarjetaPrueba} className="self-start">Usar una tarjeta de prueba</Button>
           <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted p-3">
@@ -668,7 +669,7 @@ export function Presupuesto() {
             <Checkbox checked={mostrarTodosPagos} onChange={setMostrarTodosPagos} label="De todos mis estudios" />
             {mostrarTodosPagos && (
               <div className="min-w-60 flex-1">
-                <Input type="search" aria-label="Buscar pagos" placeholder="Buscar por estudio o patología" value={filtroHistorial}
+                <Input type="search" aria-label="Buscar pagos" placeholder="Buscar por estudio o patología" maxLength={LARGO.busqueda} value={filtroHistorial}
                   onChange={(e) => setFiltroHistorial(e.target.value)} />
               </div>
             )}

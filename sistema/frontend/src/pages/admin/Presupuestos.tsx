@@ -9,6 +9,7 @@ import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { listarEstudiosAdministrativo } from '@/services/estudios';
 import { avisarExito } from '@/lib/toast';
 import { codigoEstudio, fecha, moneda } from '@/lib/formato';
+import { soloDigitos } from '@/lib/validaciones';
 import type { Autorizacion, EstudioListOut } from '@/types';
 
 const BASE_USD = 500;
@@ -156,8 +157,8 @@ export function Presupuestos() {
           </div>
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--color-divider)] pb-2 text-sm">
             <div className="w-40">
-              <Input label="Genes adicionales" type="number" min={0} value={genesAdicionales}
-                onChange={(e) => setGenesAdicionales(Math.max(0, parseInt(e.target.value, 10) || 0))}
+              <Input label="Genes adicionales" type="number" min={0} max={999} step={1} value={genesAdicionales}
+                onChange={(e) => setGenesAdicionales(Math.min(999, Math.max(0, parseInt(soloDigitos(e.target.value, 3), 10) || 0)))}
                 helperText={`× ${moneda(GEN_EXTRA_USD, 'USD')}. El listado solo informa los genes obligatorios; confirmá con el médico los adicionales.`} />
             </div>
             <span className="tabular-nums">{moneda(genesAdicionales * GEN_EXTRA_USD, 'USD')}</span>

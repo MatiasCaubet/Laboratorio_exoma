@@ -131,6 +131,7 @@ export function BuscadorSintomas({ seleccionados, onAgregar, onQuitar, label = '
           id={`${id}-entrada`}
           className="in"
           type="text"
+          maxLength={100}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={mostrarLista}

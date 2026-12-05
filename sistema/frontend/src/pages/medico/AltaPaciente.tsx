@@ -8,6 +8,10 @@ import {
 } from '@/components/ui';
 import { avisarExito } from '@/lib/toast';
 import { aIsoDia } from '@/lib/formato';
+import {
+  LARGO, sinEspacios, soloDigitos, soloNombre, soloTelefono, validarDni, validarEmail, validarNombre, validarTelefono,
+  validarTexto,
+} from '@/lib/validaciones';
 import { useDictado } from '@/hooks/useDictado';
 import { BuscadorSintomas, type SintomaElegido } from '@/components/sintomas/BuscadorSintomas';
 import { EditorInformacionFamiliar } from '@/components/familia/EditorInformacionFamiliar';
@@ -40,16 +44,23 @@ type CampoValidado = keyof typeof FORMULARIO_VACIO | 'resumen';
 type ErroresCampo = Partial<Record<CampoValidado, string>>;
 
 /** Prevalidación del cliente (ESC-36), por campo. El backend es la fuente de verdad y repite todas las reglas. */
+const REGLAS: Record<keyof typeof FORMULARIO_VACIO, (v: string) => string | null> = {
+  dni: (v) => validarDni(v),
+  nombre: (v) => validarNombre(v, 'el nombre'),
+  apellido: (v) => validarNombre(v, 'el apellido'),
+  fechaNacimiento: (v) => (v ? null : 'Elegí la fecha de nacimiento.'),
+  telefono: (v) => validarTelefono(v),
+  email: (v) => validarEmail(v),
+};
+
 function validar(f: typeof FORMULARIO_VACIO, resumen: string): ErroresCampo {
   const e: ErroresCampo = {};
-  if (!f.dni.trim()) e.dni = 'Ingresá el DNI.';
-  else if (!/^\d+$/.test(f.dni.trim())) e.dni = 'Solo números, sin puntos ni espacios.';
-  if (!f.nombre.trim()) e.nombre = 'Ingresá el nombre.';
-  if (!f.apellido.trim()) e.apellido = 'Ingresá el apellido.';
-  if (!f.fechaNacimiento) e.fechaNacimiento = 'Elegí la fecha de nacimiento.';
-  if (!f.telefono.trim()) e.telefono = 'Ingresá un teléfono de contacto.';
-  if (!f.email.trim()) e.email = 'Ingresá el email: es el canal de credenciales y avisos.';
-  if (!resumen.trim()) e.resumen = 'Escribí un resumen de la historia clínica.';
+  (Object.keys(REGLAS) as Array<keyof typeof FORMULARIO_VACIO>).forEach((campo) => {
+    const error = REGLAS[campo](f[campo]);
+    if (error) e[campo] = error;
+  });
+  const errorResumen = validarTexto(resumen, 'el resumen de la historia clínica');
+  if (errorResumen) e.resumen = errorResumen;
   return e;
 }
 
@@ -64,6 +75,7 @@ export function AltaPaciente() {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errores, setErrores] = useState<ErroresCampo>({});
+  const [intentoGuardar, setIntentoGuardar] = useState(false);
   const [creado, setCreado] = useState<AltaPacienteResultado | null>(null);
 
   // Dictado por voz del resumen (t-3-12-4, Deseable): agrega al texto actual, que sigue editable.
@@ -140,14 +152,20 @@ export function AltaPaciente() {
     setErrores((actual) => ({ ...actual, [campo]: undefined }));
     setCreado(null);
   };
-  const cambiar = (campo: keyof typeof FORMULARIO_VACIO) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    cambiarValor(campo, e.target.value);
+  const cambiar = (campo: keyof typeof FORMULARIO_VACIO, filtro: (v: string) => string = (v) => v) =>
+    (e: React.ChangeEvent<HTMLInputElement>) => cambiarValor(campo, filtro(e.target.value));
+  // Al salir de un campo con algo escrito se valida ese campo (no se marca en rojo lo que todavía no se tocó).
+  const alSalir = (campo: keyof typeof FORMULARIO_VACIO) => () => {
+    if (!form[campo].trim()) return;
+    setErrores((actual) => ({ ...actual, [campo]: REGLAS[campo](form[campo]) ?? undefined }));
+  };
 
   /** Devuelve el Paciente creado, o null si falló (el motivo queda en `error`). */
   const guardar = async (): Promise<AltaPacienteResultado | null> => {
     setError(null);
     setCreado(null);
     const faltan = validar(form, resumen);
+    setIntentoGuardar(true);
     setErrores(faltan);
     if (Object.keys(faltan).length) {
       enfocarPrimerError();
@@ -238,7 +256,7 @@ export function AltaPaciente() {
         breadcrumbs={[{ label: 'Estudios de mis pacientes', to: '/medico/estudios' }, { label: 'Alta de paciente' }]}
       />
 
-      {Object.keys(errores).some((k) => errores[k as CampoValidado]) && (
+      {intentoGuardar && Object.keys(errores).some((k) => errores[k as CampoValidado]) && (
         <Alert variant="danger">Revisá los campos marcados antes de guardar.</Alert>
       )}
       {error && <Alert variant="danger">{error}</Alert>}
@@ -253,15 +271,19 @@ export function AltaPaciente() {
       <Card>
         <SectionHeader title="1. Datos personales" />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="DNI" placeholder="Sin puntos" required inputMode="numeric" value={form.dni}
-            onChange={cambiar('dni')} error={errores.dni} autoComplete="off" />
+          <Input label="DNI" placeholder="Sin puntos" required inputMode="numeric" value={form.dni} maxLength={10}
+            onChange={cambiar('dni', (v) => soloDigitos(v, 10))} onBlur={alSalir('dni')} error={errores.dni} autoComplete="off" />
           <DatePicker label="Fecha de nacimiento" required seleccionAnio value={form.fechaNacimiento}
             max={aIsoDia(new Date())} onChange={(v) => cambiarValor('fechaNacimiento', v)} error={errores.fechaNacimiento} />
-          <Input label="Nombre" required value={form.nombre} onChange={cambiar('nombre')} error={errores.nombre} />
-          <Input label="Apellido" required value={form.apellido} onChange={cambiar('apellido')} error={errores.apellido} />
-          <Input label="Teléfono" type="tel" required value={form.telefono} onChange={cambiar('telefono')} error={errores.telefono} />
-          <Input label="Email" type="email" placeholder="nombre@ejemplo.com" required value={form.email}
-            onChange={cambiar('email')} error={errores.email} helperText="Ahí recibe sus credenciales y los avisos." />
+          <Input label="Nombre" required value={form.nombre} maxLength={LARGO.nombre} autoComplete="off"
+            onChange={cambiar('nombre', soloNombre)} onBlur={alSalir('nombre')} error={errores.nombre} />
+          <Input label="Apellido" required value={form.apellido} maxLength={LARGO.nombre} autoComplete="off"
+            onChange={cambiar('apellido', soloNombre)} onBlur={alSalir('apellido')} error={errores.apellido} />
+          <Input label="Teléfono" type="tel" required value={form.telefono} maxLength={LARGO.telefono} placeholder="221 456-7890"
+            onChange={cambiar('telefono', soloTelefono)} onBlur={alSalir('telefono')} error={errores.telefono} />
+          <Input label="Email" type="email" placeholder="nombre@ejemplo.com" required value={form.email} maxLength={LARGO.email}
+            onChange={cambiar('email', (v) => sinEspacios(v, LARGO.email))} onBlur={alSalir('email')} error={errores.email}
+            helperText="Ahí recibe sus credenciales y los avisos." />
         </div>
       </Card>
 
@@ -277,7 +299,7 @@ export function AltaPaciente() {
               </Button>
             )}
           </div>
-          <Textarea id="resumen-historia" rows={4} required placeholder="Antecedentes y motivo de la consulta"
+          <Textarea id="resumen-historia" rows={4} required maxLength={LARGO.textoLargo} placeholder="Antecedentes y motivo de la consulta"
             value={resumen} error={errores.resumen}
             onChange={(e) => { setResumen(e.target.value); setErrores((a) => ({ ...a, resumen: undefined })); }} />
           {dictado.soportado && (

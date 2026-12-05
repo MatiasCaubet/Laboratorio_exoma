@@ -7,6 +7,7 @@ import { Alert, Button, Card, DatoLectura, Input, PageHeader, SectionHeader, Ske
 import { useAuth } from '@/hooks/useAuth';
 import { avisarExito } from '@/lib/toast';
 import { fecha } from '@/lib/formato';
+import { LARGO, sinEspacios, soloTelefono, validarEmail, validarTelefono } from '@/lib/validaciones';
 
 interface PerfilPaciente {
   dni: string;
@@ -24,6 +25,7 @@ export function Perfil() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [errorEmail, setErrorEmail] = useState('');
+  const [errorTelefono, setErrorTelefono] = useState('');
   const [saving, setSaving] = useState(false);
   const [telefono, setTelefono] = useState('');
   const [email, setEmail] = useState('');
@@ -53,6 +55,12 @@ export function Perfil() {
       setErrorEmail('Ingresá un email: es donde recibís tus avisos.');
       return;
     }
+    // El email es obligatorio si ya lo tenía; el teléfono se puede vaciar. Si están escritos, tienen que ser válidos.
+    const eEmail = validarEmail(emailIngresado, Boolean(perfil?.email));
+    const eTelefono = validarTelefono(telefono, false);
+    setErrorEmail(eEmail ?? '');
+    setErrorTelefono(eTelefono ?? '');
+    if (eEmail || eTelefono) return;
     setSaving(true);
     try {
       // "" en teléfono lo vacía; un campo omitido queda sin cambios.
@@ -90,9 +98,13 @@ export function Perfil() {
             <SectionHeader title="Contacto" />
             <form onSubmit={guardar} className="flex flex-col gap-4" noValidate>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Input label="Teléfono" maxLength={30} type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)}
-                  autoComplete="tel" disabled={saving} />
-                <Input label="Email" maxLength={254} type="email" value={email} onChange={(e) => { setEmail(e.target.value); setErrorEmail(''); }}
+                <Input label="Teléfono" maxLength={LARGO.telefono} type="tel" value={telefono} placeholder="221 456-7890"
+                  onChange={(e) => { setTelefono(soloTelefono(e.target.value)); setErrorTelefono(''); }}
+                  onBlur={() => setErrorTelefono(validarTelefono(telefono, false) ?? '')}
+                  autoComplete="tel" disabled={saving} error={errorTelefono} />
+                <Input label="Email" maxLength={LARGO.email} type="email" value={email} placeholder="nombre@ejemplo.com"
+                  onChange={(e) => { setEmail(sinEspacios(e.target.value, LARGO.email)); setErrorEmail(''); }}
+                  onBlur={() => setErrorEmail(validarEmail(email, Boolean(perfil?.email)) ?? '')}
                   autoComplete="email" required={Boolean(perfil?.email)} disabled={saving} error={errorEmail}
                   helperText="Ahí te llegan los avisos de tus estudios." />
               </div>

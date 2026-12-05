@@ -61,6 +61,11 @@ description: Guía UX/UI unificada para el frontend del Sistema Core del Laborat
 - **Submit:** Deshabilitar botón mientras hay errores o petición en curso (`isLoading`)
 - **Separación formulario-acción:** Separación vertical mínima de **16px / `var(--space-lg)`** entre el último campo de un formulario y sus botones de acción (aplicar `marginTop: 'var(--space-lg)'` al botón de submit o contenedor de acciones).
 
+### 2.3 bis Validación de texto libre (instrucción del usuario del 2026-12-05)
+- Todo campo de escritura libre se valida en el cliente con `src/lib/validaciones.ts`: `validarEmail`, `validarNombre`, `validarTelefono`, `validarDni`, `validarMatricula`, `validarLogin`, `validarTexto`, `validarEntero`. El backend repite sus reglas.
+- Además se restringe el tecleo con los filtros del mismo módulo (`soloDigitos`, `soloTelefono`, `soloNombre`, `sinEspacios`) y `maxLength` con los largos de los modelos (`LARGO`).
+- El error se muestra junto al campo al salir de él (si tiene algo escrito) y al enviar; el resumen arriba del formulario, solo después de intentar guardar.
+
 ### 2.4 Layout responsive en formularios (> 5 campos)
 - **Desktop (`>= 640px`):** Grilla 2 columnas para pares de campos cortos:
   - `Nombre` / `Apellido`

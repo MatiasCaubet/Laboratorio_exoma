@@ -88,6 +88,10 @@
 - Skill `exoma-ux-ui`: se quitó la nota que decía que shadcn y Tailwind no estaban en el proyecto.
 - Observaciones atendidas: pantallas «Cargando sesión» y «Sin permiso» con primitivos; código de estudio `EST-0042` en la factura; `app/AGENTS.md` sin «TypeScript pendiente» y con los tres ajustes manuales a componentes de shadcn registrados.
 
+## Validación de texto libre (pedido del usuario del 2026-12-05)
+- `src/lib/validaciones.ts`: reglas de email, nombre, teléfono, DNI, matrícula, usuario, texto y enteros, y filtros de tecleo; largos alineados con `usuarios/models.py`. Verificado con 21 casos.
+- Aplicado en: alta de paciente, mis datos de contacto del paciente, registro de médico, familiares de la información familiar, login, pago con tarjeta, retiro de FedEx, presupuesto (genes adicionales) y buscadores (estudios, informados, pagos, síntomas).
+
 ## Cierre de seguimiento
 - [x] Documentación actualizada (skill, AGENTS v1.20, este plan).
 - [x] WBS compartido sincronizado: notas en los ocho nodos «Frontend: pantallas del módulo» (2026-12-05).

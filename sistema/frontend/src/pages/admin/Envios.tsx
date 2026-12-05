@@ -8,6 +8,7 @@ import {
 } from '@/components/ui';
 import { avisarExito } from '@/lib/toast';
 import { aIsoDia, fechaLarga } from '@/lib/formato';
+import { validarTexto } from '@/lib/validaciones';
 import { codigoLote, esUrlSegura, formatearFechaHora, logisticaService } from '@/services/logistica';
 import { listarEstudiosAdministrativo } from '@/services/estudios';
 import { TAMANIO_PAGINA } from '@/services/resultados';
@@ -258,10 +259,11 @@ export function Envios() {
               <DatePicker label="Día" required value={retiro.form.fecha} min={hoy()}
                 onChange={(v) => editar('fecha', v)} />
               <Input label="Hora" required inputMode="numeric" placeholder="10:15" maxLength={5} value={retiro.form.hora}
-                onChange={(e) => editar('hora', e.target.value)} helperText="Entre las 9:00 y las 18:00."
+                onChange={(e) => editar('hora', e.target.value.replace(/[^\d:]/g, ''))} helperText="Entre las 9:00 y las 18:00."
                 error={retiro.form.hora.trim() && errorHora(retiro.form.fecha, retiro.form.hora) ? errorHora(retiro.form.fecha, retiro.form.hora) ?? undefined : undefined} />
             </div>
-            <Input label="Lugar de retiro" required maxLength={500} value={retiro.form.lugar} onChange={(e) => editar('lugar', e.target.value)} />
+            <Input label="Lugar de retiro" required maxLength={500} value={retiro.form.lugar} onChange={(e) => editar('lugar', e.target.value)}
+              error={validarTexto(retiro.form.lugar, 'el lugar de retiro', 500) ?? undefined} />
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setRetiro(null)}>Cancelar</Button>
               <Button variant="primary" type="submit" disabled={!retiro.form.fecha || !retiro.form.lugar.trim() || Boolean(errorHora(retiro.form.fecha, retiro.form.hora))}>Continuar</Button>

@@ -8,6 +8,7 @@ import {
 } from '@/components/ui';
 import { TAMANIO_PAGINA, codigoEstudio, formatearFecha, resultadosService, type FiltrosInformados } from '@/services/resultados';
 import type { EstudioInformado } from '@/types';
+import { LARGO, soloDigitos } from '@/lib/validaciones';
 
 export function Informados() {
   const [filtros, setFiltros] = useState<FiltrosInformados>({});
@@ -55,8 +56,8 @@ export function Informados() {
 
       <Card>
         <form className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-5" onSubmit={(e: FormEvent) => { e.preventDefault(); irA(1); }}>
-          <Input label="N.º de estudio" type="number" inputMode="numeric" value={filtros.estudio ?? ''} onChange={(e) => editar('estudio', e.target.value)} />
-          <Input label="Patología" value={filtros.patologia ?? ''} onChange={(e) => editar('patologia', e.target.value)} />
+          <Input label="N.º de estudio" inputMode="numeric" maxLength={8} placeholder="Ej.: 42" value={filtros.estudio ?? ''} onChange={(e) => editar('estudio', soloDigitos(e.target.value, 8))} />
+          <Input label="Patología" maxLength={LARGO.busqueda} value={filtros.patologia ?? ''} onChange={(e) => editar('patologia', e.target.value)} />
           <DatePicker label="Informado desde" value={filtros.desde ?? ''} max={filtros.hasta} onChange={(v) => editar('desde', v)} />
           <DatePicker label="Informado hasta" value={filtros.hasta ?? ''} min={filtros.desde} onChange={(v) => editar('hasta', v)} />
           <div className="flex gap-2">
