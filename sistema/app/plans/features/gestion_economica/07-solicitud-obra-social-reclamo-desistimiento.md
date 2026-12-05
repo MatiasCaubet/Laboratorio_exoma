@@ -210,6 +210,7 @@ Cada commit de código (modelo, migración, adaptador, servicios, endpoints) inc
 - El seguimiento de la solicitud vive en su propia tabla `Solicitud`; **no se agregan estados nuevos al Estudio** (respetar decisión de D-31/D-33).
 - El PDF (hasta 5 MB) solo viaja en el reclamo (demanda), nunca en la solicitud inicial.
 - No hay endpoint de "cancelar" en el módulo; el desistimiento es cierre local (D-33).
+- **El acceso a `descargar_reclamo` se decide por rol (mismo mecanismo que `requiere_rol`: `actor.id_rol.nombre` contra la constante); un PACIENTE sin perfil recibe 403 (fix 63409ef).**
 - `P-54` (fecha de referencia del plazo de vencimiento) está abierto y no afecta a esta feature.
 - `P-56` (pendiente del PO, PROPUESTO): después de desistir, el Paciente puede crear una nueva solicitud para el mismo Estudio; las acciones del Administrativo sobre una solicitud desistida se bloquean. Implementado aislado en una validación fácil de cambiar, con comentario que referencia P-56.
 - Pendiente abierto para el PO (PROPUESTO, no resuelto): ¿se retira el endpoint viejo `POST /autorizaciones` (decisión sin solicitud previa) cuando exista el flujo nuevo de `Solicitud`? Se mantienen ambos flujos por ahora, sin romper tests existentes.
