@@ -1653,7 +1653,7 @@ def descargar_reclamo(actor, id_solicitud: int) -> bytes:
     4. Validar que archivo_demanda exista (404 claro si no hay archivo).
     5. Leer el archivo con archivo_demanda.open("rb").
     6. Si el archivo falta en disco (OSError/FileNotFoundError), error claro
-       (ErrorDeDominio), nunca un traceback crudo.
+       (ConflictoDeDominio), nunca un traceback crudo.
     """
     requiere_rol(actor, PACIENTE, ADMINISTRATIVO)
 
@@ -1667,14 +1667,18 @@ def descargar_reclamo(actor, id_solicitud: int) -> bytes:
         raise ErrorDeDominio("La solicitud no referencia un Estudio válido.")
 
     # Validar pertenencia del estudio al Paciente autenticado.
-    # Solo los Pacientes tienen perfil de Paciente; los Administrativos
-    # pueden descargar cualquier solicitud.
-    try:
-        paciente = Paciente.objects.get(id_usuario=actor)
-    except Paciente.DoesNotExist:
-        paciente = None
-    if paciente is not None and estudio.id_paciente_id != paciente.id_paciente:
-        raise PermisoDenegado("La solicitud no pertenece a este paciente.")
+    # Mismo mecanismo que requiere_rol: nombre persistido del rol
+    # (actor.id_rol.nombre) comparado en forma exacta contra la constante
+    # PACIENTE, sin normalización de texto. actor.rol es la property técnica
+    # del frontend ('paciente', 'medico', 'gerente'), no el rol persistido.
+    rol_nombre = getattr(getattr(actor, 'id_rol', None), 'nombre', None)
+    if rol_nombre == PACIENTE:
+        try:
+            paciente = Paciente.objects.get(id_usuario=actor)
+        except Paciente.DoesNotExist as exc:
+            raise PermisoDenegado("Usuario sin perfil de Paciente.") from exc
+        if estudio.id_paciente_id != paciente.id_paciente:
+            raise PermisoDenegado("La solicitud no pertenece a este paciente.")
 
     # Debe haber un archivo de reclamo cargado.
     if not solicitud.archivo_demanda:
@@ -1685,6 +1689,6 @@ def descargar_reclamo(actor, id_solicitud: int) -> bytes:
         with solicitud.archivo_demanda.open("rb") as f:
             return f.read()
     except (OSError, FileNotFoundError) as exc:
-        raise ErrorDeDominio(
+        raise ConflictoDeDominio(
             "El archivo del reclamo no está disponible en el servidor."
         ) from exc

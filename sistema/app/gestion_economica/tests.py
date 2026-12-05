@@ -3359,6 +3359,14 @@ class SolicitudDescargarReclamoServicioTests(TestCase):
         contenido = descargar_reclamo(self.paciente, self.solicitud.id_solicitud)
         self.assertEqual(contenido, b"%PDF-1.4 contenido de reclamo")
 
+    def test_descargar_reclamo_paciente_sin_perfil_403(self):
+        """Paciente con rol PACIENTE pero sin fila Paciente: 403."""
+        from pacientes.models import Paciente
+        pac_sin_perfil = usuario(f'paciente-sin-perfil-{uuid4().hex[:8]}', PACIENTE)
+        Paciente.objects.filter(id_usuario=pac_sin_perfil).delete()
+        with self.assertRaises(PermisoDenegado):
+            descargar_reclamo(pac_sin_perfil, self.solicitud.id_solicitud)
+
     def test_descargar_reclamo_admin(self):
         """ADMINISTRATIVO puede descargar el PDF de cualquier solicitud."""
         contenido = descargar_reclamo(self.admin, self.solicitud.id_solicitud)
@@ -3403,12 +3411,12 @@ class SolicitudDescargarReclamoServicioTests(TestCase):
             descargar_reclamo(self.paciente, 999999)
 
     def test_descargar_reclamo_archivo_borrado_disco_error_claro(self):
-        """Archivo borrado de disco: error claro (ErrorDeDominio), no traceback."""
+        """Archivo borrado de disco: error claro (ConflictoDeDominio), no traceback."""
         archivo_path = self.solicitud.archivo_demanda.path
         import os as _os
         _os.remove(archivo_path)
         self.assertFalse(_os.path.exists(archivo_path))
-        with self.assertRaises(ErrorDeDominio) as ctx:
+        with self.assertRaises(ConflictoDeDominio) as ctx:
             descargar_reclamo(self.paciente, self.solicitud.id_solicitud)
         self.assertIn('no está disponible', str(ctx.exception))
         solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
@@ -3495,6 +3503,10 @@ class SolicitudDescargarReclamoEndpointTests(TestCase):
                       resp['Content-Disposition'])
         self.assertEqual(resp['X-Content-Type-Options'], 'nosniff')
         self.assertEqual(resp.content, b"%PDF-1.4 contenido de reclamo")
+        # El cuerpo nunca expone la ruta interna del archivo ni "media/".
+        self.assertNotIn(b'media/', resp.content)
+        self.assertNotIn(
+            self.solicitud.archivo_demanda.name.encode(), resp.content)
         solicitud = Solicitud.objects.get(pk=self.solicitud.id_solicitud)
         self.assertEqual(solicitud.estado, SolicitudEstado.EN_RECLAMO)
 
