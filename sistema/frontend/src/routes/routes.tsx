@@ -22,6 +22,7 @@ import { Turno } from '@/pages/paciente/Turno';
 import { Historial } from '@/pages/paciente/Historial';
 import { Perfil as PacientePerfil } from '@/pages/paciente/Perfil';
 import { SolicitudObraSocial } from '@/pages/paciente/SolicitudObraSocial';
+import { ReclamoObraSocial } from '@/pages/paciente/ReclamoObraSocial';
 
 // Admin pages
 import { Bandeja as AdminBandeja } from '@/pages/admin/Bandeja';
@@ -85,6 +86,7 @@ export const router = createBrowserRouter([
               { path: 'historial/:id', element: <Historial /> },
               { path: 'perfil', element: <PacientePerfil /> },
               { path: 'solicitud-obra-social', element: <SolicitudObraSocial /> },
+              { path: 'reclamo-obra-social/:id_solicitud', element: <ReclamoObraSocial /> },
             ],
           },
           // Administrativo
