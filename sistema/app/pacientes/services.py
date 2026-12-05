@@ -16,7 +16,6 @@ from usuarios.models import Persona, Rol, Usuario
 from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE
 from usuarios.services import normalizar_email, requiere_rol, validar_formato_email
 
-from . import queries
 from .models import Paciente
 
 # O21, V01 p.7: el tipo de sospecha es clínica o familiar y es obligatorio. CT (decisión del usuario, 2026-11-28):
@@ -236,95 +235,6 @@ def _patologias_elegidas(datos, sugerencia: SugerenciaPaciente) -> list:
     return list(sugerencia.patologias)
 
 
-# ---------------------------------------------------------------------------------------------------------------
-# Feature 5 (V01): validación del Diagnóstico presuntivo con el catálogo propio del core.
-# D-23, O17 I4–I7, O18, O19, O20 I2–I5, V01 p.9, ESC-37, ESC-51, ESC-52. Plan: plans/features/pacientes/plan-validacion-v01.md
-# ---------------------------------------------------------------------------------------------------------------
-# O17 I6, O19 I2: «al menos dos Síntomas secundarios». Valor documentado.
-MIN_SECUNDARIOS_V01 = 2
-
-MOTIVO_V01_CARDINAL = "cardinal"
-MOTIVO_V01_SECUNDARIOS = "secundarios"
-MOTIVO_V01_INSUFICIENTE = "insuficiente"
-MOTIVO_V01_SIN_CATALOGO = "sin_catalogo"
-
-
-class ResultadoV01(NamedTuple):
-    """Evaluación de V01 para una Patología. `cumple` es verdadero con el Síntoma Cardinal o con al menos dos
-    Secundarios; `motivo` dice por qué (cardinal, secundarios, insuficiente o sin_catalogo)."""
-
-    patologia: object
-    cumple: bool
-    motivo: str
-
-
-def _evaluar_v01(patologia, tipos: dict, presentes: set, tipo_cardinal) -> ResultadoV01:
-    """Regla de V01 para una Patología, sin consultar la base (se prueba por separado).
-
-    `tipos` es el catálogo propio de la Patología (`{sctid: tipo}`) y `presentes` los SCTID que registró el Médico.
-    Solo cuentan los Síntomas que el catálogo asigna a ESTA Patología: el Cardinal de otra no sirve. Secundario es
-    todo Síntoma de la Patología que no es su Cardinal (O19). Una Patología sin catálogo no puede validarse.
-    """
-    if not tipos:
-        return ResultadoV01(patologia, False, MOTIVO_V01_SIN_CATALOGO)
-    if any(tipo == tipo_cardinal and sctid in presentes for sctid, tipo in tipos.items()):
-        return ResultadoV01(patologia, True, MOTIVO_V01_CARDINAL)
-    secundarios = sum(1 for sctid, tipo in tipos.items() if tipo != tipo_cardinal and sctid in presentes)
-    if secundarios >= MIN_SECUNDARIOS_V01:
-        return ResultadoV01(patologia, True, MOTIVO_V01_SECUNDARIOS)
-    return ResultadoV01(patologia, False, MOTIVO_V01_INSUFICIENTE)
-
-
-def evaluar_validacion_clinica(sctids, patologias) -> list[ResultadoV01]:
-    """V01 de cada Patología con el catálogo propio del core, no con el criterio del CDSS (D-23). Solo lee."""
-    from estudios.estados import TipoSintoma
-
-    presentes = {str(s) for s in sctids}
-    catalogo = queries.catalogo_clinico_de(patologias)
-    return [_evaluar_v01(p, catalogo.get(p.pk, {}), presentes, TipoSintoma.CARDINAL) for p in patologias]
-
-
-def mensaje_v01(resultados) -> str:
-    """Mensaje propio del core para las Patologías que no cumplen V01 (ESC-37). No expone el catálogo clínico."""
-    sin_catalogo = [r.patologia.nombre for r in resultados if r.motivo == MOTIVO_V01_SIN_CATALOGO]
-    insuficientes = [r.patologia.nombre for r in resultados if not r.cumple and r.motivo != MOTIVO_V01_SIN_CATALOGO]
-    partes = []
-    if insuficientes:
-        partes.append(f"Los síntomas ingresados no cumplen la validación clínica de {', '.join(insuficientes)}: se "
-                      "requiere su síntoma cardinal o al menos dos de sus síntomas secundarios.")
-    if sin_catalogo:
-        partes.append(f"{', '.join(sin_catalogo)} no tiene configurado su catálogo de síntomas cardinal y secundarios, "
-                      "por lo que no se puede validar el alta.")
-    return " ".join(partes)
-
-
-def validar_diagnostico_presuntivo(sctids, patologias) -> None:
-    """V01 p.9 / ESC-37: todas las Patologías elegidas deben cumplir; si no, 400 y no se registra nada.
-
-    CT (criterio del proyecto, P-19 abierto): con varias Patologías elegidas, cada una debe cumplir V01, para que
-    ningún Diagnóstico presuntivo guardado quede sin respaldo en los Síntomas. El Médico puede descartar la que no
-    cumple.
-    """
-    incumplen = [r for r in evaluar_validacion_clinica(sctids, patologias) if not r.cumple]
-    if incumplen:
-        raise ErrorDeDominio(mensaje_v01(incumplen))
-
-
-def validacion_clinica_de_sugerencia(datos, sugerencia: SugerenciaPaciente) -> dict:
-    """Vista previa de V01 por Patología sugerida: `{id_patologia: {cumple_validacion, mensaje_validacion}}`.
-
-    No escribe nada ni exige rol (el llamador ya lo exigió). Sin sugerencia utilizable no hay nada que evaluar. El alta
-    vuelve a evaluar V01 en el servidor (`validar_diagnostico_presuntivo`).
-    """
-    if not sugerencia.puede_continuar:
-        return {}
-    resultados = evaluar_validacion_clinica([s.sctid for s in _sintomas_validados(datos)], sugerencia.patologias)
-    return {
-        r.patologia.pk: {"cumple_validacion": r.cumple, "mensaje_validacion": None if r.cumple else mensaje_v01([r])}
-        for r in resultados
-    }
-
-
 def pacientes_visibles(actor):
     """Pacientes que el actor puede consultar (criterio técnico provisorio, 2026-11-25).
 
@@ -413,7 +323,7 @@ def _sintomas_validados(datos) -> list:
     """Feature 2 (S02 I12, D-09, ESC-03 ep. 3): Síntomas que el Médico eligió en el buscador de SNOMED.
 
     Son opcionales: este servicio no exige un mínimo. V01 (un cardinal o dos secundarios) se evalúa en
-    `validar_diagnostico_presuntivo` (feature 5) y solo cuando hay Síntomas; qué hacer sin ellos es P-01 (feature 6). Se descartan los repetidos (gana el primero). Cada `sctid` es texto numérico (integraciones.md §4).
+    `_patologias_que_cumplen_v01` (D-31) y solo cuando hay Síntomas; qué hacer sin ellos es P-01 (feature 6). Se descartan los repetidos (gana el primero). Cada `sctid` es texto numérico (integraciones.md §4).
     Devuelve una lista de objetos con `sctid` y `termino_preferido`.
     """
     vistos = {}
@@ -456,7 +366,7 @@ def _asegurar_sintomas_en_catalogo(sintomas, cliente=None) -> None:
 
 def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, cliente_apigen=None,
                       cliente_familiograma=None):
-    """Alta de Paciente por el Médico tratante (V01 p.1–2 y 9, S02 I1, ESC-03, ESC-35, ESC-36, ESC-37). Fase 06, features 1 a 3 y 5.
+    """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36). Fase 06, features 1 a 3; V01 según D-31.
 
     Crea Persona + Usuario (rol Paciente) + Paciente + Síntomas presentados en una sola transacción.
     - Solo Médico tratante (403 para el resto).
@@ -522,15 +432,12 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
 
     # Fuera de la transacción: las consultas HTTP (CDSS y SNOMED) no deben sostener una transacción abierta. El CDSS
     # va primero porque solo lee: si bloquea el alta (P-19) no se registra ningún Síntoma nuevo en el catálogo.
-    # Feature 5: CDSS y V01 van antes de cualquier confirmación de Síntomas en SNOMED (familiares incluidos), para que
-    # un alta que V01 o el CDSS rechazan no llame a SNOMED ni deje Síntomas nuevos en el catálogo.
     patologias = []
     if sintomas:
         sugerencia = _sugerencia_cdss([s.sctid for s in sintomas], cliente=cliente_cdss)
         if not sugerencia.puede_continuar:
             raise ErrorDeDominio(MENSAJES_CDSS[sugerencia.estado])
         patologias = _patologias_elegidas(datos, sugerencia)
-        validar_diagnostico_presuntivo([s.sctid for s in sintomas], patologias)
     familia.asegurar_sintomas_familiares(familiares, cliente_snomed, adicionales=sintomas)
     genes_obligatorios = {}
     if patologias:
