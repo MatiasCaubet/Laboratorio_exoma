@@ -2,8 +2,28 @@ import { useState, useEffect, useCallback } from 'react';
 import { Alert, Button, Card, SectionHeader, StatePill, Skeleton } from '@/components/ui';
 import { listarObrasSociales, crearSolicitud, desistirSolicitud, obtenerSolicitudEstudio } from '@/services/gestionEconomica';
 import { ApiError } from '@/services/api';
-import type { ObraSocialCatalogo, SolicitudOutPaciente, EstadoSolicitud } from '@/types';
+import type { ObraSocialCatalogo, SolicitudOut, SolicitudOutPaciente, EstadoSolicitud } from '@/types';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+
+/** `crearSolicitud` tipa su respuesta como `SolicitudOut` (porcentaje numérico, con URLs de administración); esta
+ *  pantalla trabaja con la vista del Paciente (`SolicitudOutPaciente`, porcentaje como texto y sin URLs). Se copian solo
+ *  los campos del Paciente y se convierte el porcentaje, sin aserciones de tipo. */
+function aSolicitudPaciente(s: SolicitudOut): SolicitudOutPaciente {
+  return {
+    id_solicitud: s.id_solicitud,
+    referencia_externa: s.referencia_externa,
+    id_solicitud_externa: s.id_solicitud_externa,
+    id_obra_social: s.id_obra_social,
+    numero_afiliado: s.numero_afiliado,
+    estado: s.estado,
+    porcentaje_cobertura: s.porcentaje_cobertura == null ? null : String(s.porcentaje_cobertura),
+    motivo_rechazo: s.motivo_rechazo,
+    reclamo_cargado: s.reclamo_cargado,
+    demanda_presentada_en: s.demanda_presentada_en,
+    fecha_creacion: s.fecha_creacion,
+    fecha_actualizacion: s.fecha_actualizacion,
+  };
+}
 
 export function SolicitudObraSocial() {
   const [searchParams] = useSearchParams();
@@ -76,7 +96,7 @@ export function SolicitudObraSocial() {
         id_obra_social: idObraSocial,
         numero_afiliado: numeroAfiliado.trim(),
       });
-      setSolicitud(nueva);
+      setSolicitud(aSolicitudPaciente(nueva));
       setIdObraSocial('');
       setNumeroAfiliado('');
     } catch (e) {
