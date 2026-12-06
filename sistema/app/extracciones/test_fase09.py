@@ -337,3 +337,89 @@ class ApiExtraccionesTests(BaseExtracciones):
                                     {"id_centro": self.centro.pk, "fecha_hora": fecha}).status_code, 409)
         self.assertEqual(self.pedir(self.paciente, "post", f"/api/extracciones/estudios/{e.pk}/turnos",
                                     {"id_centro": self.centro.pk}).status_code, 422)
+
+
+class HabilitacionEconomicaTests(BaseExtracciones):
+    def _item(self, e, datos):
+        return next(d for d in datos if d["id_estudio"] == e.id_estudio)
+
+    def test_autorizada_total_estado_creado_sin_pago_habilita_true(self):
+        """Autorizada cobertura 100 (flujo viejo), estado Creado, sin Pago -> habilitado True."""
+        e = self.estudio(EstadoEstudio.CREADO, pago=False)
+        Autorizacion.objects.create(id_estudio=e, resultado=Autorizacion.Resultado.AUTORIZADA)
+        datos = services.mis_estudios(actor=self.paciente)
+        item = self._item(e, datos)
+        self.assertTrue(item["habilitacion_economica"])
+        self.assertTrue(item["habilitado"])
+
+    def test_pago_sin_autorizada_habilita_true(self):
+        """Pago registrado, sin Autorizada -> True, habilitado True."""
+        e = self.estudio(EstadoEstudio.CREADO, pago=True)
+        datos = services.mis_estudios(actor=self.paciente)
+        item = self._item(e, datos)
+        self.assertTrue(item["habilitacion_economica"])
+        self.assertTrue(item["habilitado"])
+
+    def test_creado_pago_reserva_deja_turno_sacado(self):
+        """Creado + Pago -> habilitado True y reservar_turno deja el Estudio en Turno sacado con CambioDeEstado."""
+        e = self.estudio(EstadoEstudio.CREADO, pago=True)
+        habilitado, motivo = services.situacion_reserva(e)
+        self.assertTrue(habilitado)
+        self.reservar(e)
+        e.refresh_from_db()
+        self.assertEqual(e.estado, EstadoEstudio.TURNO_SACADO)
+        self.assertTrue(CambioDeEstado.objects.filter(id_estudio=e, estado=EstadoEstudio.TURNO_SACADO).exists())
+
+    def test_creado_autorizada_total_reserva_deja_turno_sacado(self):
+        """Creado + Autorizada 100 -> habilitado True y reservar_turno deja el Estudio en Turno sacado."""
+        e = self.estudio(EstadoEstudio.CREADO, pago=False)
+        Autorizacion.objects.create(id_estudio=e, resultado=Autorizacion.Resultado.AUTORIZADA)
+        habilitado, motivo = services.situacion_reserva(e)
+        self.assertTrue(habilitado)
+        self.reservar(e)
+        e.refresh_from_db()
+        self.assertEqual(e.estado, EstadoEstudio.TURNO_SACADO)
+        self.assertTrue(CambioDeEstado.objects.filter(id_estudio=e, estado=EstadoEstudio.TURNO_SACADO).exists())
+
+    def test_creado_autorizada_parcial_sin_pago_no_habilita(self):
+        """Creado + Autorizada 75 sin Pago -> no habilita y el motivo pide pagar el saldo."""
+        os75 = ObraSocial.objects.create(nombre="OS 75", porcentaje_cobertura=Decimal("75"), id_externo="os-75")
+        e = self.estudio(EstadoEstudio.CREADO, pago=False)
+        Solicitud.objects.create(
+            referencia_externa=e, id_obra_social=os75, estado=SolicitudEstado.AUTORIZADA,
+            porcentaje_cobertura=Decimal("75"), numero_afiliado="12345678")
+        Autorizacion.objects.create(id_estudio=e, resultado=Autorizacion.Resultado.AUTORIZADA)
+        habilitado, motivo = services.situacion_reserva(e)
+        self.assertFalse(habilitado)
+        self.assertIn("Tu obra social cubre el 75%. Pagá el saldo para habilitar el estudio.", motivo)
+        with self.assertRaises(TransicionInvalida):
+            self.reservar(e)
+
+    def test_creado_sin_nada_no_habilita(self):
+        """Creado sin Pago ni Autorizada -> no habilita ni admite reserva."""
+        e = self.estudio(EstadoEstudio.CREADO, pago=False)
+        habilitado, motivo = services.situacion_reserva(e)
+        self.assertFalse(habilitado)
+        with self.assertRaises(TransicionInvalida):
+            self.reservar(e)
+
+    def test_sin_nada_no_habilita(self):
+        """Estado Creado, sin Pago ni Autorizada -> False."""
+        e = self.estudio(EstadoEstudio.CREADO, pago=False)
+        datos = services.mis_estudios(actor=self.paciente)
+        item = self._item(e, datos)
+        self.assertFalse(item["habilitacion_economica"])
+        self.assertFalse(item["habilitado"])
+
+    def test_autorizada_parcial_sin_pago_no_habilita(self):
+        """Autorizada con cobertura 75 (Solicitud AUTORIZADA con porcentaje), sin Pago -> False."""
+        os75 = ObraSocial.objects.create(nombre="OS 75", porcentaje_cobertura=Decimal("75"), id_externo="os-75")
+        e = self.estudio(EstadoEstudio.CREADO, pago=False)
+        Solicitud.objects.create(
+            referencia_externa=e, id_obra_social=os75, estado=SolicitudEstado.AUTORIZADA,
+            porcentaje_cobertura=Decimal("75"), numero_afiliado="12345678")
+        Autorizacion.objects.create(id_estudio=e, resultado=Autorizacion.Resultado.AUTORIZADA)
+        datos = services.mis_estudios(actor=self.paciente)
+        item = self._item(e, datos)
+        self.assertFalse(item["habilitacion_economica"])
+        self.assertFalse(item["habilitado"])

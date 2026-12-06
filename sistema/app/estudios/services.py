@@ -84,7 +84,7 @@ def _obtener(queryset, **filtros):
 # Las transiciones PROCESANDO→DATOS_RECIBIDOS→EN_ANALISIS pertenecen a fase 11 (resultados)
 # pero se definen aquí porque _transicionar_estudio es infraestructura compartida.
 _TRANSICIONES = {
-    EstadoEstudio.CREADO: {EstadoEstudio.POR_PAGAR, EstadoEstudio.PENDIENTE_AUTORIZACION},
+    EstadoEstudio.CREADO: {EstadoEstudio.POR_PAGAR, EstadoEstudio.PENDIENTE_AUTORIZACION, EstadoEstudio.TURNO_SACADO},
     # D-28: la reserva del turno con habilitación vigente pasa directo a Turno sacado (sin estado P-13).
     EstadoEstudio.POR_PAGAR: {EstadoEstudio.TURNO_SACADO},
     EstadoEstudio.PENDIENTE_AUTORIZACION: {EstadoEstudio.TURNO_SACADO},

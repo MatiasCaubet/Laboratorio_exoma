@@ -69,7 +69,7 @@ def situacion_reserva(estudio) -> tuple[bool, str]:
     """Si el Paciente puede reservar y por qué (D-16, P-14 CT, ESC-43)."""
     if queries.turno_activo(estudio) is not None:
         return False, "Ya tiene un turno activo."
-    if estudio.estado in (EstadoEstudio.POR_PAGAR, EstadoEstudio.PENDIENTE_AUTORIZACION):
+    if estudio.estado in (EstadoEstudio.CREADO, EstadoEstudio.POR_PAGAR, EstadoEstudio.PENDIENTE_AUTORIZACION):
         if queries.habilitacion_vigente(estudio):
             return True, "Habilitado por pago o autorización."
         # Cobertura parcial sin pago: motivo específico.
@@ -94,6 +94,7 @@ def mis_estudios(*, actor):
             "patologias": [i.id_patologia.nombre for i in estudio.investiga_set.all()],
             "habilitado": habilitado, "motivo": motivo, "inasistencias": estudio.inasistencias,
             "remuestreo": remuestreo_habilitado(estudio), "turno_activo": queries.turno_activo(estudio),
+            "habilitacion_economica": queries.habilitacion_vigente(estudio),
         })
     return resultado
 
