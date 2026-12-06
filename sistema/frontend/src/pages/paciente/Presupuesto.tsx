@@ -249,6 +249,22 @@ export function Presupuesto() {
     try { return new Date(fecha).toLocaleDateString('es-AR'); } catch { return ''; }
   }
 
+  function formatearVencimiento(iso: string): string {
+    try {
+      return new Date(iso).toLocaleString('es-AR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZone: 'America/Argentina/Buenos_Aires',
+      });
+    } catch {
+      return '';
+    }
+  }
+
   /* ---------- Feature 6: validación de tarjeta solo en cliente ---------- */
 
   function luhnCheck(numero: string): boolean {
@@ -378,7 +394,7 @@ export function Presupuesto() {
   }, [comprobanteSeleccionado]);
 
   const isPagoRegistrado = pagos && pagos.some(p => Number(p.id_estudio) === Number(estudio.id_estudio));
-  const bloqueaPago = isPagoRegistrado || presupuesto?.habilitacion_completa === true;
+  const bloqueaPago = isPagoRegistrado || presupuesto?.habilitacion_completa === true || presupuesto?.vencido === true;
 
   function armarPayloadQR(comp: ComprobanteARCAOut | undefined, fechaEmision: string): string {
     const cuitDigits = (comp?.emisor_cuit || CUIT_EMISOR).replace(/-/g, '');
@@ -902,6 +918,20 @@ export function Presupuesto() {
           {isPagoRegistrado
             ? 'El estudio ya cuenta con un pago registrado. No se pueden registrar nuevos pagos. Consultá el historial de pagos a continuación.'
             : 'Tu obra social autorizó el estudio y no necesitás pagar.'}
+        </Alert>
+      )}
+
+      {presupuesto?.vencido === true && (
+        <Alert variant="danger" style={{ marginBottom: '16px' }}>
+          <strong>El plazo para pagar venció</strong>
+          <br />
+          {presupuesto?.vence_en != null ? `Venció el ${formatearVencimiento(presupuesto.vence_en)}. ` : ''}
+          Si el estudio se pierde por vencimiento no hay devolución.
+        </Alert>
+      )}
+      {presupuesto?.vencido !== true && typeof presupuesto?.vence_en === 'string' && !bloqueaPago && (
+        <Alert variant="info" style={{ marginBottom: '16px' }}>
+          Tenés tiempo para pagar hasta el {formatearVencimiento(presupuesto.vence_en)}.
         </Alert>
       )}
 

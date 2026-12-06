@@ -197,6 +197,9 @@ export interface Presupuesto {
   habilitacion_completa?: boolean | null;
   porcentaje_cobertura?: string | null;
   saldo_a_pagar?: string | null;
+  /** D-40: lo calcula el backend; null = no corre plazo */
+  vence_en?: string | null;
+  vencido?: boolean;
 }
 
 export interface EmitirPresupuestoPayload {
