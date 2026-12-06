@@ -1095,22 +1095,18 @@ export function Presupuesto() {
             // solicitud === null → 404 sin solicitud
             if (!tieneAutorizada && !tieneRechazada) {
               // ===== SIN SOLICITUD Y SIN AUTORIZACIÓN VIEJA =====
-              if (!presupuesto && !cargandoPresupuesto) {
-                return (
-                  <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-                    Primero tiene que emitirse el presupuesto para solicitar cobertura.
-                  </p>
-                );
-              }
               return (
                 <>
-                  <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-                    No hay solicitud de cobertura para este estudio.
-                  </p>
+                  {!presupuesto && !cargandoPresupuesto && (
+                    <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
+                      Primero tiene que emitirse el presupuesto para solicitar cobertura.
+                    </p>
+                  )}
                   <Button
                     variant="primary"
                     type="button"
                     onClick={() => navigate(`/paciente/solicitud-obra-social?estudio=${idEstudio}`)}
+                    disabled={cargandoPresupuesto || !presupuesto}
                   >
                     Solicitar cobertura
                   </Button>
