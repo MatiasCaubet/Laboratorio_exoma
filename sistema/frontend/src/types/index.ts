@@ -433,6 +433,7 @@ export interface EstudioTurno {
   id_estudio: number;
   patologias: string[];
   estado: string;
+  medico_tratante: string | null;
   inasistencias: number;
   remuestreo: boolean;
   turno_activo: {

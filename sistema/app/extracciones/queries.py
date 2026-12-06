@@ -11,6 +11,7 @@ from .models import CentroDeExtraccion, Muestra, Turno
 
 def estudios_de_paciente(actor):
     return (Estudio.objects.filter(id_paciente__id_usuario=actor)
+            .select_related("id_usuario__id_persona")
             .prefetch_related("investiga_set__id_patologia")
             .annotate(inasistencias=Count("turno", filter=Q(turno__inasistencia=True)))
             .order_by("-fecha_creacion", "-id_estudio"))

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
@@ -11,7 +11,6 @@ import { useAuth } from '@/hooks/useAuth';
 import { extraccionesService } from '@/services/extracciones';
 import { obtenerSolicitudEstudio } from '@/services/gestionEconomica';
 import { ApiError } from '@/services/api';
-import { resultadosService } from '@/services/resultados';
 import { codigoEstudio, fecha, moneda } from '@/lib/formato';
 import { LARGO, soloDigitos, soloNombre } from '@/lib/validaciones';
 import type { Presupuesto, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut, SolicitudOutPaciente, EstadoSolicitud } from '@/types';
@@ -51,7 +50,6 @@ export function Presupuesto() {
 
   const [estudios, setEstudios] = useState<EstudioTurno[]>([]);
   const [estudio, setEstudio] = useState<EstudioInfo>({ id_estudio: estudioQuery || 0 });
-  const [medicos, setMedicos] = useState<Record<number, string>>({});
   const [errorPago, setErrorPago] = useState<string | null>(null);
   const [redirigiendoMP, setRedirigiendoMP] = useState(false);
   const confirmar = useConfirmar();
@@ -86,13 +84,6 @@ export function Presupuesto() {
   const [erroresTarjeta, setErroresTarjeta] = useState<Record<string, string | undefined>>({});
   const [cuotasSeleccionadas, setCuotasSeleccionadas] = useState<1 | 3 | 6 | 12>(1);
   const [procesandoTarjeta, setProcesandoTarjeta] = useState(false);
-
-  // Médico tratante de cada estudio, para mostrar quién lo solicitó.
-  useEffect(() => {
-    resultadosService.historial()
-      .then((h) => setMedicos(Object.fromEntries(h.map((e) => [e.id_estudio, e.medico_tratante ?? '']))))
-      .catch(() => undefined);
-  }, []);
 
   const cargarDatos = useCallback(async () => {
     const estudioId = estudio.id_estudio;
@@ -524,7 +515,16 @@ export function Presupuesto() {
 
   const estudiosVisibles = estudios.filter((e) => filtroEstudios === 'todos' || getEstadoEconomico(e).label === 'Pendiente de pago'
     || e.id_estudio === estudio.id_estudio);
-  const medicoDelEstudio = medicos[estudio.id_estudio];
+  const medicosPorEstudio = useMemo<Record<number, string>>(() => {
+    const mapa: Record<number, string> = {};
+    for (const e of estudios) {
+      const nombre = e.medico_tratante;
+      if (nombre) mapa[e.id_estudio] = nombre;
+    }
+    return mapa;
+  }, [estudios]);
+
+  const medicoDelEstudio = medicosPorEstudio[estudio.id_estudio];
 
   const handleChangeEstudio = (id: number) => {
     clearError();

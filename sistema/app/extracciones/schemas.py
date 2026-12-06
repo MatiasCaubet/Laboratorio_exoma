@@ -36,6 +36,7 @@ class EstudioTurnoOut(Schema):
     id_estudio: int
     estado: str
     patologias: list[str]
+    medico_tratante: str | None = None
     habilitado: bool
     motivo: str
     inasistencias: int

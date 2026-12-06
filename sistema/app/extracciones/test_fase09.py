@@ -339,6 +339,18 @@ class ApiExtraccionesTests(BaseExtracciones):
                                     {"id_centro": self.centro.pk}).status_code, 422)
 
 
+class MedicoTratanteTests(BaseExtracciones):
+    def _item(self, e, datos):
+        return next(d for d in datos if d["id_estudio"] == e.id_estudio)
+
+    def test_medico_tratante_presente_en_mis_estudios(self):
+        """mis_estudios devuelve medico_tratante con el nombre completo del médico tratante del estudio."""
+        e = self.estudio()
+        datos = services.mis_estudios(actor=self.paciente)
+        item = self._item(e, datos)
+        self.assertEqual(item["medico_tratante"], self.medico.nombre_completo)
+
+
 class HabilitacionEconomicaTests(BaseExtracciones):
     def _item(self, e, datos):
         return next(d for d in datos if d["id_estudio"] == e.id_estudio)
