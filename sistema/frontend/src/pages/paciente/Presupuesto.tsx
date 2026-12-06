@@ -93,6 +93,17 @@ export function Presupuesto() {
     }
   }, [obtenerPresupuesto, listarAutorizaciones, obtenerCuponPaciente, obtenerPagos, estudio.id_estudio]);
 
+  const cargarEstudios = useCallback(async () => {
+    // Misma carga inicial de misEstudios: se usa también tras un pago exitoso para que
+    // la lista de estudios refleje el nuevo estado sin recargar la página.
+    try {
+      const data = await extraccionesService.misEstudios();
+      setEstudios(data);
+    } catch {
+      // Sin estudios o error de red: la lista queda vacía.
+    }
+  }, []);
+
   useEffect(() => {
     if (estudioQuery) {
       // El estudio elegido vive en la URL (?estudio=); este efecto la sincroniza con el estado local.
@@ -112,11 +123,9 @@ export function Presupuesto() {
   useEffect(() => {
     // Cargar estudios del paciente logueado una sola vez
     if (estudios.length === 0) {
-      extraccionesService.misEstudios().then((data) => {
-        setEstudios(data);
-      }).catch(() => {});
+      cargarEstudios();
     }
-  }, [estudios.length]);
+  }, [estudios.length, cargarEstudios]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -181,6 +190,7 @@ export function Presupuesto() {
           });
           const datos = await res.json().catch(() => ({}));
           if (res.ok && datos.ok) {
+            clearError();
             resultado = { ok: true, mensaje: 'Pago confirmado. Ya podés reservar el turno de extracción.' };
             break;
           }
@@ -200,6 +210,7 @@ export function Presupuesto() {
       // Limpiar los parámetros de Mercado Pago para no volver a procesarlos al recargar.
       setSearchParams({ estudio: String(estudio.id_estudio) }, { replace: true });
       await cargarDatos();
+      await cargarEstudios();
     };
     void verificar();
     return () => { cancelado = true; };
@@ -338,6 +349,7 @@ export function Presupuesto() {
   const handlePagarTarjeta = async () => {
     if (!validarTarjeta()) return;
     if (bloqueaPago) return;
+    clearError();
     setProcesandoTarjeta(true);
     try {
       const payload: PagoPayload = {
@@ -348,6 +360,7 @@ export function Presupuesto() {
       };
       const result = await registrarPago(payload);
       if (result) {
+        clearError();
         // Recargar datos para mostrar el nuevo pago al instante (sin F5)
         await cargarDatos();
         // Refrescar pagos del paciente (historial unificado)
@@ -360,6 +373,8 @@ export function Presupuesto() {
         } catch {
           // Sin red o sin pagos: la lista queda como estaba.
         }
+        // Recargar la lista de estudios (misEstudios) tras pagar, igual que los pagos.
+        await cargarEstudios();
         // Capturar id_pago para acceso directo a Factura C
         setPagoConfirmado({ id_pago: result.id_pago, importe_neto: Number(result.importe_neto ?? 0) });
         setMostrarModalTarjeta(false);
@@ -439,6 +454,7 @@ export function Presupuesto() {
 
   const handlePagarMP = async () => {
     if (bloqueaPago) return;
+    clearError();
     setLoading(true);
     try {
       const res = await crearPreferenciaMP({ id_estudio: estudio.id_estudio, cupon_codigo: aplicarCupon && cuponAsignado ? cuponAsignado.codigo : undefined, cuotas: 1 });
@@ -457,7 +473,7 @@ export function Presupuesto() {
 
   const getEstadoEconomico = (e: EstudioTurno) => {
     const tienePago = pagosUnificados.some(p => Number(p.id_estudio) === Number(e.id_estudio));
-    const habilitada = e.habilitacion_economica;
+    const habilitada = e.habilitacion_economica || tienePago;
     if (habilitada) {
       return tienePago ? { label: 'Pagado', variant: 'default' as const } : { label: 'Autorizado OS', variant: 'default' as const };
     }
@@ -795,12 +811,11 @@ export function Presupuesto() {
                   return true;
                 })
                 .map(e => {
-                  const tienePago = pagosUnificados.some(p => Number(p.id_estudio) === Number(e.id_estudio));
                   const estado = getEstadoEconomico(e);
                   return (
                     <option key={e.id_estudio} value={e.id_estudio}>
                       #{String(e.id_estudio).padStart(4, '0')} · {e.patologias?.join(', ') || 'Estudio'}
-                      {tienePago ? ' · Pagado' : estado.label === 'Pendiente de pago' ? ' · Pendiente de pago' : ''}
+                      {estado.label === 'Autorizado OS' ? '' : ` · ${estado.label}`}
                     </option>
                   );
                 })}
