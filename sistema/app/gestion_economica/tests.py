@@ -7,7 +7,7 @@ from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction, models
 from django.utils import timezone
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 import os
 import shutil
@@ -5254,6 +5254,121 @@ class PresupuestoHabilitacionEndpointTests(TestCase):
         self.assertEqual(cuerpo['habilitacion_completa'], True)
         self.assertEqual(Decimal(cuerpo['porcentaje_cobertura']), Decimal('100'))
         self.assertEqual(Decimal(cuerpo['saldo_a_pagar']), Decimal('0.00'))
+
+
+class PresupuestoPlazoEndpointTests(TestCase):
+    """D-40: GET /presupuestos/{id} expone vence_en y vencido."""
+
+    def setUp(self):
+        self.admin = usuario('admin_plazo_ep', rol=ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente_plazo_ep', rol=PACIENTE)
+        self.medico = usuario('medico_plazo_ep', rol=MEDICO_TRATANTE)
+
+    def _crear_estudio_con_presupuesto(self, estado=EstadoEstudio.POR_PAGAR):
+        e = estudio(estado=estado, medico=self.medico, paciente_usuario=self.paciente_user)
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+        return e
+
+    def _cliente(self, user):
+        cliente = Client()
+        cliente.force_login(user)
+        cliente.get('/api/gestion-economica/presupuestos/1')
+        csrf_cookie = cliente.cookies.get('csrftoken')
+        csrf_token = csrf_cookie.value if csrf_cookie else ''
+        return cliente, csrf_token
+
+    def _get_presupuesto(self, cliente, csrf_token, id_estudio):
+        return cliente.get(
+            f'/api/gestion-economica/presupuestos/{id_estudio}',
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+
+    def _vence_en_esperado(self, e):
+        """Fecha local de emisión + 2 días a las 23:59:59.999999 (BA)."""
+        ba = ZoneInfo(settings.TIME_ZONE)
+        fecha_presupuesto = Presupuesto.objects.get(id_estudio=e).fecha_creacion
+        fecha_local = timezone.localtime(fecha_presupuesto).date()
+        vence_en_naive = datetime.combine(
+            fecha_local + timedelta(days=2), time(23, 59, 59, 999999))
+        return timezone.make_aware(vence_en_naive, ba)
+
+    def test_presupuesto_recien_emitido_vence_en_dos_dias(self):
+        """Caso 1: presupuesto recién emitido, vence_en no null, vencido false,
+        vence_en = fecha local de emisión + 2 días a las 23:59:59."""
+        e = self._crear_estudio_con_presupuesto()
+        cliente, csrf = self._cliente(self.paciente_user)
+        resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertIsNotNone(cuerpo['vence_en'])
+        self.assertFalse(cuerpo['vencido'])
+        esperado = self._vence_en_esperado(e)
+        recibido = datetime.fromisoformat(cuerpo['vence_en'])
+        self.assertIsNotNone(recibido.tzinfo)
+        recibido = recibido.astimezone(ZoneInfo(settings.TIME_ZONE))
+        fecha_local = timezone.localtime(
+            Presupuesto.objects.get(id_estudio=e).fecha_creacion).date()
+        self.assertEqual(recibido.date(), fecha_local + timedelta(days=2))
+        self.assertEqual(recibido.hour, 23)
+        self.assertEqual(recibido.minute, 59)
+        self.assertEqual(recibido.second, 59)
+        self.assertEqual(recibido.replace(microsecond=0),
+                         esperado.replace(microsecond=0))
+
+    def test_presupuesto_de_hace_10_dias_sin_pago_esta_vencido(self):
+        """Caso 2: presupuesto de hace 10 días sin pago, vencido true y vence_en no null."""
+        e = self._crear_estudio_con_presupuesto()
+        Presupuesto.objects.filter(id_estudio=e).update(
+            fecha_creacion=timezone.now() - timedelta(days=10))
+        cliente, csrf = self._cliente(self.paciente_user)
+        resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertIsNotNone(cuerpo['vence_en'])
+        self.assertTrue(cuerpo['vencido'])
+
+    def test_con_pago_vence_en_null_y_no_vencido(self):
+        """Caso 3: con Pago, vence_en null y vencido false."""
+        e = self._crear_estudio_con_presupuesto()
+        Pago.objects.create(id_estudio=e, importe=Decimal('500'),
+                            origen='particular_simulado')
+        cliente, csrf = self._cliente(self.paciente_user)
+        resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertIsNone(cuerpo['vence_en'])
+        self.assertFalse(cuerpo['vencido'])
+
+    def test_con_solicitud_pendiente_vence_en_null_y_no_vencido(self):
+        """Caso 4: con solicitud pendiente, vence_en null y vencido false."""
+        e = self._crear_estudio_con_presupuesto()
+        os_ = ObraSocial.objects.create(nombre='OS plazo pendiente', porcentaje_cobertura=80)
+        Solicitud.objects.create(
+            referencia_externa_id=e.id_estudio,
+            id_obra_social=os_,
+            numero_afiliado='123456',
+            estado=SolicitudEstado.PENDIENTE,
+        )
+        cliente, csrf = self._cliente(self.paciente_user)
+        resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertIsNone(cuerpo['vence_en'])
+        self.assertFalse(cuerpo['vencido'])
+
+    def test_administrativo_tambien_recibe_los_campos(self):
+        """Caso 5: rol ADMINISTRATIVO también recibe vence_en y vencido."""
+        e = self._crear_estudio_con_presupuesto()
+        cliente, csrf = self._cliente(self.admin)
+        resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertIsNotNone(cuerpo['vence_en'])
+        self.assertFalse(cuerpo['vencido'])
 
 
 # ---------------------------------------------------------------------------

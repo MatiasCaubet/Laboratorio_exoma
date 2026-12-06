@@ -122,6 +122,10 @@ def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
     else:
         saldo_a_pagar = (importe_bruto * (Decimal("1") - pct / Decimal("100"))).quantize(Decimal("0.01"))
 
+    # D-40: el plazo lo calcula el backend; null = no corre plazo
+    # (habilitado, solicitud en curso o sin presupuesto).
+    plazo = calcular_plazo_pago(estudio)
+
     data = {
         "id_presupuesto": presupuesto.id_presupuesto,
         "importe": importe,
@@ -135,6 +139,8 @@ def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
         "fecha_actualizacion": presupuesto.fecha_actualizacion,
         "porcentaje_cobertura": pct,
         "saldo_a_pagar": saldo_a_pagar,
+        "vence_en": plazo.vence_en,
+        "vencido": plazo.vencido,
     }
     return types.SimpleNamespace(**data)
 

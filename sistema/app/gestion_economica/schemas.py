@@ -44,6 +44,10 @@ class PresupuestoOut(Schema):
     habilitacion_completa: Optional[bool] = None
     porcentaje_cobertura: Optional[Decimal] = None
     saldo_a_pagar: Optional[Decimal] = None
+    # D-40: el plazo lo calcula el backend; null = no corre plazo
+    # (habilitado, solicitud en curso o sin presupuesto).
+    vence_en: Optional[datetime] = None
+    vencido: bool = False
 
 
 class EmitirPresupuestoIn(Schema):
