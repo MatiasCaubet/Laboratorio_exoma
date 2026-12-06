@@ -727,9 +727,15 @@ def registrar_pago_particular(actor, payload) -> dict:
         )
 
     importe_bruto = presupuesto.importe
+    # D-36 (commit 8-3): con cobertura parcial p<100, importe_base = bruto × (1 − p/100);
+    # sin Autorizada (pct=None) no hay descuento de obra social: importe_base = bruto.
+    if pct is None:
+        importe_base = importe_bruto
+    else:
+        importe_base = (importe_bruto * (Decimal("1") - pct / Decimal("100"))).quantize(Decimal("0.01"))
     origen = payload.origen or "particular_simulado"
     porcentaje_descuento_aplicado = None
-    importe_neto = importe_bruto
+    importe_neto = importe_base
     cupon = None
 
     if payload.cupon_codigo:
@@ -755,9 +761,11 @@ def registrar_pago_particular(actor, payload) -> dict:
         if cupon.fecha_vencimiento < timezone.now():
             raise ErrorDeDominio("El cupón ha vencido.")
 
-        # Calcular descuento
+        # Calcular descuento sobre importe_base (saldo tras cobertura parcial)
         porcentaje_descuento_aplicado = cupon.porcentaje_descuento
-        importe_neto = importe_bruto * (Decimal("1") - porcentaje_descuento_aplicado / Decimal("100"))
+        importe_neto = (importe_base * (Decimal("1") - porcentaje_descuento_aplicado / Decimal("100"))).quantize(
+            Decimal("0.01")
+        )
 
     # Calcular cuotas y monto por cuota (formato consistente con Mercado Pago)
     cuotas_totales = int(getattr(payload, 'cuotas_totales', 1)) if getattr(payload, 'cuotas_totales', 1) else 1
@@ -767,7 +775,7 @@ def registrar_pago_particular(actor, payload) -> dict:
     # Crear Pago
     pago = Pago.objects.create(
         id_estudio=estudio,
-        importe=importe_bruto,
+        importe=importe_base,
         origen=origen,
         id_cupon=cupon,
         cuotas_totales=cuotas_totales,

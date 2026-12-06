@@ -167,13 +167,20 @@ def crear_preferencia_mp(actor, payload: MPPreferenciaIn) -> MPPreferenciaOut:
             "No se puede crear la preferencia de Mercado Pago: el estudio ya tiene "
             "una autorización de obra social vigente con cobertura total."
         )
-    importe_neto_usd = presupuesto.importe
+    # D-36 (commit 8-3): importe_neto_usd arranca en importe_base (saldo tras cobertura parcial);
+    # sin Autorizada (pct=None) no hay descuento de obra social: importe_base = bruto.
+    importe_bruto = presupuesto.importe
+    if pct is None:
+        importe_base = importe_bruto
+    else:
+        importe_base = (importe_bruto * (Decimal('1') - pct / Decimal('100'))).quantize(Decimal('0.01'))
+    importe_neto_usd = importe_base
     cupon_codigo = payload.cupon_codigo
     if cupon_codigo:
         validar_cupon_para_canje(actor, cupon_codigo)
         cupon = Cupon.objects.get(codigo=cupon_codigo)
         descuento = Decimal(cupon.porcentaje_descuento) / Decimal('100')
-        importe_neto_usd = importe_neto_usd * (Decimal('1') - descuento)
+        importe_neto_usd = (importe_neto_usd * (Decimal('1') - descuento)).quantize(Decimal('0.01'))
     importe_neto_ars = importe_neto_usd * USD_ARS_RATE
     cliente = obtener_cliente_mp()
     referencia = f'{estudio.id_estudio}:{uuid.uuid4().hex[:12]}'

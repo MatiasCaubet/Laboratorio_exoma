@@ -4508,9 +4508,9 @@ class BloqueoPorSolicitudPagoTests(TestCase):
             'origen': 'particular_simulado',
         })()
 
-    def _payload_mp(self, id_estudio):
+    def _payload_mp(self, id_estudio, cupon_codigo=None):
         return type('Payload', (), {
-            'id_estudio': id_estudio, 'cupon_codigo': None, 'cuotas': 1,
+            'id_estudio': id_estudio, 'cupon_codigo': cupon_codigo, 'cuotas': 1,
         })()
 
     # --- registrar_pago_particular ---
@@ -4673,9 +4673,9 @@ class ExclusividadPagoAutorizadaTests(TestCase):
             'origen': 'particular_simulado',
         })()
 
-    def _payload_mp(self, id_estudio):
+    def _payload_mp(self, id_estudio, cupon_codigo=None):
         return type('Payload', (), {
-            'id_estudio': id_estudio, 'cupon_codigo': None, 'cuotas': 1,
+            'id_estudio': id_estudio, 'cupon_codigo': cupon_codigo, 'cuotas': 1,
         })()
 
     def _crear_autorizada(self, e):
@@ -4803,21 +4803,82 @@ class ExclusividadPagoAutorizadaTests(TestCase):
         return solicitud
 
     def test_autorizada_parcial_no_bloquea_pago(self):
-        """D-35 (8-2b): cobertura 75 no bloquea registrar_pago_particular."""
+        """D-35 (8-2b): cobertura 75 no bloquea registrar_pago_particular.
+        D-36 (8-3): Pago.importe guarda importe_base (saldo antes del cupón) = 500 × 25% = 125."""
         e = self._crear_estudio_con_presupuesto()
         self._crear_autorizada_por_solicitud(e, 75)
         result = registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
-        self.assertEqual(result['importe'], Decimal('500'))
+        self.assertEqual(result['importe'], Decimal('125'))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 1)
+
+    def test_autorizada_parcial_con_cupon(self):
+        """D-36 (8-3): cobertura 75 + cupón 30% -> importe_base=125, importe_neto=87.50."""
+        from integraciones.vouchers import stub as vouchers_stub
+        vouchers_stub.reiniciar()
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_autorizada_por_solicitud(e, 75)
+        gerente = usuario('gerente_parcial_pago', rol=GERENTE_MEDICO)
+        cupones = crear_cupones_gerencia(gerente, type('obj', (object,), {
+            'gerente_id': str(gerente.id_usuario),
+            'cantidad': 1,
+            'porcentaje_descuento': Decimal('30'),
+        })())
+        codigo = cupones[0].codigo
+        from pacientes.models import Paciente
+        paciente = Paciente.objects.get(id_usuario=self.paciente_user)
+        asignar_cupon_a_medico(gerente, codigo, type('obj', (object,), {
+            'gerente_id': str(gerente.id_usuario),
+            'medico_id': str(self.medico.id_usuario),
+        })())
+        asignar_cupon_a_paciente(self.medico, codigo, type('obj', (object,), {
+            'medico_id': str(self.medico.id_usuario),
+            'paciente_id': str(paciente.id_paciente),
+        })())
+        result = registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio, codigo))
+        self.assertEqual(result['importe'], Decimal('125'))  # importe_base (saldo antes del cupón)
+        self.assertEqual(result['importe_neto'], Decimal('87.50'))
         self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 1)
 
     def test_crear_preferencia_mp_no_bloqueada_por_autorizada_parcial(self):
-        """D-35 (8-2b): cobertura 75 no bloquea crear_preferencia_mp."""
+        """D-35 (8-2b): cobertura 75 no bloquea crear_preferencia_mp.
+        D-36 (8-3): importe_neto_usd = importe_base = 500 × 25% = 125."""
         from gestion_economica.services_mercadopago import crear_preferencia_mp
         e = self._crear_estudio_con_presupuesto()
         self._crear_autorizada_por_solicitud(e, 75)
         result = crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
         self.assertTrue(result.simulado)
         self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
+        pref = MPPreference.objects.get(id_estudio=e)
+        self.assertEqual(pref.importe_neto_usd, Decimal('125'))
+
+    def test_crear_preferencia_mp_con_cupon_parcial(self):
+        """D-36 (8-3): cobertura 75 + cupón 30% -> importe_neto_usd = 125 × 70% = 87.50."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        from integraciones.vouchers import stub as vouchers_stub
+        vouchers_stub.reiniciar()
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_autorizada_por_solicitud(e, 75)
+        gerente = usuario('gerente_parcial_mp', rol=GERENTE_MEDICO)
+        cupones = crear_cupones_gerencia(gerente, type('obj', (object,), {
+            'gerente_id': str(gerente.id_usuario),
+            'cantidad': 1,
+            'porcentaje_descuento': Decimal('30'),
+        })())
+        codigo = cupones[0].codigo
+        from pacientes.models import Paciente
+        paciente = Paciente.objects.get(id_usuario=self.paciente_user)
+        asignar_cupon_a_medico(gerente, codigo, type('obj', (object,), {
+            'gerente_id': str(gerente.id_usuario),
+            'medico_id': str(self.medico.id_usuario),
+        })())
+        asignar_cupon_a_paciente(self.medico, codigo, type('obj', (object,), {
+            'medico_id': str(self.medico.id_usuario),
+            'paciente_id': str(paciente.id_paciente),
+        })())
+        result = crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio, codigo))
+        self.assertTrue(result.simulado)
+        pref = MPPreference.objects.get(id_estudio=e)
+        self.assertEqual(pref.importe_neto_usd, Decimal('87.50'))
 
     def test_autorizada_parcial_no_habilita_turno_sin_pago(self):
         """D-35 (8-2b): cobertura 75 sin Pago -> habilitacion_vigente es False."""
