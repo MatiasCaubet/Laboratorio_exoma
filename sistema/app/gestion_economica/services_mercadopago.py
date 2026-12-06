@@ -12,12 +12,13 @@ from django.conf import settings
 import httpx
 from usuarios.services import requiere_rol
 from usuarios.roles import PACIENTE as ROL_PACIENTE_STR
-from gestion_economica.models import MPPreference, MPWebhookEvent, Pago, Cupon, Autorizacion
+from gestion_economica.models import MPPreference, MPWebhookEvent, Pago, Cupon
 from gestion_economica.schemas import MPPreferenciaIn, MPPreferenciaOut
 from gestion_economica.services import (
     validar_cupon_para_canje,
     canjear_cupon,
     validar_bloqueo_por_solicitud,
+    porcentaje_cobertura_estudio,
 )
 from gestion_economica.integridad import _registrar_pago
 from estudios.models import Estudio
@@ -157,12 +158,14 @@ def crear_preferencia_mp(actor, payload: MPPreferenciaIn) -> MPPreferenciaOut:
     estudio, presupuesto = _estudio_pagable_del_paciente(actor, payload.id_estudio)
     # D-32: no crear preferencia de Mercado Pago si hay solicitud pendiente o reclamo en curso.
     validar_bloqueo_por_solicitud(estudio.id_estudio)
-    # D-35: no crear preferencia de Mercado Pago si el estudio ya tiene una Autorizada;
-    # así MP nunca llega a cobrar algo que el core rechazaría (P-55: el webhook no se toca).
-    if Autorizacion.objects.filter(id_estudio=estudio, resultado="Autorizada").exists():
+    # D-35: con cobertura total (100%), una Autorizada ya habilita y no se puede
+    # crear preferencia MP. Con cobertura parcial se puede pagar el saldo (el
+    # importe se ajusta en el commit 8-3).
+    pct = porcentaje_cobertura_estudio(estudio.id_estudio)
+    if pct is not None and pct >= 100:
         raise ConflictoDeDominio(
             "No se puede crear la preferencia de Mercado Pago: el estudio ya tiene "
-            "una autorización de obra social vigente."
+            "una autorización de obra social vigente con cobertura total."
         )
     importe_neto_usd = presupuesto.importe
     cupon_codigo = payload.cupon_codigo

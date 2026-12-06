@@ -2341,9 +2341,16 @@ class SolicitudAutorizarRechazarServicioTests(TestCase):
         self.assertEqual(solicitud.motivo_rechazo, 'No cubre el estudio')
         self.assertIsNone(solicitud.porcentaje_cobertura)
 
-    def test_habilitacion_vigente_tras_autorizar_flujo_nuevo(self):
-        """D-28: tras autorizar por el flujo nuevo, habilitacion_vigente es True."""
+    def test_habilitacion_vigente_tras_autorizar_flujo_nuevo_parcial_no_habilita(self):
+        """D-35 (8-2b): autorizar con cobertura 40 no habilita por sí sola."""
         mock_cliente = self._mock_autorizar(porcentaje=40)
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
+        self.assertFalse(habilitacion_vigente(self.estudio))
+
+    def test_habilitacion_vigente_tras_autorizar_flujo_nuevo_total_habilita(self):
+        """D-35 (8-2b): autorizar con cobertura 100 habilita sin Pago."""
+        mock_cliente = self._mock_autorizar(porcentaje=100)
         with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
             autorizar_solicitud(self.admin, self.solicitud.id_solicitud)
         self.assertTrue(habilitacion_vigente(self.estudio))
@@ -2550,8 +2557,8 @@ class SolicitudAutorizarRechazarServicioTests(TestCase):
         self.assertTrue(bool(solicitud.archivo_demanda))
         self.assertIsNotNone(solicitud.demanda_presentada_en)
 
-        # Habilitación vigente
-        self.assertTrue(habilitacion_vigente(self.estudio))
+        # Habilitación vigente: cobertura 40 (parcial) no habilita sin Pago
+        self.assertFalse(habilitacion_vigente(self.estudio))
 
         # Un solo RegistroFinanciero (solo para la autorización, no para el rechazo)
         self.assertEqual(
@@ -4779,3 +4786,61 @@ class ExclusividadPagoAutorizadaTests(TestCase):
         result = registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
         self.assertEqual(result['importe'], Decimal('500'))
         self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 1)
+
+    def _crear_autorizada_por_solicitud(self, e, porcentaje):
+        """Crea una Autorizada con una Solicitud en estado autorizada y el porcentaje dado."""
+        os = ObraSocial.objects.create(nombre=f'OS_PCT_{porcentaje}', porcentaje_cobertura=Decimal(porcentaje))
+        solicitud = Solicitud.objects.create(
+            referencia_externa=e,
+            id_obra_social=os,
+            numero_afiliado='12345678',
+            estado=SolicitudEstado.AUTORIZADA,
+            porcentaje_cobertura=Decimal(porcentaje),
+            url_autorizar='https://sim.test/autorizar',
+            url_rechazar='https://sim.test/rechazar',
+        )
+        Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
+        return solicitud
+
+    def test_autorizada_parcial_no_bloquea_pago(self):
+        """D-35 (8-2b): cobertura 75 no bloquea registrar_pago_particular."""
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_autorizada_por_solicitud(e, 75)
+        result = registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertEqual(result['importe'], Decimal('500'))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 1)
+
+    def test_crear_preferencia_mp_no_bloqueada_por_autorizada_parcial(self):
+        """D-35 (8-2b): cobertura 75 no bloquea crear_preferencia_mp."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto()
+        self._crear_autorizada_por_solicitud(e, 75)
+        result = crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertTrue(result.simulado)
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
+
+    def test_autorizada_parcial_no_habilita_turno_sin_pago(self):
+        """D-35 (8-2b): cobertura 75 sin Pago -> habilitacion_vigente es False."""
+        from extracciones.queries import habilitacion_vigente
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.POR_PAGAR)
+        self._crear_autorizada_por_solicitud(e, 75)
+        self.assertFalse(habilitacion_vigente(e))
+
+    def test_autorizada_parcial_con_pago_sí_habilita_turno(self):
+        """D-35 (8-2b): cobertura 75 con Pago -> habilitacion_vigente es True."""
+        from extracciones.queries import habilitacion_vigente
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.POR_PAGAR)
+        self._crear_autorizada_por_solicitud(e, 75)
+        Pago.objects.create(id_estudio=e, importe=Decimal('125'), origen='particular_simulado')
+        self.assertTrue(habilitacion_vigente(e))
+
+    def test_autorizada_flujo_viejo_sin_porcentaje_se_trata_como_100(self):
+        """D-35 (8-2b, opción A): Autorizada sin Solicitud (flujo viejo) = 100, bloquea pago y habilita."""
+        from extracciones.queries import habilitacion_vigente
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.POR_PAGAR)
+        self._crear_autorizada(e)
+        # Cobertura total implícita: no se puede pagar
+        with self.assertRaises(ConflictoDeDominio):
+            registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        # Y habilita turno sin Pago
+        self.assertTrue(habilitacion_vigente(e))

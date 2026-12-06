@@ -266,6 +266,34 @@ def listar_autorizaciones(actor, id_estudio: int = None):
     return result
 
 
+def porcentaje_cobertura_estudio(id_estudio: int) -> Optional[Decimal]:
+    """Devuelve el % de cobertura de obra social del estudio, o None si no hay Autorizada.
+
+    Opción A (commit 8-2b):
+    - None si no existe Autorizacion con resultado 'Autorizada'.
+    - Si hay Solicitud del estudio en estado 'autorizada' (la más reciente), devuelve
+      su porcentaje_cobertura; si es NULL, 100.
+    - Si hay Autorizada pero ninguna Solicitud autorizada (flujo viejo), devuelve 100.
+    Cobertura total = 100.
+    """
+    tiene_autorizada = Autorizacion.objects.filter(
+        id_estudio_id=id_estudio, resultado=Autorizacion.Resultado.AUTORIZADA
+    ).exists()
+    if not tiene_autorizada:
+        return None
+    solicitud = (Solicitud.objects
+                 .filter(referencia_externa_id=id_estudio,
+                         estado=SolicitudEstado.AUTORIZADA)
+                 .order_by('-id_solicitud')
+                 .first())
+    if solicitud is not None:
+        if solicitud.porcentaje_cobertura is not None:
+            return Decimal(solicitud.porcentaje_cobertura)
+        return Decimal("100")
+    # Flujo viejo: Autorizada sin Solicitud -> cobertura total por compatibilidad.
+    return Decimal("100")
+
+
 # ==================== CUPONES ====================
 
 @transaction.atomic
@@ -689,10 +717,13 @@ def registrar_pago_particular(actor, payload) -> dict:
     # D-32: bloqueo de pago mientras exista solicitud pendiente o reclamo en curso.
     validar_bloqueo_por_solicitud(estudio.id_estudio)
 
-    # D-35: exclusividad Pago XOR Autorizada. No se puede pagar si ya hay una Autorizada.
-    if Autorizacion.objects.filter(id_estudio=estudio, resultado="Autorizada").exists():
+    # D-35: exclusividad Pago XOR Autorizada. Con cobertura total (100%), una
+    # Autorizada ya habilita y no se puede pagar. Con cobertura parcial se puede
+    # pagar el saldo (el importe se ajusta en el commit 8-3).
+    pct = porcentaje_cobertura_estudio(estudio.id_estudio)
+    if pct is not None and pct >= 100:
         raise ConflictoDeDominio(
-            "No se puede pagar: el estudio ya tiene una autorización de obra social vigente."
+            "No se puede pagar: el estudio ya tiene una autorización de obra social vigente con cobertura total."
         )
 
     importe_bruto = presupuesto.importe
