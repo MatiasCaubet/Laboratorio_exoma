@@ -24,7 +24,7 @@ No se puede certificar la conformidad formal, porque faltan `download.pdf` y EBN
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` (backend), `react-feature-ui` y `ninja-react-contract` (frontend).
 
-**Estado:** en curso. Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Decisiones de §3 tomadas el 2026-11-28 (provisorias, registradas en DECISIONES v1.12; no resuelven los P-xx). Feature 1 (alta, datos personales) implementada y verificada (2026-11-29). Feature 2 (Síntomas del Paciente en el alta, SNOMED) implementada y verificada (2026-11-29): tests de pacientes, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Las revisiones de `revisor-backend` y `revisor-calidad` no se realizan: el usuario no usa Claude Code (2026-11-29). Feature 3 (Patología sospechada por el CDSS, P-19 provisorio) implementada (2026-11-30): tests de `pacientes`, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Features 7 y 8 (Información familiar y Familiograma, integración con el Módulo de familiograma) implementadas el 2026-12-01 a pedido del usuario: ver `plans/features/pacientes/plan-familiograma.md`. Feature 4 (catálogo clínico inicial) implementada el 2026-12-02: ver plans/features/pacientes/plan-catalogo-clinico.md. Pendientes su verificación en el repositorio y el archivo del equipo médico. Feature 5 (V01 local e intersección/autoinclusión D-31) implementada el 2026-12-04 y **APROBADA** por `revisor-backend` (iteración 2) y `revisor-calidad` (`plans/features/pacientes/plan-validacion-clinica-autoinclusion.md`). Guía vigente: plans/features/pacientes/plan-validacion-clinica-autoinclusion.md. `plan-validacion-v01.md` se conserva solo como antecedente histórico de la primera implementación paralela, retirada posteriormente. Features 6, 9 y 10 sin empezar.
+**Estado:** en curso. Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Decisiones de §3 tomadas el 2026-11-28 (provisorias, registradas en DECISIONES v1.12; no resuelven los P-xx). Feature 1 (alta, datos personales) implementada y verificada (2026-11-29). Feature 2 (Síntomas del Paciente en el alta, SNOMED) implementada y verificada (2026-11-29): tests de pacientes, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Las revisiones de `revisor-backend` y `revisor-calidad` no se realizan: el usuario no usa Claude Code (2026-11-29). Feature 3 (Patología sospechada por el CDSS, P-19 provisorio) implementada (2026-11-30): tests de `pacientes`, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Features 7 y 8 (Información familiar y Familiograma, integración con el Módulo de familiograma) implementadas el 2026-12-01 a pedido del usuario: ver `plans/features/pacientes/plan-familiograma.md`. Feature 4 (catálogo clínico inicial) implementada el 2026-12-02: ver plans/features/pacientes/plan-catalogo-clinico.md. Pendientes su verificación en el repositorio y el archivo del equipo médico. Feature 5 (V01 local e intersección/autoinclusión D-31) implementada el 2026-12-04 y **APROBADA** por `revisor-backend` (iteración 2) y `revisor-calidad` (`plans/features/pacientes/plan-validacion-clinica-autoinclusion.md`). Guía vigente: plans/features/pacientes/plan-validacion-clinica-autoinclusion.md. `plan-validacion-v01.md` se conserva solo como antecedente histórico de la primera implementación paralela, retirada posteriormente. Feature 6 (sospecha familiar asintomática, P-01 provisorio, ESC-38) implementada el 2026-12-06, pendiente de la salida de tests y build del repositorio: ver `plans/features/pacientes/plan-sospecha-familiar-asintomatica.md`. Features 9 y 10 sin empezar.
 
 **Numeración de features:** este plan no las numera. Se adopta la inferida de los planes de feature: 1 = alta (datos personales), 2 = Síntomas SNOMED, 3 = CDSS y P-19, 5 = V01, 6 = P-01, 7 = Información familiar, 8 = Familiograma, 9 = credenciales por correo, 10 = Tutor y P-29. 4 = catálogo clínico inicial para V01 (aprobada por el usuario el 2026-11-30, ver la checklist).
 
@@ -92,7 +92,7 @@ Las opciones las propuso `analista-requerimientos`. Ninguna está decidida.
    - (a) eximirla de V01;
    - (b) dejarla como borrador sin alta;
    - (c) rechazarla.
-   - **Decisión provisoria (2026-11-28):** (a), y además se exime de la consulta al CDSS; el alta se hace sin Diagnóstico presuntivo.
+   - **Decisión provisoria (2026-11-28):** (a), y además se exime de la consulta al CDSS; el alta se hace sin Diagnóstico presuntivo. Implementada y nombrada en la feature 6 (`_es_sospecha_familiar_asintomatica`); se limita a tipo Familiar sin Síntomas.
 3. **P-20, cuándo se regenera el Familiograma:**
    - (a) al guardar;
    - (b) al visualizar.
@@ -145,8 +145,12 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
     - Decisión del usuario (2026-12-02): a lo sumo un Síntoma Cardinal por Patología; el ajuste 19 prevalece sobre P-28 (que sigue abierto).
   - Comando `cargar_catalogo_clinico` (`estudios/`), con `--dry-run`, `--reemplazar` y `--sin-confirmar-snomed`; guía `docs/guias/catalogo_clinico.md`.
   - Plan propio: `plans/features/pacientes/plan-catalogo-clinico.md`.
+- [ ] Feature 6 — Sospecha familiar asintomática (P-01 provisorio, ESC-38): implementada el 2026-12-06; pendiente de la salida de tests, `makemigrations --check`, typecheck, lint y build en el repositorio (`plans/features/pacientes/plan-sospecha-familiar-asintomatica.md`).
+  - Alcance: la sospecha familiar sin Síntomas se registra con tipo de sospecha, resumen e Información familiar, sin V01, sin CDSS ni Apigen y sin Diagnóstico presuntivo. La sospecha Clínica sin Síntomas sigue bloqueada (ESC-37); la familiar con Síntomas sigue la regla general (D-31).
+  - Regla nombrada en el servicio, mensaje 422 más claro, `tests_p01.py` y ayuda en `AltaPaciente.tsx`. Sin migración ni cambios de contrato.
+  - No resuelve P-01 ni P-19. Pendiente: consulta a `analista-requerimientos` y verificar Alta Estudio con un Paciente sin Patologías precargadas.
 - [x] Features 7 y 8 — Información familiar y Familiograma (D-11, CT-01, P-20 a, P-34 a): implementadas el 2026-12-01 (`plans/features/pacientes/plan-familiograma.md`). La evidencia de tests, build y revisiones está en ese plan.
-- [ ] Servicios en `pacientes/services.py` (restan las features 6, 9 y 10; V01/D-31 está implementado y aprobado):
+- [ ] Servicios en `pacientes/services.py` (restan las features 9 y 10; la 6 está implementada; V01/D-31 está implementado y aprobado):
   - `requiere_rol(MEDICO_TRATANTE)`;
   - V01 con el catálogo propio;
   - consulta al CDSS por `obtener_cliente("cdss")` (hecho en la feature 3);
@@ -172,6 +176,7 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
 - sistema/app/integraciones/cdss/ y sistema/app/integraciones/familiograma/, si hace falta ajustar el adaptador
 - sistema/app/notificaciones/services.py (evento `EVENTO_CREDENCIALES` y `avisar` con `estudio=None`)
 - sistema/frontend/src/pages/medico/AltaPaciente.tsx, services/ y types/
+- sistema/app/pacientes/tests_p01.py (feature 6)
 - sistema/app/estudios/: catalogo_clinico.py, management/commands/cargar_catalogo_clinico.py y tests_catalogo_clinico.py (feature 4)
 
 ## Cómo se verifica

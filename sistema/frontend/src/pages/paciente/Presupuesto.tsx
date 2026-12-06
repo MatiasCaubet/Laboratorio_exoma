@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
-import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { CreditCard, FileText } from 'lucide-react';
 import {
-  Alert, Button, Card, Checkbox, Input, Modal, PageHeader, SectionHeader, SegmentedControl, Select, Skeleton, Table, Tag, Label, useConfirmar,
+  Alert, Button, Card, Checkbox, Input, Modal, PageHeader, SectionHeader, SegmentedControl, Select, Skeleton, Table, useConfirmar,
 } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { useAuth } from '@/hooks/useAuth';
@@ -15,7 +15,6 @@ import { resultadosService } from '@/services/resultados';
 import { codigoEstudio, fecha, moneda } from '@/lib/formato';
 import { LARGO, soloDigitos, soloNombre } from '@/lib/validaciones';
 import type { Presupuesto, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut, SolicitudOutPaciente, EstadoSolicitud } from '@/types';
-import styles from './Presupuesto.module.css';
 // Presupuesto y pago del Paciente (ESC-11 a ESC-13). Una sola forma de elegir el estudio, resumen y confirmación antes
 // de ir a Mercado Pago, errores visibles, diálogo de tarjeta accesible y el médico real del estudio (antes figuraba
 // un nombre de ejemplo). La factura imprimible conserva su maquetación para la impresión.
@@ -152,6 +151,8 @@ export function Presupuesto() {
   useEffect(() => {
     // Cargar estudios del paciente logueado una sola vez
     if (estudios.length === 0) {
+      // La carga es asíncrona: setEstudios se llama después del await, no dentro del cuerpo del efecto.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       cargarEstudios();
     }
   }, [estudios.length, cargarEstudios]);

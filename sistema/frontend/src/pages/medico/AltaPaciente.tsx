@@ -100,6 +100,9 @@ export function AltaPaciente() {
   const [errorCdss, setErrorCdss] = useState<string | null>(null);
   const [patologiasElegidas, setPatologiasElegidas] = useState<number[]>([]);
   const solicitud = useRef(0);
+  // Feature 6 (P-01 provisorio, ESC-37/ESC-38): la sospecha Clínica exige síntomas; la Familiar puede no tenerlos.
+  const [errorSintomas, setErrorSintomas] = useState<string | null>(null);
+  const seccionSintomas = useRef<HTMLDivElement>(null);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const consultarPatologias = (elegidos: SintomaElegido[]) => {
@@ -133,6 +136,7 @@ export function AltaPaciente() {
   const agregarSintoma = (s: SintomaElegido) => {
     if (sintomas.some((x) => x.sctid === s.sctid)) return;
     const nuevos = [...sintomas, s];
+    setErrorSintomas(null);
     setSintomas(nuevos);
     consultarPatologias(nuevos);
   };
@@ -143,6 +147,12 @@ export function AltaPaciente() {
     consultarPatologias(nuevos);
   };
 
+
+  const cambiarTipoSospecha = (valor: string) => {
+    setTipoSospecha(valor as TipoSospecha);
+    setErrorSintomas(null);
+    setCreado(null);
+  };
 
   const cambiarValor = (campo: keyof typeof FORMULARIO_VACIO, valor: string) => {
     setForm((actual) => ({ ...actual, [campo]: valor }));
@@ -163,10 +173,23 @@ export function AltaPaciente() {
     setError(null);
     setCreado(null);
     const faltan = validar(form, resumen);
+    // ESC-37: la sospecha Clínica sin síntomas no se puede registrar; la familiar asintomática sí (ESC-38, P-01
+    // provisorio). El backend vuelve a validarlo.
+    const faltaSintomas = tipoSospecha === 'Clínica' && sintomas.length === 0;
     setIntentoGuardar(true);
     setErrores(faltan);
+    setErrorSintomas(faltaSintomas
+      ? 'Elegí al menos un síntoma para evaluar la sospecha clínica. Si la persona no tiene síntomas, elegí «Sospecha familiar».'
+      : null);
     if (Object.keys(faltan).length) {
       enfocarPrimerError();
+      return null;
+    }
+    if (faltaSintomas) {
+      window.setTimeout(() => {
+        seccionSintomas.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        seccionSintomas.current?.focus();
+      }, 0);
       return null;
     }
     if (sintomas.length > 0) {
@@ -316,16 +339,25 @@ export function AltaPaciente() {
           )}
           {dictado.error && <Alert variant="warn">{dictado.error}</Alert>}
         </div>
-        <div className="form-group">
+        <div className="form-group" ref={seccionSintomas} tabIndex={-1}>
           <BuscadorSintomas
             seleccionados={sintomas}
             onAgregar={agregarSintoma}
             onQuitar={quitarSintoma}
             mostrarAyuda={false}
           />
+          {errorSintomas && <Alert variant="danger">{errorSintomas}</Alert>}
         </div>
         <div aria-live="polite" aria-busy={consultandoCdss}>
-          {sintomas.length === 0 ? null : consultandoCdss ? (
+          {sintomas.length === 0 ? (
+            // ESC-38 (P-01 provisorio): sin síntomas no se consulta al CDSS ni se asigna una patología sospechada.
+            tipoSospecha === 'Familiar' && (
+              <p className="text-sm text-muted">
+                Sin síntomas, el paciente se registra con su sospecha familiar y la información familiar, sin
+                patología sospechada. Las patologías se podrán elegir al crear el estudio.
+              </p>
+            )
+          ) : consultandoCdss ? (
             <p className="text-sm text-muted">Buscando la patología sospechada según los síntomas…</p>
           ) : errorCdss ? (
             <Alert variant="warn">{errorCdss}</Alert>
@@ -358,7 +390,12 @@ export function AltaPaciente() {
         <div style={{ marginTop: '12px' }}>
           <Label>Tipo de sospecha</Label>
           <SegmentedControl ariaLabel="Tipo de sospecha" value={tipoSospecha} options={OPCIONES_SOSPECHA}
-            onChange={(valor) => setTipoSospecha(valor as TipoSospecha)} />
+            onChange={cambiarTipoSospecha} />
+          <p className="text-sm text-muted" style={{ marginTop: '6px' }}>
+            {tipoSospecha === 'Clínica'
+              ? 'La sospecha clínica requiere al menos un síntoma.'
+              : 'La sospecha familiar admite registrar al paciente sin síntomas. Cargá la información familiar en la sección 3.'}
+          </p>
         </div>
       </Card>
 

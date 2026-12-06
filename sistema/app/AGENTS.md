@@ -1,5 +1,7 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.27 · **Fecha:** 2026-12-06 · v1.27 agrega a «Criterios técnicos derivados» los de la sospecha familiar asintomática (fase 06, feature 6: `_es_sospecha_familiar_asintomatica`, P-01 provisorio); no cambia reglas de dominio ni contratos. Se conserva v1.26.
+
 **Versión:** 1.26 · **Fecha:** 2026-12-05 · v1.26 corrige las referencias históricas de V01: la primera implementación paralela fue retirada y la regla vigente es D-31. No cambia código ni reglas de dominio. Se conserva v1.25 como antecedente.
 
 **Versión:** 1.25 · **Fecha:** 2026-12-03 · v1.25 registra la primera implementación paralela de V01, parcialmente superada por D-31; no usar esa sección como guía de desarrollos nuevos. Se conserva como antecedente.
@@ -235,6 +237,14 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - La primera implementación paralela (`_evaluar_v01`, `evaluar_validacion_clinica`, `validar_diagnostico_presuntivo`, `validacion_clinica_de_sugerencia` y `catalogo_clinico_de`) fue retirada. `tests_validacion_clinica.py` conserva la cobertura vigente. `tests_helpers.catalogo_v01` quedó sin uso, pero su existencia no cambia comportamiento.
 
   Guía vigente: `plans/features/pacientes/plan-validacion-clinica-autoinclusion.md`. `plan-validacion-v01.md` quedó solo como antecedente histórico.
+
+- **Pacientes, sospecha familiar asintomática (fase 06, feature 6, 2026-12-06):**
+  - `pacientes.services._es_sospecha_familiar_asintomatica(tipo_sospecha, sintomas)` es verdadera solo con tipo `Familiar` y sin Síntomas. Es la única alta nueva sin Síntomas (P-01 provisorio, decisión del usuario del 2026-11-28; P-01 y P-19 siguen abiertos). Constantes `TIPO_SOSPECHA_CLINICA` y `TIPO_SOSPECHA_FAMILIAR`; `TIPOS_SOSPECHA` conserva sus dos valores porque el tipo TypeScript `TipoSospecha` los espeja.
+  - En ese caso se guardan los datos personales, el resumen, el tipo de sospecha y la Información familiar (opcional): **no** se consulta al CDSS, a Apigen ni a SNOMED, y **no** se crea Diagnóstico presuntivo ni Genes (D-10: la Patología nunca se escribe a mano; `patologias` sin Síntomas es 422). La ausencia de Síntomas es la ausencia de filas `Presentar`: no hay campo nuevo ni migración.
+  - La exención **no** cubre la sospecha Clínica sin Síntomas (422, ESC-37), la sospecha Familiar **con** Síntomas (regla general V01 ∩ CDSS ∩ D-01, con bloqueo 400 de P-19 provisorio) ni al Paciente existente (200, sin revalidar). Los datos obligatorios (ESC-36) se exigen igual.
+  - Sin Diagnóstico presuntivo, `GET /api/pacientes/{id}/preconfiguracion-estudio` devuelve `patologias: []` (200) y las Patologías se eligen en Alta Estudio (D-30).
+  - Frontend: `AltaPaciente.tsx` prevalida la sospecha Clínica sin Síntomas (error junto al buscador y foco), explica el caso familiar sin Síntomas y no muestra códigos P-xx ni ESC. El backend repite la validación.
+  - Cobertura: `pacientes/tests_p01.py`. Detalle en `plans/features/pacientes/plan-sospecha-familiar-asintomatica.md`.
 
 - **Pendientes técnicos:**
   - Protección contra intentos repetidos de **login** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.
