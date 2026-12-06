@@ -457,15 +457,11 @@ export function Presupuesto() {
 
   const getEstadoEconomico = (e: EstudioTurno) => {
     const tienePago = pagosUnificados.some(p => Number(p.id_estudio) === Number(e.id_estudio));
-    const habilitadoReal = e.habilitado || tienePago;
-    if (e.estado === 'Por pagar') {
-      return habilitadoReal ? { label: 'Pagado', variant: 'default' as const } : { label: 'Pendiente de pago', variant: 'pend' as const };
+    const habilitada = e.habilitacion_economica;
+    if (habilitada) {
+      return tienePago ? { label: 'Pagado', variant: 'default' as const } : { label: 'Autorizado OS', variant: 'default' as const };
     }
-    if (e.estado === 'Pendiente de autorización') {
-      return habilitadoReal ? { label: 'Autorizado OS', variant: 'default' as const } : { label: 'Pendiente de pago', variant: 'pend' as const };
-    }
-    // Otros estados: si está habilitado o tiene pago se considera Pagado/Autorizado
-    return habilitadoReal ? { label: 'Pagado', variant: 'default' as const } : { label: 'Pendiente de pago', variant: 'pend' as const };
+    return { label: 'Pendiente de pago', variant: 'pend' as const };
   };
 
   const handleChangeEstudio = (id: number) => {

@@ -444,6 +444,7 @@ export interface EstudioTurno {
   } | null;
   habilitado: boolean;
   motivo: string;
+  habilitacion_economica: boolean;
 }
 
 export interface TurnoExtraccion {
