@@ -25,6 +25,15 @@ from .integridad import _registrar_cobertura
 from pacientes.models import Paciente
 from integraciones import obtener_cliente
 
+# Estados del Estudio en los que se permite pagar (tarjeta, cupón o Mercado Pago).
+# Fuente única para los tres chequeos de estado para pagar:
+# registrar_pago_particular, _estudio_pagable_del_paciente y _aprobar_pago_mp.
+ESTADOS_PAGABLES = (
+    EstadoEstudio.CREADO,
+    EstadoEstudio.POR_PAGAR,
+    EstadoEstudio.PENDIENTE_AUTORIZACION,
+)
+
 
 @transaction.atomic
 def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
@@ -818,9 +827,8 @@ def registrar_pago_particular(actor, payload) -> dict:
     if estudio.id_paciente_id != paciente.id_paciente:
         raise PermisoDenegado("El estudio no pertenece a este paciente.")
 
-    # Validar estado: Por pagar (o Creado si primera vez)
-    from estudios.estados import EstadoEstudio
-    if estudio.estado not in [EstadoEstudio.POR_PAGAR, EstadoEstudio.CREADO]:
+    # Validar estado: CREADO, POR_PAGAR o PENDIENTE_AUTORIZACION (ESTADOS_PAGABLES)
+    if estudio.estado not in ESTADOS_PAGABLES:
         raise ErrorDeDominio("El estudio no está en un estado que permita pagar.")
 
     # Obtener presupuesto (misma regla que crear solicitud de obra social)

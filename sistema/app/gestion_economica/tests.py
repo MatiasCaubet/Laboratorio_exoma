@@ -4873,6 +4873,112 @@ class BloqueoPorSolicitudPagoTests(TestCase):
         self.assertIn('solicitud', str(cm.exception).lower())
         self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 0)
 
+    # --- Commit 8-6: Pendiente de autorización paga (tarjeta y MP) ---
+    # Rechazada/desistida no bloquean; pendiente/en_reclamo sí (D-32);
+    # Autorizada cobertura 100 bloquea (D-35).
+
+    def test_pago_particular_pendiente_autorizacion_solicitud_rechazada_paga(self):
+        """Pendiente de autorización + solicitud rechazada → se puede pagar (tarjeta)."""
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        self._crear_solicitud_directo(e, SolicitudEstado.RECHAZADA)
+        result = registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertEqual(result['importe'], Decimal('500'))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 1)
+        self.assertIsNotNone(RegistroFinanciero.objects.filter(pago__id_estudio=e).first())
+
+    def test_pago_particular_pendiente_autorizacion_solicitud_desistida_paga(self):
+        """Pendiente de autorización + solicitud desistida → se puede pagar (tarjeta)."""
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        self._crear_solicitud_directo(e, SolicitudEstado.DESISTIDA)
+        result = registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertEqual(result['importe'], Decimal('500'))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 1)
+
+    def test_preferencia_mp_pendiente_autorizacion_solicitud_rechazada_paga(self):
+        """Pendiente de autorización + solicitud rechazada → se crea preferencia MP."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        self._crear_solicitud_directo(e, SolicitudEstado.RECHAZADA)
+        result = crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertTrue(result.simulado)
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
+
+    def test_preferencia_mp_pendiente_autorizacion_solicitud_desistida_paga(self):
+        """Pendiente de autorización + solicitud desistida → se crea preferencia MP."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        self._crear_solicitud_directo(e, SolicitudEstado.DESISTIDA)
+        result = crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertTrue(result.simulado)
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
+
+    def test_pago_particular_pendiente_autorizacion_solicitud_pendiente_409(self):
+        """Pendiente de autorización + solicitud pendiente → 409 por D-32 (tarjeta)."""
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        self._crear_solicitud_directo(e, SolicitudEstado.PENDIENTE)
+        with self.assertRaises(ConflictoDeDominio) as cm:
+            registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertIn('solicitud', str(cm.exception).lower())
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 0)
+
+    def test_pago_particular_pendiente_autorizacion_solicitud_en_reclamo_409(self):
+        """Pendiente de autorización + solicitud en_reclamo → 409 por D-32 (tarjeta)."""
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        self._crear_solicitud_directo(e, SolicitudEstado.EN_RECLAMO)
+        with self.assertRaises(ConflictoDeDominio):
+            registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 0)
+
+    def test_preferencia_mp_pendiente_autorizacion_solicitud_pendiente_409(self):
+        """Pendiente de autorización + solicitud pendiente → 409 por D-32 (MP)."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        self._crear_solicitud_directo(e, SolicitudEstado.PENDIENTE)
+        with self.assertRaises(ConflictoDeDominio) as cm:
+            crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertIn('solicitud', str(cm.exception).lower())
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 0)
+
+    def test_preferencia_mp_pendiente_autorizacion_solicitud_en_reclamo_409(self):
+        """Pendiente de autorización + solicitud en_reclamo → 409 por D-32 (MP)."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        self._crear_solicitud_directo(e, SolicitudEstado.EN_RECLAMO)
+        with self.assertRaises(ConflictoDeDominio):
+            crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 0)
+
+    def test_pago_particular_pendiente_autorizacion_autorizada_100_409(self):
+        """Pendiente de autorización + Autorizada cobertura 100 → 409 por D-35 (tarjeta)."""
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        os = ObraSocial.objects.create(nombre='OS_EXCL', porcentaje_cobertura=80)
+        Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
+        with self.assertRaises(ConflictoDeDominio) as cm:
+            registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertIn('autorización', str(cm.exception).lower())
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 0)
+
+    def test_preferencia_mp_pendiente_autorizacion_autorizada_100_409(self):
+        """Pendiente de autorización + Autorizada cobertura 100 → 409 por D-35 (MP)."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        os = ObraSocial.objects.create(nombre='OS_EXCL', porcentaje_cobertura=80)
+        Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
+        with self.assertRaises(ConflictoDeDominio):
+            crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 0)
+
+    # --- Commit 8-6: Turno sacado sigue sin poder pagar ---
+    def test_pago_particular_turno_sacado_no_paga(self):
+        """Turno sacado → no se puede pagar, mensaje actual."""
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.POR_PAGAR)
+        e.estado = EstadoEstudio.TURNO_SACADO
+        e.save(update_fields=["estado", "fecha_actualizacion"])
+        with self.assertRaises(ErrorDeDominio) as cm:
+            registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertIn('no está en un estado que permita pagar', str(cm.exception))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 0)
+
 
 # ---------------------------------------------------------------------------
 # Commit 8-2: exclusividad Pago XOR Autorizada (D-35)

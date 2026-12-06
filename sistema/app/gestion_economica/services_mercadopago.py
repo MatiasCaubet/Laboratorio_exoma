@@ -20,6 +20,7 @@ from gestion_economica.services import (
     validar_bloqueo_por_solicitud,
     validar_plazo_pago,
     porcentaje_cobertura_estudio,
+    ESTADOS_PAGABLES,
 )
 from gestion_economica.integridad import _registrar_pago
 from estudios.models import Estudio
@@ -96,9 +97,8 @@ def obtener_cliente_mp():
 
 def _estudio_pagable_del_paciente(actor, id_estudio: int, *, bloquear: bool = False):
     """Mismas reglas que el pago particular simulado (V04, ESC-12): Estudio existente, del Paciente autenticado,
-    en Por pagar (o Creado), con Presupuesto emitido y sin Pago previo."""
+    en CREADO, POR_PAGAR o PENDIENTE_AUTORIZACION (ESTADOS_PAGABLES), con Presupuesto emitido y sin Pago previo."""
     from config.errores import PermisoDenegado, RecursoNoEncontrado, TransicionInvalida
-    from estudios.estados import EstadoEstudio
     from pacientes.models import Paciente
     consulta = Estudio.objects.select_for_update() if bloquear else Estudio.objects
     estudio = consulta.filter(pk=id_estudio).first()
@@ -106,7 +106,7 @@ def _estudio_pagable_del_paciente(actor, id_estudio: int, *, bloquear: bool = Fa
     if estudio is None or paciente is None or estudio.id_paciente_id != paciente.id_paciente:
         # 404 también para un Estudio ajeno: no se revela que existe.
         raise RecursoNoEncontrado("Estudio no encontrado.")
-    if estudio.estado not in [EstadoEstudio.POR_PAGAR, EstadoEstudio.CREADO]:
+    if estudio.estado not in ESTADOS_PAGABLES:
         raise ErrorDeDominio("El estudio no está en un estado que permita pagar.")
     presupuesto = Presupuesto.objects.filter(id_estudio=estudio).first()
     if presupuesto is None:
@@ -283,8 +283,8 @@ def _preferencia_de_referencia(referencia: str):
 
 def _aprobar_pago_mp(pref, payment_id: str, pago_info: dict, logger) -> dict:
     """Registra el Pago de un pago aprobado en MP con las reglas del pago particular (V04, ESC-12, AGENTS §7):
-    Estudio bloqueado, en Por pagar o Creado, y pago único. Si ya existe el Pago de MP del Estudio, es idempotente."""
-    from estudios.estados import EstadoEstudio
+    Estudio bloqueado, en CREADO, POR_PAGAR o PENDIENTE_AUTORIZACION (ESTADOS_PAGABLES), y pago único.
+    Si ya existe el Pago de MP del Estudio, es idempotente."""
     estudio = Estudio.objects.select_for_update().get(pk=pref.id_estudio_id)
     try:
         cuotas = int(pago_info.get('installments') or 1)
@@ -322,7 +322,7 @@ def _aprobar_pago_mp(pref, payment_id: str, pago_info: dict, logger) -> dict:
         pref.estado, pref.mp_payment_id = 'rechazado', payment_id
         pref.save()
         return {'ok': False, 'detail': 'estudio_ya_pagado'}
-    if estudio.estado not in [EstadoEstudio.POR_PAGAR, EstadoEstudio.CREADO]:
+    if estudio.estado not in ESTADOS_PAGABLES:
         logger.error('Pago MP %s aprobado para el estudio %s en estado %s', payment_id, estudio.pk, estudio.estado)
         pref.estado, pref.mp_payment_id = 'rechazado', payment_id
         pref.save()
