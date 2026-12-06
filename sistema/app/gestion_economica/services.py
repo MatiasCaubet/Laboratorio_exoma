@@ -696,6 +696,17 @@ def validar_bloqueo_por_solicitud(id_estudio: int) -> None:
         )
 
 
+def validar_presupuesto_emitido(estudio) -> Presupuesto:
+    """Misma regla que registrar_pago_particular y crear solicitud de obra
+    social: el estudio debe tener un Presupuesto emitido antes de avanzar."""
+    try:
+        return Presupuesto.objects.get(id_estudio=estudio)
+    except Presupuesto.DoesNotExist as exc:
+        raise RecursoNoEncontrado(
+            "El estudio todavía no tiene presupuesto emitido."
+        ) from exc
+
+
 @transaction.atomic
 def registrar_pago_particular(actor, payload) -> dict:
     """
@@ -725,11 +736,8 @@ def registrar_pago_particular(actor, payload) -> dict:
     if estudio.estado not in [EstadoEstudio.POR_PAGAR, EstadoEstudio.CREADO]:
         raise ErrorDeDominio("El estudio no está en un estado que permita pagar.")
 
-    # Obtener presupuesto
-    try:
-        presupuesto = Presupuesto.objects.get(id_estudio=estudio)
-    except Presupuesto.DoesNotExist as exc:
-        raise RecursoNoEncontrado("Presupuesto no emitido para este estudio.") from exc
+    # Obtener presupuesto (misma regla que crear solicitud de obra social)
+    presupuesto = validar_presupuesto_emitido(estudio)
 
     # D-32: bloqueo de pago mientras exista solicitud pendiente o reclamo en curso.
     validar_bloqueo_por_solicitud(estudio.id_estudio)
@@ -1245,6 +1253,9 @@ def crear_solicitud(actor, id_estudio: int, id_obra_social: str,
         ).exists()
         if solicitud_existente:
             raise ConflictoDeDominio("Ya existe una solicitud pendiente o en reclamo para este estudio.")
+
+        # Validar presupuesto emitido (misma regla que registrar_pago_particular)
+        validar_presupuesto_emitido(estudio)
 
         # Armar paciente_nombre: "nombre apellido" desde Paciente.id_persona
         # (Paciente.id_usuario.id_persona es el acceso válido al objeto Persona).

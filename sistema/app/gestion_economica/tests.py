@@ -1796,6 +1796,7 @@ class SolicitudServicioTests(TestCase):
         self.obra_social = ObraSocial.objects.create(
             nombre='OSDE', porcentaje_cobertura=Decimal('80'),
             id_externo='sim-os-001')
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
 
     def _llamar_servicio(self, id_estudio=None, id_obra_social=None,
                          numero_afiliado='12345678'):
@@ -1976,6 +1977,19 @@ class SolicitudServicioTests(TestCase):
             obra = obtener_o_crear_obra_social_local("sim-os-sin-porc")
         self.assertEqual(obra.porcentaje_cobertura, Decimal('80'))
 
+    def test_crear_solicitud_sin_presupuesto_falla(self):
+        """Commit 8-5: sin presupuesto emitido, crear_solicitud lanza
+        RecursoNoEncontrado y no crea ninguna Solicitud para ese estudio."""
+        # El estudio del setUp tiene presupuesto; se lo quito para este test.
+        Presupuesto.objects.filter(id_estudio=self.estudio).delete()
+        with self.assertRaises(RecursoNoEncontrado):
+            crear_solicitud(
+                self.paciente, self.estudio.id_estudio,
+                self.ID_EXTERNO_OS, '12345678')
+        self.assertEqual(
+            Solicitud.objects.filter(referencia_externa=self.estudio).count(), 0)
+        self.assertEqual(Solicitud.objects.count(), 0)
+
 
 class ObraSocialModelTests(TestCase):
     """Campo id_externo en ObraSocial (migración 0009)."""
@@ -2031,6 +2045,7 @@ class SolicitudEndpointTests(TestCase):
         ObraSocial.objects.create(
             nombre='OSDE', porcentaje_cobertura=Decimal('80'),
             id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
 
     def _post(self, cliente, payload):
         return cliente.post('/api/gestion-economica/solicitudes', data=payload, content_type='application/json')
@@ -2139,6 +2154,7 @@ class SolicitudDesistirServicioTests(TestCase):
         ObraSocial.objects.create(
             nombre='OSDE', porcentaje_cobertura=Decimal('80'),
             id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
 
     def _crear_solicitud(self, estudio=None, estado=SolicitudEstado.PENDIENTE):
         solicitud = crear_solicitud(
@@ -2246,6 +2262,7 @@ class SolicitudDesistirEndpointTests(TestCase):
         ObraSocial.objects.create(
             nombre='OSDE', porcentaje_cobertura=Decimal('80'),
             id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
 
     def _post(self, cliente, id_solicitud):
         return cliente.post(
@@ -2308,6 +2325,7 @@ class SolicitudDesistirEndpointTests(TestCase):
             estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=otro_paciente)
         estudio_otro.id_paciente.id_persona_id = otro_paciente.id_persona_id
         estudio_otro.id_paciente.save()
+        Presupuesto.objects.create(id_estudio=estudio_otro, importe=Decimal('500'))
         solicitud = crear_solicitud(
             otro_paciente, estudio_otro.id_estudio, self.ID_EXTERNO_OS, '12345678')
         cliente = Client()
@@ -2374,6 +2392,7 @@ class SolicitudAutorizarRechazarServicioTests(TestCase):
         ObraSocial.objects.create(
             nombre='OSDE', porcentaje_cobertura=Decimal('80'),
             id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
         self.solicitud = crear_solicitud(
             self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '12345678')
         self.id_solicitud = self.solicitud.id_solicitud
@@ -2846,6 +2865,7 @@ class SolicitudAutorizarRechazarEndpointTests(TestCase):
         ObraSocial.objects.create(
             nombre='OSDE', porcentaje_cobertura=Decimal('80'),
             id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
         self.cliente = Client()
         self.cliente.force_login(self.admin)
         # La solicitud la crea el Paciente (solo PACIENTE puede crearla).
@@ -2965,6 +2985,7 @@ class SolicitudCargarReclamoServicioTests(TestCase):
         ObraSocial.objects.create(
             nombre='OSDE', porcentaje_cobertura=Decimal('80'),
             id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
         # Solicitud rechazada del paciente sobre su estudio
         self.solicitud = crear_solicitud(
             self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '12345678')
@@ -3032,6 +3053,7 @@ class SolicitudCargarReclamoServicioTests(TestCase):
 
     def test_cargar_reclamo_solicitud_de_otro_paciente_403(self):
         """Paciente ajeno: 403."""
+        Presupuesto.objects.create(id_estudio=self.estudio_otro, importe=Decimal('500'))
         solicitud_otro = crear_solicitud(
             self.otro_paciente, self.estudio_otro.id_estudio,
             self.ID_EXTERNO_OS, '87654321')
@@ -3149,6 +3171,7 @@ class SolicitudCargarReclamoEndpointTests(TestCase):
         ObraSocial.objects.create(
             nombre='OSDE', porcentaje_cobertura=Decimal('80'),
             id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
         self.solicitud = crear_solicitud(
             self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '12345678')
         self.solicitud.estado = SolicitudEstado.RECHAZADA
@@ -3229,6 +3252,7 @@ class SolicitudCargarReclamoEndpointTests(TestCase):
             paciente_usuario=otro_paciente)
         estudio_otro.id_paciente.id_persona_id = otro_paciente.id_persona_id
         estudio_otro.id_paciente.save()
+        Presupuesto.objects.create(id_estudio=estudio_otro, importe=Decimal('500'))
         solicitud_otro = crear_solicitud(
             otro_paciente, estudio_otro.id_estudio, self.ID_EXTERNO_OS, '87654321')
         solicitud_otro.estado = SolicitudEstado.RECHAZADA
@@ -3425,6 +3449,7 @@ class SolicitudPresentarReclamoServicioTests(TestCase):
         ObraSocial.objects.create(
             nombre='OSDE', porcentaje_cobertura=Decimal('80'),
             id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
         self.solicitud = crear_solicitud(
             self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '12345678')
         self.solicitud.estado = SolicitudEstado.RECHAZADA
@@ -3648,6 +3673,7 @@ class SolicitudPresentarReclamoEndpointTests(TestCase):
         ObraSocial.objects.create(
             nombre='OSDE', porcentaje_cobertura=Decimal('80'),
             id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
         self.solicitud = crear_solicitud(
             self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS, '12345678')
         self.solicitud.estado = SolicitudEstado.RECHAZADA
@@ -3731,6 +3757,7 @@ class SolicitudDescargarReclamoServicioTests(TestCase):
         self.obra_social = ObraSocial.objects.create(
             nombre='OSDE', porcentaje_cobertura=Decimal('80'),
             id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
         self.solicitud = crear_solicitud(
             self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS,
             '12345678')
@@ -3844,6 +3871,7 @@ class SolicitudDescargarReclamoEndpointTests(TestCase):
         ObraSocial.objects.create(
             nombre='OSDE', porcentaje_cobertura=Decimal('80'),
             id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=self.estudio, importe=Decimal('500'))
         self.solicitud = crear_solicitud(
             self.paciente, self.estudio.id_estudio, self.ID_EXTERNO_OS,
             '12345678')
@@ -3911,6 +3939,7 @@ class SolicitudDescargarReclamoEndpointTests(TestCase):
             paciente_usuario=paciente_otro)
         estudio_otro.id_paciente.id_persona_id = paciente_otro.id_persona_id
         estudio_otro.id_paciente.save()
+        Presupuesto.objects.create(id_estudio=estudio_otro, importe=Decimal('500'))
         solicitud_otro = crear_solicitud(
             paciente_otro, estudio_otro.id_estudio, self.ID_EXTERNO_OS,
             '87654321')
@@ -3951,6 +3980,7 @@ class SolicitudDescargarReclamoEndpointTests(TestCase):
             paciente_usuario=otro_paciente)
         estudio_otro.id_paciente.id_persona_id = otro_paciente.id_persona_id
         estudio_otro.id_paciente.save()
+        Presupuesto.objects.create(id_estudio=estudio_otro, importe=Decimal('500'))
         solicitud_otro = crear_solicitud(
             otro_paciente, estudio_otro.id_estudio, self.ID_EXTERNO_OS,
             '111222333')
