@@ -315,27 +315,31 @@ Trazabilidad: PDF anterior p. 6. Contenido heredado; consultar los símbolos LEL
 
 OBJETIVO: Administrativo del laboratorio central obtiene y registra una Autorización de obra social favorable para el Estudio de exoma clínico
 
-CONTEXTO: En el Laboratorio central Paciente eligió la cobertura mediante Obra social y el Estudio de exoma clínico está Pendiente de autorización. La gestión obtiene una decisión favorable
+CONTEXTO: El Paciente creó la solicitud de cobertura de obra social (obra social + número de afiliado, referencia_externa = id del Estudio) y el Estudio de exoma clínico está Pendiente de autorización. El Administrativo registra la decisión Autorizada tras la solicitud del Paciente.
 
-Restricción: Una Autorización de obra social Autorizada se considera autorizada y pagada
+Restricción: Una Autorización de obra social Autorizada se considera autorizada y pagada.
 
-ACTORES: Administrativo del laboratorio central; Obra social; El sistema
+Restricción: El Administrativo no puede registrar una Autorizada si el Estudio ya tiene un Pago registrado (exclusividad Pago XOR Autorizada, D-35).
 
-RECURSOS: Estudio de exoma clínico; Autorización de obra social; Registro financiero.
+Restricción: El rechazo de la cobertura lleva motivo (D-25).
+
+ACTORES: Paciente; Administrativo del laboratorio central; Obra social; El sistema
+
+RECURSOS: Estudio de exoma clínico; Solicitud de obra social; Autorización de obra social; Registro financiero.
 
 
 **EPISODIOS**
 
-1. Administrativo del laboratorio central gestiona por teléfono la autorización del Estudio de exoma clínico ante Obra social
-2. Obra social comunica la decisión Autorizada
-3. Administrativo del laboratorio central registra la decisión Autorizada
+1. Paciente crea la solicitud de cobertura de obra social (obra social + número de afiliado, referencia_externa = id del Estudio; se guardan id y URLs de simulación; el PDF no es parte de la solicitud inicial) (D-31)
+2. Obra social comunica la decisión Autorizada a través de la URL de simulación de la solicitud
+3. Administrativo del laboratorio central registra la decisión Autorizada tras la solicitud del Paciente
 4. El sistema registra la Autorización de obra social del Estudio de exoma clínico
-5. El sistema registra la información financiera correspondiente
+5. El sistema registra la información financiera correspondiente (cobertura)
 6. El sistema conserva los datos financieros de la cobertura para la gestión gerencial futura
 7. El sistema habilita la reserva del Turno de extracción
 8. El sistema notifica al Paciente la Autorización de obra social favorable
 
-Trazabilidad: PDF anterior p. 6. Contenido heredado; consultar los símbolos LEL de los actores, recursos y acciones nombrados. No se agrega una atribución a segmentos F3 no consultados.
+Trazabilidad: PDF anterior p. 6. D-25, D-31, D-35. Contenido heredado; consultar los símbolos LEL de los actores, recursos y acciones nombrados.
 
 ## ESC-15 · TÍTULO: Paciente saca Turno de extracción
 
@@ -941,44 +945,51 @@ Trazabilidad: PDF anterior p. 16. P-01; D-10; PO-20261021 §1; LEL O21 y O46. La
 
 OBJETIVO: Administrativo del laboratorio central registra el rechazo de cobertura comunicado por Obra social
 
-CONTEXTO: El Estudio de exoma clínico está Pendiente de autorización y la Obra social emitió una decisión desfavorable
+CONTEXTO: El Paciente creó la solicitud de cobertura de obra social (D-31) y el Estudio de exoma clínico está Pendiente de autorización y la Obra social emitió una decisión desfavorable
 
 Restricción: La modalidad de Obra social requiere Autorización de obra social Autorizada para obtener turno
 
-ACTORES: Obra social; Administrativo del laboratorio central; El sistema
+Restricción: El rechazo de la cobertura lleva motivo (D-25).
 
-RECURSOS: Estudio de exoma clínico; Autorización de obra social.
+ACTORES: Paciente; Obra social; Administrativo del laboratorio central; El sistema
+
+RECURSOS: Estudio de exoma clínico; Solicitud de obra social; Autorización de obra social.
 
 
 **EPISODIOS**
 
-1. Obra social comunica el rechazo de la solicitud de autorización
-2. Administrativo del laboratorio central registra la decisión Rechazada
-3. El sistema asocia la decisión Rechazada al Estudio de exoma clínico
-4. El sistema mantiene bloqueada la reserva del Turno de extracción
+1. Paciente creó la solicitud de cobertura de obra social (obra social + número de afiliado, referencia_externa = id del Estudio) (D-31)
+2. Obra social comunica el rechazo de la solicitud de autorización a través de la URL de simulación de la solicitud
+3. Administrativo del laboratorio central registra la decisión Rechazada con motivo
+4. El sistema asocia la decisión Rechazada al Estudio de exoma clínico
+5. El sistema mantiene bloqueada la reserva del Turno de extracción
 
-Trazabilidad: PDF anterior p. 16. Contenido heredado; consultar los símbolos LEL de los actores, recursos y acciones nombrados. No se agrega una atribución a segmentos F3 no consultados.
+Trazabilidad: PDF anterior p. 16. D-25, D-31. Contenido heredado; consultar los símbolos LEL de los actores, recursos y acciones nombrados.
 
 ## ESC-40 · TÍTULO: Paciente gestiona directamente Reclamo de obra social
 
 OBJETIVO: Reclamar ante Obra social después del rechazo de la autorización inicial.
 
-CONTEXTO: Obra social rechazó la autorización del Estudio. Paciente decide reclamar.
+CONTEXTO: Obra social rechazó la autorización del Estudio. Paciente decide reclamar cargando un PDF (hasta 5 MB). El Administrativo del laboratorio central presenta el reclamo ante Obra social (POST /solicitudes/{id}/demanda).
 
-Restricción: Autorización inicial: ESC-14 y ESC-39. El administrativo no recibe ni remite este reclamo.
+Restricción: Autorización inicial: ESC-14 y ESC-39. El Administrativo recibe y presenta el reclamo ante la Obra social (D-20).
 
-Restricción: Canal, endpoint, formato documental y gestión dentro o fuera de El sistema: P-25. No se impone carga de PDF. El reclamo no habilita el turno por sí solo.
+Restricción: Canal, endpoint y formato documental definidos por D-20 (cierra P-25). Carga de PDF (hasta 5 MB) solo en el reclamo, no en la solicitud inicial. El reclamo puede repetirse, de a uno. El reclamo no habilita el turno por sí solo; el turno se habilita cuando el Administrativo registra una nueva decisión Autorizada.
 
-ACTORES: Paciente; Obra social
+Restricción: Tras un rechazo sin reclamo, se habilita pagar o volver a reclamar (D-34). Después de desistir, las acciones del Administrativo sobre una solicitud desistida se bloquean (P-56 pendiente del PO).
 
-RECURSOS: Reclamo; decisión rechazada; Estudio
+ACTORES: Paciente; Administrativo del laboratorio central; Obra social
+
+RECURSOS: Reclamo; decisión rechazada; Estudio; Solicitud de obra social; PDF del reclamo.
 
 
 **EPISODIOS**
 
-1. Paciente gestiona directamente el Reclamo ante Obra social.
+1. Paciente carga un PDF (hasta 5 MB) en el reclamo ante la Obra social
+2. Paciente gestiona directamente el Reclamo ante Obra social (de a uno)
+3. Administrativo del laboratorio central presenta el reclamo ante Obra social (POST /solicitudes/{id}/demanda)
 
-Trazabilidad: PDF anterior p. 17. D-20; PO-20261021 §11; LEL V06 paso 1, S03, O28 y E05.
+Trazabilidad: PDF anterior p. 17. D-20 (cierra P-25), D-31, D-34, P-56 (pendiente).
 
 ## ESC-41 · TÍTULO: Paciente cancela Turno de extracción
 
@@ -1820,6 +1831,61 @@ RECURSOS: Solicitud de asignación; unidades de Cupón; disponibilidad
 3. El sistema rechaza la asignación incompatible.
 
 Trazabilidad: Nuevo escenario de esta revisión. D-19; PO-20261021 §10; CT-06/CT-07; LEL O29 y S01.
+
+## ESC-75 · TÍTULO: Paciente confirma código de verificación 2FA para dispositivo nuevo
+
+OBJETIVO: Paciente valida su identidad mediante código de 6 dígitos enviado por correo para acceder desde un dispositivo no reconocido.
+
+CONTEXTO: Paciente inició sesión con credenciales válidas desde un dispositivo no reconocido; El sistema generó un código de verificación de 6 dígitos y lo envió al correo del Paciente; el Paciente no tiene dispositivos de confianza registrados para esta sesión.
+
+Restricción: El código viaja solo por correo electrónico; no se expone en la respuesta JSON ni en ningún canal alternativo. La cookie `dispositivo_token` es HttpOnly y nunca viaja en el cuerpo de la respuesta.
+
+Restricción: El segundo factor aplica solo al rol Paciente y cuando la característica está habilitada (`SEGUNDO_FACTOR_HABILITADO=True`).
+
+ACTORES: Paciente; El sistema
+
+RECURSOS: Código de verificación de 6 dígitos; correo electrónico del Paciente; cookie HttpOnly `dispositivo_token`; Intento2FA
+
+
+**EPISODIOS**
+
+1. Paciente recibe el código de verificación por correo electrónico.
+2. Paciente ingresa el código de 6 dígitos en el sistema.
+3. El sistema verifica el código contra el Intento2FA asociado al dispositivo (token_hash de la cookie).
+4. El sistema registra el dispositivo como de confianza.
+5. El sistema inicia la sesión del Paciente.
+6. El sistema renueva la vigencia deslizante del dispositivo de confianza.
+
+Trazabilidad: Nuevo escenario de esta revisión. t-3-12-5; DECISIONES P-44 a P-49; LEL O29 y S01.
+
+## ESC-76 · TÍTULO: Código 2FA inválido, vencido o intentos agotados
+
+OBJETIVO: El sistema rechaza el acceso cuando el código de verificación es incorrecto, vencido o se agotan los intentos permitidos.
+
+CONTEXTO: Paciente tiene un Intento2FA activo para un dispositivo no reconocido; introduce un código inválido, un código vencido o agota los 5 intentos de validación.
+
+Restricción: El bloqueo temporal no afecta a dispositivos de confianza ya registrados para el mismo Paciente.
+
+Restricción: Cada código incorrecto incrementa los intentos de validación; al llegar al 5to error se activa un bloqueo temporal de 15 minutos.
+
+Restricción: El código vencido no incrementa intentos de validación; el Paciente debe solicitar reenvío.
+
+ACTORES: Paciente; El sistema
+
+RECURSOS: Código de verificación; Intento2FA; bloqueo temporal; reenvío de código
+
+
+**EPISODIOS**
+
+1. Paciente ingresa un código de verificación incorrecto.
+2. El sistema incrementa los intentos de validación del Intento2FA.
+3. El sistema rechaza el código incorrecto.
+4. [Alternativa] Paciente agota los 5 intentos permitidos: El sistema activa un bloqueo temporal de 15 minutos.
+5. [Alternativa] Código vencido: El sistema rechaza el acceso y solicita reenvío del código.
+6. [Alternativa] Paciente solicita reenvío: El sistema genera un nuevo código, renueva la expiración y lo envía por correo.
+7. [Alternativa] Paciente valida el nuevo código recibido: El sistema valida contra el Intento2FA actualizado y, si es correcto, registra el dispositivo de confianza e inicia la sesión.
+
+Trazabilidad: Nuevo escenario de esta revisión. t-3-12-5; DECISIONES P-44 a P-49; LEL O29 y S01.
 
 ## Historial de correcciones documentales
 

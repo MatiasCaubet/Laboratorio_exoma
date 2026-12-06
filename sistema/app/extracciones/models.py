@@ -1,0 +1,144 @@
+from django.db import models
+from config.models import Auditable, RegistroInmutable
+from django.db.models import Q
+
+
+class Provincia(Auditable):
+    id_provincia = models.AutoField(primary_key=True)
+    nombre = models.CharField(max_length=150)
+    # 'cubre': nulo porque el alta del Transportista es P-09. Un Transportista por provincia (S07).
+    id_usuario = models.ForeignKey(
+        'usuarios.Usuario', db_column='id_usuario', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='provincias_cubiertas',
+    )
+
+    class Meta:
+        db_table = 'provincia'
+
+    def __str__(self):
+        return self.nombre
+
+
+class CentroDeExtraccion(Auditable):
+    """Alta, mantenimiento y dirección: P-27."""
+    id_centro = models.AutoField(primary_key=True)
+    ubicacion = models.CharField(max_length=255)
+    # CT de mapa (P-27 sigue abierto): par opcional; nunca se deriva de `ubicacion` ni se geocodifica.
+    lat = models.FloatField(null=True, blank=True)
+    lon = models.FloatField(null=True, blank=True)
+    id_provincia = models.ForeignKey('extracciones.Provincia', db_column='id_provincia', on_delete=models.PROTECT)
+
+    class Meta:
+        db_table = 'centro_de_extraccion'
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(lat__isnull=True, lon__isnull=True)
+                    | Q(lat__isnull=False, lon__isnull=False,
+                        lat__gte=-90, lat__lte=90, lon__gte=-180, lon__lte=180)
+                ),
+                name='centro_coordenadas_opcionales_validas',
+            ),
+        ]
+
+    def __str__(self):
+        return self.ubicacion
+
+
+class Turno(Auditable):
+    """Bloques de 15 min, lunes a viernes de 9 a 18, sin feriados (O30, V07).
+    Esas reglas de calendario se validan en el servicio, no en el model."""
+    id_turno = models.AutoField(primary_key=True)
+    fecha_hora = models.DateTimeField()
+    indicaciones = models.TextField(blank=True)
+    cancelado = models.BooleanField(default=False)
+    inasistencia = models.BooleanField(default=False)
+    id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
+    id_centro_de_extraccion = models.ForeignKey(
+        CentroDeExtraccion, db_column='id_centro_de_extraccion', on_delete=models.PROTECT,
+    )
+
+    class Meta:
+        db_table = 'turno'
+        constraints = [
+            # cancelado e inasistencia son excluyentes (ajuste 11; D-16, P-10).
+            models.CheckConstraint(
+                condition=~(Q(cancelado=True) & Q(inasistencia=True)),
+                name='turno_cancelado_e_inasistencia_excluyentes',
+            ),
+            # Una persona por turno y centro (CT-04/CT-05). CT: al cancelar se libera el horario.
+            models.UniqueConstraint(
+                fields=['id_centro_de_extraccion', 'fecha_hora'],
+                condition=Q(cancelado=False),
+                name='turno_unico_por_centro_y_horario_activo',
+            ),
+        ]
+
+    def __str__(self):
+        return f"Turno {self.id_turno}"
+
+
+class Muestra(Auditable):
+
+    @property
+    def es_insuficiente(self):
+        """E18: None significa volumen todavía desconocido (P-02)."""
+        return None if self.volumen_ml is None else self.volumen_ml < 2
+
+    def es_pompe_urgente(self, *, fecha_referencia):
+        """E19: el llamador elige explícitamente cuándo evaluar; no resuelve zona 10."""
+        from estudios.reglas import es_pompe_urgente
+        return es_pompe_urgente(self.id_turno.id_estudio, fecha_referencia=fecha_referencia)
+
+    class EstadoLogistico(models.TextChoices):
+        # O33 (docs/guias/modelo_datos.md, §2). "Insuficiente" NO es un estado:
+        # se deriva de volumen_ml < 2 (E18).
+        LISTO_PARA_RETIRAR = 'Listo para retirar', 'Listo para retirar'
+        EN_TRANSPORTE = 'En transporte al laboratorio central', 'En transporte al laboratorio central'
+        RECIBIDA = 'Recibida en laboratorio central', 'Recibida en laboratorio central'
+        EN_VIAJE_FACILITY = (
+            'En viaje a la Facility de secuenciación', 'En viaje a la Facility de secuenciación',
+        )
+        PROCESANDO_FACILITY = (
+            'Siendo procesado en la Facility de secuenciación',
+            'Siendo procesado en la Facility de secuenciación',
+        )
+
+    id_muestra = models.AutoField(primary_key=True)
+    # Nulo hasta que se carga (P-02).
+    volumen_ml = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    estado_logistico = models.CharField(max_length=100, choices=EstadoLogistico.choices)
+    fecha_recogida = models.DateTimeField(null=True, blank=True)
+    fecha_llegada_central = models.DateTimeField(null=True, blank=True)
+    # 'se obtiene'. Una muestra inutilizable se resuelve con un nuevo Turno y una nueva Muestra (V19).
+    id_turno = models.ForeignKey(Turno, db_column='id_turno', on_delete=models.PROTECT)
+    # 'traslada': FK nula, obligatoria al registrar la recogida (ajuste 9; D-18, ESC-72).
+    id_transportista = models.ForeignKey(
+        'usuarios.Usuario', db_column='id_transportista', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='muestras_trasladadas',
+    )
+    # 'agrupa': una Muestra va a un solo lote (CT-04). Se asigna al registrar la llegada (D-18).
+    id_sample_set = models.ForeignKey(
+        'logistica.SampleSet', db_column='id_sample_set', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='muestras',
+    )
+
+    class Meta:
+        db_table = 'muestra'
+        constraints = [models.CheckConstraint(condition=models.Q(estado_logistico__in=[
+            'Listo para retirar', 'En transporte al laboratorio central',
+            'Recibida en laboratorio central', 'En viaje a la Facility de secuenciación',
+            'Siendo procesado en la Facility de secuenciación',
+        ]), name='muestra_estado_valido')]
+
+    def __str__(self):
+        return f"Muestra {self.id_muestra}"
+
+
+class CambioEstadoMuestra(RegistroInmutable):
+    """CT de fase 02: historial de mutaciones conocidas, sin inventar disparadores."""
+    muestra = models.ForeignKey(Muestra, on_delete=models.PROTECT, related_name='historial_estados')
+    estado = models.CharField(max_length=100, choices=Muestra.EstadoLogistico.choices)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(estado__in=Muestra.EstadoLogistico.values), name='historial_muestra_estado_valido')]

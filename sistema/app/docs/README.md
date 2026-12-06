@@ -10,3 +10,8 @@ Documentación técnica del backend, subordinada a `sistema/AGENTS.md` (padre) y
 
 Fuentes de dominio en raíz:
 `sistema/AGENTS.md`, `sistema/DECISIONES.md`, `sistema/CONTEXTO_DOMINIO.md`
+
+
+Actualización 2026-11-15: consultar la conciliación `guias/conciliacion_genlab.md` (ruta relativa al índice documental) y GenLab secciones 0–16 según servicio. Contratos técnicos subordinados al dominio; Vouchers no incluido. No copiar credenciales ni activar flujos incompatibles.
+
+Actualización 2026-11-18: **Fase 05 (Usuarios t-3-3) aprobada** — 3 features completadas: Autoregistro Médico (ESC-01), Perfil Paciente, Primer acceso ESC-05. Tests 30/30, frontend build/lint/typecheck OK. Documentación en `plans/fases/05-usuarios.md` y `plans/features/usuarios/`.

@@ -1,78 +1,202 @@
-from ninja import Schema
-from typing import Optional
+"""Contratos del módulo logística (fase 10). Tipos reales y etiquetas N-01.
+Salida por rol: el Transportista no ve ml ni datos de Pacientes (no documentado para ese actor)."""
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
+
+from django.utils import timezone
+from ninja import Field, Schema
+from pydantic import field_validator
+
+from .reglas import en_franja_de_retiro, lote_pompe_urgente, muestra_pompe_urgente, origen_del_lote
+
+# CT: etapas del filtro de Sample sets (claves de `queries.FILTROS_ETAPA`).
+EtapaLote = Literal["pendiente_autorizacion", "autorizados", "autorizado", "sellado", "retiro_programado", "en_viaje"]
 
 
-# Schemas para Orden del día del Transportista - ESC-19
-class OrdenDiaOut(Schema):
-    id: int
-    transportista_id: int
-    provincia: str
-    fecha: str
-    paradas: list[dict]
+# ---------------------------------------------------------------- Transportista
+class ParadaOut(Schema):
+    id_recorre: int
+    posicion: int
+    id_centro: int
+    centro: str
+    lat: float | None = None
+    lon: float | None = None
+    muestras_para_retirar: list[int]
+    recogidas: int
 
 
-# Schemas para recogida y llegada de Muestras - V10, V11
+class OrdenDelDiaOut(Schema):
+    id_orden: int
+    fecha: date
+    paradas: list[ParadaOut]
+    en_transporte: int
+    # null = no se aplicó optimización previa; bool = marca de la integración utilizada.
+    optimizacion_simulada: bool | None = None
+
+
+class ParadaHistorialOut(Schema):
+    posicion: int
+    centro: str
+
+    @staticmethod
+    def resolve_centro(obj):
+        return obj.id_centro_de_extraccion.ubicacion
+
+
+class RecorridoHistorialOut(Schema):
+    """CT (P-54): Orden del día anterior. Las Muestras se atribuyen por fecha de recogida, no por la Orden."""
+    id_orden: int
+    fecha: date
+    paradas: list[ParadaHistorialOut]
+    muestras_recogidas: int
+    muestras_con_llegada: int
+
+    @staticmethod
+    def resolve_paradas(obj):
+        return list(obj.recorre_set.all())
+
+
 class RecogidaIn(Schema):
-    muestra_id: int
-    parada_id: int
-    hora_recogida: str
+    id_centro: int
+    muestras: list[int] = Field(..., min_length=1, max_length=200)
 
 
-class LlegadaIn(Schema):
-    muestra_id: int
-    hora_llegada: str
-    volumen_ml: Optional[float] = None
+class MuestraTransporteOut(Schema):
+    id_muestra: int
+    estado_logistico: str
+    fecha_recogida: datetime | None = None
+    fecha_llegada_central: datetime | None = None
+
+
+class LoteResumenOut(Schema):
+    id_sample_set: int
+    cantidad: int
+    estado_cantidad: str
+
+    @staticmethod
+    def resolve_cantidad(obj):
+        return obj.muestras.count()
 
 
 class LlegadaOut(Schema):
-    muestra_id: int
-    estado: str  # Recibida en laboratorio central E09
+    recibidas: list[MuestraTransporteOut]
+    lotes: list[LoteResumenOut]
 
 
-# Schemas para Sample set - V12
+# ---------------------------------------------------------------- Administrativo
+class MuestraRecibidaOut(Schema):
+    id_muestra: int
+    estudio: str
+    paciente: str
+    centro: str
+    transportista: str | None
+    fecha_llegada_central: datetime | None
+    volumen_ml: Decimal | None
+    insuficiente: bool | None
+    pompe_urgente: bool
+    id_sample_set: int | None
+
+    @staticmethod
+    def resolve_estudio(obj):
+        return f"EST-{obj.id_turno.id_estudio_id:04d}"
+
+    @staticmethod
+    def resolve_paciente(obj):
+        return obj.id_turno.id_estudio.id_paciente.id_usuario.nombre_completo
+
+    @staticmethod
+    def resolve_centro(obj):
+        return obj.id_turno.id_centro_de_extraccion.ubicacion
+
+    @staticmethod
+    def resolve_transportista(obj):
+        return obj.id_transportista.nombre_completo if obj.id_transportista else None
+
+    @staticmethod
+    def resolve_insuficiente(obj):
+        return obj.es_insuficiente
+
+    @staticmethod
+    def resolve_id_sample_set(obj):
+        return obj.id_sample_set_id
+
+    @staticmethod
+    def resolve_pompe_urgente(obj):
+        # Derivado por objeto, solo sobre la página; patologías precargadas en queries (E19 / D-08).
+        return muestra_pompe_urgente(obj, timezone.localdate())
+
+
+class OrigenOut(Schema):
+    transportista: str
+    cantidad: int
+
+
 class SampleSetOut(Schema):
-    id: int
-    codigo: str
-    estado: str  # E10, E11, E12
-    muestras: list[int]
-    origen_transportistas: list[int]
-    es_pompe_urgente: bool
+    """Dimensiones independientes (ajuste 24): cantidad, sellado y localización."""
+
+    id_sample_set: int
+    cantidad: int
+    estado_cantidad: str
+    pompe_urgente: bool
+    origen: list[OrigenOut]
+    fecha_autorizacion_ministerio: datetime | None
+    tiene_csv: bool
+    sellado: bool
+    fecha_hora_retiro_fedex: datetime | None
+    url_retiro_fedex: str | None
+    retiro_fedex_simulado: bool
+    # V13 / E19: el lote quedó en condiciones de envío (completo o Pompe urgente) y está congelado.
+    listo_envio: bool
+    fecha_listo_envio: datetime | None
+    localizacion: str
+    fecha_creacion: datetime
+
+    @staticmethod
+    def resolve_listo_envio(obj):
+        return obj.fecha_listo_envio is not None
+
+    @staticmethod
+    def resolve_estado_cantidad(obj):
+        return obj.estado_cantidad
+
+    @staticmethod
+    def resolve_tiene_csv(obj):
+        return bool(obj.archivo_csv)
+
+    # Origen (D-18) y Pompe urgente (E19 / D-08) se derivan por lote, solo sobre la página o el lote devuelto,
+    # con las Muestras precargadas por `queries.sample_sets` / `queries.sample_set`.
+    @staticmethod
+    def resolve_origen(obj):
+        return origen_del_lote(obj)
+
+    @staticmethod
+    def resolve_pompe_urgente(obj):
+        return lote_pompe_urgente(obj, timezone.localdate())
 
 
-# Schemas para Ministerio - V13
-class CsvLoteOut(Schema):
-    sample_set_id: int
-    csv_url: str
+class ResumenSampleSetsOut(Schema):
+    """CT: cantidad de lotes por etapa (mismas claves que el filtro `etapa`)."""
+
+    pendiente_autorizacion: int
+    autorizados: int
+    autorizado: int
+    sellado: int
+    retiro_programado: int
+    en_viaje: int
 
 
-class AutorizacionMinisterioOut(Schema):
-    sample_set_id: int
-    pdf_url: str
-    estado: str
-
-
-# Schemas para FedEx - V14
 class ProgramarRetiroIn(Schema):
-    sample_set_id: int
-    fecha_retiro: str
-    hora_retiro: str
-    lugar: str
+    """V14: día y hora entre las 9 y las 18 (hora local) y lugar (D-24). La franja se valida acá → 422."""
 
+    fecha_hora: datetime
+    lugar: str = Field(..., min_length=1, max_length=500)
 
-class ProgramarRetiroOut(Schema):
-    sample_set_id: int
-    url_estado_fedex: str
-    fecha_programada: str
-    hora_programada: str
-
-
-class EstadoFedexOut(Schema):
-    sample_set_id: int
-    estado: str  # En viaje a la Facility E13
-
-
-# Schemas para bandeja Administrativa
-class BandejaActividadOut(Schema):
-    actividad: str
-    cantidad_pendiente: int
-    sample_sets: list[SampleSetOut]
+    @field_validator("fecha_hora")
+    @classmethod
+    def _franja(cls, valor: datetime) -> datetime:
+        if valor.tzinfo is None:
+            raise ValueError("La fecha y hora debe indicar zona horaria.")
+        if not en_franja_de_retiro(valor):
+            raise ValueError("El retiro se programa entre las 9 y las 18.")
+        return valor

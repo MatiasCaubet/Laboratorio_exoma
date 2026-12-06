@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 import os
+import sys
 from pathlib import Path
 from dotenv import load_dotenv
 import dj_database_url
@@ -17,21 +18,40 @@ import dj_database_url
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# .env.local (no versionado; p. ej. credenciales de Mercado Pago) se carga primero y tiene prioridad sobre .env.
+load_dotenv(BASE_DIR / ".env.local")
 load_dotenv(BASE_DIR / ".env")
+
+# Detect test mode
+TESTING = "test" in sys.argv
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-insegura-cambiar")
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or "dev-insegura-cambiar"
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DJANGO_DEBUG", "True") == "True"
+SESSION_COOKIE_SECURE = os.getenv("DJANGO_SESSION_COOKIE_SECURE", "False") == "True"
+CSRF_COOKIE_SECURE = os.getenv("DJANGO_CSRF_COOKIE_SECURE", "False") == "True"
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SAMESITE = "Lax"
 
 ALLOWED_HOSTS = [
-                host.strip()
-                for host in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",")
-                if host.strip()
+    host.strip()
+    for host in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",")
+    if host.strip()
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "DJANGO_CSRF_TRUSTED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
 ]
 
 
@@ -49,6 +69,10 @@ INSTALLED_APPS = [
     "pacientes",
     "estudios",
     "logistica",
+    "gestion_economica",
+    "extracciones",
+    "resultados",
+    "notificaciones",
 ]
 
 MIDDLEWARE = [
@@ -59,6 +83,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "config.middleware.DebeCambiarContrasenaMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -86,12 +111,21 @@ AUTH_USER_MODEL = 'usuarios.Usuario'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    "default": dj_database_url.config(
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        env="DATABASE_URL",
-    )
-}
+if TESTING:
+    # For tests, force SQLite in-memory to avoid depending on .env DATABASE_URL
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": ":memory:",
+        }
+    }
+else:
+    database_url = os.getenv("DATABASE_URL", "").strip().strip("'\"")
+    DATABASES = {
+        "default": dj_database_url.parse(
+            database_url or f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
+        )
+    }
 
 
 # Password validation
@@ -116,9 +150,9 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = "en-us"
+LANGUAGE_CODE = "es-ar"
 
-TIME_ZONE = "UTC"
+TIME_ZONE = "America/Argentina/Buenos_Aires"
 
 USE_I18N = True
 
@@ -130,6 +164,15 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 
+# Fase 11 (CT): archivos de salud (datos crudos, informes). No se sirven públicamente:
+# se descargan por endpoints con control de acceso. No agregar rutas MEDIA_URL a urls.py.
+MEDIA_ROOT = Path(os.getenv("DJANGO_MEDIA_ROOT", str(BASE_DIR / "media")))
+MEDIA_URL = "media/"
+
+# Fase 09 (CT): feriados configurados por entorno (fechas ISO separadas por coma). No es una fuente
+# oficial: la fuente de feriados sigue pendiente. Por defecto, ninguno.
+FERIADOS = [d.strip() for d in os.getenv("DJANGO_FERIADOS", "").split(",") if d.strip()]
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
@@ -139,3 +182,65 @@ MAILERS = {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
     },
 }
+
+# Mercado Pago
+MERCADOPAGO_ACCESS_TOKEN = os.getenv('MERCADOPAGO_ACCESS_TOKEN', '')
+MERCADOPAGO_SANDBOX = os.getenv('MERCADOPAGO_SANDBOX', 'true').lower() == 'true'
+MERCADOPAGO_USD_ARS_RATE = os.getenv('MERCADOPAGO_USD_ARS_RATE', '1000')
+MERCADOPAGO_WEBHOOK_SECRET = os.getenv('MERCADOPAGO_WEBHOOK_SECRET', '')
+MERCADOPAGO_CUOTAS_MAX = int(os.getenv('MERCADOPAGO_CUOTAS_MAX', '12'))
+
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')
+MERCADOPAGO_WEBHOOK_URL = os.getenv('MERCADOPAGO_WEBHOOK_URL', '')
+
+# ARCA
+ARCA_ENV = os.getenv('ARCA_ENV', 'homologacion')
+ARCA_CUIT = os.getenv('ARCA_CUIT', '')
+ARCA_CERT_PATH = os.getenv('ARCA_CERT_PATH', '')
+ARCA_KEY_PATH = os.getenv('ARCA_KEY_PATH', '')
+
+# -----------------------------------------------------------------------------
+# Segundo Factor (2FA) — t-3-12-5
+# -----------------------------------------------------------------------------
+def _env_bool(name: str, default: bool = False) -> bool:
+    """Lee bool desde entorno: '1', 'true', 'yes' (case-insensitive) -> True."""
+    val = os.environ.get(name)
+    if val is None:
+        return default
+    return val.strip().lower() in ('1', 'true', 'yes')
+
+
+def _env_int(name: str, default: int) -> int:
+    """Lee int desde entorno; falla con mensaje claro si inválido."""
+    val = os.environ.get(name)
+    if val is None:
+        return default
+    try:
+        return int(val.strip())
+    except ValueError:
+        raise ValueError(f"Variable de entorno {name}='{val}' no es un entero válido")
+
+
+# Feature flag global (default False). En test_settings se sobreescribe.
+SEGUNDO_FACTOR_HABILITADO = _env_bool("SEGUNDO_FACTOR_HABILITADO", False)
+
+# Vigencia del dispositivo de confianza (días, deslizante)
+SEGUNDO_FACTOR_VIGENCIA_DIAS = _env_int("SEGUNDO_FACTOR_VIGENCIA_DIAS", 30)
+
+# Expiración del código 2FA (minutos)
+SEGUNDO_FACTOR_CODIGO_EXPIRACION_MIN = _env_int("SEGUNDO_FACTOR_CODIGO_EXPIRACION_MIN", 15)
+
+# Tope de códigos generados por usuario por hora
+SEGUNDO_FACTOR_TOPE_HORA = _env_int("SEGUNDO_FACTOR_TOPE_HORA", 10)
+
+# Bloqueo temporal tras agotar intentos o tope hora (minutos)
+SEGUNDO_FACTOR_BLOQUEO_MIN = _env_int("SEGUNDO_FACTOR_BLOQUEO_MIN", 15)
+
+# Constantes en código (no configurables por entorno):
+# - Código: 6 dígitos numéricos
+# - Intentos máximos por código: 5
+# - Reenvíos máximos por intento original: 3
+# - Intervalo mínimo entre reenvíos: 5 min (configurable por getattr en servicios)
+# - Clave HMAC: derivada de DJANGO_SECRET_KEY (sin variable separada)
+# - Comportamiento ante caída servicio: falla cerrado (503); apagar 2FA con
+#   SEGUNDO_FACTOR_HABILITADO=False es decisión operativa.

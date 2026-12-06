@@ -1,5 +1,6 @@
 # Variables de entorno y secretos
-.env
+# .env se versiona por decisión del usuario (2026-11-25), solo mientras se desarrolla.
+# Las credenciales que no deben subirse van en .env.local.
 .env.*
 !.env.example   
 .env.supabase                          
@@ -40,8 +41,5 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# Datos SNOMED CT RF2 Snapshot
-snomed/
-snomed_data/
-**/sct2_*.txt
-**/der2_*.txt
+# Credenciales de los módulos de otros grupos (contienen tokens)
+explicaciones-APIs/*Datos_de_conexion*

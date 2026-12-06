@@ -1,0 +1,12 @@
+{
+  "patologias": [
+    {
+      "nombre": "Fabry",
+      "sintomas": [
+        {"sctid": "COMPLETAR-SCTID-DEL-CARDINAL", "termino_preferido": "COMPLETAR-TERMINO", "tipo": "Cardinal"},
+        {"sctid": "COMPLETAR-SCTID-SECUNDARIO-1", "termino_preferido": "COMPLETAR-TERMINO", "tipo": "Secundario"},
+        {"sctid": "COMPLETAR-SCTID-SECUNDARIO-2", "termino_preferido": "COMPLETAR-TERMINO", "tipo": "Secundario"}
+      ]
+    }
+  ]
+}

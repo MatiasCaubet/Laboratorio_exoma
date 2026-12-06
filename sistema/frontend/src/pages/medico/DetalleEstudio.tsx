@@ -1,0 +1,127 @@
+// Detalle de un Estudio del Médico tratante: nombre del Paciente en lugar de su número interno, fechas en es-AR,
+// migas y vuelta al listado arriba (Nielsen N2, N3, N6; Mandel 2).
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { Users } from 'lucide-react';
+import { Alert, Card, Chip, PageHeader, SectionHeader, Skeleton, StatePill, Tag } from '@/components/ui';
+import { useEstudios } from '@/hooks/useEstudios';
+import { useAuth } from '@/hooks/useAuth';
+import { pacientesService } from '@/services/pacientes';
+import { codigoEstudio, fechaHora } from '@/lib/formato';
+import { nombrePaciente } from '@/lib/personas';
+import type { EstudioOut, PacienteResumen } from '@/types';
+
+function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <dt className="text-xs text-muted-foreground">{etiqueta}</dt>
+      <dd className="m-0 text-sm">{children}</dd>
+    </div>
+  );
+}
+
+const MIGAS_BASE = [{ label: 'Estudios de mis pacientes', to: '/medico/estudios' }];
+
+export function DetalleEstudio() {
+  const { id } = useParams<{ id: string }>();
+  const idEstudio = id ? parseInt(id, 10) : 0;
+  const { user } = useAuth();
+  const { obtenerEstudio, loading, error } = useEstudios();
+  const [estudio, setEstudio] = useState<EstudioOut | null>(null);
+  const [paciente, setPaciente] = useState<PacienteResumen | null>(null);
+  const [consultado, setConsultado] = useState(false);
+
+  useEffect(() => {
+    if (!idEstudio) return;
+    obtenerEstudio(idEstudio)
+      .then((data) => {
+        if (data) {
+          setEstudio(data);
+          pacientesService.obtener(data.id_paciente).then(setPaciente).catch(() => setPaciente(null));
+        }
+      })
+      .finally(() => setConsultado(true));
+  }, [obtenerEstudio, idEstudio]);
+
+  const codigo = codigoEstudio(idEstudio);
+  const volver = { to: '/medico/estudios', label: 'Volver a Estudios de mis pacientes' };
+
+  if (loading || (!consultado && !estudio)) {
+    return (
+      <>
+        <PageHeader title={`Estudio ${codigo}`} breadcrumbs={[...MIGAS_BASE, { label: codigo }]} />
+        <Card><Skeleton etiqueta="Cargando el estudio" lineas={6} /></Card>
+      </>
+    );
+  }
+
+  if (!estudio) {
+    return (
+      <>
+        <PageHeader title={`Estudio ${codigo}`} breadcrumbs={[...MIGAS_BASE, { label: codigo }]} volver={volver} />
+        <Alert variant="danger">
+          {error ?? 'No encontramos este estudio entre los tuyos.'} Revisá el número o volvé al listado.
+        </Alert>
+      </>
+    );
+  }
+
+  const medico = estudio.id_usuario === user?.id_usuario ? user.nombre_completo : 'Otro médico tratante';
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        title={`Estudio ${codigo}`}
+        description={`Paciente: ${nombrePaciente(paciente)}`}
+        breadcrumbs={[...MIGAS_BASE, { label: codigo }]}
+        volver={volver}
+        tag={<StatePill variant={estudio.estado === 'Informado' ? 'success' : 'default'}>{estudio.estado}</StatePill>}
+      />
+
+      <Card>
+        <SectionHeader title="Información general" />
+        <dl className="m-0 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Dato etiqueta="Paciente">
+            <span className="block">{nombrePaciente(paciente)}</span>
+            {paciente?.dni && <span className="block text-xs text-muted-foreground">DNI {paciente.dni}</span>}
+            <Link to={`/medico/pacientes/${estudio.id_paciente}/familia`} className="mt-1 inline-flex items-center gap-1 text-sm">
+              <Users className="size-3.5" aria-hidden="true" /> Información familiar y familiograma
+            </Link>
+          </Dato>
+          <Dato etiqueta="Médico solicitante">{medico}</Dato>
+          <Dato etiqueta="Modalidad económica">{estudio.modalidad_economica || 'Sin elegir todavía'}</Dato>
+          <Dato etiqueta="Creado">{fechaHora(estudio.fecha_creacion)}</Dato>
+          <Dato etiqueta="Última actualización">{fechaHora(estudio.fecha_actualizacion)}</Dato>
+        </dl>
+      </Card>
+
+      <Card>
+        <SectionHeader title="Patologías incluidas" />
+        {estudio.patologias.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {estudio.patologias.map((p) => <Chip key={p}>{p}</Chip>)}
+          </div>
+        ) : (
+          <p className="m-0 text-sm text-muted-foreground">Sin patologías asociadas.</p>
+        )}
+      </Card>
+
+      <Card>
+        <SectionHeader title="Genes y hallazgos secundarios" />
+        <dl className="m-0 grid gap-4 sm:grid-cols-3">
+          <Dato etiqueta="Genes analizados">{estudio.cantidad_genes}</Dato>
+          <Dato etiqueta="Genes adicionales">
+            {estudio.genes_adicionales.length > 0
+              ? `${estudio.genes_adicionales.length} agregados por ${estudio.id_usuario === user?.id_usuario ? 'vos' : 'el médico solicitante'}`
+              : 'Ninguno'}
+          </Dato>
+          <Dato etiqueta="Hallazgos secundarios">
+            {estudio.solicita_hallazgos_secundarios
+              ? <Tag variant="api">Solicitados (conjunto completo)</Tag>
+              : <Tag variant="muted">No solicitados</Tag>}
+          </Dato>
+        </dl>
+      </Card>
+    </div>
+  );
+}

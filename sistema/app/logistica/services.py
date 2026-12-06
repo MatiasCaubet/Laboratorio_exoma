@@ -1,73 +1,485 @@
+"""Servicios del módulo logística (fase 10, WBS t-3-8). Plan: plans/fases/10-logistica.md.
+
+Reciben el actor, nunca el request. Decisiones y pendientes:
+- D-18: la llegada registrada dispara el armado; no hay botón ni endpoint de armado.
+- D-08 / E19: un lote con Pompe urgente sale tal como esté.
+- D-17: CSV y Autorización del Ministerio automáticos (Ministerio simulado; P-23, zona 17).
+- D-27: el Administrativo registra el sellado tras la Autorización.
+- D-24: FedEx devuelve id y URL de estado; el paso a «En viaje…» sale del estado informado.
+- P-24: CT provisorio, se llena primero el lote incompleto más antiguo. P-26: Orden del día por comando.
+- P-37: CT provisorio, la Muestra insuficiente no entra en un lote. P-03: no hay E13→E14.
 """
-Servicios de negocio del módulo logistica.
-Reglas de dominio trazadas a D-08, D-18, D-24, N-01, V10-V14, ESC-19..ESC-23, ESC-44, ESC-45, ESC-71, ESC-72.
-Pendientes visibles:
-- P-03 señal/evento recepción/inicio Facility
-- P-11 optimización rutas deseable
-- P-18 actor cierre físico y señal sellado lote
-- P-23 catálogo actividades, bandeja compartida/asignada, intervención ministerial
-- P-24 orden selección muestras entre lotes incompletos
-- P-26 quién arma Orden del día y cuándo queda fija
-- P-27 quién da de alta/mantiene Centros de extracción y Provincias y dirección
-"""
+from __future__ import annotations
 
-from typing import List
+import csv
+import io
+import logging
+from datetime import date, datetime
+from urllib.parse import urlparse
 
-# Orden del día
-def obtener_orden_dia(transportista_id: int, fecha: str):
-    """
-    ESC-19. Transportista consulta Orden del día.
-    O34 Orden del día, S07 Transportista.
-    P-26 quién arma la Orden y cuándo queda fija.
-    """
-    raise NotImplementedError("Pendiente models y definición P-26")
+from django.core.files.base import ContentFile
+from django.db import transaction
+from django.utils import timezone
 
+from config.errores import (
+    DatosInvalidos, ErrorDeDominio, ErrorDeIntegracion, IntegracionRechazada, RecursoNoEncontrado,
+    TransicionInvalida,
+)
+from estudios import services as estudios_services
+from estudios.estados import EstadoEstudio
+from extracciones.integridad import _transicionar_muestra
+from extracciones.models import Muestra
+from integraciones import obtener_cliente
+from integraciones.fedex.protocolo import ESTADO_RETIRADO
+from integraciones.recorridos.protocolo import Coordenada, validar_coordenadas, verificar_extremos
+from usuarios.roles import ADMINISTRATIVO, TRANSPORTISTA
+from usuarios.services import requiere_rol
 
-def registrar_recogida(muestra_id: int, parada_id: int, hora_recogida: str):
-    """
-    V10 Recoger Muestra. Estado pasa a En transporte al laboratorio central E08.
-    """
-    raise NotImplementedError("Pendiente models")
+from . import queries
+from .integridad import LoteSinCapacidad, MuestraYaAsignada, _asignar_muestra_a_lote, _registrar_estado_lote
+from .models import CAPACIDAD_LOTE, SampleSet
+from .reglas import en_franja_de_retiro, lote_pompe_urgente
 
-
-def registrar_llegada(muestra_id: int, hora_llegada: str, volumen_ml: float | None = None):
-    """
-    V11 Registrar llegada de Muestras. Estado Recibida en laboratorio central E09.
-    Dispara armado/completado automático de Sample sets D-18.
-    """
-    raise NotImplementedError("Pendiente models y lógica de armado automático V12")
+logger = logging.getLogger("logistica")
+EN_VIAJE = Muestra.EstadoLogistico.EN_VIAJE_FACILITY
 
 
-def armar_sample_set(muestras_ids: List[int]):
+# ---------------------------------------------------------------- Transportista (S07)
+def optimizar_paradas_para_orden(*, centros, origen: Coordenada, destino: Coordenada):
+    """CT de P-11/P-26: optimiza solo antes de crear una Orden; nunca reordena una ya persistida.
+
+    La identidad se reconstruye con una cola de ocurrencias por coordenada. El proveedor no recibe ni devuelve IDs.
     """
-    V12 Armar Sample set. Capacidad normal 10, conserva origen, mezcla Transportistas.
-    CT-04 una Muestra no va a dos lotes, CT-05 capacidad concurrente.
-    Pompe urgente <4 meses sale con muestras disponibles D-08.
-    Pendiente P-24 orden de selección entre lotes incompletos.
-    Pendiente P-18 actor cierre físico y señal de sellado.
-    """
-    raise NotImplementedError("Pendiente models y P-24 / P-18")
+    centros = list(centros)
+    coordenadas_centros = []
+    for centro in centros:
+        if centro.lat is None or centro.lon is None:
+            raise ErrorDeDominio("Todas las paradas intermedias necesitan coordenadas para optimizar.")
+        coordenadas_centros.append(Coordenada(centro.lat, centro.lon))
+    enviadas = [origen, *coordenadas_centros, destino]
+    validar_coordenadas(enviadas)
+    resultado = obtener_cliente("recorridos").optimizar(enviadas)
+    recibidas = resultado.coordenadas
+    verificar_extremos(enviadas, recibidas)
+    ocurrencias: dict[tuple[float, float], list[int]] = {}
+    for indice, coordenada in enumerate(coordenadas_centros):
+        ocurrencias.setdefault((coordenada.lat, coordenada.lon), []).append(indice)
+    ids_ordenados = [centros[ocurrencias[(c.lat, c.lon)].pop(0)].pk for c in recibidas[1:-1]]
+    return ids_ordenados, resultado.simulado
 
 
-def generar_csv_ministerio(sample_set_id: int):
-    """
-    V13 Obtener Autorización del Ministerio. Genera CSV del lote O45.
-    P-23 intervención administrativa.
-    """
-    raise NotImplementedError("Pendiente models")
+def orden_del_dia(*, actor, fecha: date):
+    """O34 I3 / ESC-19: la Orden del día propia en su orden fijo. Quién la arma: P-26."""
+    requiere_rol(actor, TRANSPORTISTA)
+    orden = queries.orden_del_dia(actor, fecha)
+    if orden is None:
+        raise RecursoNoEncontrado("No hay Orden del día para esa fecha.")
+    paradas = []
+    for recorre in orden.recorre_set.all():
+        centro = recorre.id_centro_de_extraccion
+        paradas.append({
+            "id_recorre": recorre.pk,
+            "posicion": recorre.posicion, "id_centro": centro.id_centro, "centro": centro.ubicacion,
+            "lat": centro.lat, "lon": centro.lon,
+            "muestras_para_retirar": list(queries.muestras_para_retirar(centro.id_centro)
+                                          .values_list("id_muestra", flat=True)),
+            "recogidas": Muestra.objects.filter(
+                id_transportista=actor, id_turno__id_centro_de_extraccion=centro,
+                fecha_recogida__date=fecha).count(),
+        })
+    return {"id_orden": orden.id_orden, "fecha": orden.fecha, "paradas": paradas,
+            "en_transporte": queries.muestras_en_transporte_de(actor).count(),
+            "optimizacion_simulada": orden.optimizacion_simulada}
 
 
-def programar_retiro_fedex(sample_set_id: int, fecha: str, hora: str, lugar: str):
-    """
-    V14 Programar retiro de FedEx. Administrativo registra fecha/hora 9-18.
-    D-24 contrato: sistema guarda URL devuelta por FedEx para consultar estado.
-    """
-    raise NotImplementedError("Pendiente models y contrato D-24")
+def historial_recorridos(*, actor):
+    """CT (P-54, consulta no respaldada por LEL/escenarios; decisión del equipo 2026-12-04): Órdenes del día
+    anteriores a hoy del Transportista, de solo lectura. No define un estado de «recorrido completado»."""
+    requiere_rol(actor, TRANSPORTISTA)
+    return queries.historial_ordenes(actor, timezone.localdate())
 
 
-def actualizar_estado_fedex(sample_set_id: int, url_estado: str):
-    """
-    Impacto de FedEx desde URL de estado. Actualiza estado a En viaje a la Facility E13.
-    P-03 señal de recepción/inicio en Facility.
-    """
-    raise NotImplementedError("Pendiente models y P-03")
+@transaction.atomic
+def registrar_recogida(*, actor, id_centro: int, ids_muestras: list[int]):
+    """V10 / ESC-19: Listo para retirar → En transporte al laboratorio central, con origen (D-18)."""
+    requiere_rol(actor, TRANSPORTISTA)
+    orden = queries.orden_del_dia(actor, timezone.localdate())
+    if orden is None or not orden.recorre_set.filter(id_centro_de_extraccion_id=id_centro).exists():
+        raise RecursoNoEncontrado("El Centro no está en la Orden del día de hoy.")
+    ids = sorted(set(ids_muestras))
+    if not ids:
+        raise DatosInvalidos("Indicá al menos una Muestra.")
+    del_centro = set(Muestra.objects.filter(pk__in=ids, id_turno__id_centro_de_extraccion_id=id_centro)
+                     .values_list("pk", flat=True))
+    if del_centro != set(ids):
+        raise ErrorDeDominio("Alguna Muestra no pertenece a este Centro de extracción.")
+    return [_transicionar_muestra(id_muestra=pk, estado_esperado=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR,
+                                  destino=Muestra.EstadoLogistico.EN_TRANSPORTE, id_transportista=actor.pk)
+            for pk in ids]
+
+
+@transaction.atomic
+def registrar_llegada(*, actor):
+    """V11 / ESC-20 ep. 1–2: todas las Muestras transportadas pasan a Recibida y se arman los lotes (D-18)."""
+    requiere_rol(actor, TRANSPORTISTA)
+    ids = list(queries.muestras_en_transporte_de(actor).values_list("pk", flat=True))
+    if not ids:
+        raise TransicionInvalida("No hay Muestras en transporte para registrar la llegada.")
+    recibidas = [_transicionar_muestra(id_muestra=pk, estado_esperado=Muestra.EstadoLogistico.EN_TRANSPORTE,
+                                       destino=Muestra.EstadoLogistico.RECIBIDA) for pk in ids]
+    lotes = _armar_sample_sets()
+    listos = [lote.pk for lote in lotes if lote.fecha_listo_envio is not None]
+    transaction.on_commit(lambda: _solicitar_autorizaciones(listos))
+    return {"recibidas": recibidas, "lotes": lotes}
+
+
+# ---------------------------------------------------------------- armado (V12, sin endpoint)
+def _armar_sample_sets():
+    """D-18 / O35 / V12: cada Muestra recibida sin lote completa el lote abierto más antiguo (CT de P-24) o abre
+    uno. Muestra insuficiente (< 2 ml) queda fuera (P-37); sin volumen cargado (P-02) se considera apta (CT).
+    Si el lote elegido se llenó o congeló en paralelo, se prueba el siguiente (CT-05); si la Muestra ya quedó
+    asignada en paralelo, se saltea (CT-04). Devuelve los lotes afectados."""
+    afectados: dict[int, SampleSet] = {}
+    for muestra in queries.muestras_sin_lote():
+        if muestra.es_insuficiente:
+            continue
+        lote, ya_asignada = None, False
+        for candidato in queries.lotes_abiertos():
+            try:
+                _asignar_muestra_a_lote(id_muestra=muestra.pk, id_lote=candidato.pk)
+            except LoteSinCapacidad:
+                continue
+            except MuestraYaAsignada:
+                ya_asignada = True
+                break
+            lote = candidato
+            break
+        if lote is None and not ya_asignada:
+            lote = _abrir_lote_para(muestra.pk)
+        if lote is not None:
+            afectados[lote.pk] = lote
+    # D-08 / ESC-45: la marca de «listo para envío» se evalúa después de asignar todas las Muestras de la
+    # llegada, así un lote con Pompe urgente sale con todas las Muestras disponibles.
+    return [_marcar_si_listo(pk) for pk in afectados]
+
+
+@transaction.atomic
+def _abrir_lote_para(id_muestra):
+    """Abre un lote nuevo solo si la Muestra, releída bajo bloqueo, sigue sin lote (CT-04). Si no, devuelve None
+    sin crear un Sample set vacío."""
+    muestra = Muestra.objects.select_for_update().get(pk=id_muestra)
+    if muestra.id_sample_set_id is not None:
+        return None
+    lote = SampleSet.objects.create()
+    _asignar_muestra_a_lote(id_muestra=id_muestra, id_lote=lote.pk)
+    return lote
+
+
+def _contiene_pompe_urgente(lote, hoy: date) -> bool:
+    """E19 / D-08. CT: la edad se evalúa a la fecha del armado (momento pendiente, zona 10)."""
+    return lote_pompe_urgente(queries.sample_set(lote.pk), hoy)
+
+
+@transaction.atomic
+def _marcar_si_listo(id_lote):
+    """V13 / D-08: completo (10) o con Pompe urgente → queda en condiciones de envío y congelado (CT).
+    El reintento posterior no reevalúa la edad: usa esta marca."""
+    lote = SampleSet.objects.select_for_update().get(pk=id_lote)
+    if lote.fecha_listo_envio is None and (lote.muestras.count() == CAPACIDAD_LOTE
+                                           or _contiene_pompe_urgente(lote, timezone.localdate())):
+        lote.fecha_listo_envio = timezone.now()
+        lote.save(update_fields=["fecha_listo_envio", "fecha_actualizacion"])
+    return lote
+
+
+# ---------------------------------------------------------------- Ministerio (V13, D-17)
+def _solicitar_autorizaciones(ids_lotes):
+    """Después del commit de la llegada. Falla del Ministerio: solo log (zona 17); se reintenta por comando
+    (`reintentar_autorizaciones_ministerio`). Un error inesperado tampoco se propaga: la llegada ya está
+    confirmada y el lote queda pendiente de autorización para el reintento."""
+    for id_lote in ids_lotes:
+        try:
+            solicitar_autorizacion_ministerio(id_lote=id_lote)
+        except (ErrorDeIntegracion, ErrorDeDominio, TransicionInvalida) as exc:
+            logger.warning("No se obtuvo la Autorización del Ministerio para el lote %s: %s", id_lote, exc)
+        except Exception:
+            logger.exception("Error inesperado al solicitar la Autorización del Ministerio para el lote %s.", id_lote)
+
+
+def _csv_del_lote(lote) -> str:
+    """CT: columnas mínimas para identificar a los Pacientes del lote (V13 paso 1)."""
+    salida = io.StringIO()
+    escritor = csv.writer(salida)
+    escritor.writerow(["muestra", "estudio", "apellido", "nombre", "dni", "fecha_nacimiento"])
+    for muestra in queries.muestras_de_lote(lote):
+        estudio = muestra.id_turno.id_estudio
+        persona = estudio.id_paciente.id_usuario.id_persona
+        escritor.writerow([muestra.pk, f"EST-{estudio.pk:04d}", persona.apellido, persona.nombre,
+                           persona.dni or "", estudio.id_paciente.fecha_nacimiento.isoformat()])
+    return salida.getvalue()
+
+
+def _nombre_pdf_ministerio(lote) -> str:
+    return lote.pdf_autorizacion_ministerio.field.generate_filename(
+        lote, f"autorizacion-sample-set-{lote.pk}.pdf")
+
+
+def _conciliar_autorizacion_almacenada(lote):
+    """CT: una solicitud previa no se reemite; recupera una respuesta que ya quedó en storage."""
+    nombre_pdf = lote.pdf_autorizacion_ministerio.name or _nombre_pdf_ministerio(lote)
+    if not lote.pdf_autorizacion_ministerio.storage.exists(nombre_pdf):
+        logger.warning("La autorización %s sigue pendiente de conciliación local; no se reenvía al Ministerio.",
+                       f"SS-{lote.pk:04d}")
+        return lote
+    try:
+        with transaction.atomic():
+            lote = _lote(lote.pk, bloquear=True)
+            if lote.fecha_autorizacion_ministerio is not None:
+                return lote
+            lote.pdf_autorizacion_ministerio.name = nombre_pdf
+            lote.fecha_autorizacion_ministerio = timezone.now()
+            lote.save(update_fields=["pdf_autorizacion_ministerio", "fecha_autorizacion_ministerio",
+                                     "fecha_actualizacion"])
+    except Exception:
+        logger.error("La autorización %s quedó emitida pero no pudo conciliarse localmente.", f"SS-{lote.pk:04d}")
+        raise
+    return lote
+
+
+def _es_falla_garantizada_sin_emision(exc) -> bool:
+    """Solo un rechazo explícito del proveedor o un error local antes de enviar garantiza
+    que el Ministerio no procesó la solicitud. Timeout, red, 5xx o excepciones inesperadas
+    dejan el resultado incierto y conservan la marca para conciliación."""
+    return isinstance(exc, (IntegracionRechazada, ErrorDeDominio))
+
+
+def _descartar_solicitud_ministerio(id_lote: int) -> None:
+    """Libera la marca solo cuando el flujo garantiza que no se invocó al tercero o que no hubo emisión."""
+    try:
+        with transaction.atomic():
+            lote = _lote(id_lote, bloquear=True)
+            if lote.fecha_autorizacion_ministerio is not None:
+                return
+            archivo = lote.archivo_csv
+            lote.archivo_csv = None
+            lote.save(update_fields=["archivo_csv", "fecha_actualizacion"])
+        if archivo:
+            archivo.delete(save=False)
+    except Exception:
+        # Si la marca no puede liberarse, una llamada posterior solo intentará conciliar y no reemitirá.
+        logger.exception("No se pudo liberar la solicitud del Ministerio para el lote %s.", id_lote)
+
+
+def solicitar_autorizacion_ministerio(*, id_lote: int, cliente=None):
+    """V13: registra la solicitud, emite fuera de `atomic` y concilia sin reenvíos ciegos."""
+    lote = _lote(id_lote)
+    if lote.fecha_autorizacion_ministerio is not None:
+        return lote
+    if lote.fecha_listo_envio is None:
+        raise TransicionInvalida("El lote todavía no está en condiciones de envío.")
+    if lote.archivo_csv:
+        return _conciliar_autorizacion_almacenada(lote)
+    contenido = _csv_del_lote(lote)
+    with transaction.atomic():
+        lote = _lote(id_lote, bloquear=True)
+        if lote.fecha_autorizacion_ministerio is not None:
+            return lote
+        if lote.archivo_csv:
+            return _conciliar_autorizacion_almacenada(lote)
+        # CT: el CSV persistido marca una solicitud iniciada. Su presencia impide reemitir ante un resultado local
+        # todavía no conciliado; no es un estado nuevo del dominio.
+        lote.archivo_csv.save(f"sample-set-{lote.pk}.csv", ContentFile(contenido.encode("utf-8")), save=False)
+        lote.save(update_fields=["archivo_csv", "fecha_actualizacion"])
+    try:
+        autorizacion = (cliente or obtener_cliente("ministerio")).solicitar_autorizacion(
+            referencia_sample_set=f"SS-{lote.pk:04d}", csv=contenido)
+    except Exception as exc:
+        if _es_falla_garantizada_sin_emision(exc):
+            _descartar_solicitud_ministerio(id_lote)
+        else:
+            # Resultado incierto (timeout, red, 5xx u otra excepción): el Ministerio pudo haber
+            # procesado la solicitud. Se conserva la marca y no se reenvía automáticamente.
+            logger.warning("La emisión al Ministerio resultó incierta para el lote %s; "
+                           "se conserva la solicitud pendiente de conciliación sin reenviar.",
+                           f"SS-{id_lote:04d}")
+        raise
+    try:
+        # Storage queda fuera de la transacción de base; si falla el guardado posterior, ambos archivos y la marca
+        # se conservan para conciliar por la referencia estable SS-<id>, sin otra emisión automática.
+        lote.pdf_autorizacion_ministerio.save(
+            f"autorizacion-sample-set-{lote.pk}.pdf", ContentFile(autorizacion.pdf), save=False)
+        nombre_pdf = lote.pdf_autorizacion_ministerio.name
+        with transaction.atomic():
+            lote = _lote(id_lote, bloquear=True)
+            if lote.fecha_autorizacion_ministerio is not None:
+                return lote
+            lote.pdf_autorizacion_ministerio.name = nombre_pdf
+            lote.fecha_autorizacion_ministerio = timezone.now()
+            lote.save(update_fields=["pdf_autorizacion_ministerio", "fecha_autorizacion_ministerio",
+                                     "fecha_actualizacion"])
+    except Exception:
+        logger.error("La autorización %s quedó emitida pero no pudo registrarse localmente; no se reenviará.",
+                     f"SS-{id_lote:04d}")
+        raise
+    return lote
+
+
+# ---------------------------------------------------------------- Administrativo (S05)
+def _lote(id_lote, *, bloquear=False):
+    consulta = SampleSet.objects.select_for_update() if bloquear else SampleSet.objects.all()
+    try:
+        return consulta.get(pk=id_lote)
+    except SampleSet.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Sample set inexistente.") from exc
+
+
+def muestras_recibidas(*, actor):
+    """QuerySet ordenado y paginable. Pompe urgente se deriva por objeto en el schema, solo sobre la página
+    (`reglas.muestra_pompe_urgente`, con las patologías precargadas)."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    return queries.muestras_recibidas()
+
+
+def sample_sets(*, actor, etapa: str | None = None):
+    """V12 paso 5 / O35 I22: el Administrativo ve los lotes generados; no los arma (D-18). Filtro por etapa en el
+    servidor (CT). Origen y Pompe urgente se derivan en el schema, solo sobre la página (`reglas`)."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    return queries.sample_sets(etapa)
+
+
+def resumen_sample_sets(*, actor) -> dict[str, int]:
+    """CT: cantidades por etapa calculadas en el servidor, independientes de la paginación."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    return queries.resumen_sample_sets()
+
+
+def _lote_para_salida(id_lote):
+    """Un solo lote con sus Muestras precargadas, para devolverlo tras una operación (origen y Pompe urgente
+    se derivan en el schema con las mismas reglas que el listado)."""
+    return queries.sample_set(id_lote)
+
+
+@transaction.atomic
+def registrar_sellado(*, actor, id_lote: int):
+    """D-27: el Administrativo registra el cierre físico después de la Autorización. No se reabre (R-04)."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    lote = _lote(id_lote, bloquear=True)
+    if lote.fecha_autorizacion_ministerio is None:
+        raise TransicionInvalida("El lote necesita la Autorización del Ministerio antes del sellado.")
+    if lote.sellado:
+        raise TransicionInvalida("El lote ya está sellado.")
+    lote.sellado = True
+    lote.save(update_fields=["sellado", "fecha_actualizacion"])
+    _registrar_estado_lote(lote)
+    return _lote_para_salida(lote.pk)
+
+
+def _validar_franja(fecha_hora: datetime) -> None:
+    if fecha_hora.tzinfo is None:
+        raise DatosInvalidos("La fecha y hora del retiro debe indicar zona horaria.")
+    if not en_franja_de_retiro(fecha_hora):
+        raise DatosInvalidos("El retiro se programa entre las 9 y las 18 (V14).")
+    if fecha_hora <= timezone.now():
+        raise DatosInvalidos("La fecha del retiro debe ser futura.")
+
+
+def _validar_url_de_estado(url: str) -> None:
+    """D-24: la URL de estado que devuelve FedEx se guarda y se muestra como enlace; solo se acepta https."""
+    partes = urlparse(url or "")
+    if partes.scheme != "https" or not partes.netloc:
+        raise IntegracionRechazada("FedEx devolvió una URL de estado inválida.", servicio="FedEx")
+
+
+def _validar_lote_para_retiro(lote) -> None:
+    if not lote.sellado:
+        raise TransicionInvalida("Solo se programa el retiro de un Sample set sellado.")
+    if lote.id_retiro_fedex:
+        raise TransicionInvalida("El lote ya tiene un retiro programado.")
+    if lote.fecha_hora_retiro_fedex is not None:
+        # CT: la fecha persistida antes de llamar al proveedor marca una solicitud iniciada. Si el resultado
+        # externo o el guardado posterior quedó incierto, reintentar podría duplicar el recurso en FedEx.
+        raise TransicionInvalida("El lote tiene una solicitud de retiro pendiente de conciliación.")
+
+
+def programar_retiro(*, actor, id_lote: int, fecha_hora: datetime, lugar: str, cliente=None):
+    """ESC-21 / D-24: registra la intención antes de FedEx y no reemite ante una conciliación pendiente."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    lote = _lote(id_lote)
+    _validar_lote_para_retiro(lote)
+    lugar = (lugar or "").strip()
+    if not lugar:
+        raise DatosInvalidos("Indicá el lugar del retiro.")
+    _validar_franja(fecha_hora)
+    with transaction.atomic():
+        lote = _lote(id_lote, bloquear=True)
+        _validar_lote_para_retiro(lote)
+        lote.fecha_hora_retiro_fedex = fecha_hora
+        lote.save(update_fields=["fecha_hora_retiro_fedex", "fecha_actualizacion"])
+    retiro = (cliente or obtener_cliente("fedex")).programar_retiro(lugar=lugar, fecha_programada=fecha_hora)
+    try:
+        _validar_url_de_estado(retiro.url_seguimiento)
+        with transaction.atomic():
+            lote = _lote(id_lote, bloquear=True)
+            if lote.id_retiro_fedex:
+                logger.error("Se creó un retiro externo mientras otro se registraba para el mismo lote (id %s).", id_lote)
+                raise TransicionInvalida("El lote ya tiene un retiro programado.")
+            lote.id_retiro_fedex = retiro.id
+            lote.url_retiro_fedex = retiro.url_seguimiento
+            lote.fecha_hora_retiro_fedex = retiro.fecha_programada
+            lote.retiro_fedex_simulado = retiro.simulado
+            lote.save(update_fields=["id_retiro_fedex", "url_retiro_fedex", "fecha_hora_retiro_fedex",
+                                     "retiro_fedex_simulado", "fecha_actualizacion"])
+    except Exception:
+        logger.error("El retiro externo %s requiere revisión porque no pudo registrarse localmente (lote %s).",
+                     getattr(retiro, "id", "desconocido"), id_lote)
+        raise
+    return _lote_para_salida(lote.pk)
+
+
+def actualizar_retiro_fedex(*, id_lote: int, cliente=None) -> str:
+    """Consulta FedEx fuera de la transacción y aplica la transición solo si sigue pendiente (D-24)."""
+    lote = _lote(id_lote)
+    if not lote.id_retiro_fedex or lote.localizacion == EN_VIAJE:
+        return lote.localizacion
+    estado = (cliente or obtener_cliente("fedex")).consultar_estado(lote.id_retiro_fedex)
+    if estado.estado != ESTADO_RETIRADO:
+        return estado.estado
+    with transaction.atomic():
+        lote = _lote(id_lote, bloquear=True)
+        if not lote.id_retiro_fedex or lote.localizacion == EN_VIAJE:
+            return lote.localizacion
+        estudios = set()
+        for muestra in queries.muestras_de_lote(lote):
+            _transicionar_muestra(id_muestra=muestra.pk, estado_esperado=Muestra.EstadoLogistico.RECIBIDA,
+                                  destino=EN_VIAJE)
+            estudios.add(muestra.id_turno.id_estudio_id)
+        for id_estudio in sorted(estudios):
+            estudio = estudios_services.obtener_estudio(id_estudio)
+            if estudio.estado == EstadoEstudio.LISTO_PARA_RETIRAR:
+                estudios_services._transicionar_estudio(
+                    id_estudio=id_estudio, estado_esperado=EstadoEstudio.LISTO_PARA_RETIRAR,
+                    destino=EstadoEstudio.EN_VIAJE)
+            elif estudio.estado != EstadoEstudio.EN_VIAJE:
+                logger.warning("Estudio %s en estado inesperado al retirar el lote %s.", id_estudio, lote.pk)
+        lote.localizacion = EN_VIAJE
+        lote.save(update_fields=["localizacion", "fecha_actualizacion"])
+        _registrar_estado_lote(lote)
+    return estado.estado
+
+
+def obtener_csv(*, actor, id_lote: int) -> bytes:
+    requiere_rol(actor, ADMINISTRATIVO)
+    lote = _lote(id_lote)
+    if not lote.archivo_csv:
+        raise RecursoNoEncontrado("El lote no tiene CSV.")
+    with lote.archivo_csv.open("rb") as archivo:
+        return archivo.read()
+
+
+def obtener_autorizacion_pdf(*, actor, id_lote: int) -> bytes:
+    requiere_rol(actor, ADMINISTRATIVO)
+    lote = _lote(id_lote)
+    if not lote.pdf_autorizacion_ministerio:
+        raise RecursoNoEncontrado("El lote no tiene Autorización.")
+    with lote.pdf_autorizacion_ministerio.open("rb") as archivo:
+        return archivo.read()

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "arca-docs": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-arca-afip"
+      ],
+      "env": {}
+    }
+  }
+}

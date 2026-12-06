@@ -15,7 +15,7 @@
 | 1 | `pago.porcentaje_cobertura?` | Se quita: aplica una cobertura parcial no definida. | P-06, R-02, D-25 |
 | 2 | `obra_social.porcentaje_cobertura` | Se conserva como dato del catálogo del módulo 6, **sin lógica de cobro**. | D-25, S21 I2, ESC-49 |
 | 3 | `pago.origen` | Hay que definir su significado. No representa la cobertura de obra social: una Autorizada se considera pagada (E04) y no genera un Pago. Pago es 0..N por Estudio y nunca se borra. | O25, E04, D-16, P-10 |
-| 3b | Registro financiero (O26) | Es Firme registrar la información financiera del Pago particular (O26 I1) y de la cobertura por Obra social (O26 I2, ESC-14 ep. 5–6). El v1.3 cubre el primero con `pago`, pero **no tiene dónde registrar la cobertura de obra social**. Queda **sin modelar / a definir** con el equipo, sin inventar importes ni cobertura parcial (P-06). | O26, ESC-12 ep. 3–4, ESC-14 ep. 5–6 |
+| 3b | Registro financiero (O26) | Es Firme registrar la información financiera del Pago particular (O26 I1) y de la cobertura por Obra social (O26 I2, ESC-14 ep. 5–6). El v1.3 cubre el primero con `pago`, pero **no tiene dónde registrar la cobertura de obra social**. La primera conciliación lo dejó sin modelar. **Actualización estructural al pie:** RegistroFinanciero cubre operación/procedencia, manteniendo importes de cobertura pendientes (P-06). | O26, ESC-12 ep. 3–4, ESC-14 ep. 5–6 |
 | 4 | `autorización.pdf_decisión_judicial?` | Se quita. El reclamo lo gestiona el Paciente; su canal es P-25. | D-20, O28, V06, ESC-40 |
 | 5 | `autorización` única por estudio | 0..N por Estudio (CT), para no perder la historia Rechazada → Autorizada. `resultado` ∈ {Autorizada, Rechazada}. «Pendiente de autorización» es estado del Estudio. | E03–E05, ESC-39 |
 | 6 | `cupón` | Cada fila es **una unidad** (D-19); el grupo se deriva por porcentaje. Falta un identificador de la unidad para validarla y marcarla como usada en el módulo 3 (CT); el PDF no define su formato. La vigencia la valida el módulo; las reglas son P-07. | D-19, S15, O29, ESC-30/31/33 |
@@ -38,7 +38,7 @@
 | 23 | Centros de extracción | Alta, mantenimiento y dirección: P-27. | O30, P-27 |
 | 24 | Sample set | Estados derivados en dimensiones independientes: cantidad (incompleto/completo), `sellado` y `localización`. Pompe urgente se deriva: paciente menor de 4 meses (E19, D-08). El momento de evaluar la edad está pendiente (Análisis §2.7, zona 10). | O35, E10–E13, E19, D-08, P-18, P-24 |
 | 25 | CSV y PDF por estudio | Se derivan por estudio → turno → muestra → sample_set (CT). Que una muestra insuficiente viaje en un lote no está documentado. | ESC-20 ep. 10–11, O36, O45 |
-| 26 | Sin modelar | Hallazgos secundarios encontrados (O23, P-31), resultados del reanálisis (P-05, P-14), catálogo versionado de hallazgos secundarios (P-22) e historial de estados de muestra y lote (P-15). | — |
+| 26 | Sin modelar | Hallazgos secundarios encontrados (O23, P-31), resultados del reanálisis (P-05, P-14), catálogo versionado de hallazgos secundarios (P-22) e historial de estados de muestra y lote (P-15; representación técnica incorporada en la actualización estructural al pie). | — |
 | 27 | Auditoría | Las tablas principales tienen `fecha_creacion` y `fecha_actualizacion`. | D-21 |
 | 28 | `rol` | 6 valores: Médico tratante, Paciente, Administrativo, Bioinformático, Transportista y Gerente médico. Ni Tutor ni Administrador general. | D-22, P-11 |
 
@@ -58,7 +58,7 @@
 
 Pompe urgente (E19) es una condición, no un estado. Autorizada y Rechazada (E04/E05) son valores de la autorización.
 
-**Bloqueante: P-13.** No hay estado nombrado entre la habilitación económica y el turno. No se implementa esa transición hasta tener una decisión.
+**Bloqueante: P-13.** No hay estado nombrado entre la habilitación económica y el turno. No se implementa esa transición hasta tener una decisión. **Actualización 2026-11-18:** D-28 (decisión del usuario) resuelve P-13 sin estado nuevo: con habilitación vigente la reserva pasa de Por pagar / Pendiente de autorización a Turno sacado.
 
 **Transiciones pendientes:**
 - Destino tras una cancelación o una inasistencia ≤ 5 (P-14).
@@ -127,3 +127,73 @@ Sin valor documentado: costo de hallazgos secundarios (P-04), reanálisis (P-05)
 - Mantenimiento de centros y provincias: P-27.
 - Configuración de la estrategia del CDSS: P-28.
 - Alta de Transportistas, Bioinformáticos y Gerentes, y seguridad del autorregistro: P-09.
+
+
+## Actualización estructural 2026-11-15 — cierre fase 02
+Pedido explícito del usuario de completar fase02. Criterios técnicos derivados:
+- Ajuste3b: RegistroFinanciero representa O26 con una única fuente Pago o Autorización, enlaces únicos PROTECT y obra social de cobertura conservada. Estudio/importe particular derivados de fuente; no importe de cobertura ni porcentaje aplicado. No resuelve P-06.
+- Ajuste26: se incorpora historia de Muestra y SampleSet. Reemplaza expresamente la limitación técnica previa «solo Estudio». RegistroInmutable impide edición/borrado por instancia; primitivas de dominio registran cada mutación conocida en su transacción. ORM directo/queryset no constituye API de mutación del dominio.
+- Muestra.es_insuficiente conserva desconocido para volumen nulo. es_pompe_urgente exige fecha_referencia explícita; no decide el momento operativo (zona10).
+- SampleSet.estado_cantidad deriva completo/incompleto sin mezclar sellado ni localización.
+- Turno se persiste mediante extracciones.integridad._persistir_turno, validación de calendario inyectado y bloqueo por centro. Es infraestructura interna: fase09 valida habilitación/actor y resuelve la transición P-13. **Corrección 2026-11-18:** la transición la resuelve D-28 (decisión del usuario), no la fase por sí misma.
+- No se amplía el catálogo de estados ni se inventan señales de la Facility. Las primitivas de recogida/llegada son internas; la integración con armado automático sigue fase10.
+
+Estas ampliaciones completan los cinco entregables estructurales t-3-2, sin declarar terminados los módulos de negocio. Los pendientes de hallazgos/reanálisis/catálogo versionado subsisten y no se sustituyen por entidades inventadas.
+
+## Nota fase 11 (2026-11-17)
+
+- `Informe`: un solo Informe por Estudio (`UniqueConstraint id_estudio`) y `fecha_publicacion` por defecto `timezone.now`. Corrección o reemisión: zona 20.
+- `Variante.nombre` guarda el identificador completo `GEN:c.…` que informa Apigen; unicidad `(nombre, id_gen)`. `SeRegistran.clasificacion` es la clasificación que informa la API (S06 I11); si falta, no se registra (P-35).
+- `Estudio.resultado`: choices «Positivo» / «Negativo» (O38; Modelo conceptual v1.1, entidad 10), `estudios.estados.ResultadoEstudio`.
+- Pompe urgente a nivel Estudio: `estudios/reglas.py::es_pompe_urgente` (la fecha de evaluación la elige el llamador, zona 10).
+- Archivos (datos crudos e informes) bajo `MEDIA_ROOT`, sin servirse públicamente.
+
+## Nota fase 03 (2026-11-17)
+
+`Sintoma` usa `sctid` como clave primaria y `SeCaracteriza` la referencia con `to_field='sctid'`. Eso supone que el catálogo de síntomas del Gerente médico usa SCTID de SNOMED, identidad que P-33 deja abierta (DECISIONES v1.6). Si P-33 se resuelve de otra forma, esta clave cambia.
+
+## Nota fase 10 (2026-11-21)
+
+**Campos nuevos de `logistica.SampleSet`:**
+
+| Migración | Campo | Uso |
+|---|---|---|
+| `logistica/0003` | `fecha_autorizacion_ministerio` | Autorización del Ministerio recibida |
+| `logistica/0003` | `fecha_listo_envio` | Momento en que el lote quedó en condiciones de envío (completo o Pompe urgente, V13/E19). Desde entonces está congelado y no admite Muestras. La edad para Pompe se evalúa en esa fecha (CT, zona 10) |
+| `logistica/0003` | `id_retiro_fedex` | Identificador del retiro que devuelve FedEx |
+| `logistica/0004` | `retiro_fedex_simulado` | Booleano, default `False`. Conserva la marca `simulado` del stub de FedEx (CT, skill §11) |
+
+**Transiciones de D-24:**
+- Muestra: RECIBIDA → EN_VIAJE_FACILITY (`extracciones/integridad.py::_transicionar_muestra`).
+- Estudio: LISTO_PARA_RETIRAR → EN_VIAJE (`estudios/services.py::_TRANSICIONES`).
+- No se agrega EN_VIAJE → PROCESANDO (P-03).
+
+**Reglas y consultas:**
+- La URL de estado de FedEx se guarda solo si es https.
+- El motivo «Pompe urgente» de un lote ya en condiciones de envío se deriva de `fecha_listo_envio` con menos de 10 Muestras (`logistica/reglas.py`).
+- Las etapas de lectura del lote (`queries.FILTROS_ETAPA`) son CT. Derivan de dimensiones independientes (ajuste 24) y no son estados nuevos.
+
+## Nota fase 06, feature 3 (2026-11-30)
+
+Sin migraciones: el Diagnóstico presuntivo usa `estudios.DiagnosticoPresuntivo` (`id_paciente`, `id_patologia`, única por par) y el catálogo `estudios.Patologia`, que ya existen.
+
+- **Escritura:** el alta de Paciente guarda una fila de `DiagnosticoPresuntivo` por Patología elegida, en la misma transacción que Persona, Usuario, Paciente y `Presentar`. Un Paciente existente no se modifica.
+- **Sin código del CDSS en `Patologia`:** el modelo físico v1.3 solo tiene `nombre`. El CDSS informa un código (p. ej. `FABRY`) y a veces un nombre; `pacientes.services._patologia_local` lo relaciona con `Patologia.nombre` (sin tildes ni mayúsculas; el código como palabra del nombre; alias `mps1` → «Mucopolisacaridosis I»). Es un criterio técnico derivado, a verificar con los nombres sembrados (D-01) y los códigos reales del CDSS. Agregar una columna de código sería un ajuste al modelo y requiere una decisión del equipo.
+- **Familiar:** `TieneUnDiagnosticoConocidoDe` (Información familiar, feature 7) no se toca.
+
+## Nota D-30 (2026-12-02)
+
+- `DiagnosticoPresuntivoGen` (`diagnostico_presuntivo_gen`) relaciona cada `DiagnosticoPresuntivo` con sus Genes obligatorios, únicos por par. Es un criterio técnico para conservar la instantánea registrada en Alta Paciente que exige D-30; no crea una relación clínica nueva entre Paciente y cualquier Gen.
+- Alta Estudio lee esa instantánea mediante `prefetch_related("genes__id_gen")`, sin reconsultar Apigen para el conjunto previo. Solo las Patologías nuevas y los adicionales usan Apigen.
+- Los símbolos devueltos por Apigen se guardan en `Gen.nombre`; no se inventa un identificador remoto numérico. `_registrar_genes_en_catalogo` sincroniza R14 en `SeAsocia` para conservar los controles existentes de integridad y hallazgos.
+- `Paciente.id_medico_alta` (migración `pacientes/0003`) registra quién dio el alta para autorizar la primera precarga clínica. Después, el acceso también lo habilita haber solicitado un Estudio del Paciente. Es CT para D-30/P-43, no una regla general de titularidad ni una solución del padrón.
+- Migraciones `estudios/0011_diagnosticopresuntivogen` y `pacientes/0003_paciente_id_medico_alta`. Se aplicaron a la SQLite local para resolver el 500 por esquema desactualizado; no se ejecutaron contra PostgreSQL compartido. Pacientes anteriores a D-30 sin instantánea no se completan por suposición.
+
+## Nota fase 06, feature 4 (2026-12-02)
+
+- **Sin migración.** La carga del catálogo clínico inicial (`cargar_catalogo_clinico`) escribe en `sintoma` y `se_caracteriza`, que ya existen. No cambia el modelo físico v1.3.
+- **Ajuste 19 y P-28.** Decisión del usuario del 2026-12-02 (del proyecto, no del PO): a lo sumo un Síntoma Cardinal por Patología, porque el ajuste 19 es más reciente que P-28. Coincide con la restricción de base `se_caracteriza_un_solo_cardinal_por_patologia`, que impide un segundo Cardinal pero no exige que exista uno. «Exactamente uno» lo exigen los servicios (`configurar_sintomas_patologia` y `validar_catalogo_clinico`). La carga inicial acepta una Patología sin Cardinal, con una advertencia: no pasaría `validar_catalogo_clinico`. P-28 sigue abierto.
+- **Una Patología habilitada exige Síntomas y Genes.** `validar_catalogo_clinico` pide un Cardinal y al menos un Gen en `se_asocia`. La carga del catálogo no registra Genes: los registra el alta del Paciente con Apigen (D-30, `_registrar_genes_en_catalogo`).
+- **Los nombres sembrados son parte del contrato.** `Patologia.nombre` se relaciona por nombre con el código del CDSS (`pacientes.services._patologia_local`, alias `mps1`) y con el de Apigen (`estudios.services._CODIGOS_APIGEN`). Renombrar una de las cinco Patologías de D-01 rompe ambos mapeos; `estudios/tests_catalogo_clinico.py` lo comprueba con la semilla real. Agregar una columna de código a `Patologia` (migración) lo reemplazaría por una búsqueda exacta y requiere una decisión del equipo.
+- **P-33.** Los Síntomas cargados usan el SCTID de SNOMED como clave (`Sintoma.sctid`). Por defecto se confirman en SNOMED y se guardan el término y la publicación que devuelve; la equivalencia con el catálogo del CDSS sigue abierta (GenLab P04).
+- Guía de uso y formato del archivo: `docs/guias/catalogo_clinico.md`.
