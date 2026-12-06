@@ -61,7 +61,8 @@ def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
         estudio.solicita_hallazgos_secundarios = bool(payload.hallazgos_secundarios)
     estudio.save(update_fields=["modalidad_economica", "fecha_actualizacion", "solicita_hallazgos_secundarios"])
 
-    # Construir respuesta que coincide con PresupuestoOut
+    # Construir respuesta que coincide con PresupuestoOut.
+    # Los campos de habilitación van en None en la emisión; se completan en el endpoint de lectura.
     data = {
         "id_presupuesto": presupuesto.id_presupuesto,
         "importe": presupuesto.importe,
@@ -73,6 +74,9 @@ def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
         "id_estudio": estudio.id_estudio,
         "fecha_creacion": presupuesto.fecha_creacion,
         "fecha_actualizacion": presupuesto.fecha_actualizacion,
+        "habilitacion_completa": None,
+        "porcentaje_cobertura": None,
+        "saldo_a_pagar": None,
     }
     return types.SimpleNamespace(**data)
 
@@ -107,6 +111,17 @@ def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
     importe = Decimal(presupuesto.importe)
     cantidad_genes_adicionales = int((importe - base_usd) / adicional_por_gen) if importe >= base_usd else 0
 
+    # saldo_a_pagar = bruto x (1 - pct/100), antes del cupón, con 2 decimales.
+    # Mismo modo de redondeo que commit 8-3 (registrar_pago_particular / preferencia MP).
+    pct = porcentaje_cobertura_estudio(estudio.id_estudio)
+    importe_bruto = Decimal(importe)
+    if pct is None:
+        saldo_a_pagar = importe_bruto.quantize(Decimal("0.01"))
+    elif pct >= 100:
+        saldo_a_pagar = Decimal("0.00")
+    else:
+        saldo_a_pagar = (importe_bruto * (Decimal("1") - pct / Decimal("100"))).quantize(Decimal("0.01"))
+
     data = {
         "id_presupuesto": presupuesto.id_presupuesto,
         "importe": importe,
@@ -118,6 +133,8 @@ def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
         "id_estudio": estudio.id_estudio,
         "fecha_creacion": presupuesto.fecha_creacion,
         "fecha_actualizacion": presupuesto.fecha_actualizacion,
+        "porcentaje_cobertura": pct,
+        "saldo_a_pagar": saldo_a_pagar,
     }
     return types.SimpleNamespace(**data)
 

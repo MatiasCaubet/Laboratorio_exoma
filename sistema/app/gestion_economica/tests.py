@@ -159,6 +159,106 @@ class PresupuestoTests(TestCase):
         result = obtener_presupuesto(self.admin, e.id_estudio)
         self.assertEqual(result.importe, Decimal("500"))
 
+    def test_obtener_presupuesto_sin_autorizada_saldo_es_bruto(self):
+        """Sin Autorizada: saldo_a_pagar = bruto, porcentaje_cobertura None."""
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente_user)
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+        result = obtener_presupuesto(self.paciente_user, e.id_estudio)
+        self.assertEqual(result.saldo_a_pagar, Decimal("500"))
+        self.assertEqual(result.porcentaje_cobertura, None)
+
+    def test_obtener_presupuesto_cobertura_75_sin_pago(self):
+        """Cobertura 75 sin Pago: saldo = 125."""
+        e = estudio(estado=EstadoEstudio.PENDIENTE_AUTORIZACION, medico=self.medico, paciente_usuario=self.paciente_user)
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+        os = ObraSocial.objects.create(nombre="OSDE", porcentaje_cobertura=Decimal("75"))
+        Autorizacion.objects.create(id_estudio=e, resultado=Autorizacion.Resultado.AUTORIZADA)
+        Solicitud.objects.create(
+            referencia_externa_id=e.id_estudio,
+            id_obra_social=os,
+            numero_afiliado="123456",
+            estado=SolicitudEstado.AUTORIZADA,
+            porcentaje_cobertura=Decimal("75"),
+        )
+        result = obtener_presupuesto(self.paciente_user, e.id_estudio)
+        self.assertEqual(result.porcentaje_cobertura, Decimal("75"))
+        self.assertEqual(result.saldo_a_pagar, Decimal("125"))
+
+    def test_obtener_presupuesto_cobertura_75_con_pago(self):
+        """Cobertura 75 con Pago: saldo sigue 125 (antes del cupón)."""
+        e = estudio(estado=EstadoEstudio.PENDIENTE_AUTORIZACION, medico=self.medico, paciente_usuario=self.paciente_user)
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+        os = ObraSocial.objects.create(nombre="OSDE", porcentaje_cobertura=Decimal("75"))
+        Autorizacion.objects.create(id_estudio=e, resultado=Autorizacion.Resultado.AUTORIZADA)
+        Solicitud.objects.create(
+            referencia_externa_id=e.id_estudio,
+            id_obra_social=os,
+            numero_afiliado="123456",
+            estado=SolicitudEstado.AUTORIZADA,
+            porcentaje_cobertura=Decimal("75"),
+        )
+        Pago.objects.create(id_estudio=e, importe=Decimal("125"), origen="particular_simulado")
+        result = obtener_presupuesto(self.paciente_user, e.id_estudio)
+        self.assertEqual(result.saldo_a_pagar, Decimal("125"))
+
+    def test_obtener_presupuesto_cobertura_100(self):
+        """Cobertura 100: saldo = 0."""
+        e = estudio(estado=EstadoEstudio.PENDIENTE_AUTORIZACION, medico=self.medico, paciente_usuario=self.paciente_user)
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+        os = ObraSocial.objects.create(nombre="OSDE", porcentaje_cobertura=Decimal("100"))
+        Autorizacion.objects.create(id_estudio=e, resultado=Autorizacion.Resultado.AUTORIZADA)
+        Solicitud.objects.create(
+            referencia_externa_id=e.id_estudio,
+            id_obra_social=os,
+            numero_afiliado="123456",
+            estado=SolicitudEstado.AUTORIZADA,
+            porcentaje_cobertura=Decimal("100"),
+        )
+        result = obtener_presupuesto(self.paciente_user, e.id_estudio)
+        self.assertEqual(result.porcentaje_cobertura, Decimal("100"))
+        self.assertEqual(result.saldo_a_pagar, Decimal("0.00"))
+
+    def test_obtener_presupuesto_flujo_viejo_autorizada_sin_solicitud(self):
+        """Flujo viejo (Autorizada sin Solicitud): se trata como cobertura 100, saldo 0."""
+        e = estudio(estado=EstadoEstudio.PENDIENTE_AUTORIZACION, medico=self.medico, paciente_usuario=self.paciente_user)
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+        Autorizacion.objects.create(id_estudio=e, resultado=Autorizacion.Resultado.AUTORIZADA)
+        result = obtener_presupuesto(self.paciente_user, e.id_estudio)
+        self.assertEqual(result.porcentaje_cobertura, Decimal("100"))
+        self.assertEqual(result.saldo_a_pagar, Decimal("0.00"))
+
+    def test_obtener_presupuesto_emitir_campos_habilitacion_none(self):
+        """La emisión del presupuesto devuelve los tres campos de habilitación en None."""
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico, paciente_usuario=self.paciente_user)
+        result = emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+        self.assertIsNone(result.habilitacion_completa)
+        self.assertIsNone(result.porcentaje_cobertura)
+        self.assertIsNone(result.saldo_a_pagar)
+
 
 class ObrasSocialesCatalogoTests(TestCase):
     def setUp(self):
@@ -4905,3 +5005,120 @@ class ExclusividadPagoAutorizadaTests(TestCase):
             registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
         # Y habilita turno sin Pago
         self.assertTrue(habilitacion_vigente(e))
+
+
+class PresupuestoHabilitacionEndpointTests(TestCase):
+    """Endpoint GET /presupuestos/{id} devuelve habilitacion_completa
+    desde extracciones.queries.habilitacion_vigente; servicio solo calcula
+    porcentaje_cobertura y saldo_a_pagar."""
+
+    def setUp(self):
+        self.admin = usuario('admin_hab', rol=ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente_hab', rol=PACIENTE)
+        self.medico = usuario('medico_hab', rol=MEDICO_TRATANTE)
+
+    def _crear_estudio_con_presupuesto(self, estado=EstadoEstudio.POR_PAGAR):
+        e = estudio(estado=estado, medico=self.medico, paciente_usuario=self.paciente_user)
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': e.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+        return e
+
+    def _cliente(self, user):
+        cliente = Client()
+        cliente.force_login(user)
+        cliente.get('/api/gestion-economica/presupuestos/1')
+        csrf_cookie = cliente.cookies.get('csrftoken')
+        csrf_token = csrf_cookie.value if csrf_cookie else ''
+        return cliente, csrf_token
+
+    def _get_presupuesto(self, cliente, csrf_token, id_estudio):
+        return cliente.get(
+            f'/api/gestion-economica/presupuestos/{id_estudio}',
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+
+    def test_endpoint_sin_autorizada_habilitacion_false(self):
+        """Sin Autorizada: habilitacion_completa == False (habilitacion_vigente)."""
+        e = self._crear_estudio_con_presupuesto()
+        cliente, csrf = self._cliente(self.paciente_user)
+        resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['habilitacion_completa'], False)
+        self.assertEqual(cuerpo['porcentaje_cobertura'], None)
+        self.assertEqual(cuerpo['saldo_a_pagar'], "500.00")
+
+    def test_endpoint_cobertura_75_sin_pago_habilitacion_false(self):
+        """Cobertura 75 sin Pago: habilitacion_completa == False, saldo 125."""
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        os = ObraSocial.objects.create(nombre='OSDE', porcentaje_cobertura=Decimal('75'))
+        Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
+        Solicitud.objects.create(
+            referencia_externa_id=e.id_estudio,
+            id_obra_social=os,
+            numero_afiliado='123456',
+            estado='autorizada',
+            porcentaje_cobertura=Decimal('75'),
+        )
+        cliente, csrf = self._cliente(self.paciente_user)
+        resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['habilitacion_completa'], False)
+        self.assertEqual(Decimal(cuerpo['porcentaje_cobertura']), Decimal('75'))
+        self.assertEqual(Decimal(cuerpo['saldo_a_pagar']), Decimal('125.00'))
+
+    def test_endpoint_cobertura_75_con_pago_habilitacion_true(self):
+        """Cobertura 75 con Pago: habilitacion_completa == True, saldo 125."""
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        os = ObraSocial.objects.create(nombre='OSDE', porcentaje_cobertura=Decimal('75'))
+        Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
+        Solicitud.objects.create(
+            referencia_externa_id=e.id_estudio,
+            id_obra_social=os,
+            numero_afiliado='123456',
+            estado='autorizada',
+            porcentaje_cobertura=Decimal('75'),
+        )
+        Pago.objects.create(id_estudio=e, importe=Decimal('125'), origen='particular_simulado')
+        cliente, csrf = self._cliente(self.paciente_user)
+        resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['habilitacion_completa'], True)
+        self.assertEqual(Decimal(cuerpo['saldo_a_pagar']), Decimal('125.00'))
+
+    def test_endpoint_cobertura_100_habilitacion_true(self):
+        """Cobertura 100: habilitacion_completa == True, saldo 0.00."""
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        os = ObraSocial.objects.create(nombre='OSDE', porcentaje_cobertura=Decimal('100'))
+        Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
+        Solicitud.objects.create(
+            referencia_externa_id=e.id_estudio,
+            id_obra_social=os,
+            numero_afiliado='123456',
+            estado='autorizada',
+            porcentaje_cobertura=Decimal('100'),
+        )
+        cliente, csrf = self._cliente(self.paciente_user)
+        resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['habilitacion_completa'], True)
+        self.assertEqual(Decimal(cuerpo['porcentaje_cobertura']), Decimal('100'))
+        self.assertEqual(Decimal(cuerpo['saldo_a_pagar']), Decimal('0.00'))
+
+    def test_endpoint_flujo_viejo_habilitacion_true(self):
+        """Flujo viejo (Autorizada sin Solicitud): habilitacion_completa == True, saldo 0.00."""
+        e = self._crear_estudio_con_presupuesto(estado=EstadoEstudio.PENDIENTE_AUTORIZACION)
+        Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
+        cliente, csrf = self._cliente(self.paciente_user)
+        resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        cuerpo = resp.json()
+        self.assertEqual(cuerpo['habilitacion_completa'], True)
+        self.assertEqual(Decimal(cuerpo['porcentaje_cobertura']), Decimal('100'))
+        self.assertEqual(Decimal(cuerpo['saldo_a_pagar']), Decimal('0.00'))

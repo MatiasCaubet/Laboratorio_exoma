@@ -7,6 +7,8 @@ from . import schemas, services
 from config.errores import (ConflictoDeDominio, ErrorDeDominio,
                             IntegracionNoDisponible, RecursoNoEncontrado,
                             PermisoDenegado)
+from estudios.models import Estudio
+from extracciones.queries import habilitacion_vigente
 from usuarios.roles import ADMINISTRATIVO, PACIENTE
 
 router = Router(tags=["gestion_economica"], auth=django_auth)
@@ -115,7 +117,11 @@ def emitir_presupuesto(request: HttpRequest, payload: schemas.EmitirPresupuestoI
 def obtener_presupuesto(request: HttpRequest, id_estudio: int):
     """Obtiene el presupuesto de un estudio. PACIENTE (dueño) o ADMINISTRATIVO."""
     try:
-        return services.obtener_presupuesto(request.user, id_estudio)
+        result = services.obtener_presupuesto(request.user, id_estudio)
+        # Habilitacion_completa se completa en el endpoint con la fuente de verdad.
+        estudio = Estudio.objects.get(pk=id_estudio)
+        result.habilitacion_completa = habilitacion_vigente(estudio)
+        return result
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
 

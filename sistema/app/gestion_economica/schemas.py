@@ -40,6 +40,10 @@ class PresupuestoOut(Schema):
     id_estudio: int
     fecha_creacion: datetime
     fecha_actualizacion: datetime
+    # Habilitación económica resuelta (solo en endpoint de lectura).
+    habilitacion_completa: Optional[bool] = None
+    porcentaje_cobertura: Optional[Decimal] = None
+    saldo_a_pagar: Optional[Decimal] = None
 
 
 class EmitirPresupuestoIn(Schema):

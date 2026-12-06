@@ -17,7 +17,7 @@ from config.errores import ErrorDeDominio, RecursoNoEncontrado, TransicionInvali
 from config.factories import estudio as crear_estudio, usuario
 from estudios.estados import EstadoEstudio
 from estudios.models import CambioDeEstado
-from gestion_economica.models import Autorizacion, Pago
+from gestion_economica.models import Autorizacion, ObraSocial, Pago, Solicitud, SolicitudEstado
 from integraciones.avisos import stub as avisos_stub
 from logistica import queries as logistica_queries
 from notificaciones.models import Aviso
@@ -81,6 +81,54 @@ class ReservaTests(BaseExtracciones):
         self.reservar(e)
         e.refresh_from_db()
         self.assertEqual(e.estado, EstadoEstudio.TURNO_SACADO)
+
+    def test_motivo_cobertura_parcial_sin_pago(self):
+        """Cobertura parcial (75) sin Pago: habilitado False, motivo específico."""
+        e = self.estudio(EstadoEstudio.PENDIENTE_AUTORIZACION, pago=False)
+        os = ObraSocial.objects.create(nombre="OSDE", porcentaje_cobertura=Decimal("75"))
+        Autorizacion.objects.create(id_estudio=e, resultado=Autorizacion.Resultado.AUTORIZADA)
+        Solicitud.objects.create(
+            referencia_externa_id=e.id_estudio,
+            id_obra_social=os,
+            numero_afiliado="123456",
+            estado=SolicitudEstado.AUTORIZADA,
+            porcentaje_cobertura=Decimal("75"),
+        )
+        habilitado, motivo = services.situacion_reserva(e)
+        self.assertFalse(habilitado)
+        self.assertIn("Tu obra social cubre el 75%. Pagá el saldo para habilitar el estudio.", motivo)
+
+    def test_motivo_cobertura_parcial_70(self):
+        """Cobertura parcial 70 sin Pago: motivo '70%' (no notación científica)."""
+        e = self.estudio(EstadoEstudio.PENDIENTE_AUTORIZACION, pago=False)
+        os = ObraSocial.objects.create(nombre="OSDE", porcentaje_cobertura=Decimal("70"))
+        Autorizacion.objects.create(id_estudio=e, resultado=Autorizacion.Resultado.AUTORIZADA)
+        Solicitud.objects.create(
+            referencia_externa_id=e.id_estudio,
+            id_obra_social=os,
+            numero_afiliado="123456",
+            estado=SolicitudEstado.AUTORIZADA,
+            porcentaje_cobertura=Decimal("70"),
+        )
+        habilitado, motivo = services.situacion_reserva(e)
+        self.assertFalse(habilitado)
+        self.assertIn("Tu obra social cubre el 70%. Pagá el saldo para habilitar el estudio.", motivo)
+
+    def test_motivo_cobertura_parcial_37_5(self):
+        """Cobertura parcial 37.5 sin Pago: motivo '37.5%'."""
+        e = self.estudio(EstadoEstudio.PENDIENTE_AUTORIZACION, pago=False)
+        os = ObraSocial.objects.create(nombre="OSDE", porcentaje_cobertura=Decimal("37.5"))
+        Autorizacion.objects.create(id_estudio=e, resultado=Autorizacion.Resultado.AUTORIZADA)
+        Solicitud.objects.create(
+            referencia_externa_id=e.id_estudio,
+            id_obra_social=os,
+            numero_afiliado="123456",
+            estado=SolicitudEstado.AUTORIZADA,
+            porcentaje_cobertura=Decimal("37.5"),
+        )
+        habilitado, motivo = services.situacion_reserva(e)
+        self.assertFalse(habilitado)
+        self.assertIn("Tu obra social cubre el 37.5%. Pagá el saldo para habilitar el estudio.", motivo)
 
     def test_sin_habilitacion_409(self):
         e = self.estudio(pago=False)
