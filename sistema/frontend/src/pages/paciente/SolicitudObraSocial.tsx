@@ -236,6 +236,9 @@ export function SolicitudObraSocial() {
               <div className="row"><span>N° de afiliado</span><span>{solicitud.numero_afiliado}</span></div>
               <div className="row"><span>ID solicitud externa</span><span className="mono">{solicitud.id_solicitud_externa || '—'}</span></div>
               <div className="row"><span>Fecha creación</span><span>{new Date(solicitud.fecha_creacion).toLocaleDateString('es-AR')}</span></div>
+              {estado === 'autorizada' && solicitud.porcentaje_cobertura != null && (
+                <div className="row"><span>Cobertura de tu obra social</span><span>{Number(solicitud.porcentaje_cobertura)}%</span></div>
+              )}
               {solicitud.motivo_rechazo && (
                 <div className="row" style={{ color: 'var(--color-error)' }}><span>Motivo de rechazo</span><span>{solicitud.motivo_rechazo}</span></div>
               )}

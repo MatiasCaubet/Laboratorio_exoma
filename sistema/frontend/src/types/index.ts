@@ -906,7 +906,7 @@ export interface SolicitudOutPaciente {
   id_obra_social: number;
   numero_afiliado: string;
   estado: EstadoSolicitud;
-  porcentaje_cobertura: number | null;
+  porcentaje_cobertura: string | null;
   motivo_rechazo: string | null;
   reclamo_cargado: boolean;
   demanda_presentada_en: string | null;
