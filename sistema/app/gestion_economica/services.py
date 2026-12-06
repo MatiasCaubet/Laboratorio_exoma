@@ -822,6 +822,8 @@ def registrar_pago_particular(actor, payload) -> dict:
 
     # D-32: bloqueo de pago mientras exista solicitud pendiente o reclamo en curso.
     validar_bloqueo_por_solicitud(estudio.id_estudio)
+    # D-40: plazo para pagar vencido -> no se puede pagar
+    validar_plazo_pago(estudio)
 
     # D-35: exclusividad Pago XOR Autorizada. Con cobertura total (100%), una
     # Autorizada ya habilita y no se puede pagar. Con cobertura parcial se puede

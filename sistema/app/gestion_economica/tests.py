@@ -4777,6 +4777,102 @@ class BloqueoPorSolicitudPagoTests(TestCase):
         self.assertTrue(result.simulado)
         self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
 
+    # --- D-40: plazo para pagar vencido, canal tarjeta (registrar_pago_particular) ---
+
+    def test_pago_particular_plazo_vencido_no_se_paga(self):
+        """Presupuesto de hace 10 días -> ConflictoDeDominio, sin Pago ni RegistroFinanciero."""
+        e = self._crear_estudio_con_presupuesto()
+        Presupuesto.objects.filter(id_estudio=e).update(
+            fecha_creacion=timezone.now() - timedelta(days=10))
+        with self.assertRaises(ConflictoDeDominio) as cm:
+            registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertIn('plazo', str(cm.exception).lower())
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 0)
+        self.assertEqual(RegistroFinanciero.objects.filter(pago__id_estudio=e).count(), 0)
+
+    def test_pago_particular_plazo_vigente_se_paga(self):
+        """Presupuesto recién emitido -> el pago sigue funcionando como hoy."""
+        e = self._crear_estudio_con_presupuesto()
+        result = registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertEqual(result['importe'], Decimal('500'))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 1)
+        self.assertIsNotNone(RegistroFinanciero.objects.filter(pago__id_estudio=e).first())
+
+    def test_pago_particular_plazo_vencido_pero_solicitud_rechazada_ayer_se_paga(self):
+        """Presupuesto de 10 días + Solicitud RECHAZADA actualizada ayer -> plazo se reinició, se paga."""
+        e = self._crear_estudio_con_presupuesto()
+        Presupuesto.objects.filter(id_estudio=e).update(
+            fecha_creacion=timezone.now() - timedelta(days=10))
+        s = self._crear_solicitud_directo(e, SolicitudEstado.RECHAZADA)
+        Solicitud.objects.filter(pk=s.pk).update(
+            fecha_actualizacion=timezone.now() - timedelta(days=1))
+        result = registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertEqual(result['importe'], Decimal('500'))
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 1)
+        self.assertIsNotNone(RegistroFinanciero.objects.filter(pago__id_estudio=e).first())
+
+    def test_pago_particular_plazo_vencido_pero_solicitud_pendiente_sigue_bloqueado(self):
+        """Presupuesto de 10 días + Solicitud PENDIENTE -> bloqueado por D-32 (mensaje de solicitud, no de plazo)."""
+        e = self._crear_estudio_con_presupuesto()
+        Presupuesto.objects.filter(id_estudio=e).update(
+            fecha_creacion=timezone.now() - timedelta(days=10))
+        self._crear_solicitud_directo(e, SolicitudEstado.PENDIENTE)
+        with self.assertRaises(ConflictoDeDominio) as cm:
+            registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
+        self.assertIn('solicitud', str(cm.exception).lower())
+        self.assertEqual(Pago.objects.filter(id_estudio=e).count(), 0)
+        self.assertEqual(RegistroFinanciero.objects.filter(pago__id_estudio=e).count(), 0)
+
+    # --- D-40: plazo para pagar vencido, canal Mercado Pago (crear_preferencia_mp) ---
+
+    def test_preferencia_mp_plazo_vencido_no_se_crea(self):
+        """Presupuesto de hace 10 días -> ConflictoDeDominio, sin MPPreference, adaptador no invocado."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        from unittest.mock import patch, MagicMock
+        e = self._crear_estudio_con_presupuesto()
+        Presupuesto.objects.filter(id_estudio=e).update(
+            fecha_creacion=timezone.now() - timedelta(days=10))
+        with patch('gestion_economica.services_mercadopago.obtener_cliente_mp') as mock_obtener:
+            mock_cliente = MagicMock()
+            mock_obtener.return_value = mock_cliente
+            with self.assertRaises(ConflictoDeDominio):
+                crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+            self.assertEqual(mock_obtener.call_count, 0)
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 0)
+
+    def test_preferencia_mp_plazo_vigente_se_crea(self):
+        """Presupuesto recién emitido -> se crea MPPreference y el adaptador se invoca."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto()
+        result = crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertTrue(result.simulado)
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
+
+    def test_preferencia_mp_plazo_vencido_pero_solicitud_rechazada_ayer_se_paga(self):
+        """Presupuesto de 10 días + Solicitud RECHAZADA actualizada ayer -> plazo se reinició, se crea preferencia."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto()
+        Presupuesto.objects.filter(id_estudio=e).update(
+            fecha_creacion=timezone.now() - timedelta(days=10))
+        s = self._crear_solicitud_directo(e, SolicitudEstado.RECHAZADA)
+        Solicitud.objects.filter(pk=s.pk).update(
+            fecha_actualizacion=timezone.now() - timedelta(days=1))
+        result = crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertTrue(result.simulado)
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
+
+    def test_preferencia_mp_plazo_vencido_pero_solicitud_pendiente_sigue_bloqueado(self):
+        """Presupuesto de 10 días + Solicitud PENDIENTE -> bloqueado por D-32 (mensaje de solicitud, no de plazo)."""
+        from gestion_economica.services_mercadopago import crear_preferencia_mp
+        e = self._crear_estudio_con_presupuesto()
+        Presupuesto.objects.filter(id_estudio=e).update(
+            fecha_creacion=timezone.now() - timedelta(days=10))
+        self._crear_solicitud_directo(e, SolicitudEstado.PENDIENTE)
+        with self.assertRaises(ConflictoDeDominio) as cm:
+            crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
+        self.assertIn('solicitud', str(cm.exception).lower())
+        self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 0)
+
 
 # ---------------------------------------------------------------------------
 # Commit 8-2: exclusividad Pago XOR Autorizada (D-35)

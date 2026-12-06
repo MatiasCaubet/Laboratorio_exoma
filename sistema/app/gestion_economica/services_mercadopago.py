@@ -18,6 +18,7 @@ from gestion_economica.services import (
     validar_cupon_para_canje,
     canjear_cupon,
     validar_bloqueo_por_solicitud,
+    validar_plazo_pago,
     porcentaje_cobertura_estudio,
 )
 from gestion_economica.integridad import _registrar_pago
@@ -158,6 +159,8 @@ def crear_preferencia_mp(actor, payload: MPPreferenciaIn) -> MPPreferenciaOut:
     estudio, presupuesto = _estudio_pagable_del_paciente(actor, payload.id_estudio)
     # D-32: no crear preferencia de Mercado Pago si hay solicitud pendiente o reclamo en curso.
     validar_bloqueo_por_solicitud(estudio.id_estudio)
+    # D-40: plazo para pagar vencido -> no se puede pagar
+    validar_plazo_pago(estudio)
     # D-35: con cobertura total (100%), una Autorizada ya habilita y no se puede
     # crear preferencia MP. Con cobertura parcial se puede pagar el saldo (el
     # importe se ajusta en el commit 8-3).
