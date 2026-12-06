@@ -82,10 +82,11 @@ async function request<T>(
   const url = `${API_BASE}${endpoint}`;
   const csrfToken = getCsrfToken();
 
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(fetchOptions.headers as Record<string, string>),
-  };
+  const headers: Record<string, string> = {};
+  if (!(fetchOptions.body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+  }
+  Object.assign(headers, fetchOptions.headers as Record<string, string>);
 
   if (csrfToken) {
     headers['X-CSRFToken'] = csrfToken;
@@ -163,6 +164,16 @@ export const api = {
     request<T>(endpoint, {
       method: 'POST',
       body: JSON.stringify(data),
+      ...options,
+    }),
+
+  /** POST multipart/form-data (para subir PDFs, etc.).
+   *  No fija Content-Type: el navegador lo hace automáticamente con el boundary.
+   *  Preserva X-CSRFToken igual que el resto de métodos. */
+  postForm: <T>(endpoint: string, formData: FormData, options?: RequestOptions) =>
+    request<T>(endpoint, {
+      method: 'POST',
+      body: formData,
       ...options,
     }),
 

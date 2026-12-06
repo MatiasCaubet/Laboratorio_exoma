@@ -14,12 +14,19 @@ from usuarios.services import requiere_rol
 from usuarios.roles import PACIENTE as ROL_PACIENTE_STR
 from gestion_economica.models import MPPreference, MPWebhookEvent, Pago, Cupon
 from gestion_economica.schemas import MPPreferenciaIn, MPPreferenciaOut
-from gestion_economica.services import validar_cupon_para_canje, canjear_cupon
+from gestion_economica.services import (
+    validar_cupon_para_canje,
+    canjear_cupon,
+    validar_bloqueo_por_solicitud,
+    validar_plazo_pago,
+    porcentaje_cobertura_estudio,
+    ESTADOS_PAGABLES,
+)
 from gestion_economica.integridad import _registrar_pago
 from estudios.models import Estudio
 from gestion_economica.models import Presupuesto
 from pacientes.models import Paciente
-from config.errores import ErrorDeIntegracion, ErrorDeDominio
+from config.errores import ConflictoDeDominio, ErrorDeIntegracion, ErrorDeDominio
 
 # Modo: con MERCADOPAGO_ACCESS_TOKEN se usa la API real de Mercado Pago. Las credenciales de prueba (TEST-…) ya son
 # el entorno de prueba de MP; no existe otro host de «sandbox». Sin token, o con MERCADOPAGO_SANDBOX=true y sin token,
@@ -90,9 +97,8 @@ def obtener_cliente_mp():
 
 def _estudio_pagable_del_paciente(actor, id_estudio: int, *, bloquear: bool = False):
     """Mismas reglas que el pago particular simulado (V04, ESC-12): Estudio existente, del Paciente autenticado,
-    en Por pagar (o Creado), con Presupuesto emitido y sin Pago previo."""
+    en CREADO, POR_PAGAR o PENDIENTE_AUTORIZACION (ESTADOS_PAGABLES), con Presupuesto emitido y sin Pago previo."""
     from config.errores import PermisoDenegado, RecursoNoEncontrado, TransicionInvalida
-    from estudios.estados import EstadoEstudio
     from pacientes.models import Paciente
     consulta = Estudio.objects.select_for_update() if bloquear else Estudio.objects
     estudio = consulta.filter(pk=id_estudio).first()
@@ -100,7 +106,7 @@ def _estudio_pagable_del_paciente(actor, id_estudio: int, *, bloquear: bool = Fa
     if estudio is None or paciente is None or estudio.id_paciente_id != paciente.id_paciente:
         # 404 también para un Estudio ajeno: no se revela que existe.
         raise RecursoNoEncontrado("Estudio no encontrado.")
-    if estudio.estado not in [EstadoEstudio.POR_PAGAR, EstadoEstudio.CREADO]:
+    if estudio.estado not in ESTADOS_PAGABLES:
         raise ErrorDeDominio("El estudio no está en un estado que permita pagar.")
     presupuesto = Presupuesto.objects.filter(id_estudio=estudio).first()
     if presupuesto is None:
@@ -151,13 +157,33 @@ def crear_preferencia_mp(actor, payload: MPPreferenciaIn) -> MPPreferenciaOut:
         raise ErrorDeDominio(f'Máximo {MP_CUOTAS_MAX} cuotas permitidas.')
 
     estudio, presupuesto = _estudio_pagable_del_paciente(actor, payload.id_estudio)
-    importe_neto_usd = presupuesto.importe
+    # D-32: no crear preferencia de Mercado Pago si hay solicitud pendiente o reclamo en curso.
+    validar_bloqueo_por_solicitud(estudio.id_estudio)
+    # D-40: plazo para pagar vencido -> no se puede pagar
+    validar_plazo_pago(estudio)
+    # D-35: con cobertura total (100%), una Autorizada ya habilita y no se puede
+    # crear preferencia MP. Con cobertura parcial se puede pagar el saldo (el
+    # importe se ajusta en el commit 8-3).
+    pct = porcentaje_cobertura_estudio(estudio.id_estudio)
+    if pct is not None and pct >= 100:
+        raise ConflictoDeDominio(
+            "No se puede crear la preferencia de Mercado Pago: el estudio ya tiene "
+            "una autorización de obra social vigente con cobertura total."
+        )
+    # D-36 (commit 8-3): importe_neto_usd arranca en importe_base (saldo tras cobertura parcial);
+    # sin Autorizada (pct=None) no hay descuento de obra social: importe_base = bruto.
+    importe_bruto = presupuesto.importe
+    if pct is None:
+        importe_base = importe_bruto
+    else:
+        importe_base = (importe_bruto * (Decimal('1') - pct / Decimal('100'))).quantize(Decimal('0.01'))
+    importe_neto_usd = importe_base
     cupon_codigo = payload.cupon_codigo
     if cupon_codigo:
         validar_cupon_para_canje(actor, cupon_codigo)
         cupon = Cupon.objects.get(codigo=cupon_codigo)
         descuento = Decimal(cupon.porcentaje_descuento) / Decimal('100')
-        importe_neto_usd = importe_neto_usd * (Decimal('1') - descuento)
+        importe_neto_usd = (importe_neto_usd * (Decimal('1') - descuento)).quantize(Decimal('0.01'))
     importe_neto_ars = importe_neto_usd * USD_ARS_RATE
     cliente = obtener_cliente_mp()
     referencia = f'{estudio.id_estudio}:{uuid.uuid4().hex[:12]}'
@@ -257,8 +283,8 @@ def _preferencia_de_referencia(referencia: str):
 
 def _aprobar_pago_mp(pref, payment_id: str, pago_info: dict, logger) -> dict:
     """Registra el Pago de un pago aprobado en MP con las reglas del pago particular (V04, ESC-12, AGENTS §7):
-    Estudio bloqueado, en Por pagar o Creado, y pago único. Si ya existe el Pago de MP del Estudio, es idempotente."""
-    from estudios.estados import EstadoEstudio
+    Estudio bloqueado, en CREADO, POR_PAGAR o PENDIENTE_AUTORIZACION (ESTADOS_PAGABLES), y pago único.
+    Si ya existe el Pago de MP del Estudio, es idempotente."""
     estudio = Estudio.objects.select_for_update().get(pk=pref.id_estudio_id)
     try:
         cuotas = int(pago_info.get('installments') or 1)
@@ -296,7 +322,7 @@ def _aprobar_pago_mp(pref, payment_id: str, pago_info: dict, logger) -> dict:
         pref.estado, pref.mp_payment_id = 'rechazado', payment_id
         pref.save()
         return {'ok': False, 'detail': 'estudio_ya_pagado'}
-    if estudio.estado not in [EstadoEstudio.POR_PAGAR, EstadoEstudio.CREADO]:
+    if estudio.estado not in ESTADOS_PAGABLES:
         logger.error('Pago MP %s aprobado para el estudio %s en estado %s', payment_id, estudio.pk, estudio.estado)
         pref.estado, pref.mp_payment_id = 'rechazado', payment_id
         pref.save()

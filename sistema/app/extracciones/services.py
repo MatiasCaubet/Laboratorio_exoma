@@ -1,7 +1,7 @@
 """Servicios del módulo extracciones (fase 09, WBS t-3-7). Plan: plans/fases/09-extracciones.md.
 
 Reciben el actor, nunca el request. Decisiones y pendientes:
-- D-28: con habilitación vigente la reserva pasa el Estudio de Por pagar / Pendiente de autorización a Turno sacado.
+- Con habilitación vigente la reserva pasa el Estudio de Por pagar / Pendiente de autorización a Turno sacado.
 - D-16: más de 5 inasistencias vuelven el Estudio a Por pagar y bloquean la habilitación anterior.
 - P-14 (CT): tras cancelación o inasistencia (5 o menos) el Estudio queda en Turno sacado sin turno activo.
 - P-10 (CT): contador por Estudio, registro por comando de simulación. P-02/P-16 (CT): el Bot se simula por comando.
@@ -20,6 +20,7 @@ from config.pdf import generar_pdf
 from estudios import services as estudios_services
 from estudios.estados import EstadoEstudio
 from estudios.models import Estudio
+from gestion_economica.services import porcentaje_cobertura_estudio
 from integraciones import obtener_cliente
 from notificaciones.services import avisar
 from usuarios.roles import ADMINISTRATIVO, PACIENTE
@@ -65,12 +66,16 @@ def remuestreo_habilitado(estudio) -> bool:
 
 
 def situacion_reserva(estudio) -> tuple[bool, str]:
-    """Si el Paciente puede reservar y por qué (D-28, D-16, P-14 CT, ESC-43)."""
+    """Si el Paciente puede reservar y por qué (D-16, P-14 CT, ESC-43)."""
     if queries.turno_activo(estudio) is not None:
         return False, "Ya tiene un turno activo."
-    if estudio.estado in (EstadoEstudio.POR_PAGAR, EstadoEstudio.PENDIENTE_AUTORIZACION):
+    if estudio.estado in (EstadoEstudio.CREADO, EstadoEstudio.POR_PAGAR, EstadoEstudio.PENDIENTE_AUTORIZACION):
         if queries.habilitacion_vigente(estudio):
             return True, "Habilitado por pago o autorización."
+        # Cobertura parcial sin pago: motivo específico.
+        pct = porcentaje_cobertura_estudio(estudio.id_estudio)
+        if pct is not None and pct < 100:
+            return False, f"Tu obra social cubre el {format(pct.normalize(), 'f')}%. Pagá el saldo para habilitar el estudio."
         return False, "Requiere pago o autorización de la obra social."
     if estudio.estado == EstadoEstudio.TURNO_SACADO:
         return True, "Puede reservar un nuevo turno."
@@ -89,6 +94,7 @@ def mis_estudios(*, actor):
             "patologias": [i.id_patologia.nombre for i in estudio.investiga_set.all()],
             "habilitado": habilitado, "motivo": motivo, "inasistencias": estudio.inasistencias,
             "remuestreo": remuestreo_habilitado(estudio), "turno_activo": queries.turno_activo(estudio),
+            "habilitacion_economica": queries.habilitacion_vigente(estudio),
         })
     return resultado
 
@@ -118,7 +124,7 @@ def disponibilidad(*, actor, id_centro: int, fecha: date):
 
 @transaction.atomic
 def reservar_turno(*, actor, id_estudio: int, id_centro: int, fecha_hora: datetime):
-    """ESC-15 / V07 / D-28: reserva con habilitación vigente; ESC-42 nuevo turno; ESC-43 remuestreo."""
+    """ESC-15 / V07: reserva con habilitación vigente; ESC-42 nuevo turno; ESC-43 remuestreo."""
     estudio = _estudio_propio(actor, id_estudio, bloquear=True)
     habilitado, motivo = situacion_reserva(estudio)
     if not habilitado:

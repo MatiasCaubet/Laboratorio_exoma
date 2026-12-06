@@ -337,6 +337,31 @@ class MercadoPagoWebhookTests(TestCase):
         cupon.refresh_from_db()
         self.assertEqual(cupon.estado, 'usado')
 
+    def test_webhook_aprobado_presupuesto_vencido_se_registra_igual(self):
+        """P-55: el webhook de MP NO valida el plazo. Un pago aprobado de una preferencia
+        creada con plazo vigente, procesado cuando el presupuesto ya está vencido,
+        se registra igual (no se descarta por vencimiento)."""
+        # El presupuesto se vence (10 días) DESPUÉS de que la preferencia se creó con plazo vigente.
+        Presupuesto.objects.filter(id_estudio=self.estudio).update(
+            fecha_creacion=timezone.now() - timedelta(days=10))
+        payload = self._webhook_payload_bytes(preference_id=self.pref.preference_id)
+        procesar_webhook_mp(payload)
+
+        # Pago creado igual, sin descartar por vencimiento de plazo
+        pago = Pago.objects.get(id_estudio=self.estudio)
+        self.assertEqual(pago.importe, Decimal('500'))
+        self.assertEqual(pago.origen, 'mercadopago')
+
+        # RegistroFinanciero creado (via _registrar_pago)
+        from gestion_economica.models import RegistroFinanciero
+        rf = RegistroFinanciero.objects.get(pago=pago)
+        self.assertIsNotNone(rf)
+
+        # Preferencia actualizada
+        self.pref.refresh_from_db()
+        self.assertEqual(self.pref.estado, 'aprobado')
+        self.assertEqual(self.pref.mp_payment_id, 'PAY-456')
+
 
 class MercadoPagoSeguridadRetornoWebhookTests(TestCase):
     """Revisión del 2026-11-25: pertenencia y pago único en retorno y webhook; firma exigida; puente sin efecto."""

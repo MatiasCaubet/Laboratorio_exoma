@@ -40,6 +40,14 @@ class PresupuestoOut(Schema):
     id_estudio: int
     fecha_creacion: datetime
     fecha_actualizacion: datetime
+    # Habilitación económica resuelta (solo en endpoint de lectura).
+    habilitacion_completa: Optional[bool] = None
+    porcentaje_cobertura: Optional[Decimal] = None
+    saldo_a_pagar: Optional[Decimal] = None
+    # D-40: el plazo lo calcula el backend; null = no corre plazo
+    # (habilitado, solicitud en curso o sin presupuesto).
+    vence_en: Optional[datetime] = None
+    vencido: bool = False
 
 
 class EmitirPresupuestoIn(Schema):
@@ -248,4 +256,66 @@ class PagoMPOut(Schema):
     cuotas: int
     mp_preference_id: str
     mp_payment_id: Optional[str] = None
+
+
+class SolicitudOutPaciente(Schema):
+    """Esquema de salida para el Paciente: SIN url_autorizar ni url_rechazar.
+    Nunca expone la ruta ni URL del archivo."""
+    id_solicitud: int
+    referencia_externa: int
+    id_solicitud_externa: Optional[str] = None
+    id_obra_social: int
+    numero_afiliado: str
+    estado: str
+    porcentaje_cobertura: Optional[Decimal] = None
+    motivo_rechazo: Optional[str] = None
+    reclamo_cargado: bool = False
+    demanda_presentada_en: Optional[datetime] = None
+    fecha_creacion: datetime
+    fecha_actualizacion: datetime
+
+
+class SolicitudOut(Schema):
+    """Esquema de salida para el Administrativo: CON url_autorizar y url_rechazar."""
+    id_solicitud: int
+    referencia_externa: int
+    id_solicitud_externa: Optional[str] = None
+    id_obra_social: int
+    numero_afiliado: str
+    estado: str
+    url_autorizar: Optional[str] = None
+    url_rechazar: Optional[str] = None
+    porcentaje_cobertura: Optional[Decimal] = None
+    motivo_rechazo: Optional[str] = None
+    reclamo_cargado: bool = False
+    demanda_presentada_en: Optional[datetime] = None
+    fecha_creacion: datetime
+    fecha_actualizacion: datetime
+    porcentaje_cobertura_defecto: Optional[Decimal] = None
+    obra_social_nombre: Optional[str] = None
+
+
+class CrearSolicitudIn(Schema):
+    id_estudio: int
+    id_obra_social: str
+    numero_afiliado: str
+
+
+class ReclamoIn(Schema):
+    """Payload de POST /solicitudes/{id}/demanda (commit 7).
+    Se define en el commit 1 por trazabilidad del plan 07.
+    """
+    pass
+
+
+class AutorizarSolicitudIn(Schema):
+    """Payload de POST /solicitudes/{id}/autorizar (commit 6).
+    porcentaje: porcentaje de cobertura (1-100), obligatorio cuando la solicitud
+    está en en_reclamo con demanda presentada.
+    """
+    porcentaje: Optional[int] = None
+
+
+class RechazarSolicitudIn(Schema):
+    motivo: str
 

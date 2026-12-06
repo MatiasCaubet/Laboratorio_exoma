@@ -1,19 +1,21 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { CreditCard, FileText } from 'lucide-react';
 import {
-  Alert, Button, Card, Checkbox, Input, Modal, PageHeader, SectionHeader, SegmentedControl, Select, Skeleton, Table,
-  useConfirmar,
+  Alert, Button, Card, Checkbox, Input, Modal, PageHeader, SectionHeader, SegmentedControl, Select, Skeleton, Table, Tag, Label, useConfirmar,
 } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { useAuth } from '@/hooks/useAuth';
 import { extraccionesService } from '@/services/extracciones';
+import { obtenerSolicitudEstudio } from '@/services/gestionEconomica';
+import { ApiError } from '@/services/api';
 import { resultadosService } from '@/services/resultados';
 import { codigoEstudio, fecha, moneda } from '@/lib/formato';
 import { LARGO, soloDigitos, soloNombre } from '@/lib/validaciones';
-import type { Presupuesto, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut } from '@/types';
+import type { Presupuesto, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut, SolicitudOutPaciente, EstadoSolicitud } from '@/types';
+import styles from './Presupuesto.module.css';
 // Presupuesto y pago del Paciente (ESC-11 a ESC-13). Una sola forma de elegir el estudio, resumen y confirmación antes
 // de ir a Mercado Pago, errores visibles, diálogo de tarjeta accesible y el médico real del estudio (antes figuraba
 // un nombre de ejemplo). La factura imprimible conserva su maquetación para la impresión.
@@ -32,6 +34,7 @@ const MEDIO_PAGO: Record<string, string> = {
 
 export function Presupuesto() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const estudioQuery = Number(searchParams.get('estudio'));
   const mpStatus = searchParams.get('mp_status');
 
@@ -59,6 +62,9 @@ export function Presupuesto() {
   const [autorizacion, setAutorizacion] = useState<Autorizacion | null>(null);
   const [cuponAsignado, setCuponAsignado] = useState<CuponAsignadoOut | null>(null);
   const [aplicarCupon, setAplicarCupon] = useState(false);
+  const [solicitudesPorEstudio, setSolicitudesPorEstudio] = useState<Record<number, SolicitudOutPaciente | null>>({});
+  const [erroresSolicitudPorEstudio, setErroresSolicitudPorEstudio] = useState<Record<number, string | null>>({});
+  const [pagosPrevios] = useState<number>(0);
   const [pagos, setPagos] = useState<Pago[]>([]);
   const [pagosUnificados, setPagosUnificados] = useState<Pago[]>([]);
   const [mostrarTodosPagos, setMostrarTodosPagos] = useState(true);
@@ -77,7 +83,7 @@ export function Presupuesto() {
   const confirmadoRef = useRef(false);
   // Resultado de verificar el pago de Mercado Pago al volver del checkout: se informa recién después de verificarlo.
   const [resultadoMP, setResultadoMP] = useState<{ ok: boolean; mensaje: string } | null>(null);
-  const [erroresTarjeta, setErroresTarjeta] = useState<Record<string, string>>({});
+  const [erroresTarjeta, setErroresTarjeta] = useState<Record<string, string | undefined>>({});
   const [cuotasSeleccionadas, setCuotasSeleccionadas] = useState<1 | 3 | 6 | 12>(1);
   const [procesandoTarjeta, setProcesandoTarjeta] = useState(false);
 
@@ -116,6 +122,17 @@ export function Presupuesto() {
     }
   }, [obtenerPresupuesto, listarAutorizaciones, obtenerCuponPaciente, obtenerPagos, estudio.id_estudio]);
 
+  const cargarEstudios = useCallback(async () => {
+    // Misma carga inicial de misEstudios: se usa también tras un pago exitoso para que
+    // la lista de estudios refleje el nuevo estado sin recargar la página.
+    try {
+      const data = await extraccionesService.misEstudios();
+      setEstudios(data);
+    } catch {
+      // Sin estudios o error de red: la lista queda vacía.
+    }
+  }, []);
+
   useEffect(() => {
     if (estudioQuery) {
       // El estudio elegido vive en la URL (?estudio=); este efecto la sincroniza con el estado local.
@@ -135,16 +152,33 @@ export function Presupuesto() {
   useEffect(() => {
     // Cargar estudios del paciente logueado una sola vez
     if (estudios.length === 0) {
-      extraccionesService.misEstudios().then((data) => {
-        setEstudios(data);
-      }).catch(() => {});
+      cargarEstudios();
     }
-  }, [estudios.length]);
+  }, [estudios.length, cargarEstudios]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     cargarDatos();
   }, [cargarDatos, estudio.id_estudio]);
+
+  // Cargar solicitud de obra social del estudio actual (servicio directo, no hook)
+  useEffect(() => {
+    const idEstudio = estudio.id_estudio;
+    let vigente = true;
+    obtenerSolicitudEstudio(idEstudio)
+      .then((data) => {
+        if (vigente) setSolicitudesPorEstudio(prev => ({ ...prev, [idEstudio]: data as SolicitudOutPaciente }));
+      })
+      .catch((e) => {
+        if (!vigente) return;
+        if (e instanceof ApiError && e.status === 404) {
+          if (vigente) setSolicitudesPorEstudio(prev => ({ ...prev, [idEstudio]: null }));
+        } else {
+          if (vigente) setErroresSolicitudPorEstudio(prev => ({ ...prev, [idEstudio]: e instanceof ApiError ? e.detail : 'No se pudo consultar la solicitud.' }));
+        }
+      });
+    return () => { vigente = false; };
+  }, [estudio.id_estudio]);
 
   useEffect(() => {
     // Al volver del checkout de Mercado Pago se verifica el pago en el backend (que consulta la API de MP) y se
@@ -185,6 +219,7 @@ export function Presupuesto() {
           });
           const datos = await res.json().catch(() => ({}));
           if (res.ok && datos.ok) {
+            clearError();
             resultado = { ok: true, mensaje: 'Pago confirmado. Ya podés reservar el turno de extracción.' };
             break;
           }
@@ -204,6 +239,7 @@ export function Presupuesto() {
       // Limpiar los parámetros de Mercado Pago para no volver a procesarlos al recargar.
       setSearchParams({ estudio: String(estudio.id_estudio) }, { replace: true });
       await cargarDatos();
+      await cargarEstudios();
     };
     void verificar();
     return () => { cancelado = true; };
@@ -251,6 +287,22 @@ export function Presupuesto() {
   function formatearFechaAR(fecha: string | Date | null | undefined): string {
     if (!fecha) return '';
     try { return new Date(fecha).toLocaleDateString('es-AR'); } catch { return ''; }
+  }
+
+  function formatearVencimiento(iso: string): string {
+    try {
+      return new Date(iso).toLocaleString('es-AR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZone: 'America/Argentina/Buenos_Aires',
+      });
+    } catch {
+      return '';
+    }
   }
 
   /* ---------- Feature 6: validación de tarjeta solo en cliente ---------- */
@@ -321,11 +373,12 @@ export function Presupuesto() {
     setErroresTarjeta({});
   }
 
-  const importeTotal = Number(presupuesto?.total_usd) || 0;
+  const importeTotal = Number(presupuesto?.saldo_a_pagar ?? presupuesto?.total_usd) || 0;
 
   const handlePagarTarjeta = async () => {
     if (!validarTarjeta()) return;
-    if (isPagoRegistrado) return;
+    if (bloqueaPago) return;
+    clearError();
     setProcesandoTarjeta(true);
     try {
       const payload: PagoPayload = {
@@ -336,6 +389,7 @@ export function Presupuesto() {
       };
       const result = await registrarPago(payload);
       if (result) {
+        clearError();
         // Recargar datos para mostrar el nuevo pago al instante (sin F5)
         await cargarDatos();
         // Refrescar pagos del paciente (historial unificado)
@@ -348,6 +402,8 @@ export function Presupuesto() {
         } catch {
           // Sin red o sin pagos: la lista queda como estaba.
         }
+        // Recargar la lista de estudios (misEstudios) tras pagar, igual que los pagos.
+        await cargarEstudios();
         // Capturar id_pago para acceso directo a Factura C
         setPagoConfirmado({ id_pago: result.id_pago, importe_neto: Number(result.importe_neto ?? 0) });
         setMostrarModalTarjeta(false);
@@ -382,6 +438,9 @@ export function Presupuesto() {
   }, [comprobanteSeleccionado]);
 
   const isPagoRegistrado = pagos && pagos.some(p => Number(p.id_estudio) === Number(estudio.id_estudio));
+  const solicitudActual = solicitudesPorEstudio[estudio.id_estudio];
+  const solicitudBloqueante = solicitudActual?.estado === 'pendiente' || solicitudActual?.estado === 'en_reclamo';
+  const bloqueaPago = isPagoRegistrado || presupuesto?.habilitacion_completa === true || presupuesto?.vencido === true || solicitudBloqueante;
 
   function armarPayloadQR(comp: ComprobanteARCAOut | undefined, fechaEmision: string): string {
     const cuitDigits = (comp?.emisor_cuit || CUIT_EMISOR).replace(/-/g, '');
@@ -423,7 +482,8 @@ export function Presupuesto() {
   }
 
   const handlePagarMP = async () => {
-    if (isPagoRegistrado) return;
+    if (bloqueaPago) return;
+    clearError();
     const subtotal = Number(presupuesto?.total_usd) || 0;
     const descuento = aplicarCupon && cuponAsignado ? subtotal * (Number(cuponAsignado.porcentaje) / 100) : 0;
     const ok = await confirmar({
@@ -455,15 +515,11 @@ export function Presupuesto() {
 
   const getEstadoEconomico = (e: EstudioTurno) => {
     const tienePago = pagosUnificados.some(p => Number(p.id_estudio) === Number(e.id_estudio));
-    const habilitadoReal = e.habilitado || tienePago;
-    if (e.estado === 'Por pagar') {
-      return habilitadoReal ? { label: 'Pagado', variant: 'default' as const } : { label: 'Pendiente de pago', variant: 'pend' as const };
+    const habilitada = e.habilitacion_economica || tienePago;
+    if (habilitada) {
+      return tienePago ? { label: 'Pagado', variant: 'default' as const } : { label: 'Autorizado OS', variant: 'default' as const };
     }
-    if (e.estado === 'Pendiente de autorización') {
-      return habilitadoReal ? { label: 'Autorizado OS', variant: 'default' as const } : { label: 'Pendiente de pago', variant: 'pend' as const };
-    }
-    // Otros estados: si está habilitado o tiene pago se considera Pagado/Autorizado
-    return habilitadoReal ? { label: 'Pagado', variant: 'default' as const } : { label: 'Pendiente de pago', variant: 'pend' as const };
+    return { label: 'Pendiente de pago', variant: 'pend' as const };
   };
 
   const estudiosVisibles = estudios.filter((e) => filtroEstudios === 'todos' || getEstadoEconomico(e).label === 'Pendiente de pago'
@@ -586,9 +642,36 @@ export function Presupuesto() {
       {mpStatus === 'failure' && (
         <Alert variant="danger"><strong>No se completó el pago con Mercado Pago.</strong> Podés intentarlo de nuevo.</Alert>
       )}
-      {isPagoRegistrado && (
-        <Alert variant="success">
-          <strong>Pago registrado.</strong> Este estudio ya está pago: podés <Link to="/paciente/turno">reservar el turno de extracción</Link>.
+
+      {presupuesto?.habilitacion_completa === true && (
+        <Alert variant="info" style={{ marginBottom: '16px' }}>
+          <strong>Habilitación económica completa</strong>
+          <br />
+          {isPagoRegistrado
+            ? 'El estudio ya cuenta con un pago registrado. No se pueden registrar nuevos pagos. Consultá el historial de pagos a continuación.'
+            : 'Tu obra social autorizó el estudio y no necesitás pagar.'}
+        </Alert>
+      )}
+
+      {presupuesto?.vencido === true && (
+        <Alert variant="danger" style={{ marginBottom: '16px' }}>
+          <strong>El plazo para pagar venció</strong>
+          <br />
+          {presupuesto?.vence_en != null ? `Venció el ${formatearVencimiento(presupuesto.vence_en)}. ` : ''}
+          Si el estudio se pierde por vencimiento no hay devolución.
+        </Alert>
+      )}
+      {presupuesto?.vencido !== true && typeof presupuesto?.vence_en === 'string' && !bloqueaPago && (
+        <Alert variant="info" style={{ marginBottom: '16px' }}>
+          Tenés tiempo para pagar hasta el {formatearVencimiento(presupuesto.vence_en)}.
+        </Alert>
+      )}
+
+      {pagosPrevios > 0 && (
+        <Alert variant="warn">
+          <strong>Estudio nuevamente Por pagar: más de cinco inasistencias</strong>
+          <br />
+          Existe un pago anterior conservado. Esta es una nueva instancia de pago. El pago anterior no se devuelve ni borra.
         </Alert>
       )}
 
@@ -623,7 +706,7 @@ export function Presupuesto() {
             <p className="m-0 text-sm text-muted-foreground">No tenés cupones de descuento activos.</p>
           )}
           {aplicarCupon && cuponAsignado && (() => {
-            const subtotal = Number(presupuesto?.total_usd) || 0;
+            const subtotal = Number(presupuesto?.saldo_a_pagar ?? presupuesto?.total_usd) || 0;
             const porcentajeDescuento = Number(cuponAsignado.porcentaje);
             const montoDescuento = subtotal * (porcentajeDescuento / 100);
             return (
@@ -644,19 +727,142 @@ export function Presupuesto() {
           </div>
         </Card>
 
+        {/* Nueva tarjeta: Solicitud de obra social (flujo nuevo) + fallback a autorización vieja */}
         <Card>
           <SectionHeader title="Opción B · Obra social" subtitle="Tu obra social decide la cobertura; el laboratorio registra la respuesta." />
-          {tieneAutorizada ? (
-            <Alert variant="success"><strong>Cobertura autorizada</strong> el {fecha(autorizacion?.fecha_creacion)}. Ya podés <Link to="/paciente/turno">reservar el turno</Link>.</Alert>
-          ) : tieneRechazada ? (
-            <Alert variant="danger">
-              <strong>Cobertura rechazada</strong> el {fecha(autorizacion?.fecha_creacion)}. Podés reclamar directamente ante tu obra social o pagar como particular.
-            </Alert>
-          ) : (
-            <p className="m-0 text-sm text-muted-foreground">
-              Presentá la orden en tu obra social. Cuando el laboratorio registre su respuesta, la vas a ver acá.
-            </p>
-          )}
+
+          {(() => {
+            const idEstudio = estudio.id_estudio;
+            const solicitud = solicitudesPorEstudio[idEstudio]; // undefined = cargando, null = 404 sin solicitud
+            const errorSolicitud = erroresSolicitudPorEstudio[idEstudio] ?? null;
+
+            if (errorSolicitud) {
+              return (
+                <Alert variant="danger" role="alert" style={{ marginBottom: '12px' }}>
+                  {errorSolicitud}
+                </Alert>
+              );
+            }
+
+            if (solicitud === undefined) {
+              // ===== CARGANDO =====
+              return <Skeleton etiqueta="Consultando solicitud" />;
+            }
+
+            if (solicitud) {
+              // ===== FLUJO NUEVO: hay solicitud (cualquier estado) =====
+              return (
+                <>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+                    <div className="row"><span>N° de afiliado</span><span>{solicitud.numero_afiliado}</span></div>
+                    <div className="row"><span>ID solicitud externa</span><span className="mono">{solicitud.id_solicitud_externa || '—'}</span></div>
+                    <div className="row"><span>Fecha creación</span><span>{new Date(solicitud.fecha_creacion).toLocaleDateString('es-AR')}</span></div>
+                    {solicitud.motivo_rechazo && (
+                      <div className="row" style={{ color: 'var(--color-error)' }}><span>Motivo de rechazo</span><span>{solicitud.motivo_rechazo}</span></div>
+                    )}
+                    {solicitud.reclamo_cargado && (
+                      <div className="row"><span>Reclamo</span><span>Cargado {solicitud.demanda_presentada_en ? ('· presentado el ' + new Date(solicitud.demanda_presentada_en).toLocaleDateString('es-AR')) : '· pendiente de presentación'}</span></div>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
+                    {(() => {
+                      const estado: EstadoSolicitud = solicitud.estado;
+                      const esFinal = estado === 'autorizada' || estado === 'desistida';
+                      if (esFinal) return null;
+
+                      switch (estado) {
+                        case 'pendiente':
+                          return (
+                            <Button variant="ghost" type="button" onClick={() => navigate(`/paciente/solicitud-obra-social?estudio=${idEstudio}`)}>
+                              Ver solicitud
+                            </Button>
+                          );
+                        case 'rechazada':
+                          return (
+                            <Button variant="primary" type="button" onClick={() => navigate(`/paciente/reclamo-obra-social/${solicitud.id_solicitud}?estudio=${idEstudio}`)}>
+                              Reclamar
+                            </Button>
+                          );
+                        case 'en_reclamo':
+                          return (
+                            <Button variant="ghost" type="button" onClick={() => navigate(`/paciente/solicitud-obra-social?estudio=${idEstudio}`)}>
+                              Ver solicitud
+                            </Button>
+                          );
+                        default:
+                          return null;
+                      }
+                    })()}
+                  </div>
+
+                  <p style={{ marginTop: '12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
+                    {(() => {
+                      const estado: EstadoSolicitud = solicitud.estado;
+                      switch (estado) {
+                        case 'pendiente':
+                          return 'Solicitud pendiente de respuesta de la obra social.';
+                        case 'autorizada':
+                          return 'Solicitud autorizada.';
+                        case 'rechazada':
+                          return `Solicitud rechazada. Motivo: ${solicitud.motivo_rechazo || '—'}.`;
+                        case 'en_reclamo':
+                          return solicitud.demanda_presentada_en
+                            ? `Reclamo presentado el ${new Date(solicitud.demanda_presentada_en).toLocaleDateString('es-AR')}.`
+                            : 'Reclamo cargado, pendiente de presentación por el administrativo.';
+                        case 'desistida':
+                          return 'Solicitud desistida.';
+                        default:
+                          return '';
+                      }
+                    })()}
+                  </p>
+                </>
+              );
+            }
+
+            // solicitud === null → 404 sin solicitud
+            if (!tieneAutorizada && !tieneRechazada) {
+              // ===== SIN SOLICITUD Y SIN AUTORIZACIÓN VIEJA =====
+              return (
+                <>
+                  {!presupuesto && !cargandoPresupuesto && (
+                    <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
+                      Primero tiene que emitirse el presupuesto para solicitar cobertura.
+                    </p>
+                  )}
+                  <Button
+                    variant="primary"
+                    type="button"
+                    onClick={() => navigate(`/paciente/solicitud-obra-social?estudio=${idEstudio}`)}
+                    disabled={cargandoPresupuesto || !presupuesto}
+                  >
+                    Solicitar cobertura
+                  </Button>
+                </>
+              );
+            }
+
+            // ===== FALLBACK: flujo viejo (autorización registrada por admin) =====
+            return (
+              <>
+                <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
+                  La autorización se gestiona por fuera del sistema. El administrativo registra la decisión.
+                </p>
+                {tieneAutorizada ? (
+                  <div style={{ padding: '12px', borderRadius: '6px', background: 'var(--color-state-pill-bg)', fontSize: 'var(--text-sm)' }}>
+                    <strong style={{ color: 'var(--color-primary-hover)' }}>Autorizada (registrada por el administrativo)</strong>
+                    <br />{autorizacion?.fecha_creacion ? new Date(autorizacion.fecha_creacion).toLocaleDateString() : ''} · cargada por administrativo
+                  </div>
+                ) : tieneRechazada ? (
+                  <div style={{ padding: '12px', borderRadius: '6px', background: 'var(--color-danger-bg)', fontSize: 'var(--text-sm)' }}>
+                    <strong style={{ color: 'var(--color-error)' }}>Rechazada (registrada por el administrativo)</strong>
+                    <br />{autorizacion?.fecha_creacion ? new Date(autorizacion.fecha_creacion).toLocaleDateString() : ''} · cargada por administrativo
+                  </div>
+                ) : null}
+              </>
+            );
+          })()}
         </Card>
       </div>
       )}
