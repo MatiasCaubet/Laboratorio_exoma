@@ -118,6 +118,7 @@ class Usuario(AbstractBaseUser, Auditable):
                 'bioinformático': 'bioinformatico',
                 'transportista': 'transportista',
                 'gerente médico': 'gerente',
+                'director/a del laboratorio': 'director',
             }
             return mapping.get(nombre, nombre.replace(' ', '_').replace('á', 'a').replace('é', 'e').replace('í', 'i').replace('ó', 'o').replace('ú', 'u'))
         return ''

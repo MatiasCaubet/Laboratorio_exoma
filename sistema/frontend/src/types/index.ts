@@ -48,7 +48,8 @@ export type Rol =
   | 'administrativo'
   | 'transportista'
   | 'bioinformatico'
-  | 'gerente';
+  | 'gerente'
+  | 'director';
 
 export interface Estudio {
   id: number;

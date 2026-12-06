@@ -73,6 +73,8 @@ INSTALLED_APPS = [
     "extracciones",
     "resultados",
     "notificaciones",
+    "metricas",
+    "almacen",
 ]
 
 MIDDLEWARE = [
@@ -126,6 +128,16 @@ else:
             database_url or f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
         )
     }
+
+
+# Almacén de datos del tablero (D-41, CT 2026-12-06): base aparte opcional. Sin la variable, las tablas dw_* van a la
+# base por defecto. El ETL solo escribe en el almacén.
+_almacen_url = os.getenv("ALMACEN_DATABASE_URL", "").strip().strip("'\"")
+if _almacen_url:
+    DATABASES["almacen"] = dj_database_url.parse(_almacen_url)
+DATABASE_ROUTERS = ["almacen.router.RouterAlmacen"]
+# Minutos de vigencia de una carga: pasado ese tiempo el tablero avisa que los datos pueden estar desactualizados.
+ALMACEN_VIGENCIA_MINUTOS = int(os.getenv("ALMACEN_VIGENCIA_MINUTOS", "60"))
 
 
 # Password validation
