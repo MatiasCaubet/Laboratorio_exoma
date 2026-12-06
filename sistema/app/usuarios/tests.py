@@ -905,7 +905,7 @@ class SemillasTests(TestCase):
                                           'provincias':[{'nombre':'Provincia de prueba'}]}),encoding='utf-8')
             for _ in range(2):
                 call_command('cargar_datos_iniciales',catalogos=archivo,stdout=StringIO())
-        self.assertEqual(Rol.objects.count(),6)
+        self.assertEqual(Rol.objects.count(),7)   # D-22 (seis roles) + Director/a del laboratorio (D-33)
         self.assertEqual(Patologia.objects.count(),5)
         self.assertEqual(Especialidad.objects.count(),1)
         self.assertEqual(Provincia.objects.count(),1)

@@ -9,6 +9,7 @@ Crea usuarios de prueba idempotentes, uno por rol, con sus Personas asociadas:
 - gerente_test (Gerente médico)
 - transportista_test (Transportista)
 - bio_test (Bioinformático)
+- director_test (Director/a del laboratorio, D-33)
 
 Solo para la base local: las contraseñas son valores de prueba conocidos.
 
@@ -18,7 +19,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.contrib.auth.hashers import make_password
 from usuarios.models import Rol, Persona, Usuario, Especialidad
-from usuarios.roles import BIOINFORMATICO, GERENTE_MEDICO, ROLES, TRANSPORTISTA
+from usuarios.roles import BIOINFORMATICO, DIRECTOR, GERENTE_MEDICO, ROLES, TRANSPORTISTA
 from pacientes.models import Paciente
 
 
@@ -136,11 +137,12 @@ class Command(BaseCommand):
                 usuario_admin.save(update_fields=["password", "debe_cambiar_contrasena", "id_rol", "id_persona"])
             self.stdout.write(self.style.SUCCESS(f"Administrativo: {usuario_admin.login} ({'creado' if created else 'actualizado'})"))
 
-            # --- 4 a 6. GERENTE MÉDICO, TRANSPORTISTA Y BIOINFORMÁTICO ---
+            # --- 4 a 7. GERENTE MÉDICO, TRANSPORTISTA, BIOINFORMÁTICO Y DIRECTOR/A (D-33) ---
             for dni, nombre, login, clave, rol in (
                 ("12345682", "Gerente", "gerente_test", "gerente1234", GERENTE_MEDICO),
                 ("12345683", "Transportista", "transportista_test", "transportista1234", TRANSPORTISTA),
                 ("12345684", "Bio", "bio_test", "bio1234", BIOINFORMATICO),
+                ("12345690", "Directora", "director_test", "director1234", DIRECTOR),
             ):
                 self._usuario_de_rol(dni=dni, nombre=nombre, login=login, clave=clave,
                                      rol=Rol.objects.get(nombre=rol))

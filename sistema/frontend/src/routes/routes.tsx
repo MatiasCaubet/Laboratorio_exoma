@@ -136,6 +136,16 @@ export const router = createBrowserRouter([
               { path: 'cupones', element: <GerenteCupones /> },
             ],
           },
+          // Director/a del laboratorio (D-33): solo el tablero de métricas. Carga diferida: los charts (Recharts) no
+          // entran en el paquete de los demás roles.
+          {
+            path: 'director',
+            element: <RequireAuth allowedRoles={['director']} />,
+            children: [{
+              path: 'tablero',
+              lazy: async () => ({ Component: (await import('@/pages/director/Tablero')).Tablero }),
+            }],
+          },
           { path: '*', element: <NoEncontrada /> },
         ],
       },

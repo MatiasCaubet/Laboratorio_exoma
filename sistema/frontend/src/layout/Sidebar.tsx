@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import {
-  Bell, BookOpen, ClipboardList, Dna, FilePlus2, FlaskConical, History, House, Inbox, MapPinned, Package, Receipt,
+  Bell, BookOpen, ChartColumn, ClipboardList, Dna, FilePlus2, FlaskConical, History, House, Inbox, MapPinned, Package, Receipt,
   CalendarClock, Ticket, Truck, UserPlus, UserRound, type LucideIcon,
 } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui';
@@ -42,6 +42,9 @@ const MENU_ITEMS: Record<string, ItemMenu[]> = {
   gerente: [
     { label: 'Patologías y síntomas', path: '/gerente/catalogo', icono: BookOpen },
     { label: 'Cupones', path: '/gerente/cupones', icono: Ticket },
+  ],
+  director: [
+    { label: 'Tablero de métricas', path: '/director/tablero', icono: ChartColumn },
   ],
 };
 
