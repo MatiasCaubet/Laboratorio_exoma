@@ -317,11 +317,11 @@ export function Presupuesto() {
     setErroresTarjeta({});
   }
 
-  const importeTotal = Number(presupuesto?.total_usd) || 0;
+  const importeTotal = Number(presupuesto?.saldo_a_pagar ?? presupuesto?.total_usd) || 0;
 
   const handlePagarTarjeta = async () => {
     if (!validarTarjeta()) return;
-    if (isPagoRegistrado) return;
+    if (bloqueaPago) return;
     setProcesandoTarjeta(true);
     try {
       const payload: PagoPayload = {
@@ -378,6 +378,7 @@ export function Presupuesto() {
   }, [comprobanteSeleccionado]);
 
   const isPagoRegistrado = pagos && pagos.some(p => Number(p.id_estudio) === Number(estudio.id_estudio));
+  const bloqueaPago = isPagoRegistrado || presupuesto?.habilitacion_completa === true;
 
   function armarPayloadQR(comp: ComprobanteARCAOut | undefined, fechaEmision: string): string {
     const cuitDigits = (comp?.emisor_cuit || CUIT_EMISOR).replace(/-/g, '');
@@ -419,7 +420,7 @@ export function Presupuesto() {
   }
 
   const handlePagarMP = async () => {
-    if (isPagoRegistrado) return;
+    if (bloqueaPago) return;
     setLoading(true);
     try {
       const res = await crearPreferenciaMP({ id_estudio: estudio.id_estudio, cupon_codigo: aplicarCupon && cuponAsignado ? cuponAsignado.codigo : undefined, cuotas: 1 });
@@ -894,11 +895,13 @@ export function Presupuesto() {
         </Alert>
       )}
 
-      {isPagoRegistrado && (
+      {presupuesto?.habilitacion_completa === true && (
         <Alert variant="info" style={{ marginBottom: '16px' }}>
           <strong>Habilitación económica completa</strong>
           <br />
-          El estudio ya cuenta con un pago registrado. No se pueden registrar nuevos pagos. Consultá el historial de pagos a continuación.
+          {isPagoRegistrado
+            ? 'El estudio ya cuenta con un pago registrado. No se pueden registrar nuevos pagos. Consultá el historial de pagos a continuación.'
+            : 'Tu obra social autorizó el estudio y no necesitás pagar.'}
         </Alert>
       )}
 
@@ -920,6 +923,12 @@ export function Presupuesto() {
             <div className="row"><span>Genes adicionales: {presupuesto.cantidad_genes_adicionales} × USD {presupuesto.genes_adicionales_usd}</span><span>USD {presupuesto.cantidad_genes_adicionales * presupuesto.genes_adicionales_usd}</span></div>
             <div className="row"><span>Hallazgos secundarios</span><span>{presupuesto.hallazgos_secundarios_registrados ? 'Registrados' : 'No solicitados'}</span></div>
             <div className="row" style={{ fontWeight: 600, borderBottom: 'none' }}><span>Total</span><span>USD {presupuesto.total_usd}</span></div>
+            {presupuesto.porcentaje_cobertura != null && (
+              <div className="row"><span>Cobertura de tu obra social</span><span>{Number(presupuesto.porcentaje_cobertura)}%</span></div>
+            )}
+            {presupuesto.saldo_a_pagar != null && (
+              <div className="row"><span>Saldo a pagar</span><span>USD {formatearUSD(presupuesto.saldo_a_pagar)}</span></div>
+            )}
           </>
         ) : (
           <div style={{ padding: '20px', textAlign: 'center', color: 'var(--color-text-muted)' }}>
@@ -936,7 +945,7 @@ export function Presupuesto() {
             <Label>Cupón asignado por su médico (opcional)</Label>
             {cuponAsignado ? (
               <label className="checkbox-label">
-                <input type="checkbox" checked={aplicarCupon} onChange={e => setAplicarCupon(e.target.checked)} disabled={isPagoRegistrado} />
+                <input type="checkbox" checked={aplicarCupon} onChange={e => setAplicarCupon(e.target.checked)} disabled={bloqueaPago} />
                 Cupón {cuponAsignado.codigo} · {cuponAsignado.porcentaje}% · asignado el {new Date(cuponAsignado.fecha_asignacion).toLocaleDateString('es-AR')} · Vence {new Date(cuponAsignado.fecha_vencimiento).toLocaleDateString('es-AR')}
               </label>
             ) : (
@@ -948,7 +957,7 @@ export function Presupuesto() {
           </div>
 
           {aplicarCupon && cuponAsignado && (() => {
-            const subtotal = Number(presupuesto?.total_usd) || 0;
+            const subtotal = Number(presupuesto?.saldo_a_pagar ?? presupuesto?.total_usd) || 0;
             const porcentajeDescuento = Number(cuponAsignado.porcentaje);
             const montoDescuento = subtotal * (porcentajeDescuento / 100);
             const montoFinal = subtotal - montoDescuento;
@@ -972,7 +981,7 @@ export function Presupuesto() {
           <button
             type="button"
             onClick={() => setMostrarModalTarjeta(true)}
-            disabled={cargandoPresupuesto || confirmandoPago || !presupuesto}
+            disabled={cargandoPresupuesto || confirmandoPago || !presupuesto || bloqueaPago}
             className="btn btn-primary"
             style={{ width: '100%', marginTop: '12px' }}
           >
@@ -981,7 +990,7 @@ export function Presupuesto() {
           <button
             type="button"
             onClick={handlePagarMP}
-            disabled={cargandoPresupuesto || confirmandoPago || !presupuesto}
+            disabled={cargandoPresupuesto || confirmandoPago || !presupuesto || bloqueaPago}
             className="btn"
             style={{ width: '100%', marginTop: '8px' }}
           >
@@ -1086,6 +1095,13 @@ export function Presupuesto() {
             // solicitud === null → 404 sin solicitud
             if (!tieneAutorizada && !tieneRechazada) {
               // ===== SIN SOLICITUD Y SIN AUTORIZACIÓN VIEJA =====
+              if (!presupuesto && !cargandoPresupuesto) {
+                return (
+                  <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
+                    Primero tiene que emitirse el presupuesto para solicitar cobertura.
+                  </p>
+                );
+              }
               return (
                 <>
                   <p style={{ margin: '0 0 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>

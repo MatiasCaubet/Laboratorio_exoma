@@ -194,6 +194,9 @@ export interface Presupuesto {
   id_estudio: number;
   fecha_creacion: string;
   fecha_actualizacion: string;
+  habilitacion_completa?: boolean | null;
+  porcentaje_cobertura?: string | null;
+  saldo_a_pagar?: string | null;
 }
 
 export interface EmitirPresupuestoPayload {
