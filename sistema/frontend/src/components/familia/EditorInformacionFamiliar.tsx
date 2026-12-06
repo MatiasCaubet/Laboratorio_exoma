@@ -1,13 +1,14 @@
 // Información familiar del Paciente (O46; fase 06, features 7 y 8). La usan el alta y la página de Información
 // familiar. Es la fuente del Familiograma, pero es un dato distinto (D-11). Plan: plans/features/pacientes/plan-familiograma.md.
 import { useEffect, useState } from 'react';
-import { Alert, Button, Input, Modal, Select, SelectChips, Switch } from '@/components/ui';
+import { Alert, Button, Input, Modal, Select, SelectChips, Switch, Table, useConfirmar } from '@/components/ui';
 import { BuscadorSintomas } from '@/components/sintomas/BuscadorSintomas';
 import { ApiError } from '@/services/api';
 import { listarPatologias } from '@/services/estudios';
 import { pacientesService } from '@/services/pacientes';
 import type { Parentesco, PatologiaOut, SexoFamiliar } from '@/types';
 import type { FamiliarEditable } from './familiares';
+import { LARGO, soloNombre, validarNombre } from '@/lib/validaciones';
 
 const OPCIONES_SEXO: Array<{ value: SexoFamiliar | ''; label: string }> = [
   { value: '', label: 'Sin indicar' },
@@ -34,9 +35,12 @@ const VACIO: Omit<FamiliarEditable, 'clave'> = {
 /** Prevalidación del cliente; el backend repite todas las reglas (422 con el motivo). */
 function validarFamiliar(f: Omit<FamiliarEditable, 'clave'>): string | null {
   if (!f.codigo_parentesco) return 'Elegí el parentesco.';
-  if (!f.nombre.trim()) return 'El nombre es obligatorio.';
-  if (!f.apellido.trim()) return 'El apellido es obligatorio.';
+  const eNombre = validarNombre(f.nombre, 'el nombre');
+  if (eNombre) return eNombre;
+  const eApellido = validarNombre(f.apellido, 'el apellido');
+  if (eApellido) return eApellido;
   if (f.edad.trim() !== '') {
+    if (!/^\d{1,3}([.,]\d{1,2})?$/.test(f.edad.trim())) return 'La edad es un número de años, con hasta dos decimales (por ejemplo 0,5).';
     const edad = Number(f.edad.replace(',', '.'));
     if (!Number.isFinite(edad) || edad < 0 || edad > 130) return 'La edad debe estar entre 0 y 130 años.';
   }
@@ -69,6 +73,17 @@ export function EditorInformacionFamiliar({ familiares, onChange, disabled }: Pr
     };
   }, []);
 
+  const confirmar = useConfirmar();
+  const quitar = async (f: FamiliarEditable) => {
+    const ok = await confirmar({
+      titulo: `¿Quitar a ${f.nombre} ${f.apellido}?`,
+      descripcion: 'Se quita de la información familiar. El cambio se aplica recién cuando guardes.',
+      confirmar: 'Quitar pariente',
+      peligro: true,
+    });
+    if (ok) onChange(familiares.filter((x) => x.clave !== f.clave));
+  };
+
   const abrirNuevo = () => {
     setErrorModal(null);
     setEditando({ clave: nuevaClave(), ...VACIO });
@@ -92,54 +107,42 @@ export function EditorInformacionFamiliar({ familiares, onChange, disabled }: Pr
   return (
     <>
       {errorCatalogo && <Alert variant="warn">{errorCatalogo}</Alert>}
-      <div style={{ overflowX: 'auto' }}>
-        <table>
-          <thead>
-            <tr>
-              <th>Parentesco</th>
-              <th>Nombre</th>
-              <th>Síntomas</th>
-              <th>Diagnóstico conocido</th>
-              <th><span className="sr-only">Acciones</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {familiares.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="text-muted">Sin parientes cargados.</td>
-              </tr>
-            ) : (
-              familiares.map((f) => (
-                <tr key={f.clave}>
-                  <td>{f.parentesco}</td>
-                  <td>
-                    {f.nombre} {f.apellido}
-                    {(f.edad || f.fallecido) && (
-                      <div className="text-muted" style={{ fontSize: 'var(--text-xs)' }}>
-                        {f.edad && `${f.edad} años`}{f.edad && f.fallecido && ' · '}{f.fallecido && 'Fallecido/a'}
-                      </div>
-                    )}
-                  </td>
-                  <td>{f.sintomas.length ? f.sintomas.map((s) => s.termino_preferido).join(', ') : '—'}</td>
-                  <td>{f.diagnosticos.length ? f.diagnosticos.map((d) => d.nombre).join(', ') : '—'}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    <Button size="sm" variant="ghost" type="button" disabled={disabled}
-                      onClick={() => { setErrorModal(null); setEditando(f); }}
-                      aria-label={`Editar a ${f.nombre} ${f.apellido}`}>
-                      Editar
-                    </Button>
-                    <Button size="sm" variant="ghost" type="button" disabled={disabled}
-                      onClick={() => onChange(familiares.filter((x) => x.clave !== f.clave))}
-                      aria-label={`Quitar a ${f.nombre} ${f.apellido}`}>
-                      Quitar
-                    </Button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      <Table<FamiliarEditable>
+        columns={[
+          { key: 'parentesco', header: 'Parentesco', render: (f) => f.parentesco },
+          {
+            key: 'nombre', header: 'Nombre', render: (f) => (
+              <>
+                {f.nombre} {f.apellido}
+                {(f.edad || f.fallecido) && (
+                  <span className="block text-xs text-muted-foreground">
+                    {f.edad && `${f.edad} años`}{f.edad && f.fallecido && ' · '}{f.fallecido && 'Fallecido/a'}
+                  </span>
+                )}
+              </>
+            ),
+          },
+          { key: 'sintomas', header: 'Síntomas', render: (f) => (f.sintomas.length ? f.sintomas.map((x) => x.termino_preferido).join(', ') : '—') },
+          { key: 'diagnosticos', header: 'Diagnóstico conocido', render: (f) => (f.diagnosticos.length ? f.diagnosticos.map((d) => d.nombre).join(', ') : '—') },
+          {
+            key: 'acciones', header: 'Acciones', render: (f) => (
+              <span className="flex gap-1 whitespace-nowrap">
+                <Button size="sm" variant="ghost" type="button" disabled={disabled}
+                  onClick={() => { setErrorModal(null); setEditando(f); }} aria-label={`Editar a ${f.nombre} ${f.apellido}`}>
+                  Editar
+                </Button>
+                <Button size="sm" variant="ghost" type="button" disabled={disabled} onClick={() => void quitar(f)}
+                  aria-label={`Quitar a ${f.nombre} ${f.apellido}`}>
+                  Quitar
+                </Button>
+              </span>
+            ),
+          },
+        ]}
+        data={familiares}
+        keyExtractor={(f) => f.clave}
+        emptyMessage="Sin parientes cargados"
+      />
       <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginTop: '12px', flexWrap: 'wrap' }}>
         <Button type="button" onClick={abrirNuevo} disabled={disabled || parentescos.length === 0}>
           Agregar pariente
@@ -152,7 +155,12 @@ export function EditorInformacionFamiliar({ familiares, onChange, disabled }: Pr
 
       <Modal isOpen={editando !== null} onClose={() => setEditando(null)} title="Pariente" size="lg">
         {editando && (
-          <form onSubmit={(e) => { e.preventDefault(); guardarModal(); }}>
+          <form onSubmit={(e) => {
+            // El diálogo está en un portal, pero el submit sube por el árbol de React: no debe enviar el alta.
+            e.preventDefault();
+            e.stopPropagation();
+            guardarModal();
+          }}>
             {errorModal && <Alert variant="danger">{errorModal}</Alert>}
             <div className="grid-2">
               <Select
@@ -172,12 +180,12 @@ export function EditorInformacionFamiliar({ familiares, onChange, disabled }: Pr
                 options={OPCIONES_SEXO}
                 onChange={(e) => cambiar('sexo', e.target.value as SexoFamiliar | '')}
               />
-              <Input label="Nombre" required value={editando.nombre}
-                onChange={(e) => cambiar('nombre', e.target.value)} />
-              <Input label="Apellido" required value={editando.apellido}
-                onChange={(e) => cambiar('apellido', e.target.value)} />
-              <Input label="Edad (años)" inputMode="decimal" placeholder="Opcional" value={editando.edad}
-                onChange={(e) => cambiar('edad', e.target.value)} />
+              <Input label="Nombre" required value={editando.nombre} maxLength={LARGO.nombre}
+                onChange={(e) => cambiar('nombre', soloNombre(e.target.value))} />
+              <Input label="Apellido" required value={editando.apellido} maxLength={LARGO.nombre}
+                onChange={(e) => cambiar('apellido', soloNombre(e.target.value))} />
+              <Input label="Edad (años)" inputMode="decimal" placeholder="Opcional" value={editando.edad} maxLength={6}
+                onChange={(e) => cambiar('edad', e.target.value.replace(/[^\d.,]/g, ''))} />
               <div style={{ display: 'flex', alignItems: 'flex-end' }}>
                 <Switch checked={editando.fallecido} onChange={(v) => cambiar('fallecido', v)} label="Fallecido/a" />
               </div>

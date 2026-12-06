@@ -25,7 +25,8 @@ def dar_alta_paciente(request, payload: schemas.AltaPacienteIn):
 
     201 si crea al Paciente; 200 si el DNI ya corresponde a un Paciente y se lo selecciona sin duplicarlo ni
     modificarlo (`existente`). 403 si no es Médico tratante; 422 por datos faltantes o inválidos; 400 si el CDSS no
-    permite el alta (sin coincidencias o «no compatible», P-19) o la patología elegida no fue sugerida; 409 si el DNI,
+    permite el alta (sin coincidencias o «no compatible», P-19), la patología elegida no fue sugerida o los síntomas no
+    cumplen V01 para alguna patología elegida (cardinal o dos secundarios, ESC-37); 409 si el DNI,
     el correo o el login chocan con una persona o cuenta que no es ese Paciente. La contraseña inicial no se
     devuelve.
     """
@@ -39,8 +40,9 @@ def dar_alta_paciente(request, payload: schemas.AltaPacienteIn):
 def sugerir_patologias(request, payload: schemas.SugerirPatologiasIn):
     """Vista previa de la Patología sospechada para los Síntomas elegidos (D-10, D-23, S22, P-19 provisorio).
 
-    No escribe nada. Solo Médico tratante (403); 422 sin síntomas; 503/502 si el CDSS no responde o rechaza el
-    pedido. `puede_continuar` indica si el alta sería posible; el alta vuelve a consultar al CDSS.
+    No escribe nada. Devuelve la intersección V01 local ∩ CDSS ∩ D-01 y autoincluye todas sus coincidencias (D-31).
+    Solo Médico tratante (403); 422 sin síntomas; 503/502 si el CDSS no responde o rechaza el pedido.
+    `puede_continuar` indica si el alta sería posible; el alta recalcula la intersección y consulta Apigen.
     """
     s, resultado_apigen = services.sugerir_patologias_y_genes_paciente(actor=request.user, datos=payload)
     return {
@@ -48,7 +50,8 @@ def sugerir_patologias(request, payload: schemas.SugerirPatologiasIn):
         "puede_continuar": s.puede_continuar,
         "patologias": [
             {"id_patologia": p.pk, "nombre": p.nombre,
-             "genes_obligatorios": resultado_apigen.genes.get(p.pk, [])}
+             "genes_obligatorios": resultado_apigen.genes.get(p.pk, []),
+             }
             for p in s.patologias
         ],
         "mensaje": services.MENSAJES_CDSS[s.estado],
@@ -65,8 +68,8 @@ def listar_parentescos(request):
 
 @router.get("", response=list[schemas.PacienteListOut])
 def listar_pacientes(request, buscar: str = None):
-    """Pacientes visibles para el actor (Administrativo: todos; Médico tratante: los de sus Estudios), con búsqueda
-    opcional por DNI, nombre o apellido. Otros roles: 403."""
+    """Pacientes visibles para el actor (Administrativo: todos; Médico: sus altas o con Estudios propios, D-32),
+    con búsqueda opcional por DNI, nombre, apellido o nombre y apellido juntos. Otros roles: 403."""
     return [_resumen(p) for p in services.obtener_pacientes(request.user, buscar=buscar)]
 
 

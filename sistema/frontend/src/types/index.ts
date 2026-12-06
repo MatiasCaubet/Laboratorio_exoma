@@ -1,4 +1,4 @@
-// Shared types for frontend - Espejo exacto camelCase de schemas backend (ninja-react-contract)
+// Shared types for frontend - Espejo exacto snake_case de schemas backend (ninja-react-contract)
 
 export interface Usuario {
   // Espejo de usuarios/schemas.py UsuarioOut.
@@ -96,7 +96,7 @@ export interface SampleSet {
 
 export interface SampleSetLote {
   id_sample_set: number;
-  localizacion: string | null;
+  localizacion: string;
   url_retiro_fedex: string | null;
   sellado: boolean;
   fecha_autorizacion_ministerio: string | null;
@@ -106,7 +106,7 @@ export interface SampleSetLote {
   origen: Array<{ transportista: string; cantidad: number }>;
   estado_cantidad: string;
   pompe_urgente: boolean;
-  sample_sets: SampleSet[];
+  fecha_creacion: string;
   /** true si la URL de estado la devolvió el stub de FedEx (skill §11). */
   retiro_fedex_simulado: boolean;
   /** V13 / E19: en condiciones de envío (completo o Pompe urgente); el lote ya no admite Muestras. */
@@ -150,33 +150,31 @@ export interface AvisoMuestra {
   recibido: string;
   centro: string;
   provincia: string;
-  estudio: number;
-  volumen_ml: number | null;
-  insuficiente: boolean;
+  estudio: string;
+  volumen_ml: string | null;
+  insuficiente: boolean | null;
   estado_logistico: string;
   remuestreo: boolean;
 }
 
 export interface MuestraRecibida {
   id_muestra: number;
-  estudio: number;
+  estudio: string;
   paciente: string;
   centro: string;
   transportista: string | null;
-  fecha_llegada_central: string;
-  volumen_ml: number | null;
-  insuficiente: boolean;
+  fecha_llegada_central: string | null;
+  volumen_ml: string | null;
+  insuficiente: boolean | null;
   pompe_urgente: boolean;
   id_sample_set: number | null;
 }
 
 export interface MuestraTransporte {
-  id_muestra: string;
-  estudio_id: number;
-  centro: string;
-  volumen_ml: number;
-  estado: string;
-  fecha_recogida: string;
+  id_muestra: number;
+  estado_logistico: string;
+  fecha_recogida: string | null;
+  fecha_llegada_central: string | null;
 }
 
 // ============================================================
@@ -457,21 +455,48 @@ export interface TurnoExtraccion {
 }
 
 export interface ParadaOrden {
+  id_recorre: number;
   id_centro: number;
   posicion: number;
   centro: string;
+  lat: number | null;
+  lon: number | null;
   muestras_para_retirar: number[];
   recogidas: number;
 }
 
+/** CT (P-54): Orden del día anterior del Transportista. Muestras atribuidas por fecha de recogida. */
+export interface ParadaHistorial {
+  posicion: number;
+  centro: string;
+}
+
+export interface RecorridoHistorial {
+  id_orden: number;
+  fecha: string;
+  paradas: ParadaHistorial[];
+  muestras_recogidas: number;
+  muestras_con_llegada: number;
+}
+
 export interface OrdenDelDia {
+  id_orden: number;
   fecha: string;
   paradas: ParadaOrden[];
   en_transporte: number;
+  /** null = no aplicada; true = stub; false = respuesta HTTP de optimización previa. */
+  optimizacion_simulada: boolean | null;
+}
+
+export interface LoteResumen {
+  id_sample_set: number;
+  cantidad: number;
+  estado_cantidad: string;
 }
 
 export interface Llegada {
-  recibidas: number[];
+  recibidas: MuestraTransporte[];
+  lotes: LoteResumen[];
 }
 
 export interface EstudioBandeja {
@@ -553,8 +578,6 @@ export interface VariantesDisponibles {
 export interface Page<T> {
   items: T[];
   count: number;
-  page: number;
-  page_size: number;
 }
 
 // Alias para compatibilidad con servicios existentes
@@ -736,11 +759,11 @@ export interface AltaPacientePayload {
   email: string;
   resumen_historia_clinica: string;
   tipo_sospecha: TipoSospecha;
-  /** Opcionales: V01 (un cardinal o dos secundarios) es de la feature 5. Se ignoran si el DNI ya existe. */
+  /** Opcionales en el contrato: V01 y la exención P-01 se validan en el servicio. Se ignoran si el DNI ya existe. */
   sintomas?: SintomaAltaPayload[];
   /**
-   * Feature 3 (D-10, P-19 provisorio): `id_patologia` que el Médico elige entre las que sugirió el sistema. El backend
-   * las revalida contra el CDSS; nunca son el origen del Diagnóstico presuntivo. Se omiten si no hay síntomas.
+   * IDs mostrados por la vista previa. D-31: el backend recalcula V01 ∩ CDSS ∩ D-01 y autoincluye todas las
+   * coincidencias, aunque el cliente omita alguna; una explícita ajena se rechaza. Se omiten si no hay síntomas.
    */
   patologias?: number[];
 
@@ -757,16 +780,34 @@ export interface PatologiaSugerida {
   genes_obligatorios: string[];
 }
 
+/** Identificación devuelta por GET /api/pacientes; el ID solo se usa internamente. */
+export interface PacienteResumen {
+  id_paciente: number;
+  dni: string | null;
+  nombre: string | null;
+  apellido: string | null;
+}
+
 export interface PreconfiguracionEstudio {
   id_paciente: number;
   patologias: PatologiaSugerida[];
+}
+
+/**
+ * Patología de la vista previa del alta. `cumple_validacion` es V01 (feature 5, D-23): los síntomas elegidos incluyen su
+ * cardinal o al menos dos secundarios según el catálogo propio del core. Si no cumple, `mensaje_validacion` es un
+ * texto del core. El alta lo vuelve a evaluar en el servidor.
+ */
+export interface PatologiaSugeridaPrevia extends PatologiaSugerida {
+  cumple_validacion: boolean;
+  mensaje_validacion: string | null;
 }
 
 /** Respuesta de POST /api/pacientes/patologias-sugeridas/. `mensaje` es del core, no del CDSS. */
 export interface PatologiasSugeridasResultado {
   estado: EstadoSugerenciaPatologias;
   puede_continuar: boolean;
-  patologias: PatologiaSugerida[];
+  patologias: PatologiaSugeridaPrevia[];
   mensaje: string;
   simulado: boolean;
 }
@@ -917,4 +958,3 @@ export interface SolicitudOutPaciente {
   fecha_creacion: string;
   fecha_actualizacion: string;
 }
-

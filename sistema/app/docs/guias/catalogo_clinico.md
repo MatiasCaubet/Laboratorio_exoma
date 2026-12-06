@@ -1,6 +1,6 @@
 # Guía — Catálogo clínico inicial (Síntomas Cardinales y Secundarios por Patología)
 
-**Versión 1.0 · 2026-12-02.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md`. Surge de la feature 4 de la fase 06 (`plans/features/pacientes/plan-catalogo-clinico.md`). No define reglas de dominio: las cita por identificador.
+**Versión 1.2 · 2026-12-05.** §9 se actualiza a D-31: intersección V01 local ∩ CDSS ∩ D-01 y autoinclusión. Se eliminan referencias a la primera implementación paralela y a campos que ya no existen. Se conserva v1.1 como antecedente. **Versión 1.0 · 2026-12-02.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md`. Surge de la feature 4 de la fase 06 (`plans/features/pacientes/plan-catalogo-clinico.md`). No define reglas de dominio: las cita por identificador.
 
 ## 1. Para qué sirve
 
@@ -94,7 +94,7 @@ Es **idempotente**: correrlo dos veces con el mismo archivo no cambia nada ni co
 ## 7. Lo que esta carga **no** hace
 
 - **No registra los Genes obligatorios.** Vienen de Apigen y se guardan en el alta del Paciente (D-30). `validar_catalogo_clinico` exige Cardinal **y** Genes: con solo esta carga una Patología aún no queda habilitada por ese chequeo.
-- **No evalúa V01.** Es la feature 5.
+- **No evalúa V01.** La evalúa el alta de Paciente (`pacientes/services.py`, feature 5; §9). Esta carga solo deja el catálogo listo.
 - **No toca los mapeos con el CDSS ni con Apigen.** Los nombres sembrados se relacionan por nombre con el código del CDSS (`pacientes.services._patologia_local`, alias `mps1`) y con el de Apigen (`estudios.services._CODIGOS_APIGEN`). Un test de contrato falla si alguien renombra una Patología sembrada.
 - **No resuelve P-28, P-33 ni P-22.** Respeta la decisión provisoria sobre cardinales y el criterio de P-33 de que el catálogo usa SCTID de SNOMED; la equivalencia SNOMED–CDSS sigue abierta.
 
@@ -104,3 +104,15 @@ Es **idempotente**: correrlo dos veces con el mismo archivo no cambia nada ni co
 - `estudios/management/commands/cargar_catalogo_clinico.py` — comando.
 - `estudios/tests_catalogo_clinico.py` — tests.
 - `docs/catalogo_clinico/catalogo_clinico.ejemplo.json` — plantilla de formato.
+
+## 9. Cómo usa V01 este catálogo (D-31 vigente)
+
+Guía vigente: `plans/features/pacientes/plan-validacion-clinica-autoinclusion.md`. En el alta de Paciente, `_patologias_que_cumplen_v01` evalúa cada Patología con `se_caracteriza`: se cumple si el Paciente seleccionó su **Cardinal** o **al menos dos Secundarios distintos** de esa misma Patología (O17 I4–I7, O18, O19, V01 p.9, ESC-37).
+
+- Solo cuentan los Síntomas clasificados para esa Patología. El Cardinal de otra no sirve; un mismo Síntoma no cuenta dos veces ni se suman Secundarios de Patologías distintas.
+- **Una Patología sin catálogo no cumple V01.** Para el recorrido real hay que configurar el catálogo con el Gerente médico mediante SNOMED.
+- Una Patología con cero Cardinales (§3, advertencia) puede cumplir V01 con dos Secundarios.
+- El resultado final es **V01 local ∩ CDSS ∩ D-01**: se autoincluyen todas las coincidencias y no se elige ni se descarta un subconjunto. La primera implementación paralela fue retirada.
+- En altas nuevas con sospecha Clínica se exige ingresar Síntomas. La exención provisoria de P-01 es solo para la sospecha familiar asintomática.
+- La vista previa no expone `cumple_validacion` ni `mensaje_validacion`; esos campos pertenecen a la primera implementación retirada.
+- Los tests usan SCTID ficticios. `tests_validacion_clinica.py` es la cobertura vigente; `tests_helpers.catalogo_v01` quedó sin uso.

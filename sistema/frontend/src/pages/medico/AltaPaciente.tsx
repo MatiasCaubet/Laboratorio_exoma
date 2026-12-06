@@ -1,6 +1,17 @@
-import { useCallback, useRef, useState } from 'react';
+// Alta de paciente (ESC-03, ESC-36): secciones numeradas, errores junto a cada campo con foco en el primero,
+// Enter envía, «Cancelar» vuelve sin guardar y el éxito se confirma con un aviso (Nielsen N1, N3, N5, N9).
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Button, Card, Chip, Input, Label, SectionHeader, SegmentedControl, Textarea } from '@/components/ui';
+import { Mic, MicOff } from 'lucide-react';
+import {
+  Alert, Button, Card, Checkbox, Chip, DatePicker, Input, Label, PageHeader, SectionHeader, SegmentedControl, Tag, Textarea,
+} from '@/components/ui';
+import { avisarExito } from '@/lib/toast';
+import { aIsoDia } from '@/lib/formato';
+import {
+  LARGO, sinEspacios, soloDigitos, soloNombre, soloTelefono, validarDni, validarEmail, validarNombre, validarTelefono,
+  validarTexto,
+} from '@/lib/validaciones';
 import { useDictado } from '@/hooks/useDictado';
 import { BuscadorSintomas, type SintomaElegido } from '@/components/sintomas/BuscadorSintomas';
 import { EditorInformacionFamiliar } from '@/components/familia/EditorInformacionFamiliar';
@@ -29,18 +40,33 @@ const FORMULARIO_VACIO = {
   email: '',
 };
 
-/** Prevalidación del cliente (ESC-36). El backend es la fuente de verdad y repite todas las reglas. */
-function validar(f: typeof FORMULARIO_VACIO, resumen: string): string | null {
-  if (!f.dni.trim()) return 'El DNI es obligatorio.';
-  if (!/^\d+$/.test(f.dni.trim())) return 'El DNI debe contener solo números, sin puntos.';
-  if (!f.nombre.trim()) return 'El nombre es obligatorio.';
-  if (!f.apellido.trim()) return 'El apellido es obligatorio.';
-  if (!f.fechaNacimiento) return 'La fecha de nacimiento es obligatoria.';
-  if (!f.telefono.trim()) return 'El teléfono es obligatorio.';
-  if (!f.email.trim()) return 'El email es obligatorio.';
-  if (!resumen.trim()) return 'El resumen de historia clínica es obligatorio.';
-  return null;
+type CampoValidado = keyof typeof FORMULARIO_VACIO | 'resumen';
+type ErroresCampo = Partial<Record<CampoValidado, string>>;
+
+/** Prevalidación del cliente (ESC-36), por campo. El backend es la fuente de verdad y repite todas las reglas. */
+const REGLAS: Record<keyof typeof FORMULARIO_VACIO, (v: string) => string | null> = {
+  dni: (v) => validarDni(v),
+  nombre: (v) => validarNombre(v, 'el nombre'),
+  apellido: (v) => validarNombre(v, 'el apellido'),
+  fechaNacimiento: (v) => (v ? null : 'Elegí la fecha de nacimiento.'),
+  telefono: (v) => validarTelefono(v),
+  email: (v) => validarEmail(v),
+};
+
+function validar(f: typeof FORMULARIO_VACIO, resumen: string): ErroresCampo {
+  const e: ErroresCampo = {};
+  (Object.keys(REGLAS) as Array<keyof typeof FORMULARIO_VACIO>).forEach((campo) => {
+    const error = REGLAS[campo](f[campo]);
+    if (error) e[campo] = error;
+  });
+  const errorResumen = validarTexto(resumen, 'el resumen de la historia clínica');
+  if (errorResumen) e.resumen = errorResumen;
+  return e;
 }
+
+/** Lleva el foco al primer campo con error, después de que se pinten los mensajes. */
+const enfocarPrimerError = () =>
+  window.setTimeout(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
 
 export function AltaPaciente() {
   const navigate = useNavigate();
@@ -48,6 +74,8 @@ export function AltaPaciente() {
   const [tipoSospecha, setTipoSospecha] = useState<TipoSospecha>('Clínica');
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errores, setErrores] = useState<ErroresCampo>({});
+  const [intentoGuardar, setIntentoGuardar] = useState(false);
   const [creado, setCreado] = useState<AltaPacienteResultado | null>(null);
 
   // Dictado por voz del resumen (t-3-12-4, Deseable): agrega al texto actual, que sigue editable.
@@ -64,10 +92,9 @@ export function AltaPaciente() {
   // Paciente existente: la Información familiar enviada se ignora (feature 1); se avisa solo si se había cargado.
   const [familiaDescartada, setFamiliaDescartada] = useState(false);
 
-  // Feature 3 (D-10, P-19 provisorio): el sistema consulta al CDSS al cambiar los síntomas y autocompleta la
-  // Patología sospechada. Con varias sugeridas el médico elige una o más; sin coincidencias o «no compatible» no se
-  // puede dar el alta. El backend vuelve a consultar al CDSS al guardar. La consulta se dispara desde los handlers
-  // (no desde un efecto): `solicitud` descarta respuestas de consultas viejas.
+  // D-31: el sistema intersecta V01 local con el CDSS y autoincluye todas las coincidencias de las cinco Patologías.
+  // Sin coincidencias o «no compatible» no se puede dar el alta. El backend recalcula todo al guardar. La consulta
+  // se dispara desde los handlers (no desde un efecto): `solicitud` descarta respuestas de consultas viejas.
   const [sugerencia, setSugerencia] = useState<PatologiasSugeridasResultado | null>(null);
   const [consultandoCdss, setConsultandoCdss] = useState(false);
   const [errorCdss, setErrorCdss] = useState<string | null>(null);
@@ -116,21 +143,30 @@ export function AltaPaciente() {
     consultarPatologias(nuevos);
   };
 
-  const alternarPatologia = (id: number) =>
-    setPatologiasElegidas((actual) => (actual.includes(id) ? actual.filter((x) => x !== id) : [...actual, id]));
 
-  const cambiar = (campo: keyof typeof FORMULARIO_VACIO) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    setForm((actual) => ({ ...actual, [campo]: e.target.value }));
+  const cambiarValor = (campo: keyof typeof FORMULARIO_VACIO, valor: string) => {
+    setForm((actual) => ({ ...actual, [campo]: valor }));
+    setErrores((actual) => ({ ...actual, [campo]: undefined }));
+
     setCreado(null);
+  };
+  const cambiar = (campo: keyof typeof FORMULARIO_VACIO, filtro: (v: string) => string = (v) => v) =>
+    (e: React.ChangeEvent<HTMLInputElement>) => cambiarValor(campo, filtro(e.target.value));
+  // Al salir de un campo con algo escrito se valida ese campo (no se marca en rojo lo que todavía no se tocó).
+  const alSalir = (campo: keyof typeof FORMULARIO_VACIO) => () => {
+    if (!form[campo].trim()) return;
+    setErrores((actual) => ({ ...actual, [campo]: REGLAS[campo](form[campo]) ?? undefined }));
   };
 
   /** Devuelve el Paciente creado, o null si falló (el motivo queda en `error`). */
   const guardar = async (): Promise<AltaPacienteResultado | null> => {
     setError(null);
     setCreado(null);
-    const falta = validar(form, resumen);
-    if (falta) {
-      setError(falta);
+    const faltan = validar(form, resumen);
+    setIntentoGuardar(true);
+    setErrores(faltan);
+    if (Object.keys(faltan).length) {
+      enfocarPrimerError();
       return null;
     }
     if (sintomas.length > 0) {
@@ -181,9 +217,13 @@ export function AltaPaciente() {
     }
   };
 
-  const guardarPaciente = async () => {
+  const guardarPaciente = async (e?: FormEvent) => {
+    e?.preventDefault();
     const paciente = await guardar();
     if (paciente) {
+      avisarExito(paciente.existente ? 'Paciente ya registrado' : 'Paciente dado de alta',
+        `${paciente.apellido}, ${paciente.nombre} · DNI ${paciente.dni}`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       setForm(FORMULARIO_VACIO);
       setResumen('');
       setTipoSospecha('Clínica');
@@ -196,18 +236,35 @@ export function AltaPaciente() {
 
   const guardarYCrearEstudio = async () => {
     const paciente = await guardar();
-    if (paciente) navigate('/medico/estudios/alta', { state: { idPaciente: paciente.id_paciente } });
+    if (paciente) {
+      avisarExito('Paciente guardado', 'Ahora completá el estudio.');
+      navigate('/medico/estudios/alta', {
+        state: {
+          idPaciente: paciente.id_paciente,
+          paciente: {
+            id_paciente: paciente.id_paciente,
+            dni: paciente.dni,
+            nombre: paciente.nombre,
+            apellido: paciente.apellido,
+          },
+        },
+      });
+    }
   };
 
   const familiograma = creado?.familiograma ?? null;
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Alta de paciente</h1>
-        <p className="page-subtitle">Solo el médico tratante puede dar de alta pacientes y estudios.</p>
-      </div>
+    <form onSubmit={guardarPaciente} className="flex flex-col gap-4" noValidate>
+      <PageHeader
+        title="Alta de paciente"
+        description="Completá los datos del paciente. Los campos con * son obligatorios. Si el DNI ya está registrado, se usa ese paciente sin duplicarlo."
+        breadcrumbs={[{ label: 'Estudios de mis pacientes', to: '/medico/estudios' }, { label: 'Alta de paciente' }]}
+      />
 
+      {intentoGuardar && Object.keys(errores).some((k) => errores[k as CampoValidado]) && (
+        <Alert variant="danger">Revisá los campos marcados antes de guardar.</Alert>
+      )}
       {error && <Alert variant="danger">{error}</Alert>}
       {creado && (
         <Alert variant="success">
@@ -218,37 +275,39 @@ export function AltaPaciente() {
       )}
 
       <Card>
-        <SectionHeader title="Datos personales" />
-        <div className="grid-2">
-          <Input label="DNI" placeholder="Sin puntos" required inputMode="numeric" value={form.dni}
-            onChange={cambiar('dni')} />
-          <Input label="Nombre" required value={form.nombre} onChange={cambiar('nombre')} />
-          <Input label="Apellido" required value={form.apellido} onChange={cambiar('apellido')} />
-          <Input label="Fecha de nacimiento" type="date" required value={form.fechaNacimiento}
-            max={new Date().toISOString().slice(0, 10)} onChange={cambiar('fechaNacimiento')} />
-          <Input label="Teléfono" type="tel" required value={form.telefono} onChange={cambiar('telefono')} />
-          <Input label="Email" type="email" placeholder="nombre@ejemplo.com" required value={form.email}
-            onChange={cambiar('email')} />
+        <SectionHeader title="1. Datos personales" />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label="DNI" placeholder="Sin puntos" required inputMode="numeric" value={form.dni} maxLength={10}
+            onChange={cambiar('dni', (v) => soloDigitos(v, 10))} onBlur={alSalir('dni')} error={errores.dni} autoComplete="off" />
+          <DatePicker label="Fecha de nacimiento" required seleccionAnio value={form.fechaNacimiento}
+            max={aIsoDia(new Date())} onChange={(v) => cambiarValor('fechaNacimiento', v)} error={errores.fechaNacimiento} />
+          <Input label="Nombre" required value={form.nombre} maxLength={LARGO.nombre} autoComplete="off"
+            onChange={cambiar('nombre', soloNombre)} onBlur={alSalir('nombre')} error={errores.nombre} />
+          <Input label="Apellido" required value={form.apellido} maxLength={LARGO.nombre} autoComplete="off"
+            onChange={cambiar('apellido', soloNombre)} onBlur={alSalir('apellido')} error={errores.apellido} />
+          <Input label="Teléfono" type="tel" required value={form.telefono} maxLength={LARGO.telefono} placeholder="221 456-7890"
+            onChange={cambiar('telefono', soloTelefono)} onBlur={alSalir('telefono')} error={errores.telefono} />
+          <Input label="Email" type="email" placeholder="nombre@ejemplo.com" required value={form.email} maxLength={LARGO.email}
+            onChange={cambiar('email', (v) => sinEspacios(v, LARGO.email))} onBlur={alSalir('email')} error={errores.email}
+            helperText="Ahí recibe sus credenciales y los avisos." />
         </div>
-        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)', marginTop: '8px' }}>
-          Si el DNI ya corresponde a un paciente, se lo selecciona sin duplicarlo y no se modifican sus datos.
-        </p>
       </Card>
 
       <Card>
-        <SectionHeader title="Datos clínicos" />
+        <SectionHeader title="2. Datos clínicos" />
         <div className="form-group">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <Label htmlFor="resumen-historia" style={{ margin: 0 }}>Resumen de historia clínica</Label>
+            <Label htmlFor="resumen-historia" style={{ margin: 0 }}>Resumen de historia clínica <span className="text-destructive" aria-hidden="true">*</span></Label>
             {dictado.soportado && (
               <Button size="sm" type="button" aria-pressed={dictado.dictando}
                 onClick={dictado.dictando ? dictado.detener : dictado.iniciar}>
-                {dictado.dictando ? 'Detener dictado' : 'Dictar'}
+                {dictado.dictando ? <><MicOff aria-hidden="true" /> Detener dictado</> : <><Mic aria-hidden="true" /> Dictar</>}
               </Button>
             )}
           </div>
-          <Textarea id="resumen-historia" rows={3} required placeholder="Antecedentes y motivo de la consulta"
-            value={resumen} onChange={(e) => setResumen(e.target.value)} />
+          <Textarea id="resumen-historia" rows={4} required maxLength={LARGO.textoLargo} placeholder="Antecedentes y motivo de la consulta"
+            value={resumen} error={errores.resumen}
+            onChange={(e) => { setResumen(e.target.value); setErrores((a) => ({ ...a, resumen: undefined })); }} />
           {dictado.soportado && (
             <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '6px' }} aria-live="polite">
               {dictado.dictando ? 'Escuchando… ' : ''}El dictado usa el reconocimiento de voz del navegador: el audio
@@ -267,28 +326,32 @@ export function AltaPaciente() {
         </div>
         <div aria-live="polite" aria-busy={consultandoCdss}>
           {sintomas.length === 0 ? null : consultandoCdss ? (
-            <p className="text-sm text-muted">Consultando CDSS…</p>
+            <p className="text-sm text-muted">Buscando la patología sospechada según los síntomas…</p>
           ) : errorCdss ? (
             <Alert variant="warn">{errorCdss}</Alert>
           ) : sugerencia && !sugerencia.puede_continuar ? (
             <Alert variant="warn">{sugerencia.mensaje}</Alert>
           ) : sugerencia?.puede_continuar ? (
-            <div role="group" aria-label="Patologías sospechadas" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+
+            <div role="group" aria-label="Patologías incluidas automáticamente" className="flex flex-col gap-2 rounded-lg border border-border p-3">
+              <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                Patologías sospechadas
+                {sugerencia.simulado && <Tag variant="pend">Simulado</Tag>}
+              </div>
+              <p className="m-0 text-xs text-muted-foreground">
+                El sistema incluye automáticamente todas las coincidencias del catálogo clínico y el CDSS.
+                No es un diagnóstico definitivo.
+              </p>
               {sugerencia.patologias.map((p) => (
                 <div key={p.id_patologia}>
-                  <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: 'var(--text-sm)' }}>
-                    <input type="checkbox" checked={patologiasElegidas.includes(p.id_patologia)}
-                      disabled={sugerencia.patologias.length === 1} onChange={() => alternarPatologia(p.id_patologia)} />
-                    {p.nombre}
-                  </label>
-                  {patologiasElegidas.includes(p.id_patologia) && p.genes_obligatorios.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginLeft: '24px', marginTop: '6px' }}>
-                      {p.genes_obligatorios.map((gen) => <Chip key={gen}>{gen}</Chip>)}
+                  <Checkbox checked disabled onChange={() => undefined} label={p.nombre} />
+                  {p.genes_obligatorios.length > 0 && (
+                    <div className="ml-8 mt-1 flex flex-wrap gap-1.5" aria-label={`Genes obligatorios de ${p.nombre}`}>
+                      {p.genes_obligatorios.map((gen) => <Chip key={gen} className="font-mono">{gen}</Chip>)}
                     </div>
                   )}
                 </div>
               ))}
-              {sugerencia.simulado && <p className="text-xs text-muted">Respuesta simulada.</p>}
             </div>
           ) : null}
         </div>
@@ -300,11 +363,12 @@ export function AltaPaciente() {
       </Card>
 
       <Card>
-        <SectionHeader title="Información familiar (opcional)" />
+        <SectionHeader title="3. Información familiar (opcional)" />
         <EditorInformacionFamiliar familiares={familiares} disabled={guardando}
           onChange={(lista) => { setFamiliares(lista); setCreado(null); }} />
       </Card>
 
+      {creado && familiograma && (
       <Card>
         <SectionHeader title="Familiograma" />
         {/* ESC-04: el Familiograma inicial llega en la respuesta del alta. Si el módulo falla, el alta no falla (ESC-36). */}
@@ -315,19 +379,23 @@ export function AltaPaciente() {
           simulado={familiograma?.simulado}
           mensaje={familiograma && familiograma.estado !== 'generado'
             ? `${familiograma.mensaje ?? 'No se pudo generar el familiograma.'} La información familiar quedó guardada: `
-              + 'podés volver a generarlo desde la Información familiar del paciente, una vez creado su estudio.'
+              + 'podés volver a generarlo desde la Información familiar del paciente.'
             : null}
         />
       </Card>
+      )}
 
-      <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-        <Button variant="primary" type="button" isLoading={guardando} onClick={guardarPaciente}>
-          Guardar paciente
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <Button variant="ghost" type="button" disabled={guardando} onClick={() => navigate('/medico/estudios')}>
+          Cancelar
         </Button>
         <Button type="button" disabled={guardando} onClick={guardarYCrearEstudio}>
           Guardar y crear estudio
         </Button>
+        <Button variant="primary" size="lg" type="submit" isLoading={guardando}>
+          Guardar paciente
+        </Button>
       </div>
-    </div>
+    </form>
   );
 }

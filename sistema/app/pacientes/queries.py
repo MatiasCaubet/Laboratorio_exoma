@@ -17,3 +17,4 @@ def ultimo_familiograma(paciente):
     """
     return (Familiograma.objects.filter(id_paciente=paciente)
             .order_by("-version_origen", "-fecha_generacion", "-id_familiograma").first())
+

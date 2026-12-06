@@ -160,7 +160,7 @@ frontend/
     └── ...punto de entrada y navegación según framework
 ```
 
-La estructura concreta se genera cuando se inicialice el frontend. La clave secreta de Django y las credenciales de base de datos pertenecen exclusivamente al backend: nunca al frontend.
+El frontend ya está inicializado con React + Vite + TypeScript y sigue esta estructura de `components/`, `pages/`, `services/` y `assets/`. La clave secreta de Django y las credenciales de base de datos pertenecen exclusivamente al backend: nunca al frontend.
 
 ## Entorno y configuración
 
@@ -170,7 +170,7 @@ La estructura concreta se genera cuando se inicialice el frontend. La clave secr
 - `app/.env.example` documenta las variables necesarias sin secretos reales.
 - `config/settings.py` concentra la configuración de Django, base de datos, apps y middleware.
 - La base de datos no es una carpeta de código. `db.sqlite3`, si existe durante el arranque, es un archivo local que no se versiona.
-- El frontend tendrá sus propias dependencias y configuración cuando se inicialice.
+- El frontend tiene dependencias y configuración propias (`package.json`, lock, Vite y TypeScript).
 
 ## Versionado y trabajo del equipo
 
@@ -192,3 +192,5 @@ Abrir `sistema/` en PyCharm permite trabajar con documentación y código. Los c
 6. Resolver los requisitos pendientes con el equipo; este documento no define políticas funcionales nuevas.
 
 Estado verificado el 21/10/2026: `app/config/` tiene `__init__.py`, `asgi.py`, `settings.py`, `urls.py` y `wsgi.py`, y existe la app `usuarios/`. Todavía no existen `config/api.py`, los demás módulos ni contenido en `frontend/`: son la organización objetivo.
+
+Actualización 2026-12-02: el backend ya incorpora los módulos y `config/api.py`; el frontend está inicializado con React + Vite + TypeScript, páginas, componentes UI propios, servicios, hooks, tipos compartidos, tokens y rutas por rol.

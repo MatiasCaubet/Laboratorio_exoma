@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Button, Card, SectionHeader, SegmentedControl, Switch } from '@/components/ui';
+import { Button, Card, PageHeader, SectionHeader, SegmentedControl, Switch } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { usePreferencias, type Densidad, type Escala, type Tema } from '@/hooks/usePreferencias';
 
@@ -38,10 +38,7 @@ export function MiPerfil() {
 
   return (
     <div style={{ maxWidth: 760 }}>
-      <div className="page-header">
-        <h1 className="page-title">Mi perfil</h1>
-        <p className="page-subtitle">Tu cuenta y cómo se ve el sistema en este dispositivo</p>
-      </div>
+      <PageHeader title="Mi perfil" description="Tu cuenta y cómo se ve el sistema en este dispositivo." />
 
       <Card>
         <SectionHeader title="Cuenta" />

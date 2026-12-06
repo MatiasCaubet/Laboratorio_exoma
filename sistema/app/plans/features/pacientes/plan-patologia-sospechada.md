@@ -29,6 +29,8 @@
 
 **Estado:** implementado y **verificado en ejecución por el usuario (2026-12-02)**: tests de `pacientes`, suite completa, `makemigrations --check`, typecheck, lint y build, todos en verde. El usuario informó el resultado sin pegar las salidas, por lo que no se registran cifras. Pendientes: el recorrido manual y el cierre en el WBS. Las revisiones por subagente no se hacen: el usuario no usa Claude Code.
 
+**Actualización 2026-12-04:** D-31 sustituye la elección de subconjuntos por la autoinclusión de todas las coincidencias V01 local ∩ CDSS ∩ D-01. Las decisiones técnicas de selección de los puntos 17 y 25 y los tests «elige una/dos» de este documento quedan superados; el bloqueo provisorio para intersección vacía/«no compatible» se conserva. Implementación y evidencia nuevas: `plan-validacion-clinica-autoinclusion.md`.
+
 ## Checklist de pasos
 - [x] Decisiones de flujo y de compatibilidad aprobadas por el usuario (2026-11-30).
 - [x] `pacientes/schemas.py`: `AltaPacienteIn.patologias`, `SugerirPatologiasIn`, `PatologiaSugeridaOut`, `PatologiasSugeridasOut`.
@@ -65,7 +67,7 @@ En `frontend/`: `npm run typecheck`, `npm run lint`, `npm run build`.
 ## Checklist de los cambios de `POST /api/pacientes/`
 - [x] 201 con Diagnóstico presuntivo guardado; 200 de Paciente existente sin consultar al CDSS.
 - [x] 400: «no compatible», sin coincidencias en el catálogo, patología elegida no sugerida o inexistente.
-- [x] 422: varias sugeridas sin elección; `patologias` sin síntomas.
+- [x] 422: `patologias` sin síntomas. El antiguo 422 por varias sin elección fue sustituido por la autoinclusión D-31.
 - [x] 503: CDSS caído, sin detalle del proveedor y sin alta.
 - [x] Atomicidad: si falla `DiagnosticoPresuntivo`, no quedan Persona, Usuario ni Paciente.
 - [x] La respuesta no expone patologías ni contraseña.
@@ -77,7 +79,7 @@ Alta (`PatologiaEnAltaPacienteTests`): `test_esc03_una_patologia_se_autocompleta
 
 Mapeo (`RelacionCdssConCatalogoTests`): normalización, nombre exacto, código como palabra, alias, ambigüedad, sin relación y código corto.
 
-## Notas
+## Notas históricas al cierre de la feature 3 (2026-11-30; superadas por D-30/D-31)
 - ESC-51 y ESC-52 (dos secundarios y sin cardinal) siguen **no ejecutables**: el CDSS puede responder «no compatible» (D-23) y P-19 provisorio bloquea el alta.
 - Esta feature no resuelve V01 (feature 5) ni P-01 completo (feature 6). Con Síntomas insuficientes el alta sigue siendo válida mientras el CDSS sugiera una Patología.
 - El alta del Estudio (fase 07) puede reutilizar el Diagnóstico presuntivo del Paciente o volver a consultar al CDSS: sigue abierto en P-19.

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { inicioDe } from '@/routes/inicio';
 import { Card, SectionHeader, Input, Button, Alert } from '@/components/ui';
 
 const CODIGO_LONGITUD = 6;
@@ -44,15 +45,7 @@ export function Verificar2FA() {
       navigate('/login', { replace: true });
     }
     if (user) {
-      const roleHome: Record<string, string> = {
-        medico: '/medico/estudios',
-        paciente: '/paciente/presupuesto',
-        administrativo: '/admin/bandeja',
-        transportista: '/transportista/recorrido',
-        bioinformatico: '/bioinformatico/bandeja',
-        gerente: '/gerente/catalogo',
-      };
-      navigate(roleHome[user.rol] || '/', { replace: true });
+      navigate(inicioDe(user), { replace: true });
     }
   }, [user, requiere2fa, navigate]);
 
@@ -172,7 +165,7 @@ export function Verificar2FA() {
             style={{ width: '100%', marginTop: 'var(--space-lg)' }}
             disabled={!esCodigoValido(codigo)}
           >
-            {isSubmitting ? 'Validando...' : 'Validar código'}
+            Validar código
           </Button>
         </form>
         <div style={{ marginTop: 'var(--space-lg)', paddingTop: 'var(--space-md)', borderTop: '1px solid var(--color-divider)', display: 'flex', flexDirection: 'column', gap: 'var(--space-sm)' }}>
@@ -193,13 +186,7 @@ export function Verificar2FA() {
               {textoExpiracion}
             </p>
           )}
-          <p style={{
-            margin: 0,
-            color: 'var(--color-text-muted)',
-            fontSize: 'var(--text-xs)',
-          }}>
-            Si no recibís el código, revisá tu bandeja de spam o reenvialo cuando esté disponible.
-          </p>
+          <Link to="/login" className="text-sm">Volver al inicio de sesión</Link>
         </div>
       </Card>
     </div>

@@ -3,6 +3,7 @@ import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { BottomNavTransportista } from './BottomNavTransportista';
 import { ChatbotFlotante } from '@/components/chatbot/ChatbotFlotante';
+import { Toaster } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useState, useEffect } from 'react';
 
@@ -22,7 +23,8 @@ export function Shell() {
   const isTransportista = user?.rol === 'transportista';
   const isLogin = location.pathname === '/login';
   const isRegistroMedico = location.pathname === '/registro/medico';
-  const isCambiarContrasena = location.pathname === '/cambiar-contrasena';
+  // Solo el cambio forzado del primer acceso (ESC-05) se muestra sin menú; el voluntario queda dentro del Shell.
+  const isCambiarContrasena = location.pathname === '/cambiar-contrasena' && Boolean(user?.debe_cambiar_contrasena);
   const isPublicRoute = isLogin || isRegistroMedico || isCambiarContrasena;
 
   // La key por ruta cierra el menú y reinicia la entrada sutil de cada página.
@@ -54,7 +56,7 @@ export function Shell() {
           <main
             id="main-content"
             className="container main-content"
-            style={{ flex: '999 1 560px', minWidth: 0, paddingBottom: isTransportista ? 100 : 32 }}
+            style={{ flex: '999 1 560px', minWidth: 0, paddingBottom: isTransportista && isMobile ? 100 : 32 }}
           >
             <div key={routeKey} className="page-enter">
               <Outlet />
@@ -62,7 +64,9 @@ export function Shell() {
           </main>
         </div>
       )}
-      {isTransportista && <BottomNavTransportista />}
+      {/* En escritorio el Transportista navega con el menú lateral; la barra inferior es solo para el celular. */}
+      {isTransportista && isMobile && !isPublicRoute && <BottomNavTransportista />}
+      <Toaster position="top-right" richColors closeButton />
       {/* Chatbot de pacientes (ESC-34): fuera del Outlet, así la conversación sigue al navegar. */}
       {user?.rol === 'paciente' && !isPublicRoute && <ChatbotFlotante key={user.id_usuario} />}
     </div>

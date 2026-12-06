@@ -1,6 +1,35 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.26 · **Fecha:** 2026-12-05 · v1.26 corrige las referencias históricas de V01: la primera implementación paralela fue retirada y la regla vigente es D-31. No cambia código ni reglas de dominio. Se conserva v1.25 como antecedente.
+
+**Versión:** 1.25 · **Fecha:** 2026-12-03 · v1.25 registra la primera implementación paralela de V01, parcialmente superada por D-31; no usar esa sección como guía de desarrollos nuevos. Se conserva como antecedente.
+
+**Versión:** 1.24 · **Fecha:** 2026-12-05 · v1.24 corrige el merge de Alta Paciente/Estudio/Cupones conservando D-30/D-31/D-32 y la UI shadcn, con doble búsqueda y precarga verificadas en Chromium. Se conserva v1.23.
+
+**Versión:** 1.23 · **Fecha:** 2026-12-05 · v1.23 amplía D-32 con búsquedas independientes por nombre completo y DNI, limpieza mutua y etiqueta redundante eliminada. Se conserva v1.22.
+
+**Versión:** 1.22 · **Fecha:** 2026-12-05 · v1.22 agrega D-32: búsqueda del Paciente por nombre/apellido en Alta Estudio, con ID oculto y alcance propio. Se conserva v1.21.
+
+**Versión:** 1.21 · **Fecha:** 2026-12-04 · v1.21 agrega D-31 (V01 local ∩ CDSS ∩ D-01 y autoinclusión), la whitelist de Patologías en Estudio y la verificación HTTP real de SNOMED/CDSS/Apigen. Se conserva v1.20.
+
+**Versión:** 1.20 · **Fecha:** 2026-12-04 · v1.20 agrega el criterio técnico del frontend con shadcn/ui + Tailwind v4, la navegación al inicio por rol y las reglas de usabilidad (Nielsen y Mandel). No cambia reglas de dominio. Se conserva [v1.19](../historial/app_AGENTS_v1.19_2026-12-04.md).
+
+**Versión:** 1.19 · **Fecha:** 2026-12-04 · v1.19 agrega el historial de recorridos del Transportista (P-54) y la regla de no mostrar identificadores internos ni datos de maqueta en la interfaz. Se conserva [v1.18](../historial/app_AGENTS_v1.18_2026-12-03.md).
+
+**Versión:** 1.18 · **Fecha:** 2026-12-03 · v1.18 agrega coordenadas opcionales de Centros, optimización previa a la Orden y mapa Leaflet de solo lectura, sin reoptimizar una Orden persistida ni cerrar P-11/P-26/P-27. Se conserva v1.17.
+
+**Versión:** 1.17 · **Fecha:** 2026-12-03 · v1.17 agrega regresiones OpenAPI↔TypeScript y evidencia fresca de las cuatro pruebas de concurrencia en PostgreSQL desechable; además corrige la convención documental de contratos a snake_case, `{items,count}` y Decimal como string. Se conserva v1.16.
+
+**Versión:** 1.16 · **Fecha:** 2026-12-03 · v1.16 registra la continuidad por lote y el cierre con error de `consultar_retiros_fedex`, y aclara la salida de candidatos del reintento de Ministerio. Se conserva v1.15.
+
+**Versión:** 1.15 · **Fecha:** 2026-12-03 · v1.15 agrega la marca persistente de solicitud de retiro FedEx para impedir reemisiones tras un resultado incierto o una falla de guardado local, y el seguimiento administrativo de Estudios por los cuatro estados N-01. Se conserva v1.14.
+
+**Versión:** 1.14 · **Fecha:** 2026-12-03 · v1.14 precisa la conciliación de Autorizaciones del Ministerio tras un éxito externo con falla de persistencia local y agrega evidencia de concurrencia de llegadas. Se conserva v1.13.
+
+**Versión:** 1.13 · **Fecha:** 2026-12-02 · v1.13 agrega a «Criterios técnicos derivados» la conciliación de efectos externos fuera de transacciones en Logística y la corrección de contratos TypeScript de Ninja. Se conserva v1.12.
+
 **Versión:** 1.12 · **Fecha:** 2026-12-02 · v1.12 agrega a «Criterios técnicos derivados» los del catálogo clínico inicial (fase 06, feature 4: comando `cargar_catalogo_clinico`) y la guía `docs/guias/catalogo_clinico.md`; no cambia reglas de dominio. Se conserva v1.11.
+
 
 **Versión:** 1.11 · **Fecha:** 2026-12-02 · v1.11 registra el criterio técnico para conservar la instantánea de Genes por Diagnóstico presuntivo requerida por D-30; no cambia reglas de dominio. Se conserva v1.10.
 
@@ -42,7 +71,7 @@ La arquitectura, la estructura interna de un módulo, la distribución funcional
 - La API SNOMED es externa, desarrollada por nuestro equipo (decisión D-09). Código completo en tag `archivo-api-snomed`. Contrato e instructivo en `sistema/app/docs/integraciones/snomed/`. No modificar ni tomar como referencia de convenciones.
 - `sistema/Documentación de requerimientos/` — documentación de requerimientos, solo leer.
 - `sistema/historial/` — versiones anteriores, solo referencia.
-- `sistema/frontend/` — React + Vite (padre §2 y `Estructura_Repositorio_Exoma.md`); se inicializa en la fase del frontend, no desde este backend.
+- `sistema/frontend/` — React + Vite + TypeScript con shadcn/ui y Tailwind v4; modificar solo dentro de la feature correspondiente y siguiendo las skills de UI (`exoma-ux-ui`) y contrato.
 
 ## Flujo de lectura
 Antes de implementar o revisar código del backend:
@@ -82,10 +111,23 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
+- **D-32 — Búsqueda del Paciente en Alta Estudio (2026-12-05):** `pacientes_visibles` incluye al Médico del alta (`id_medico_alta`) además de los Pacientes con Estudios solicitados por el actor, con `.distinct()`. `GET /api/pacientes?buscar=` admite DNI, nombre, apellido y nombre completo anotado con `Concat`, normalizando espacios y sin perder el AND de pertenencia. La UI ofrece búsquedas independientes por texto y DNI que se limpian mutuamente al editar; seleccionar completa ambas. No muestra IDs ni la etiqueta redundante «Obligatorio» en Patologías incluidas. Detalle: `plans/features/estudios/plan-busqueda-paciente-por-nombre.md`.
+- **D-31 — Validación clínica y autoinclusión (2026-12-04):** `_sugerencia_cdss` devuelve solo Patologías que cumplen V01 por sus propias relaciones `se_caracteriza` y que también sugiere el CDSS, limitadas a las cinco de D-01. Con varias, el servidor las incorpora todas aunque el cliente envíe un subconjunto; una explícita ajena se rechaza. La sospecha Clínica sin Síntomas se rechaza en altas nuevas; la selección de un Paciente existente y la exención familiar P-01 se conservan. La intersección vacía mantiene el bloqueo provisorio P-19. Alta Estudio lista/agrega solo D-01. Detalle: `plans/features/pacientes/plan-validacion-clinica-autoinclusion.md`.
+- **HTTP real (2026-12-04):** SNOMED (`fiebre`), CDSS (`247398009` → FABRY) y Apigen (cinco Patologías y búsqueda por prefijo) respondieron con `simulado=False`. Las claves locales no se copian a código, planes ni salidas; `.env.example` solo documenta nombres y URLs públicas.
 - **D-30 — Instantánea y acceso clínico del Paciente (2026-12-02):** `DiagnosticoPresuntivoGen` conserva los Genes obligatorios de cada Diagnóstico presuntivo. Alta Estudio los precarga sin reconsultar Apigen; solo consulta Apigen para nuevas Patologías y Genes adicionales. Los símbolos se guardan como `Gen.nombre` y R14 se sincroniza en `SeAsocia`. `Paciente.id_medico_alta` permite la primera precarga; después, el acceso clínico exige ser el médico del alta o haber solicitado un Estudio del Paciente, sin resolver el alcance general de P-43. La asociación posterior es aditiva, sin retiro (P-21). No ejecutar migraciones contra PostgreSQL compartido sin aviso. Detalle: `plans/features/estudios/plan-patologias-genes-paciente-estudio.md`.
-- **Frontend:** la tecnología (React + Vite) la fija el padre (§2 y `Estructura_Repositorio_Exoma.md`). Para el backend implica una API JSON bajo `/api/` consumida por una SPA separada. El uso de TypeScript está pendiente de confirmar por el equipo.
+- **Frontend:** la tecnología (React + Vite) la fija el padre (§2 y `Estructura_Repositorio_Exoma.md`). Para el backend implica una API JSON bajo `/api/` consumida por una SPA separada, escrita en TypeScript; la librería de interfaz se describe en «Frontend UI».
+- **Frontend UI: shadcn/ui + Tailwind v4 (2026-12-04, instrucción del usuario):**
+  - Los componentes de shadcn (Radix) se generan con su CLI en `frontend/src/components/ui/shadcn/` (`components.json`) y no se editan a mano, salvo tres ajustes de integración registrados: import de `cn` desde `@/lib/utils` en todos (la CLI generó una ruta inválida), `sonner.tsx` toma el tema de `hooks/usePreferencias` en lugar de `next-themes` y `calendar.tsx` muestra los meses en es-AR. Si se regeneran con la CLI hay que repetirlos. Las páginas usan los primitivos de `frontend/src/components/ui/`, que los envuelven con la misma API de antes.
+  - Tailwind v4 se carga sin preflight (`@tailwindcss/vite`, `styles/shadcn-theme.css`); `tokens.css` queda en la capa `legacy`. Las variables de shadcn se derivan de los tokens de GenomIT (D-29), así que valen los temas claro, oscuro y de contraste alto.
+  - En las páginas no se usan controles nativos (`<select>`, fecha, hora, casillas, `window.confirm`) ni modales armados a mano. Las acciones irreversibles se confirman con `useConfirmar` y el resultado se avisa con un toast.
+  - Inicio por rol en `frontend/src/routes/inicio.ts`: el logo del Header lleva al inicio del rol (decisión del usuario: la pantalla principal actual de cada rol), `/` redirige ahí y las rutas inexistentes muestran una 404.
+  - Las reglas de usabilidad (Nielsen y Mandel) y el checklist están en `.claude/skills/exoma-ux-ui/SKILL.md` §2.7. No hay cambios de backend.
+
+  Detalle en `plans/features/frontend/plan-ui-shadcn-ux.md`.
 - **Integraciones:** cada API externa tiene un cliente HTTP y un stub intercambiables, que se eligen con `INTEGRACION_<API>_MODO`. Las claves solo las usa el backend. Instrucción del usuario del 2026-11-07; el detalle está en `docs/guias/integraciones.md`.
 - **Base de datos:** no se ejecuta `migrate` contra la base PostgreSQL compartida sin aviso del equipo.
+- **Efectos externos en Logística (2026-12-02; precisiones Ministerio y FedEx 2026-12-03):** FedEx y Ministerio se invocan fuera de la transacción local, tras validar los datos. Al persistir se rechequean idempotencia y retiro único. Si el guardado local falla, se registra el identificador externo para revisión; no se presenta el rollback como si el recurso externo no existiera. En FedEx, `fecha_hora_retiro_fedex` se persiste antes de llamar al proveedor como marca técnica de solicitud iniciada: si no hay `id_retiro_fedex` pero sí esa marca, la solicitud queda pendiente de conciliación y no se vuelve a emitir; la UI no vuelve a mostrar el formulario. En Ministerio, el CSV persistido marca una solicitud iniciada: ante falla de registro local con respuesta ya obtenida, se conservan la marca y la respuesta en storage para conciliar sin reenviar; ante timeout, red, 5xx u otra excepción cuyo resultado sea incierto, se conserva la marca y no se reenvía automáticamente. Solo se libera la marca de Ministerio ante una falla que garantice que no hubo emisión (rechazo explícito del proveedor o error de validación local antes de enviar). Los contratos TypeScript de Logística se sincronizan con `logistica/schemas.py`.
+- **Seguimiento Facility del Administrativo (2026-12-03):** `Admin_Envios` muestra cuatro cantidades globales de Estudios, calculadas con el listado administrativo existente filtrado por los valores N-01 de `EstadoEstudio`, con `por_pagina=1` y `count` independiente de la página. Es presentación de solo lectura: no agrega actividades de bandeja, datos clínicos, acciones administrativas ni E13→E14 (P-03).
 - **Framework de API:** Django Ninja (el usuario lo ratificó el 2026-11-11 al descartar Django REST Framework). Las convenciones de uso están en `.claude/skills/django-ninja-api/`.
 - **Autenticación de la API:** sesión de Django + CSRF con `django_auth` de Ninja, y helper `requiere_rol(...)` en `usuarios/services.py`, según `plans/fases/01-base-tecnica.md`. No es requisito del PO. Uso en `.claude/skills/django-ninja-api/SKILL.md` §6.
 - **Usuarios (2026-11-21, corrección post-review):**
@@ -103,7 +145,12 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   Detalle en `plans/features/usuarios/correccion-postreview-usuarios.md`.
 - **Logística (fase 10, 2026-11-21):**
   - Varios lotes incompletos: se llena primero el más antiguo. Es criterio provisorio y P-24 sigue abierto.
-  - Comandos de simulación: `cargar_orden_del_dia` (P-26), `consultar_retiros_fedex` (D-24: «retirado» cuando llega la fecha) y `reintentar_autorizaciones_ministerio` (zona 17).
+  - Comandos de simulación: `cargar_orden_del_dia` (P-26), `consultar_retiros_fedex` (D-24: «retirado» cuando llega la fecha) y `reintentar_autorizaciones_ministerio` (zona 17). No son cron/Celery; la optimización solo se ejecuta con `--optimizar` antes de crear la Orden (v1.17), sin resolver P-26.
+  - Continuidad de FedEx (2026-12-03, CT): `consultar_retiros_fedex` informa errores de integración e inesperados por lote en `stderr` y procesa los restantes; al final eleva `CommandError` si hubo alguno. El detalle de una excepción inesperada queda en el log, no en la salida. `reintentar_autorizaciones_ministerio` informa «Lotes seleccionados para reintento», no autorizaciones exitosas.
+  - Contratos y concurrencia (2026-12-03, CT): `ContratosNinjaTypeScriptTests` compara el OpenAPI real con las interfaces TypeScript (snake_case, Decimal como string y paginación `{items,count}`). Las cuatro pruebas de concurrencia se ejecutaron en PostgreSQL desechable con toda Logística en 53 OK/0 skips; SQLite conserva cuatro skips explícitos. Un reintento con nueva emisión de Ministerio solo se prueba con falla garantizada sin emisión, nunca con timeout.
+  - Mapa y recorridos (2026-12-03, CT; P-11/P-26/P-27 abiertos): `CentroDeExtraccion.lat/lon` son un par opcional validado, nunca derivado de `ubicacion` ni geocodificado. `cargar_orden_del_dia --optimizar` exige coordenadas explícitas de origen/destino y de todas las paradas, invoca el proveedor fuera de la transacción y solo después persiste posiciones; una falla no crea ni modifica la Orden. `optimizacion_simulada` es null si no se aplicó, true con stub y false con HTTP. Los GET no vuelven a optimizar. La identidad se conserva por `Recorre.id` y ocurrencias por coordenada, incluidos duplicados. Leaflet muestra solo puntos conocidos y secuencia esquemática, sin geometría vial, distancia, duración, ETA, GPS ni asociación con FedEx.
+  - Historial del Transportista (2026-12-04, CT; P-54 abierto): `GET /api/logistica/historial`, solo Transportista y paginado, devuelve sus Órdenes del día anteriores a hoy (más reciente primero) con los Centros en orden, las Muestras que recogió ese día (por `fecha_recogida`, igual que `recogidas` en la Orden del día) y cuántas tienen `fecha_llegada_central`. No hay estado de «recorrido completado» ni vista de detalle.
+  - Textos de la interfaz (2026-12-04, instrucción del usuario): ninguna pantalla muestra identificadores internos (P-xx, D-xx, ESC-xx, CT, zonas del Análisis), notas de diseño de las maquetas ni datos de ejemplo. Los pendientes se citan solo en comentarios del código; la pantalla explica el comportamiento real con lenguaje de uso.
   - El stub de FedEx no guarda estado, así que funciona entre procesos.
   - La URL de estado de FedEx se acepta solo con https (502 si no) y la UI solo la enlaza en ese caso.
   - Las etapas del filtro `GET /api/logistica/sample-sets?etapa=` y el resumen por etapa no son estados de dominio.
@@ -123,7 +170,7 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - El listado ya viene paginado por la API (`limit`/`offset`): no se vuelve a paginar. La sincronización no cambia al gerente dueño y trae médico y paciente.
   - El cupón asignado al Paciente se sincroniza desde la API al consultarlo; si la API no responde, se muestra lo último sincronizado.
   - En el pago con cupón, el canje en la API es lo último dentro de la transacción: si falla, el pago local se revierte. El monto por cuota se calcula sobre el importe con descuento.
-  - Padrón de Pacientes (`GET /api/pacientes` y `/{id}`): el Administrativo ve todos; el Médico tratante, solo los Pacientes con al menos un Estudio que él solicitó; el resto de los roles recibe 403, y un Paciente ajeno, 404. La asignación de un cupón al Paciente usa el mismo alcance. Es criterio provisorio: toma D-26 como antecedente, no resuelve el alcance amplio de D-15 y deja sin cubrir al Paciente sin Estudio en el padrón general. Desde D-30 existe `id_medico_alta` solo para autorizar la primera precarga clínica; el alcance general sigue pendiente en P-43.
+  - Padrón de Pacientes (`GET /api/pacientes` y `/{id}`): el Administrativo ve todos; el Médico tratante ve los Pacientes que él dio de alta (`id_medico_alta`) o con al menos un Estudio que él solicitó (D-32), incluidos propios sin Estudio; el resto de los roles recibe 403, y un Paciente ajeno, 404. La asignación de un cupón, el detalle y la Información familiar/Familiograma usan el mismo alcance. No se abre el padrón general ni se resuelve P-43.
   - El buscador SNOMED (`GET /api/sintomas/`) admite al Gerente médico. Al configurar el catálogo, cada SCTID que falta localmente se vuelve a buscar en SNOMED y solo se registra si SNOMED lo confirma; se guardan el término preferido y la publicación de SNOMED (P-33).
 
   Detalle en `plans/features/integraciones/plan-cupones-y-snomed-reales.md`.
@@ -153,7 +200,7 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   Detalle en `plans/features/pacientes/plan-alta-paciente.md`.
 - **Pacientes, Patología sospechada (fase 06, feature 3, 2026-11-30):**
   - `POST /api/pacientes/patologias-sugeridas/` (Médico tratante) es una vista previa: consulta al CDSS con los Síntomas y no escribe nada. Estados: `una`, `varias`, `sin_coincidencias` y `no_compatible`; `puede_continuar` es verdadero con `una` o `varias` (P-19 provisorio, decisión del usuario del 2026-11-28; P-19 sigue abierto).
-  - El alta (`POST /api/pacientes/`) vuelve a consultar al CDSS y valida las `patologias` elegidas contra lo que el CDSS sugiere: el cliente nunca es el origen (D-10). Una sugerida y ninguna elegida: se autocompleta. Varias y ninguna elegida: 422. Elegida no sugerida o inexistente, «no compatible» o sin coincidencias en el catálogo: 400. CDSS caído: 503, sin alta. Se guarda en `DiagnosticoPresuntivo` en la misma transacción.
+  - El alta (`POST /api/pacientes/`) recalcula la intersección D-31 y autoincluye todas las coincidencias, aunque el cliente omita alguna; una Patología explícita ajena, «no compatible» o sin coincidencias: 400. CDSS caído: 503, sin alta. Se guarda en `DiagnosticoPresuntivo` en la misma transacción. La antigua regla «varias sin elegir: 422» quedó sustituida por D-31.
   - Sin Síntomas no se consulta al CDSS (P-01 provisorio) y enviar `patologias` da 422. Con el Paciente existente no se consulta nada.
   - `Patologia` no tiene código del CDSS: se relaciona por nombre normalizado, con el código como palabra del nombre y el alias `mps1`; ante ambigüedad no se elige ninguna. Las sugeridas fuera del catálogo se descartan (CA-01). No se reenvía el `mensaje` del CDSS ni se expone la estrategia (P-28).
   - ESC-51 y ESC-52 siguen no ejecutables por el bloqueo de P-19.
@@ -167,7 +214,7 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - P-20 y P-34 con los criterios provisorios del usuario: se regenera al guardar (en el alta y en `PUT /api/pacientes/{id}/informacion-familiar`) y se guarda el SVG en `archivo_pdf`, sin renombrar el campo (CT-03).
   - La llamada al módulo va fuera de la transacción. Si falla, el alta o el guardado no fallan (en el alta lo respalda la restricción de ESC-36; en la edición es CT, porque ningún escenario cubre el módulo caído): la respuesta informa `no_generado` y el motivo. El 422 del módulo (vínculos no deducibles) se muestra al Médico con el texto de `detalles`.
   - No se envía `opciones.reglaSospecha` (V01 es del core, D-23). Diagnósticos con código `PAT-<id>`, sin mapa de equivalencia con el catálogo provisorio del módulo (P-33).
-  - Acceso: solo el Médico tratante, con el alcance provisorio de P-43. El alta devuelve el SVG del Familiograma inicial en base64, porque ese Médico todavía no ve al Paciente sin Estudio. El SVG se descarga por `GET /api/pacientes/{id}/familiograma` con `nosniff` y CSP restrictiva, y la SPA lo muestra solo con `<img>`.
+  - Acceso: solo el Médico tratante, para Pacientes que él dio de alta o con al menos un Estudio solicitado (D-32), incluidos propios sin Estudio. El alta devuelve el SVG del Familiograma inicial en base64; el SVG se descarga por `GET /api/pacientes/{id}/familiograma` con `nosniff` y CSP restrictiva, y la SPA lo muestra solo con `<img>`. P-43 sigue abierto para el alcance general.
 
   Detalle en `plans/features/pacientes/plan-familiograma.md`.
   
@@ -176,9 +223,18 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - **A lo sumo un Síntoma Cardinal por Patología** (decisión del usuario del 2026-12-02: el ajuste 19 prevalece sobre la estrategia de varios cardinales del CDSS, P-28, que sigue abierto). Dos o más en una Patología: se rechaza el archivo entero (422). Cero: se carga con una advertencia, porque `validar_catalogo_clinico` exige exactamente uno.
   - Es idempotente y no pisa lo configurado: una Patología con un catálogo distinto (p. ej. el del Gerente médico) es un conflicto (409) y no se modifica ninguna de la corrida; `--reemplazar` lo sustituye de forma explícita. Un Síntoma ya existente nunca se modifica.
   - Por defecto confirma en SNOMED los SCTID que faltan localmente y guarda lo que SNOMED devuelve (reutiliza `_registrar_sintomas_snomed`, igual que el catálogo del Gerente). `--sin-confirmar-snomed` es solo para desarrollo sin red y se aparta de P-33. `--dry-run` valida y compara sin consultar ni escribir.
-  - Todo o nada: la llamada a SNOMED va fuera de la transacción; las relaciones se escriben en una sola transacción. No registra Genes (vienen de Apigen en el alta del Paciente, D-30) ni evalúa V01 (feature 5). Un test de contrato comprueba que las Patologías sembradas (D-01) coincidan con los mapeos por nombre del CDSS y de Apigen.
+  - Todo o nada: la llamada a SNOMED va fuera de la transacción; las relaciones se escriben en una sola transacción. No registra Genes (vienen de Apigen en el alta del Paciente, D-30) ni evalúa V01 (lo hace la feature 5, en el alta del Paciente). Un test de contrato comprueba que las Patologías sembradas (D-01) coincidan con los mapeos por nombre del CDSS y de Apigen.
 
   Detalle en `plans/features/pacientes/plan-catalogo-clinico.md` y `docs/guias/catalogo_clinico.md`.
+
+- **Pacientes, validación V01 vigente (D-31, 2026-12-04):**
+  - `_patologias_que_cumplen_v01` evalúa cada Patología con `se_caracteriza`: su Cardinal o al menos dos Secundarios distintos de esa misma Patología. No mezcla Secundarios entre Patologías y una Patología sin catálogo no cumple.
+  - `_sugerencia_cdss` devuelve la intersección V01 local ∩ CDSS ∩ D-01. La vista previa y el alta autoincluyen todas las coincidencias; no se elige ni se descarta un subconjunto. Una Patología explícita ajena se rechaza.
+  - En altas nuevas con sospecha Clínica se exige ingresar Síntomas. La sospecha familiar asintomática conserva la exención provisoria de P-01 y un Paciente existente no se revalida.
+  - La vista previa devuelve solo `id_patologia`, `nombre` y `genes_obligatorios`: **no** incluye `cumple_validacion` ni `mensaje_validacion`. El tipo frontend `PatologiaSugeridaPrevia` que quedó como resto histórico no representa el contrato actual y no debe usarse en desarrollos nuevos.
+  - La primera implementación paralela (`_evaluar_v01`, `evaluar_validacion_clinica`, `validar_diagnostico_presuntivo`, `validacion_clinica_de_sugerencia` y `catalogo_clinico_de`) fue retirada. `tests_validacion_clinica.py` conserva la cobertura vigente. `tests_helpers.catalogo_v01` quedó sin uso, pero su existencia no cambia comportamiento.
+
+  Guía vigente: `plans/features/pacientes/plan-validacion-clinica-autoinclusion.md`. `plan-validacion-v01.md` quedó solo como antecedente histórico.
 
 - **Pendientes técnicos:**
   - Protección contra intentos repetidos de **login** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.

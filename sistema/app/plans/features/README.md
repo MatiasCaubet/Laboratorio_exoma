@@ -12,7 +12,7 @@ La fase define alcance y criterios de terminado; la feature define la implementa
 
 Las features agrupadas por módulo se ubican en subcarpetas dedicadas bajo `features/`:
 - `features/usuarios/` — features del módulo Usuarios (Fase 05): `plan-autoregistro-medico.md`, `plan-perfil-paciente.md`, `plan-primer-acceso-contrasena.md`
-- `features/logistica/` — features del módulo Logística (Fase 10): `plan-logistica-luciano-varalli.md`
+- `features/logistica/` — planes del módulo Logística (Fase 10): `00-auditoria-y-cierre.md`, `01-orden-recogida.md`, `02-llegada-armado.md`, `03-admin-muestras.md`, `04-admin-envios.md`, `05-comandos.md`, `06-tests-e-integridad.md` y `07-mapa-y-recorridos.md`
 - `features/integraciones/` — fix de la capa de integración (Fase 04): `plan-fix-capa-integracion-apis-reales.md`
 - etc.
 

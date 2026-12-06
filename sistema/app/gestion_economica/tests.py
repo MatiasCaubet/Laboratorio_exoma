@@ -761,7 +761,7 @@ class CuponesServicesTests(TestCase):
             resumen_historia_clinica='Test2',
             tipo_sospecha='Clínica',
         )
-        # El Médico asigna cupones a los Pacientes de sus Estudios (mismo alcance que GET /api/pacientes).
+        # D-32: el Médico asigna cupones a Pacientes que dio de alta o con Estudios propios.
         from estudios.models import Estudio
         for p in (self.paciente, self.otro_paciente):
             Estudio.objects.create(id_usuario=self.medico, id_paciente=p, estado=EstadoEstudio.CREADO,

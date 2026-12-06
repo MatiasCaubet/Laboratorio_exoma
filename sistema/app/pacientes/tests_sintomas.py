@@ -13,7 +13,8 @@ from django.test import Client, TestCase
 
 from config.errores import ErrorDeDominio, IntegracionNoDisponible
 from config.factories import usuario
-from estudios.models import Patologia, Presentar, Sintoma
+from estudios.estados import TipoSintoma
+from estudios.models import Patologia, Presentar, SeCaracteriza, Sintoma
 from usuarios.models import Persona, Rol, Usuario
 from usuarios.roles import MEDICO_TRATANTE, PACIENTE
 
@@ -113,9 +114,12 @@ class SintomasEnAltaPacienteTests(TestCase):
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(Presentar.objects.count(), 1)
 
-    def test_sin_sintomas_el_alta_sigue_funcionando(self):
-        # V01 es de la feature 5: sin síntomas (o con lista vacía) el alta no falla acá.
-        for datos in (self._datos(), self._datos(dni="30111223", email="b@ejemplo.com", sintomas=[])):
+    def test_p01_familiar_sin_sintomas_el_alta_sigue_funcionando(self):
+        # P-01 provisorio: solo la sospecha familiar asintomática queda eximida de V01/CDSS.
+        for datos in (
+            self._datos(tipo_sospecha="Familiar"),
+            self._datos(dni="30111223", email="b@ejemplo.com", sintomas=[], tipo_sospecha="Familiar"),
+        ):
             r, obtener = self._post(datos)
             self.assertEqual(r.status_code, 201, r.content)
             obtener.assert_not_called()
@@ -170,7 +174,7 @@ class SintomasEnAltaPacienteTests(TestCase):
 
     # ---- Paciente existente
     def test_paciente_existente_ignora_los_sintomas_y_no_consulta_snomed(self):
-        self.assertEqual(self._post(self._datos())[0].status_code, 201)
+        self.assertEqual(self._post(self._datos(tipo_sospecha="Familiar"))[0].status_code, 201)
         r, obtener = self._post(self._datos(sintomas=[{"sctid": "22253000", "termino_preferido": "Dolor"}]))
         self.assertEqual(r.status_code, 200)
         obtener.assert_not_called()
@@ -196,6 +200,9 @@ class SintomasEnAltaPacienteTests(TestCase):
             dni="30111222", nombre="Ana", apellido="Gómez", fecha_nacimiento=date(1990, 5, 17),
             telefono="221-5551234", email="ana.gomez@ejemplo.com", resumen_historia_clinica="Resumen",
             tipo_sospecha="Familiar", sintomas=[SimpleNamespace(sctid="22253000", termino_preferido="Dolor")],
+        )
+        SeCaracteriza.objects.create(
+            id_patologia=self.fabry, id_sintoma_id="22253000", tipo=TipoSintoma.CARDINAL,
         )
         resultado = services.dar_alta_paciente(actor=self.medico, datos=datos,
                                                cliente_snomed=_snomed_falso(("22253000", "Dolor")),

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Alert, Button, Card, Skeleton } from '@/components/ui';
+// Parada de la Orden del día: el Transportista marca las Muestras que recoge y confirma la recogida (V10, ESC-19).
+import { useNavigate, useParams } from 'react-router-dom';
+import { Alert, Button, Card, Checkbox, PageHeader, SectionHeader, Skeleton, useConfirmar } from '@/components/ui';
+import { avisarExito } from '@/lib/toast';
 import { ApiError } from '@/services/api';
 import { codigoMuestra, logisticaService } from '@/services/logistica';
 import type { ParadaOrden } from '@/types';
@@ -9,6 +11,7 @@ export function Parada() {
   const { paradaId } = useParams();
   const idCentro = Number(paradaId);
   const navigate = useNavigate();
+  const confirmar = useConfirmar();
   const [parada, setParada] = useState<ParadaOrden | null>(null);
   const [seleccion, setSeleccion] = useState<number[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -34,10 +37,17 @@ export function Parada() {
     setSeleccion((actual) => (actual.includes(id) ? actual.filter((x) => x !== id) : [...actual, id]));
 
   const registrar = async () => {
+    const ok = await confirmar({
+      titulo: `¿Registrar la recogida de ${seleccion.length} muestra${seleccion.length === 1 ? '' : 's'}?`,
+      descripcion: 'Quedan a tu cargo, en transporte al laboratorio central. Las que no marcaste siguen listas para retirar.',
+      confirmar: 'Registrar recogida',
+    });
+    if (!ok) return;
     setRegistrando(true);
     setError(null);
     try {
       await logisticaService.registrarRecogida(idCentro, seleccion);
+      avisarExito('Recogida registrada', `${seleccion.length} muestra${seleccion.length === 1 ? '' : 's'} en transporte.`);
       navigate('/transportista/recorrido');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo registrar la recogida.');
@@ -46,46 +56,48 @@ export function Parada() {
     }
   };
 
-  if (cargando) return <Skeleton etiqueta="Cargando" />;
+  const migas = [{ label: 'Recorrido', to: '/transportista/recorrido' }, { label: parada ? `Parada ${parada.posicion}` : 'Parada' }];
+  const volver = { to: '/transportista/recorrido', label: 'Volver al recorrido' };
+
+  if (cargando) return <><PageHeader title="Parada" breadcrumbs={migas} /><Card><Skeleton etiqueta="Cargando la parada" /></Card></>;
   if (!parada) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        {error && <Alert variant="danger" role="alert">{error}</Alert>}
-        <p>Esta parada no está en tu Orden del día de hoy.</p>
-        <Link to="/transportista/recorrido">Volver al recorrido</Link>
-      </div>
+      <>
+        <PageHeader title="Parada" breadcrumbs={migas} volver={volver} />
+        {error ? <Alert variant="danger">{error}</Alert> : <Alert variant="info">Esta parada no está en tu Orden del día de hoy.</Alert>}
+      </>
     );
   }
 
+  const todas = parada.muestras_para_retirar;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <Link to="/transportista/recorrido" style={{ fontSize: 'var(--text-sm)' }}>← Volver al recorrido</Link>
-      <h1 style={{ margin: 0, fontSize: 'var(--text-xl)' }}>Parada {parada.posicion} · {parada.centro}</h1>
+    <div className="flex flex-col gap-4">
+      <PageHeader title={`Parada ${parada.posicion}`} description={parada.centro} breadcrumbs={migas} volver={volver} />
 
-      {error && <Alert variant="danger" role="alert">{error}</Alert>}
+      {error && <Alert variant="danger">{error}</Alert>}
 
       <Card>
-        <h2 className="sec" style={{ marginBottom: '8px' }}>Muestras listas para retirar</h2>
-        {parada.muestras_para_retirar.length === 0 ? (
-          <p style={{ color: 'var(--color-text-muted)' }}>No hay muestras para retirar en este centro.</p>
+        <SectionHeader title="Muestras listas para retirar"
+          actions={todas.length > 1 ? (
+            <Button size="sm" variant="ghost" onClick={() => setSeleccion(seleccion.length === todas.length ? [] : todas)}>
+              {seleccion.length === todas.length ? 'Desmarcar todas' : 'Marcar todas'}
+            </Button>
+          ) : undefined} />
+        {todas.length === 0 ? (
+          <p className="m-0 text-sm text-muted-foreground">No hay muestras para retirar en este centro.</p>
         ) : (
-          <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <legend style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>Marcá las muestras que recogés</legend>
-            {parada.muestras_para_retirar.map((id) => (
-              <label key={id} style={{ display: 'flex', gap: '10px', alignItems: 'center', fontSize: '0.9375rem', minHeight: '44px' }}>
-                <input type="checkbox" checked={seleccion.includes(id)} onChange={() => alternar(id)} />
-                {codigoMuestra(id)}
-              </label>
+          <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+            <legend className="mb-2 text-sm text-muted-foreground">Marcá las muestras que recogés</legend>
+            {todas.map((id) => (
+              <Checkbox key={id} checked={seleccion.includes(id)} onChange={() => alternar(id)}
+                label={<span className="font-mono text-base">{codigoMuestra(id)}</span>} className="min-h-11 items-center" />
             ))}
           </fieldset>
         )}
-        <Button variant="primary" type="button" isLoading={registrando} disabled={seleccion.length === 0}
-          onClick={() => void registrar()} style={{ marginTop: '12px', width: '100%' }}>
+        <Button variant="primary" size="lg" block isLoading={registrando} disabled={seleccion.length === 0}
+          onClick={() => void registrar()} className="mt-4">
           Registrar recogida ({seleccion.length})
         </Button>
-        <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '8px' }}>
-          Las muestras no marcadas siguen listas para retirar.
-        </p>
       </Card>
     </div>
   );

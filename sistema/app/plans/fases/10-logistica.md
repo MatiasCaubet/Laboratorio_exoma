@@ -39,12 +39,17 @@ Estado del código: backend, frontend, migración `logistica/0003` y tests (130 
    - Pasar la fila 10 de `plans/plan-global-implementacion.md` a aprobado.
    - Documentar en `docs/guias/modelo_datos.md` los campos nuevos de `SampleSet` y las transiciones de D-24.
    - Agregar a `app/AGENTS.md` los CT de esta fase (lote más antiguo primero, comandos de simulación, stub de FedEx sin estado).
-   - Agregar en `plans/features/plan-logistica-luciano-varalli.md` una nota que remita a este plan.
+   - Agregar en `plans/features/logistica/00-auditoria-y-cierre.md` una nota que remita a este plan.
    - Sincronizar el WBS t-3-8-1 a t-3-8-5 sin cambiar responsables ni plazos.
 5. **Antes de aplicar `logistica/0003` y `logistica/0004` en el Postgres compartido**, avisar al equipo. La 0003 solo agrega campos nulos; la 0004 agrega el booleano NOT NULL `retiro_fedex_simulado` con default `False`.
 
+## Evidencia de auditoría 2026-12-02
+- Contratos TypeScript sincronizados con `logistica/schemas.py`; FedEx y Ministerio se invocan fuera de transacciones, con rechequeo de idempotencia y registro de recursos externos pendientes si falla el guardado local.
+- **499 tests OK, 13 skips**; typecheck, lint y build exitosos. Logística: **39 tests OK, 3 skips**.
+- Recorrido manual en Chrome con SQLite local: recogida de 10 muestras, llegada, lote completo, CSV/PDF 200, sellado y retiro HTTP 201. FedEx real quedó **PROGRAMADO** para `2026-12-03 10:00 -03:00`; no se forzó retiro. La transición final queda pendiente de ejecutar `consultar_retiros_fedex` al alcanzar la fecha.
+
 ## Contexto
-La fase figuraba «en curso», pero solo estaban hechos los modelos y la primitiva de integridad de lotes (`logistica/integridad.py`, trabajo de Luciano Varalli, plan `plans/features/plan-logistica-luciano-varalli.md`). Los 7 servicios lanzaban `NotImplementedError`. Los 4 endpoints no controlaban el rol y usaban fechas como `str`. Había 8 tests en skip. Las pantallas eran maquetas.
+La fase figuraba «en curso», pero solo estaban hechos los modelos y la primitiva de integridad de lotes (`logistica/integridad.py`, trabajo de Luciano Varalli, plan `plans/features/logistica/00-auditoria-y-cierre.md`). Los 7 servicios lanzaban `NotImplementedError`. Los 4 endpoints no controlaban el rol y usaban fechas como `str`. Había 8 tests en skip. Las pantallas eran maquetas.
 
 **Decisiones del usuario (2026-11-17):**
 1. **Sellado.** Lo registra el Administrativo después de la Autorización (D-27; resuelve el actor de P-18).
@@ -111,7 +116,7 @@ La fase figuraba «en curso», pero solo estaban hechos los modelos y la primiti
 - Callback de FedEx.
 - Carga de ml (P-02).
 - Muestra inutilizable (P-17).
-- Historial del Transportista.
+- Historial del Transportista: incorporado el 2026-12-04 como criterio provisorio de P-54 (sigue abierto), de solo lectura; ver `features/logistica/08-historial-y-textos.md`.
 
 ## 2. Backend
 
@@ -196,6 +201,7 @@ Criterios comunes a todos los endpoints:
 | Endpoint | Acceso | Estado y concurrencia | Errores | Tests | Trazabilidad |
 |---|---|---|---|---|---|
 | GET `/orden-del-dia` | Transportista; solo la propia | Lectura | 401, 403, 404 | `test_esc19_*`, flujo HTTP, matriz | O34 I3, ESC-19, P-26 |
+| GET `/historial` | Transportista; solo las propias, anteriores a hoy | Lectura paginada | 401, 403 | `HistorialRecorridosTests` | CT, P-54 (plan `features/logistica/08-historial-y-textos.md`) |
 | POST `/recogidas` | Transportista; Centro de su Orden de hoy | `atomic` + `select_for_update` en `_transicionar_muestra` | 401, 403, 404, 400, 409, 422 | `test_esc19_*`, `test_recogida_parcial_ct`, `test_muestra_de_otro_centro_400`, matriz | V10, E07→E08 |
 | POST `/llegadas` | Transportista; sus Muestras | `atomic`; armado bajo bloqueo del lote; autorización `on_commit` | 401, 403, 409 | `test_esc20_*`, `test_esc44_*`, `test_esc45_*`, `test_esc71_*`, `test_esc72_*`, `test_p24_*`, `test_p37_*`, matriz | V11–V13, D-18, D-08 |
 | GET `/muestras-recibidas` | Administrativo | Lectura | 401, 403 | flujo HTTP, matriz | V12 paso 5 |
@@ -257,7 +263,7 @@ Criterios comunes a todos los endpoints:
 - `sistema/app/plans/plan-global-implementacion.md`
 - `sistema/app/docs/guias/modelo_datos.md`
 - `sistema/app/AGENTS.md`
-- `sistema/app/plans/features/plan-logistica-luciano-varalli.md`
+- `sistema/app/plans/features/logistica/00-auditoria-y-cierre.md`
 
 ## Cómo se verifica
 **Tests en `logistica/tests.py`**

@@ -12,4 +12,4 @@ class Command(BaseCommand):
         # CT: reintento técnico ante una falla (zona 17); usa la marca del armado, no reevalúa Pompe.
         pendientes = list(queries.lotes_pendientes_de_autorizacion().values_list("pk", flat=True))
         services._solicitar_autorizaciones(pendientes)
-        self.stdout.write(f"Lotes procesados: {len(pendientes)}.")
+        self.stdout.write(f"Lotes seleccionados para reintento: {len(pendientes)}.")

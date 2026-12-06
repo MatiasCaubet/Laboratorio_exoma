@@ -43,6 +43,11 @@
 - Los símbolos devueltos por Apigen se reutilizan como `Gen.nombre`; no se inventan identificadores remotos numéricos.
 - Las Patologías iniciales no se retiran desde Alta Estudio. No se agregan nuevas acciones, textos explicativos, diagnósticos, hallazgos individuales ni cambios de estado.
 
+## Actualización 2026-12-04
+- D-31 agrega la intersección V01 local ∩ CDSS ∩ D-01 y la autoinclusión de todas las coincidencias en Alta Paciente; la precarga y ampliación del Estudio se conservan.
+- La whitelist D-01 se aplica también al listado y a las Patologías manuales del Estudio.
+- Detalle y revisión: `../pacientes/plan-validacion-clinica-autoinclusion.md`.
+
 ## Cierre de seguimiento
 - [ ] Documentación e índice global actualizados con evidencia.
 - [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
