@@ -8,12 +8,14 @@
 - **D-32:** mientras la solicitud de obra social esté pendiente o haya un reclamo en curso, se bloquean tarjeta y Mercado Pago para ese Estudio. La demora del Administrativo es responsabilidad de la administración.
 - **D-35:** un Estudio no puede tener a la vez un Pago y una Autorizada; el backend lo valida. La pantalla del Paciente muestra "Habilitación económica completa" también con una Autorizada. Consistente con D-28.
 - **D-36:** cálculo del importe: primero el % de cobertura de la obra social sobre el importe, y sobre el resto se aplica el cupón. Vale para tarjeta y Mercado Pago. Cierra P-06.
+- **D-38:** cobertura parcial: con una Autorizada de cobertura menor al 100%, el Paciente paga el saldo y luego se aplica el cupón sobre ese saldo (D-36); recién con ese Pago queda habilitado el estudio.
+- **D-39:** la solicitud de cobertura exige presupuesto emitido; no se puede crear una solicitud a la obra social si el estudio no tiene Presupuesto.
 
-Consulta a `analista-requerimientos` resuelta para el alcance de validaciones transversales.
+Consulta a `analista-requerimientos` resuelta para el alcance de validaciones transversales. P-62 (confirmación del PO de D-38, D-39 y D-40) queda pendiente del PO.
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/`, `ninja-react-contract`, `api-error-handling`, `pytest-ninja`
 
-**Estado:** pendiente
+**Estado:** HECHO (backend y frontend, Feature 8 cerrada); pendiente la confirmación del PO en P-62
 
 ---
 
@@ -24,6 +26,8 @@ Consulta a `analista-requerimientos` resuelta para el alcance de validaciones tr
 | D-32 | Bloqueo de tarjeta y Mercado Pago mientras solicitud pendiente o reclamo en curso. |
 | D-35 | Exclusividad Pago XOR Autorizada por Estudio; validación en backend. |
 | D-36 | Cálculo del importe: % de obra social primero, luego cupón sobre el resto. |
+| D-38 | Cobertura parcial: el Paciente paga el saldo y luego se aplica el cupón. |
+| D-39 | La solicitud de cobertura exige presupuesto emitido. |
 
 ---
 
@@ -62,7 +66,7 @@ Consulta a `analista-requerimientos` resuelta para el alcance de validaciones tr
 ### Validaciones
 - D-32: antes de permitir pago (tarjeta, MP, tarjeta simulada), consultar `Solicitud` por `referencia_externa = id_estudio`; si estado es `pendiente` o `en_reclamo`, bloquear con mensaje claro.
 - D-35: al crear `Pago`, validar que no exista `Autorizacion` con `resultado='Autorizada'` para ese estudio; al registrar `Autorizada`, validar que no exista `Pago` para ese estudio.
-- D-36: el % de cobertura se toma de `Solicitud.porcentaje_cobertura` (el que devuelve la API al autorizar, D-25), NO de `ObraSocial.porcentage_cobertura` (solo el informado del catálogo, que puede ser nulo). Si `Solicitud.porcentaje_cobertura` es NULL, no se aplica cobertura de obra social (no se inventa un 0). Luego se aplica el cupón si corresponde.
+- D-36: el % de cobertura se toma de `ObraSocial.porcentaje_cobertura` (la obra social de la solicitud, confirmado por P-60), NO de `Solicitud.porcentaje_cobertura`. Si el porcentaje es NULL, no se aplica cobertura de obra social (no se inventa un 0). Luego se aplica el cupón si corresponde.
 
 ---
 

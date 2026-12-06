@@ -162,5 +162,5 @@
 
 ## Cierre de seguimiento
 
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+- [x] Documentación e índice global actualizados con evidencia.
+- [x] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.

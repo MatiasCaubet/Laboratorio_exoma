@@ -18,7 +18,7 @@
 - [x] `ObraSocialCatalogoOut`: `id`, `rnos_codigo`, `nombre`, `sigla`, `porcentaje_cobertura_informado` (Decimal, nullable) — espejo de `integraciones.obras_sociales.protocolo.ObraSocialCatalogo`.
 - [x] `AutorizacionOut`: `id_autorizacion`, `resultado` (Enum `Autorizada`/`Rechazada`), `id_estudio`, `fecha_creacion`, `fecha_actualizacion`, `id_obra_social` (nullable, solo si `Autorizada`).
 - [x] `AutorizacionIn`: `id_estudio`, `id_obra_social`, `resultado` (Enum).
-- [x] `AutorizacionDecisionIn`: `resultado` (Enum) — para PATCH/POST de decisión simplificada.
+- [ ] `AutorizacionDecisionIn`: `resultado` (Enum) — para PATCH/POST de decisión simplificada. (NO existe en schemas.py: solo hay `AutorizacionIn` y `AutorizacionOut`, ver schemas.py:59-71)
 - [x] `RegistroFinancieroOut`: `id`, `tipo` (`pago` | `cobertura`), `fecha_creacion`, `pago_id` | `autorizacion_id` + `obra_social_id`.
 
 ### Backend — Services (`sistema/app/gestion_economica/services.py`)
@@ -68,8 +68,8 @@
 - [x] `test_registrar_rechazada_no_invoca_cobertura`: `_registrar_cobertura` no llamada.
 - [x] `test_autorizada_tras_rechazada`: dos filas `Autorizacion`, última `Autorizada` habilita.
 - [x] `test_autorizacion_rol_admin_only`: paciente/médico → 403.
-- [x] `test_validacion_422_campos_requeridos`: payloads inválidos.
-- [x] `test_csrf_requerido`: POST sin CSRF → 403.
+- [ ] `test_validacion_422_campos_requeridos`: payloads inválidos. (NO existe como test por ese nombre en tests.py)
+- [ ] `test_csrf_requerido`: POST sin CSRF → 403. (NO existe como test por ese nombre en tests.py; solo existe `test_webhook_no_csrf` del webhook MP, tests.py:1058)
 
 ### Frontend — Types (`sistema/frontend/src/types/index.ts`)
 - [x] `Presupuesto`, `EmitirPresupuestoPayload`, `ObraSocialCatalogo`, `Autorizacion`, `RegistrarAutorizacionPayload`, `RegistroFinanciero` — espejo `camelCase` de schemas backend.
@@ -139,5 +139,5 @@
 
 ## Cierre de seguimiento
 
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+- [x] Documentación e índice global actualizados con evidencia.
+- [x] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.

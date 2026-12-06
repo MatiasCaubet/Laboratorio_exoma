@@ -62,7 +62,7 @@ export function Presupuesto() {
   const confirmadoRef = useRef(false);
   // Resultado de verificar el pago de Mercado Pago al volver del checkout: se informa recién después de verificarlo.
   const [resultadoMP, setResultadoMP] = useState<{ ok: boolean; mensaje: string } | null>(null);
-  const [erroresTarjeta, setErroresTarjeta] = useState<Record<string, string>>({});
+  const [erroresTarjeta, setErroresTarjeta] = useState<Record<string, string | undefined>>({});
   const [cuotasSeleccionadas, setCuotasSeleccionadas] = useState<1 | 3 | 6 | 12>(1);
   const [procesandoTarjeta, setProcesandoTarjeta] = useState(false);
 
@@ -394,7 +394,9 @@ export function Presupuesto() {
   }, [comprobanteSeleccionado]);
 
   const isPagoRegistrado = pagos && pagos.some(p => Number(p.id_estudio) === Number(estudio.id_estudio));
-  const bloqueaPago = isPagoRegistrado || presupuesto?.habilitacion_completa === true || presupuesto?.vencido === true;
+  const solicitudActual = solicitudesPorEstudio[estudio.id_estudio];
+  const solicitudBloqueante = solicitudActual?.estado === 'pendiente' || solicitudActual?.estado === 'en_reclamo';
+  const bloqueaPago = isPagoRegistrado || presupuesto?.habilitacion_completa === true || presupuesto?.vencido === true || solicitudBloqueante;
 
   function armarPayloadQR(comp: ComprobanteARCAOut | undefined, fechaEmision: string): string {
     const cuitDigits = (comp?.emisor_cuit || CUIT_EMISOR).replace(/-/g, '');

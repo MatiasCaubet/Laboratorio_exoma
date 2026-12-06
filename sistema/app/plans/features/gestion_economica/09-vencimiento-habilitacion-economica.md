@@ -1,21 +1,16 @@
-# Plan — Vencimiento de la habilitación económica (Feature 9) — BLOQUEADO por P-54
+# Plan — Vencimiento de la habilitación económica (Feature 9)
 
 **Fase:** 08
 
-**Estado:** BLOQUEADO
+**Estado:** HECHO (backend y frontend), pendiente solo la confirmación del PO en P-62 y la verificación general.
 
-**Motivo del bloqueo:** P-54 (fecha de referencia del plazo de vencimiento) está abierto. El PO prefiere la opción más simple y todavía no ha elegido entre las dos opciones documentadas a continuación. Hasta que P-54 se resuelva, esta feature no puede planificarse ni implementarse.
+**Motivo del bloqueo (resuelto):** P-54 (fecha de referencia del plazo de vencimiento) estaba abierto. Se resolvió por criterio del proyecto en D-40 (v1.20): la fecha de referencia es la más reciente entre `Presupuesto.fecha_creacion` y el último cierre (rechazada, desistida o autorizada) de una Solicitud del estudio, medido con `Solicitud.fecha_actualizacion`. Reemitir el presupuesto NO reinicia el plazo. Queda pendiente la confirmación del PO en P-62.
 
-**Objetivo:** Implementar el vencimiento de la habilitación económica: un límite de hasta 2 días antes de la fecha de referencia, inclusive, hasta 23:59:59 en `America/Argentina/Buenos_Aires`, evaluado al consultar (sin cron), sin estado nuevo del Estudio ("vencido" se calcula al leer y bloquea pagos y reservas). Con Pago validado o Autorizada no aplica. Si el estudio se pierde por vencimiento, no hay devolución (D-16, P-10).
+**Objetivo:** Implementar el vencimiento de la habilitación económica: 2 días calendario desde la emisión del presupuesto, hasta las 23:59:59 `America/Argentina/Buenos_Aires` del segundo día. Se evalúa al consultar (sin cron), sin estado nuevo del Estudio ("vencido" se calcula al leer y solo bloquea pagos nuevos). No vence con habilitación vigente ni con Solicitud pendiente o en_reclamo (D-32). Solo bloquea pagos nuevos; NO bloquea reservas de turno (ajusta D-37). Sin devolución si se pierde por vencimiento (D-16, P-10).
 
-**Análisis:** Decisión del PO (criterio: opción más lógica) registrada en `DECISIONES.md`:
-- **D-37:** vencimiento de la habilitación económica (2 días antes de fecha de referencia, 23:59:59 America/Argentina/Buenos_Aires; sin cron; sin estado nuevo de Estudio; Pago o Autorizada vigentes eximen; sin devolución por vencimiento).
-- **P-54 (abierto):** fecha de referencia del plazo. Hoy el Estudio no tiene fecha hasta reservar turno, y D-28 exige habilitación para reservar. Opciones abiertas:
-  1. Reserva condicionada al pago, midiendo contra la fecha del turno.
-  2. Medir contra otra fecha aún por definir (ej. fecha de emisión del presupuesto o de alta del estudio).
-  El PO prefiere lo más simple y todavía no eligió.
-
-Consulta a `analista-requerimientos` pendiente: se requiere definir la fecha de referencia antes de poder implementar.
+**Análisis:** Decisión registrada en `DECISIONES.md`:
+- **D-40 (v1.20):** plazo de pago de la habilitación económica (2 días calendario desde la emisión del presupuesto, hasta 23:59:59 America/Argentina/Buenos_Aires del segundo día; referencia = lo más reciente entre `Presupuesto.fecha_creacion` y el último cierre de una Solicitud con `Solicitud.fecha_actualizacion`; reemitir no reinicia; no vence con habilitación vigente ni Solicitud pendiente/en_reclamo; solo bloquea pagos nuevos; no bloquea reservas de turno; sin cron, sin estado nuevo del Estudio, sin devolución).
+- **P-54:** RESUELTO por criterio del proyecto (D-40), pendiente de confirmación del PO en P-62.
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/`, `ninja-react-contract`, `api-error-handling`, `pytest-ninja`
 
@@ -25,7 +20,8 @@ Consulta a `analista-requerimientos` pendiente: se requiere definir la fecha de 
 
 | ID | Qué implementa |
 |----|----------------|
-| D-37 | Vencimiento de la habilitación económica (2 días antes de fecha de referencia, 23:59:59 America/Argentina/Buenos_Aires; sin cron; sin estado nuevo de Estudio; Pago o Autorizada eximen; sin devolución). |
+| D-40 | Plazo de pago de la habilitación económica (2 días calendario desde la emisión del presupuesto, hasta 23:59:59 America/Argentina/Buenos_Aires del segundo día; referencia = lo más reciente entre `Presupuesto.fecha_creacion` y el último cierre de una Solicitud (rechazada, desistida o autorizada) medido con `Solicitud.fecha_actualizacion`; reemitir no reinicia; no vence con habilitación vigente ni Solicitud pendiente/en_reclamo; solo bloquea pagos nuevos; no bloquea reservas de turno; sin cron, sin estado nuevo del Estudio, sin devolución). |
+| D-37 (ajustado por D-40) | Vencimiento de la habilitación económica; la fecha de referencia pasa de "2 días antes de la fecha de referencia" a "2 días después de la emisión del presupuesto". Todo lo demás de D-37 se conserva. |
 
 ---
 
@@ -33,47 +29,48 @@ Consulta a `analista-requerimientos` pendiente: se requiere definir la fecha de 
 
 | Feature | Tipo de dependencia |
 |---------|---------------------|
-| Feature 1 (`01-presupuestos-obras-sociales`) | Existe estudio con presupuesto y posible Autorizada. |
-| Feature 3 (`03-pago-simulado-registro-financiero`) | El pago debe evaluar vencimiento antes de habilitar. |
-| Feature 5 (`05-extension-mercadopago-arca`) | Mercado Pago bloqueado si vencido (sin Pago/Autorizada vigente). |
-| Feature 6 (`06-pago-tarjeta-simulada`) | Pago tarjeta bloqueado si vencido (sin Pago/Autorizada vigente). |
-| Feature 8 (`08-validaciones-habilitacion-economica`) | Las validaciones transversales (D-32/D-35/D-36) deben integrarse con el cálculo de vencimiento (D-37). |
+| Feature 1 (`01-presupuestos-obras-sociales`) | Existe estudio con presupuesto y posible Autorizada. `Presupuesto.fecha_creacion` es la fecha de referencia base. |
+| Feature 3 (`03-pago-simulado-registro-financiero`) | `registrar_pago_particular` valida el plazo (D-40) antes de crear el Pago (canal tarjeta). |
+| Feature 5 (`05-extension-mercadopago-arca`) | `crear_preferencia_mp` valida el plazo (D-40) justo después de `validar_bloqueo_por_solicitud`. Webhook y retorno de MP NO validan plazo (P-55 sigue abierto). |
+| Feature 6 (`06-pago-tarjeta-simulada`) | Pago con tarjeta simulada incluido en la validación de plazo (D-40) vía `registrar_pago_particular`. |
+| Feature 7 (`07-solicitud-obra-social-reclamo-desistimiento`) | Provee la tabla `Solicitud` cuyo último cierre (rechazada/desistida/autorizada) con `Solicitud.fecha_actualizacion` puede ser la fecha de referencia del plazo. |
+| Feature 8 (`08-validaciones-habilitacion-economica`) | Las validaciones transversales (D-32/D-35/D-36) se integran con el cálculo de vencimiento (D-40): `validar_bloqueo_por_solicitud` se ejecuta antes de `validar_plazo_pago`. |
 
 ---
 
-## Opciones de fecha de referencia (P-54 abierto — no se elige aún)
-
-| Opción | Descripción | Impacto |
-|--------|-------------|---------|
-| **(1) Fecha del turno** | La reserva del turno queda condicionada al pago/autorización; el vencimiento se mide contra la fecha del turno reservado. | Acopla vencimiento a fecha de turno: requiere tener un turno antes de poder pagar/autorizar. Crea dependencia circular con D-28 (habilitación para reservar turno). Complejo de implementar porque el turno no existe al momento de evaluar el vencimiento inicial. |
-| **(2) Otra fecha** | Medir contra una fecha alternativa (ej. fecha de emisión del presupuesto o de alta del estudio). | Necesita definir y persistir esa fecha en el Estudio o en el Presupuesto. Más simple y desacoplado del turno, pero requiere elegir la fecha de referencia y agregarla al modelo (sin estados nuevos, solo un campo de fecha). |
-
-P-54 queda abierto hasta que el PO elija. No se implementa nada de D-37 hasta entonces.
-
----
-
-## Alcance backend (pendiente de P-54)
+## Alcance backend
 
 ### Modelos
-- Ninguno por ahora (pendiente de definir fecha de referencia; si se elige opción 2, agregar campo de fecha al Estudio o al Presupuesto, sin estados nuevos).
+- No se agregan modelos nuevos. No hay campos nuevos ni migraciones.
 
-### Servicios
-- `calcular_vencimiento_habilitacion(id_estudio) -> bool`: devuelve True si el estudio está vencido (sin Pago ni Autorizada vigente, y fecha de referencia - 2 días < ahora en America/Argentina/Buenos_Aires). Evaluado al consultar, sin cron.
+### Servicios (`gestion_economica/services.py`)
+- `PLAZO_PAGO_DIAS = 2`: constante de días calendario del plazo.
+- `calcular_plazo_pago(estudio, ahora=None) -> SimpleNamespace(vence_en, vencido)`: calcula el datetime de vencimiento y si ya venció.
+  - `vence_en`: datetime con zona horaria (`America/Argentina/Buenos_Aires`), null si no corre plazo (hay habilitación vigente, Solicitud pendiente/en_reclamo, o no hay presupuesto).
+  - `vencido`: bool, True si `ahora > vence_en`.
+  - Fecha de referencia: `max(Presupuesto.fecha_creacion, último cierre de Solicitud (rechazada/desistida/autorizada) por `Solicitud.fecha_actualizacion`)`.
+  - `habilitacion_vigente` se importa **localmente** dentro de `calcular_plazo_pago` para evitar el import circular con `extracciones/queries.py`.
+- `validar_plazo_pago(estudio, ahora=None) -> ConflictoDeDominio (409)`: lanza `ConflictoDeDominio` si el plazo venció y no hay habilitación vigente. Se invoca en:
+  - `registrar_pago_particular` (canal tarjeta, Feature 3/6), justo después de `validar_bloqueo_por_solicitud`.
+  - `crear_preferencia_mp` (`services_mercadopago.py`, Feature 5), justo después de `validar_bloqueo_por_solicitud`.
+- NO se valida en el webhook de Mercado Pago ni en el retorno (`_aprobar_pago_mp`): un pago ya cobrado se registra siempre (P-55 sigue abierto).
 
 ### Endpoints
-- No se crean endpoints; se agregan validaciones en los existentes de pago y reserva de turno (Fase 9).
+- `GET /gestion-economica/presupuestos/{id_estudio}`: expone `vence_en` (datetime con zona horaria, null si no corre plazo) y `vencido` (bool) en `PresupuestoOut` (`schemas.py`).
 
 ### Validaciones
-- Bloquear pagos y reservas de turno si el estudio está vencido (D-37).
-- Pago validado o Autorizada vigente eximen del vencimiento.
+- D-40: `validar_plazo_pago` se ejecuta antes de crear un pago nuevo (tarjeta o MP). Si venció y no hay habilitación vigente, lanza `ConflictoDeDominio` (409).
+- D-32: mientras haya Solicitud pendiente o en_reclamo, el plazo no corre (no hay `vence_en`) y el pago queda bloqueado por D-32 (mensaje de solicitud, no de plazo).
+- Exención: con habilitación vigente (Pago validado, o Autorizada con cobertura >= 100) no corre plazo. Una Autorizada con cobertura parcial NO exime: el Paciente debe pagar el saldo (D-38) y el plazo corre desde el cierre de la solicitud.
+- Solo bloquea pagos nuevos; NO bloquea reservas de turno (ajusta D-37).
 
 ---
 
-## Alcance frontend (pendiente de P-54)
+## Alcance frontend
 
-- Mostrar estado "vencido" calculado al leer (sin campo de estado en backend).
-- Bloquear botones de pago y reserva si vencido.
-- Mostrar mensaje de que no hay devolución si el estudio se pierde por vencimiento (D-16, P-10).
+- Tipos: `Presupuesto.vence_en` y `Presupuesto.vencido` en `src/types/index.ts`.
+- Pantalla Paciente (`Presupuesto.tsx`): muestra aviso de plazo vigente o vencido, formatea con zona `America/Argentina/Buenos_Aires` y suma `vencido` a `bloqueaPago`.
+- El frontend **no recalcula nada**: muestra lo que devuelve el backend. Con la pantalla abierta, el aviso no se refresca solo; si el plazo vence mientras tanto, el backend rechaza con 409 y el hook muestra el mensaje en el `Alert` de error.
 
 ---
 
@@ -83,43 +80,55 @@ Ninguno.
 
 ---
 
-## Tests a escribir (pendiente de P-54)
+## Tests
 
-- `test_vencimiento_dos_dias_antes_fecha_referencia`: estudio sin pago/autorizada y fecha de referencia dentro de 2 días → vencido (bloquea pagos).
-- `test_vencimiento_no_aplica_con_pago`: estudio con Pago vigente → no vencido.
-- `test_vencimiento_no_aplica_con_autorizada`: estudio con Autorizada vigente → no vencido.
-- `test_sin_devolucion_por_vencimiento`: estudio perdido por vencimiento → sin devolución de pago (si existiera).
+Backend (`gestion_economica/tests.py`):
+- `PlazoPagoTests`: pruebas de `calcular_plazo_pago` y `validar_plazo_pago` (vence_en, vencido, referencia, reinicio por cierre de Solicitud, exención por habilitación vigente, no exención con Solicitud pendiente/en_reclamo).
+- `PresupuestoPlazoEndpointTests`: pruebas de `GET /gestion-economica/presupuestos/{id_estudio}` que expone `vence_en` y `vencido`.
+- Casos de plazo en `BloqueoPorSolicitudPagoTests`: `test_pago_particular_plazo_vencido_no_se_paga`, `test_pago_particular_plazo_vigente_se_paga`, `test_pago_particular_plazo_vencido_pero_solicitud_rechazada_ayer_se_paga`, `test_pago_particular_plazo_vencido_pero_solicitud_pendiente_sigue_bloqueado`, `test_preferencia_mp_plazo_vencido_no_se_crea`, `test_preferencia_mp_plazo_vigente_se_crea`, `test_preferencia_mp_plazo_vencido_pero_solicitud_rechazada_ayer_se_paga`, `test_preferencia_mp_plazo_vencido_pero_solicitud_pendiente_sigue_bloqueado`.
 
----
+Backend (`gestion_economica/tests_mercadopago.py`):
+- `test_webhook_aprobado_presupuesto_vencido_se_registra_igual` (P-55): el webhook de MP registra el pago aunque haya vencido el plazo.
 
-## Checklist de pasos (pendiente de P-54)
-
-1. **Paso 0 (bloqueado):** Cerrar P-54 (elegir opción de fecha de referencia).
-2. **Commit 1 (pendiente):** Servicio `calcular_vencimiento_habilitacion` y validaciones en endpoints de pago.
-3. **Commit 2 (pendiente):** Frontend: mostrar vencido, bloquear pagos/reservas.
-4. **Commit 3 (pendiente):** Tests y verificación.
+Frontend:
+- Build/lint/typecheck OK.
+- Verificación manual: aviso de plazo vigente/vencido en `Presupuesto.tsx`, formateo con zona `America/Argentina/Buenos_Aires`, `vencido` suma a `bloqueaPago`.
 
 ---
 
-## Cómo se verifica (pendiente de P-54)
+## Checklist de pasos (commits chicos)
+
+1. **Commit 1 — Documentación D-40:** `DECISIONES.md` registra D-40 (v1.20), resuelve P-54 por criterio del proyecto, ajusta D-37, suma P-62 como pendiente de confirmación del PO. **[HECHO]**
+2. **Commit 2 — Servicio de plazo:** `PLAZO_PAGO_DIAS`, `calcular_plazo_pago`, `validar_plazo_pago` en `gestion_economica/services.py`; `habilitacion_vigente` importado localmente. **[HECHO]**
+3. **Commit 3 — Enganche a tarjeta y MP:** `validar_plazo_pago` en `registrar_pago_particular` (canal tarjeta) y en `crear_preferencia_mp` (`services_mercadopago.py`), justo después de `validar_bloqueo_por_solicitud`. No se valida en webhook ni en retorno de MP (P-55 sigue abierto). **[HECHO]**
+4. **Commit 4 — Exponer `vence_en`/`vencido` en el presupuesto:** `GET /gestion-economica/presupuestos/{id_estudio}` devuelve `vence_en` y `vencido` en `PresupuestoOut` (`schemas.py`). **[HECHO]**
+5. **Commit 5 — Frontend:** tipos `Presupuesto.vence_en` y `vencido` en `types/index.ts`; `Presupuesto.tsx` muestra aviso de plazo vigente/vencido, formatea con zona `America/Argentina/Buenos_Aires`, suma `vencido` a `bloqueaPago`. **[HECHO]**
+
+Los tests se escribieron dentro de los commits 2 a 5 (cada commit con sus tests).
+
+6. **Commit 6 — Actualización de documentación:** planes 08 y 09, `DECISIONES.md` (S21: D-31 a D-40). **[PENDIENTE]**
+7. **Commit 7 — Verificación general:** suite completa, build/lint/typecheck y recorrido manual; revisión revisor-backend y revisor-calidad. La confirmación del PO sigue pendiente en P-62. **[PENDIENTE]**
+
+---
+
+## Cómo se verifica
 
 - Tests backend: `poetry run python manage.py test gestion_economica --settings=config.test_settings`
 - Frontend: `npm run build && npm run lint && npm run typecheck` OK.
-- Revisión: `revisor-backend` y `revisor-calidad` (una vez desbloqueado).
+- Revisión: `revisor-backend` (iteraciones hasta APROBADO) y luego `revisor-calidad`.
 - Criterios: `sistema/app/docs/guias/revision.md`.
 
 ---
 
-## Notas
+## Limitaciones documentadas
 
-- No se crean estados nuevos en el Estudio ("vencido" se calcula al leer).
-- Pago validado o Autorizada eximen del vencimiento (D-37).
-- Sin devolución si el estudio se pierde por vencimiento (D-16, P-10).
-- Esta feature queda en estado **BLOQUEADO** hasta cerrar P-54.
+1. El retorno y el webhook de Mercado Pago registran el pago aunque haya vencido el plazo (P-55 sigue abierto).
+2. Con la pantalla abierta, el aviso no se refresca solo: si el plazo vence mientras tanto, el backend rechaza con 409 y el hook muestra el mensaje en el `Alert` de error.
+3. La confirmación del PO está pendiente en P-62.
 
 ---
 
 ## Cierre de seguimiento
 
-- [ ] Documentación e índice global actualizados con evidencia (una vez desbloqueado).
-- [ ] WBS compartido sincronizado o impedimento registrado (P-54 abierto es el impedimento), sin cambiar responsables/plazos.
+- [ ] Documentación e índice global actualizados con evidencia.
+- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.

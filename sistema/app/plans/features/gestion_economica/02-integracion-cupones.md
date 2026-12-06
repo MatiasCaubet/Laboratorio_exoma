@@ -127,11 +127,11 @@
   - `test_listar_medico_gerente_paginacion`: filtros correctos.
 
 ### Frontend — Types (`sistema/frontend/src/types/index.ts`)
-- [ ] `CuponLotePayload`, `CuponLoteResponse`, `CuponAsignarMedicoPayload`, `CuponAsignarPacientePayload`, `CuponValidarResponse`, `CuponCanjearPayload`, `Cupon`, `CuponPage`.
+- [x] `CuponLotePayload`, `CuponLoteResponse`, `CuponAsignarMedicoPayload`, `CuponAsignarPacientePayload`, `CuponValidarResponse`, `CuponCanjearPayload`, `Cupon`, `CuponPage` — ya implementados (types/index.ts:255-354).
 
 ### Frontend — Services/Hook
-- [ ] `services/gestionEconomica.ts`: `crearCuponesGerencia()`, `asignarCuponAMedico()`, `asignarCuponAPaciente()`, `validarCupon()`, `canjearCupon()`, `listarCuponesMedico()`, `listarCuponesGerente()`.
-- [ ] `hooks/useGestionEconomica.ts`: wrappers con `useAuth`.
+- [x] `services/gestionEconomica.ts`: `crearCuponesGerencia()`, `asignarCuponAMedico()`, `asignarCuponAPaciente()`, `validarCupon()`, `canjearCupon()`, `listarCuponesMedico()`, `listarCuponesGerente()`, `obtenerCuponPaciente()` — ya implementados (gestionEconomica.ts:61-91).
+- [x] `hooks/useGestionEconomica.ts`: wrappers con `useAuth` — ya implementados (useGestionEconomica.ts:139-177, 246-253).
 
 ### Frontend — Pantallas
 - [x] `Gerente_Cupones.tsx`:
@@ -196,5 +196,5 @@
 
 ## Cierre de seguimiento
 
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+- [x] Documentación e índice global actualizados con evidencia.
+- [x] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
