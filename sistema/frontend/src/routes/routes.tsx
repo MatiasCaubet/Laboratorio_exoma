@@ -22,6 +22,8 @@ import { Presupuesto } from '@/pages/paciente/Presupuesto';
 import { Turno } from '@/pages/paciente/Turno';
 import { Historial } from '@/pages/paciente/Historial';
 import { Perfil as PacientePerfil } from '@/pages/paciente/Perfil';
+import { SolicitudObraSocial } from '@/pages/paciente/SolicitudObraSocial';
+import { ReclamoObraSocial } from '@/pages/paciente/ReclamoObraSocial';
 
 // Admin pages
 import { Bandeja as AdminBandeja } from '@/pages/admin/Bandeja';
@@ -87,6 +89,8 @@ export const router = createBrowserRouter([
               { path: 'historial', element: <Historial /> },
               { path: 'historial/:id', element: <Historial /> },
               { path: 'perfil', element: <PacientePerfil /> },
+              { path: 'solicitud-obra-social', element: <SolicitudObraSocial /> },
+              { path: 'reclamo-obra-social/:id_solicitud', element: <ReclamoObraSocial /> },
             ],
           },
           // Administrativo
@@ -136,7 +140,7 @@ export const router = createBrowserRouter([
               { path: 'cupones', element: <GerenteCupones /> },
             ],
           },
-          // Director/a del laboratorio (D-33): solo el tablero de métricas. Carga diferida: los charts (Recharts) no
+          // Director/a del laboratorio (D-41): solo el tablero de métricas. Carga diferida: los charts (Recharts) no
           // entran en el paquete de los demás roles.
           {
             path: 'director',

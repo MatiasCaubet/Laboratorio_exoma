@@ -1017,6 +1017,22 @@ class TransicionD28Tests(TestCase):
         # Verificar que se creó CambioDeEstado
         self.assertTrue(CambioDeEstado.objects.filter(id_estudio=e, estado=EstadoEstudio.TURNO_SACADO).exists())
 
+    def test_transicion_creado_a_turno_sacado_D28(self):
+        """D-28: desde CREADO con habilitación vigente, la reserva pasa directo a Turno sacado."""
+        e = services.dar_alta_estudio(
+            actor=self.medico,
+            id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk],
+        )
+        self.assertEqual(e.estado, EstadoEstudio.CREADO)
+        e = services._transicionar_estudio(
+            id_estudio=e.pk,
+            estado_esperado=EstadoEstudio.CREADO,
+            destino=EstadoEstudio.TURNO_SACADO,
+        )
+        self.assertEqual(e.estado, EstadoEstudio.TURNO_SACADO)
+        self.assertTrue(CambioDeEstado.objects.filter(id_estudio=e, estado=EstadoEstudio.TURNO_SACADO).exists())
+
 
 # ---------------------------------------------------------------- Fase 07: test ESC-67 desactivar hallazgos secundarios
 class Esc67Tests(TestCase):

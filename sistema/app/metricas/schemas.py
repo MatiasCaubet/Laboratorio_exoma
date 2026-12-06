@@ -1,4 +1,4 @@
-"""Contratos del tablero de la Dirección (D-33). Respuestas genéricas y ya agregadas: el frontend dibuja cada gráfico
+"""Contratos del tablero de la Dirección (D-41). Respuestas genéricas y ya agregadas: el frontend dibuja cada gráfico
 con los charts de shadcn según `tipo`, sin recibir filas de Pacientes ni identificadores internos.
 
 Un valor suprimido por privacidad llega como null; `suprimido` / `hay_suprimidos` avisan al cliente para rotularlo."""

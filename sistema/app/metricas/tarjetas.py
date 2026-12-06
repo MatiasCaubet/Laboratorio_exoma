@@ -1,4 +1,4 @@
-"""Tarjetas personalizadas de Inicio (D-33, anotación del 2026-12-06): el Director/a elige una medida del almacén, un
+"""Tarjetas personalizadas de Inicio (D-41, anotación del 2026-12-06): el Director/a elige una medida del almacén, un
 filtro opcional, el período y la forma de verla. Se guarda solo la configuración; cada lectura recalcula con supresión.
 
 Criterio técnico (consulta a analista-requerimientos del 2026-12-06):

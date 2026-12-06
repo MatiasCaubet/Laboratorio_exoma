@@ -9,7 +9,7 @@ Crea usuarios de prueba idempotentes, uno por rol, con sus Personas asociadas:
 - gerente_test (Gerente médico)
 - transportista_test (Transportista)
 - bio_test (Bioinformático)
-- director_test (Director/a del laboratorio, D-33)
+- director_test (Director/a del laboratorio, D-41)
 
 Solo para la base local: las contraseñas son valores de prueba conocidos.
 
@@ -137,7 +137,7 @@ class Command(BaseCommand):
                 usuario_admin.save(update_fields=["password", "debe_cambiar_contrasena", "id_rol", "id_persona"])
             self.stdout.write(self.style.SUCCESS(f"Administrativo: {usuario_admin.login} ({'creado' if created else 'actualizado'})"))
 
-            # --- 4 a 7. GERENTE MÉDICO, TRANSPORTISTA, BIOINFORMÁTICO Y DIRECTOR/A (D-33) ---
+            # --- 4 a 7. GERENTE MÉDICO, TRANSPORTISTA, BIOINFORMÁTICO Y DIRECTOR/A (D-41) ---
             for dni, nombre, login, clave, rol in (
                 ("12345682", "Gerente", "gerente_test", "gerente1234", GERENTE_MEDICO),
                 ("12345683", "Transportista", "transportista_test", "transportista1234", TRANSPORTISTA),

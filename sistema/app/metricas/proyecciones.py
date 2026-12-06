@@ -1,4 +1,4 @@
-"""Proyecciones del tablero (D-33). Son **estimaciones, no compromisos ni reglas del laboratorio**: tendencia lineal
+"""Proyecciones del tablero (D-41). Son **estimaciones, no compromisos ni reglas del laboratorio**: tendencia lineal
 por mínimos cuadrados sobre una serie histórica, con una banda de ±1 desvío de los residuos. Con menos de
 MINIMO_PUNTOS períodos con datos no se extrapola ("sin datos suficientes"). Sin dependencias externas."""
 from __future__ import annotations

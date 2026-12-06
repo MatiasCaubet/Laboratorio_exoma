@@ -1,4 +1,4 @@
-"""Datos de demostración del tablero de la Dirección (D-33). **Solo para la base local de desarrollo.**
+"""Datos de demostración del tablero de la Dirección (D-41). **Solo para la base local de desarrollo.**
 
 Uso: poetry run python manage.py cargar_demo_metricas --base-local
 

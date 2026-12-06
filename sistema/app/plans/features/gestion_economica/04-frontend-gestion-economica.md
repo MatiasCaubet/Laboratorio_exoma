@@ -2,7 +2,7 @@
 
 **Fase:** 08
 
-**Objetivo:** Conectar las 4 pantallas frontend existentes (`Admin_Presupuestos`, `Paciente_Presupuesto`, `Gerente_Cupones`, `Medico_Cupones`) a los endpoints reales de Django Ninja implementados en Features 1–3, reemplazando todos los datos mock. Ajustar flujos de UI para cumplir estrictamente `D-19` (asignar ≠ aplicar), `D-25` (Admin registra decisión OS, no botón "Solicitar cobertura"), `D-20`/`P-25` (reclamo solo informativo), `D-16` (aviso de pago previo conservado).
+**Objetivo:** Conectar las 4 pantallas frontend existentes (`Admin_Presupuestos`, `Paciente_Presupuesto`, `Gerente_Cupones`, `Medico_Cupones`) a los endpoints reales de Django Ninja implementados en Features 1–3, reemplazando todos los datos mock. Ajustar flujos de UI para cumplir estrictamente `D-19` (asignar ≠ aplicar), `D-25` (Admin registra decisión OS, no botón "Solicitar cobertura"), `D-20`/`P-25` (reclamo con PDF, presentado por Administrativo), `D-16` (aviso de pago previo conservado), `D-32` (bloqueo pagos), `D-35` (exclusividad Pago/Autorizada), `D-36` (cálculo % OS primero, luego cupón).
 
 **Análisis:** Pantallas creadas en Fase 4 (aprobada) con datos mock y estructura visual validada contra prototipo `.dc.html`. `exoma-ux-ui` + `ninja-react-contract`: schemas backend = fuente de verdad → `src/types/index.ts` espejo `camelCase`. `api-error-handling`: `api.ts` centraliza 401/403/422. Guards por rol ya implementados (`routes/guards.tsx`).
 
@@ -34,10 +34,11 @@
 - [x] **Tabla "Registro de decisión de obra social"**:
   - Datos de `autorizaciones` (ya cargadas).
   - Columnas: Estudio, Paciente, Obra social, Nº afiliado, Decisión (badge `Autorizada` verde / `Rechazada` rojo), Fecha, Registrado por.
-  - Fila con botones "Registrar Autorizada" / "Registrar Rechazada" **solo si no hay decisión `Autorizada` previa para ese estudio** (lógica: `!autorizaciones.find(a => a.id_estudio===estudio.id && a.resultado==='Autorizada')`).
+  - Fila con botones "Registrar Autorizada" / "Registrar Rechazada" **solo si no hay decisión `Autorizada` previa para ese estudio** (lógica: `!autorizaciones.find(a => a.id_estudio===estudio.id && a.resultado==='Autorizada')`) **y no existe `Pago` para ese estudio (D-35)**.
   - Click botón → modal confirmación → `useRegistrarAutorizacion({id_estudio, id_obra_social, resultado})` → toast éxito → recarga tabla.
   - Select Obra social: opciones de `obrasSocialesCatalogo` (label `nombre`, value `id`).
   - Input "Nº afiliado" requerido.
+  - **Validación D-35:** al registrar `Autorizada`, verificar que no exista `Pago` para el estudio; mostrar error si lo hay.
 - [x] **Validaciones UI**: botones deshabilitados si loading; select OS requerido para Autorizada; Nº afiliado requerido.
 
 ### Frontend — `Paciente_Presupuesto.tsx` (`sistema/frontend/src/pages/paciente/Presupuesto.tsx`)
@@ -51,23 +52,26 @@
 - [x] **Sección "Presupuesto"**: render desde `presupuesto` (Card con rows base/adicionales/hallazgos/total).
 - [x] **Sección "Opción A · Pago particular"**:
   - Texto informativo: "Pago simulado en una única operación (sin pasarela real)."
+  - **Bloqueo D-32:** si hay solicitud de obra social pendiente o reclamo en curso, deshabilitar botón de pago y mostrar mensaje de bloqueo.
+  - **Habilitación económica completa D-35:** si existe `Autorizada` (sin Pago), mostrar "Habilitación económica completa" y no permitir pago particular.
   - **Cupón asignado**: si `cuponAsignado` existe y `estado==='paciente'` y `vigente` → muestra Card "Cupón asignado por su médico: [CÓDIGO] · [XX]% · Vence [fecha]" + checkbox "Aplicar este cupón al pago".
   - **Botón "Pagar (simulado)"** → `useRegistrarPago({id_estudio, cupon_codigo: checkbox ? cuponAsignado.codigo : undefined})`.
     - Loading spinner en botón.
     - Éxito → toast "Pago registrado" + muestra `importe_neto` + badge "Cupón aplicado: XX%" si aplica.
     - Si `pagos.length > 0` (instancia previa por >5 inasistencias): **antes del botón**, muestra `Alert variant="warn"`: **"Existe un pago anterior conservado (D-16: más de 5 inasistencias). Esta es una nueva instancia de pago. El pago anterior no se devuelve ni borra."** + botón "Ver historial" → expande `pagos` listado (fecha, importe, origen, cupón).
+  - **Cálculo D-36:** mostrar desglose: % de cobertura de obra social aplicado primero, luego cupón sobre el resto.
 - [x] **Sección "Opción B · Obra social"**:
-  - **SIN botón "Solicitar cobertura"** (D-25: Administrativo registra decisión).
+  - **SIN botón "Solicitar cobertura"** (D-25: Administrativo registra decisión; la solicitud la crea el Paciente en pantalla de Feature 7).
   - Muestra catálogo OS (select disabled / solo lectura) desde `obrasSociales`.
   - Muestra `autorizacion` si existe:
     - `Autorizada`: badge verde + "Decisión registrada: Autorizada · [fecha] · cargada por [admin]".
     - `Rechazada`: badge rojo + "Decisión registrada: Rechazada · [fecha] · cargada por [admin]".
-  - Si `Rechazada` y no hay `Autorizada` posterior: muestra sección "Reclamo ante rechazo" (ver abajo).
-- [x] **Sección "Reclamo ante rechazo de obra social"** (D-20, P-25):
+  - Si `Rechazada` y no hay `Autorizada` posterior: muestra enlace a pantalla de reclamo (Feature 7).
+- [x] **Sección "Reclamo ante rechazo de obra social"** (D-20, P-25 cerrados):
   - Solo visible si `autorizacion.resultado === 'Rechazada'` y no hay `Autorizada` posterior.
-  - Texto: "Si su obra social rechazó la cobertura, usted gestiona el reclamo **directamente ante su obra social**, sin intermediación del laboratorio. Presentar el reclamo no habilita el turno: el turno se habilita cuando el administrativo registra una nueva decisión Autorizada."
-  - Tag `P-25`: "Canal, documento y si el reclamo se gestiona dentro o fuera de la aplicación: a definir. Por eso no se dibuja carga de archivos ni envío."
-  - **NO** inputs, **NO** botón enviar, **NO** carga archivos.
+  - Enlace a pantalla de reclamo (Feature 7) con carga de PDF (hasta 5 MB), presentado por el Administrativo (POST /solicitudes/{id}/demanda). Repetición de a uno.
+  - **NO** inputs, **NO** botón enviar, **NO** carga archivos en esta pantalla; la carga de PDF se hace en la pantalla dedicada de Feature 7.
+  - Tag `P-25`: cerrado por D-20 (reclamo con PDF, presentado por Administrativo).
 
 ### Frontend — `Gerente_Cupones.tsx` (`sistema/frontend/src/pages/gerente/Cupones.tsx`)
 - [x] **Estado**: `cupones`, `medicos`, `loading`, `error`, `creandoLote`.
@@ -142,10 +146,14 @@
 
 ## Notas
 
-- **D-25 cumplimiento estricto:** `Paciente_Presupuesto` **no** tiene botón "Solicitar cobertura". Catálogo OS solo lectura. Decisión la registra Admin en `Admin_Presupuestos`.
+- **D-25 cumplimiento estricto:** `Paciente_Presupuesto` **no** tiene botón "Solicitar cobertura". Catálogo OS solo lectura. Decisión la registra Admin en `Admin_Presupuestos`. La solicitud de OS la crea el Paciente en pantalla de Feature 7.
+- **D-20 / P-25 (cerrado):** reclamo con PDF (hasta 5 MB), presentado por Administrativo (POST /solicitudes/{id}/demanda). Ya no es solo texto informativo; hay pantalla dedicada en Feature 7.
 - **D-19 cumplimiento:** `Gerente_Cupones` crea lote + asigna a médico (reduce disponibilidad gerente). `Medico_Cupones` asigna a paciente (reduce disponibilidad médico). **Aplicar al Pago** = canje (`POST /pagos/{id}/aplicar-cupon` Feature 3), operación distinta.
 - **D-16 aviso:** `Paciente_Presupuesto` muestra alerta si `pagos.length > 1` (instancia previa) con texto exacto D-16.
-- **P-25 reclamo:** Solo texto informativo. Tag `P-25` visible. Sin UI de carga/envío.
+- **D-32:** bloqueo de pagos (tarjeta, MP, tarjeta simulada) mientras solicitud de obra social pendiente o reclamo en curso.
+- **D-35:** "Habilitación económica completa" también con Autorizada. Exclusividad Pago XOR Autorizada.
+- **D-36:** cálculo de importe: % de cobertura de obra social primero, luego cupón sobre el resto.
+- **P-25 reclamo:** cerrado por D-20. Tag `P-25` visible como cerrado.
 - **Estados cupones sincronizados:** `disponible` (verde), `medico` (azul), `paciente` (amarillo), `usado` (gris). Vigencia con badge "Vencido" si expirado.
 - **ninja-react-contract:** Types backend = fuente de verdad. Si backend cambia, regenerar `src/types/index.ts` (script o manual).
 - **api-error-handling:** `api.ts` maneja 401→redirect login, 403→"Sin permiso para esta acción", 422→muestra `detail` del campo.
@@ -154,5 +162,5 @@
 
 ## Cierre de seguimiento
 
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+- [x] Documentación e índice global actualizados con evidencia.
+- [x] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.

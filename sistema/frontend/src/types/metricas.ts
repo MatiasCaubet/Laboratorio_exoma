@@ -1,4 +1,4 @@
-// Contratos del tablero de la Dirección (D-33), sincronizados con `app/metricas/schemas.py` (snake_case).
+// Contratos del tablero de la Dirección (D-41), sincronizados con `app/metricas/schemas.py` (snake_case).
 // Los datos llegan ya agregados; un valor suprimido por privacidad llega como null.
 
 export type FormatoMetrica = 'entero' | 'decimal' | 'porcentaje' | 'dinero' | 'dias';
@@ -108,7 +108,7 @@ export interface InicioTablero {
   disponibles: MetricaDisponible[];
 }
 
-// Tarjetas personalizadas de Inicio (D-33, 2026-12-06): configuración guardada y resultado recalculado.
+// Tarjetas personalizadas de Inicio (D-41, 2026-12-06): configuración guardada y resultado recalculado.
 export interface TarjetaPersonal {
   id_tarjeta: number;
   titulo: string;

@@ -1,4 +1,4 @@
-// Tarjetas personalizadas de Inicio (D-33, 2026-12-06): el Director/a elige una medida, un filtro opcional, el período
+// Tarjetas personalizadas de Inicio (D-41, 2026-12-06): el Director/a elige una medida, un filtro opcional, el período
 // y la forma de verla. Diálogo de shadcn con validación junto a cada campo; la tarjeta se puede editar, reordenar y
 // borrar (con confirmación). Con filtro por patología solo se usa el período del tablero (privacidad).
 import { useState, type ReactNode } from 'react';

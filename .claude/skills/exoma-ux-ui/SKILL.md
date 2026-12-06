@@ -120,7 +120,7 @@ description: Guía UX/UI unificada para el frontend del Sistema Core del Laborat
 
 ---
 
-### 2.6 bis Gráficos y tableros (D-33, instrucción del usuario del 2026-12-05)
+### 2.6 bis Gráficos y tableros (D-41, instrucción del usuario del 2026-12-05)
 - Todo gráfico, tarjeta o componente de métricas usa shadcn/ui: `Card`, `Badge`, `Button`, `Tooltip`, `Tabs` y los **charts de shadcn** (`components/ui/shadcn/chart.tsx`: `ChartContainer`, `ChartTooltip`, `ChartLegend` sobre Recharts). No se usan otras librerías de gráficos (Chart.js, etc.).
 - Tipo de gráfico: lo temporal en línea de tiempo; distribuciones con hasta 5 categorías en dona o torta (elegible por el Director/a); con más de 5, en treemap. Lo decide el backend (`tipo`); la UI no lo cambia por su cuenta.
 - Colores solo de `--chart-1..6` (`styles/shadcn-theme.css`, con variantes para los temas oscuro y de contraste alto). Nada de hex sueltos.

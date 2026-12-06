@@ -1,4 +1,4 @@
-"""Almacén de datos del tablero de la Dirección (D-33; instrucción del usuario del 2026-12-06). Esquema estrella.
+"""Almacén de datos del tablero de la Dirección (D-41; instrucción del usuario del 2026-12-06). Esquema estrella.
 
 CT: se llena solo con el ETL de `almacen/etl.py`, que lee la base operativa y reemplaza estas tablas. Nada del core
 escribe acá y el tablero no lee la base operativa. Las tablas `dw_*` viven en la misma base o, si se configura
@@ -273,7 +273,7 @@ class HechoOrden(models.Model):
 
 class HechoVariante(models.Model):
     """Grano: una Variante registrada. Sin clave del Estudio: el rol no puede reconstruir variantes por Estudio
-    (D-26, D-33); solo cuenta por clasificación y fecha del informe."""
+    (D-26, D-41); solo cuenta por clasificación y fecha del informe."""
     fecha = _fecha("+")                                    # fecha del informe, si existe
     clasificacion = models.CharField(max_length=100)
 

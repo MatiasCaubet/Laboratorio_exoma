@@ -1,4 +1,4 @@
-// Tablero de la Dirección (D-33): pestañas por tema con métricas agregadas y proyecciones, e Inicio configurable con
+// Tablero de la Dirección (D-41): pestañas por tema con métricas agregadas y proyecciones, e Inicio configurable con
 // métricas fijadas desde cualquier pestaña. Todo con shadcn/ui y sus charts. La pestaña y el período quedan en la
 // URL (Nielsen N3, N7); las acciones de configuración se confirman o se avisan (N1, N5); nada identifica Pacientes.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -243,14 +243,9 @@ export function Tablero() {
   const cambiarVisibilidad = async (clave: string, visible: boolean) => {
     try {
       aplicarVista(await metricasService.visibilidad(clave, visible));
-      const p = pestanaDe(clave);
-      if (visible) {
-        olvidarPestana(p);
-      } else {
-        setCache((previo) => Object.fromEntries(Object.entries(previo).map(([c, d]) => [c, d.pestana !== p ? d : {
-          ...d, indicadores: d.indicadores.filter((i) => i.clave !== clave), graficos: d.graficos.filter((g) => g.clave !== clave),
-        }])));
-      }
+      // Al mostrarla se vuelve a pedir la pestaña (una oculta y no fijada no se calcula). Al ocultarla no se toca la
+      // caché: la pestaña la filtra al dibujar y, si está fijada, Inicio la sigue mostrando.
+      if (visible) olvidarPestana(pestanaDe(clave));
       const titulo = inicio?.disponibles.find((d) => d.clave === clave)?.titulo ?? 'La métrica';
       avisarExito(visible ? `«${titulo}» se muestra de nuevo` : `«${titulo}» se ocultó`,
         visible ? undefined : 'Podés volver a mostrarla desde «Personalizar pestaña».');
@@ -615,7 +610,13 @@ export function Tablero() {
         {PESTANAS.filter((p) => p.valor !== 'inicio').map(({ valor }) => (
           <TabsContent key={valor} value={valor} className="flex flex-col gap-4 data-[state=inactive]:hidden">
             {!datos[valor as PestanaMetricas] ? <CargandoTarjetas /> : (() => {
-              const d = datos[valor as PestanaMetricas]!;
+              const completa = datos[valor as PestanaMetricas]!;
+              const ocultas = new Set(inicio?.ocultos ?? []);
+              const d = {
+                ...completa,
+                indicadores: completa.indicadores.filter((i) => !ocultas.has(i.clave)),
+                graficos: completa.graficos.filter((g) => !ocultas.has(g.clave)),
+              };
               if (d.indicadores.length === 0 && d.graficos.length === 0) {
                 return (
                   <Card className="py-8"><CardContent className="px-5 text-center text-sm text-muted-foreground">

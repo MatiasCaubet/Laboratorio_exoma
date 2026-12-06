@@ -1,4 +1,4 @@
-"""Extracción de la base operativa para el ETL del almacén (D-33). Solo lectura: consultas y cálculos sobre los
+"""Extracción de la base operativa para el ETL del almacén (D-41). Solo lectura: consultas y cálculos sobre los
 modelos del core que el ETL transforma en hechos. Nada fuera del ETL usa este módulo."""
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # Plan — Feature Tablero de la Dirección (métricas, analítica y proyecciones)
 
-**Fase:** 13 (nueva, fuera de las fases 00–12; decisión del proyecto D-33)
+**Fase:** 13 (nueva, fuera de las fases 00–12; decisión del proyecto D-41)
 
 **Objetivo:** un rol de solo lectura, «Director/a del laboratorio», con un tablero de métricas agregadas. Se organiza en pestañas por tema: Estudios, Ingresos, Clínica, Extracciones, Logística, Bioinformática, Médicos y catálogo, Sistema y Proyecciones. La pestaña Inicio es configurable: el Director/a fija métricas de las demás pestañas. Todos los gráficos, tarjetas y componentes usan shadcn/ui y los charts de shadcn (Recharts).
 
@@ -9,7 +9,7 @@
 - Propuesta aprobada por `revisor-calidad` (iteración 3): `docs/tableros y visualizaciones/propuesta_tablero_direccion_v1.1.md`.
 
 **Análisis:** consulta a `analista-requerimientos` del 2026-12-05.
-- **D-33:** el rol es un actor nuevo decidido por el proyecto. No resuelve P-15 ante el PO, no es S09 (P-11), y el alta de la cuenta sigue en P-09. El 2FA se aplica por extensión de P-44.
+- **D-41:** el rol es un actor nuevo decidido por el proyecto. No resuelve P-15 ante el PO, no es S09 (P-11), y el alta de la cuenta sigue en P-09. El 2FA se aplica por extensión de P-44.
 - **§3.1.1 de la propuesta, ajustada:**
   - Habilitación vigente según D-28: un Pago o una Autorización posteriores al último retorno a Por pagar (D-16).
   - Retorno D-16 de un estudio de obra social: queda «Sin determinar» (P-10).
@@ -30,7 +30,7 @@
 
 ## Ampliación 2026-12-06: almacén de datos con esquema estrella
 
-Instrucción del usuario del 2026-12-06, decisión del proyecto anotada en D-33: las visualizaciones se arman sobre un almacén de datos que consume de la base original, con niveles de agregación por pestaña y por gráfico. Consulta a `analista-requerimientos` del mismo día:
+Instrucción del usuario del 2026-12-06, decisión del proyecto anotada en D-41: las visualizaciones se arman sobre un almacén de datos que consume de la base original, con niveles de agregación por pestaña y por gráfico. Consulta a `analista-requerimientos` del mismo día:
 - Ninguna fuente prohíbe ni autoriza las copias derivadas, así que se guardan sin datos identificatorios.
 - Síntomas, diagnósticos presuntivos y variantes van sin clave de Paciente ni de Estudio.
 - La zona 23 se amplía.
@@ -89,7 +89,7 @@ Instrucción del usuario del 2026-12-06, decisión del proyecto anotada en D-33:
 - Ruta `/director/tablero` (carga diferida), `INICIO_POR_ROL.director`, diálogo «Configurar tablero» (período por defecto y umbrales), ítem de la Sidebar y `services/metricas.ts` con sus tipos.
 
 ## Checklist de pasos
-- [x] D-33 en DECISIONES.md y nota en CONTEXTO_DOMINIO. ESPECIFICACION_VIGENTE, LEL, Análisis y Modelo quedan señalados en D-33 para revisión: `Documentación de requerimientos/` es de solo lectura para esta tarea.
+- [x] D-41 en DECISIONES.md y nota en CONTEXTO_DOMINIO. ESPECIFICACION_VIGENTE, LEL, Análisis y Modelo quedan señalados en D-41 para revisión: `Documentación de requerimientos/` es de solo lectura para esta tarea.
 - [x] App `metricas`: modelo, migración, catálogo, privacidad, consultas, proyecciones, servicios, controller y registro en `config/api.py` y `INSTALLED_APPS`.
 - [x] Rol DIRECTOR: roles, slug, semilla y usuario de prueba.
 - [x] Comando de datos de demostración.
@@ -117,7 +117,7 @@ Instrucción del usuario del 2026-12-06, decisión del proyecto anotada en D-33:
 ## Ampliación 2026-12-06: tipos de gráfico, visibilidad y tarjetas propias
 
 - Pedido del usuario: lo temporal en línea de tiempo; distribuciones de hasta 5 categorías en dona o torta (a elección); de más de 5, en treemap; tarjetas propias en Inicio; activar y desactivar gráficos por pestaña; preferencias persistentes; accesible y responsive.
-- Análisis: consulta a `analista-requerimientos`. Las tarjetas se anotan en D-33 y la presentación es criterio técnico.
+- Análisis: consulta a `analista-requerimientos`. Las tarjetas se anotan en D-41 y la presentación es criterio técnico.
 - Backend: `pestanas._forma_visual`, `DefGrafico.distribucion`, `PreferenciaTablero.ocultos/niveles_pestana`, modelo `TarjetaPersonalizada` (migración `metricas/0001` regenerada, sin versionar todavía) y `metricas/tarjetas.py`, con sus endpoints.
 - Frontend: `Circular` (dona y torta) y `TreemapMetrica` en `GraficoMetrica.tsx`; selector «Forma» y acción «Ocultar» en `TarjetaMetrica.tsx`; `TarjetasPersonales.tsx` (diálogo de shadcn); menú «Personalizar pestaña» (`DropdownMenuCheckboxItem`) en `Tablero.tsx`.
 - Evidencia:

@@ -14,11 +14,14 @@ import httpx
 from django.test import SimpleTestCase
 from django.utils import timezone
 
-from config.errores import ErrorDeDominio, IntegracionNoDisponible, IntegracionRechazada, RecursoNoEncontrado, TransicionInvalida
+from config.errores import (ConflictoDeDominio, DatosInvalidos, ErrorDeDominio,
+                            IntegracionNoDisponible, IntegracionRechazada, RecursoNoEncontrado,
+                            TransicionInvalida)
 from integraciones import INTEGRACIONES, obtener_cliente
 from integraciones.avisos import stub as avisos_stub
 from integraciones.familiograma.protocolo import PersonaFamiliograma
 from integraciones.fedex import stub as fedex_stub
+from integraciones.obras_sociales.protocolo import PDF_TAMANIO_MAXIMO
 from integraciones.recorridos.protocolo import Coordenada
 from integraciones.vouchers import stub as vouchers_stub
 
@@ -500,15 +503,328 @@ class ObrasSocialesTests(SimpleTestCase):
         self.assertEqual(registro.pedidos[0].url.params["buscar"], "osde")
         self.assertEqual(pagina.obras_sociales[0].porcentaje_cobertura_informado, Decimal("80"))
 
-    def test_d25_no_expone_solicitudes_ni_demandas(self):
+    def test_expone_operaciones_de_solicitud_y_demanda(self):
+        """D-31/D-20/D-25: el adaptador expone crear_solicitud, autorizar_solicitud,
+        rechazar_solicitud y presentar_demanda_con_pdf."""
         cliente = obtener_cliente("obras_sociales")
-        for operacion in ("crear_solicitud", "autorizar", "rechazar", "cargar_demanda"):
-            self.assertFalse(hasattr(cliente, operacion))
+        for operacion in ("crear_solicitud", "autorizar_solicitud", "rechazar_solicitud",
+                          "presentar_demanda_con_pdf"):
+            self.assertTrue(hasattr(cliente, operacion), operacion)
 
     def test_stub_busqueda(self):
         pagina = obtener_cliente("obras_sociales").listar_obras_sociales(buscar="demo-010")
         self.assertEqual([o.nombre for o in pagina.obras_sociales], ["Federada Salud"])
         self.assertTrue(pagina.simulado)
+
+    # ---------- Stub tests (determinista, sin red) ----------
+
+    def setUp(self):
+        from integraciones.obras_sociales import stub as obras_stub
+        obras_stub.reiniciar()
+
+    def test_stub_crear_solicitud_devuelve_estado_y_urls(self):
+        with entorno("obras_sociales", modo="stub"):
+            cliente = obtener_cliente("obras_sociales")
+            solicitud = cliente.crear_solicitud(obra_social_id="sim-os-001",
+                                                paciente_nombre="Ana Pérez",
+                                                fecha="2026-11-02",
+                                                referencia_externa="estudio-123")
+        self.assertEqual(solicitud.estado, "pendiente")
+        self.assertEqual(solicitud.paciente_nombre, "Ana Pérez")
+        self.assertEqual(solicitud.fecha, "2026-11-02")
+        self.assertEqual(solicitud.referencia_externa, "estudio-123")
+        self.assertEqual(solicitud.obra_social["nombre"], "OSDE")
+        self.assertIn("autorizar", solicitud.urls_simulacion)
+        self.assertIn("rechazar", solicitud.urls_simulacion)
+        self.assertTrue(solicitud.urls_simulacion["autorizar"].endswith("/autorizar"))
+        self.assertTrue(solicitud.urls_simulacion["rechazar"].endswith("/rechazar"))
+        # El token de la URL no es el id de la solicitud (GenLab §10.5).
+        self.assertNotIn(solicitud.id, solicitud.urls_simulacion["autorizar"])
+
+    def test_stub_crear_solicitud_obra_social_inexistente(self):
+        with entorno("obras_sociales", modo="stub"):
+            cliente = obtener_cliente("obras_sociales")
+            with self.assertRaises(ErrorDeDominio):
+                cliente.crear_solicitud(obra_social_id="inexistente", paciente_nombre="Ana Pérez",
+                                        fecha="2026-11-02", referencia_externa="estudio-123")
+
+    def test_stub_autorizar_solicitud(self):
+        with entorno("obras_sociales", modo="stub"):
+            cliente = obtener_cliente("obras_sociales")
+            solicitud = cliente.crear_solicitud(obra_social_id="sim-os-001",
+                                                paciente_nombre="Ana Pérez", fecha="2026-11-02",
+                                                referencia_externa="estudio-123")
+            resultado = cliente.autorizar_solicitud(url_autorizar=solicitud.urls_simulacion["autorizar"])
+        self.assertEqual(resultado.estado, "autorizada")
+        self.assertIsInstance(resultado.porcentaje_cobertura, int)
+
+    def test_stub_rechazar_solicitud_con_motivo(self):
+        with entorno("obras_sociales", modo="stub"):
+            cliente = obtener_cliente("obras_sociales")
+            solicitud = cliente.crear_solicitud(obra_social_id="sim-os-003",
+                                                paciente_nombre="Juan Gómez", fecha="2026-11-03",
+                                                referencia_externa=None)
+            motivo = "No hay evidencia suficiente de que el estudio mejore la salud del paciente"
+            resultado = cliente.rechazar_solicitud(url_rechazar=solicitud.urls_simulacion["rechazar"],
+                                                   motivo=motivo)
+        self.assertEqual(resultado.estado, "rechazada")
+        self.assertEqual(resultado.motivo, motivo)
+
+    def test_stub_presentar_demanda_con_pdf_valido(self):
+        with entorno("obras_sociales", modo="stub"):
+            cliente = obtener_cliente("obras_sociales")
+            solicitud = cliente.crear_solicitud(obra_social_id="sim-os-006",
+                                                paciente_nombre="Ana Pérez", fecha="2026-11-02",
+                                                referencia_externa="estudio-456")
+            pdf = b"%PDF-1.4\ncontenido simulado de demanda\n%%EOF"
+            resultado = cliente.presentar_demanda_con_pdf(id_solicitud=solicitud.id,
+                                                          pdf_bytes=pdf,
+                                                          nombre_archivo="demanda.pdf")
+        self.assertEqual(resultado.estado, "demanda_en_curso")
+        self.assertIsNotNone(resultado.id_demanda)
+        self.assertEqual(resultado.demandas_presentadas, 1)
+
+    def test_stub_presentar_demanda_pdf_grande(self):
+        """PDF mayor a 5 MB se rechaza localmente, sin llamar a la API."""
+        with entorno("obras_sociales", modo="stub"):
+            cliente = obtener_cliente("obras_sociales")
+            solicitud = cliente.crear_solicitud(obra_social_id="sim-os-006",
+                                                paciente_nombre="Ana Pérez", fecha="2026-11-02",
+                                                referencia_externa="estudio-456")
+            pdf_grande = b"%PDF-1.4\n" + b"x" * (PDF_TAMANIO_MAXIMO + 1)
+            with self.assertRaises(ErrorDeDominio) as ctx:
+                cliente.presentar_demanda_con_pdf(id_solicitud=solicitud.id, pdf_bytes=pdf_grande,
+                                                  nombre_archivo="demanda.pdf")
+        self.assertIn("5 MB", str(ctx.exception))
+
+    def test_stub_presentar_demanda_pdf_invalido(self):
+        with entorno("obras_sociales", modo="stub"):
+            cliente = obtener_cliente("obras_sociales")
+            solicitud = cliente.crear_solicitud(obra_social_id="sim-os-006",
+                                                paciente_nombre="Ana Pérez", fecha="2026-11-02",
+                                                referencia_externa="estudio-456")
+            with self.assertRaises(ErrorDeDominio):
+                cliente.presentar_demanda_con_pdf(id_solicitud=solicitud.id,
+                                                  pdf_bytes=b"no es un pdf",
+                                                  nombre_archivo="demanda.pdf")
+
+    def test_stub_presentar_demanda_nombre_no_pdf(self):
+        with entorno("obras_sociales", modo="stub"):
+            cliente = obtener_cliente("obras_sociales")
+            solicitud = cliente.crear_solicitud(obra_social_id="sim-os-006",
+                                                paciente_nombre="Ana Pérez", fecha="2026-11-02",
+                                                referencia_externa="estudio-456")
+            with self.assertRaises(ErrorDeDominio):
+                cliente.presentar_demanda_con_pdf(id_solicitud=solicitud.id,
+                                                  pdf_bytes=b"%PDF-1.4\n%%EOF",
+                                                  nombre_archivo="demanda.txt")
+
+    def test_stub_presentar_demanda_solicitud_inexistente(self):
+        with entorno("obras_sociales", modo="stub"):
+            cliente = obtener_cliente("obras_sociales")
+            with self.assertRaises(ErrorDeDominio):
+                cliente.presentar_demanda_con_pdf(id_solicitud="no-existe",
+                                                  pdf_bytes=b"%PDF-1.4\n%%EOF",
+                                                  nombre_archivo="demanda.pdf")
+
+    # ---------- HTTP tests (MockTransport, sin red real) ----------
+
+    def test_http_crear_solicitud_exito(self):
+        registro = Registro(httpx.Response(201, json={
+            "id": "18f5c467-8a64-4acb-b621-3bec228c8d7f",
+            "estado": "pendiente",
+            "obra_social": {"id": "680245de-7915-4f6e-8af6-3fac3bb11abd", "rnos_codigo": "DEMO-010",
+                            "nombre": "Federada Salud"},
+            "paciente_nombre": "Ana Pérez",
+            "fecha": "2026-11-02",
+            "referencia_externa": "estudio-123",
+            "porcentaje_cobertura": None,
+            "motivo_rechazo": None,
+            "resuelta_at": None,
+            "creada_at": "2026-11-03T15:04:17.074Z",
+            "demandas_presentadas": 0,
+            "urls_simulacion": {"autorizar": f"{URL}/simulacion/tok-autorizar/autorizar",
+                                "rechazar": f"{URL}/simulacion/tok-rechazar/rechazar"},
+        }))
+        with entorno("obras_sociales", modo="http"):
+            solicitud = obtener_cliente("obras_sociales", transport=registro.transport).crear_solicitud(
+                obra_social_id="sim-os-010", paciente_nombre="Ana Pérez", fecha="2026-11-02",
+                referencia_externa="estudio-123")
+        self.assertEqual(solicitud.id, "18f5c467-8a64-4acb-b621-3bec228c8d7f")
+        self.assertEqual(solicitud.estado, "pendiente")
+        self.assertEqual(solicitud.paciente_nombre, "Ana Pérez")
+        self.assertEqual(solicitud.referencia_externa, "estudio-123")
+        self.assertEqual(solicitud.obra_social["nombre"], "Federada Salud")
+        cuerpo = json.loads(registro.pedidos[0].content)
+        self.assertEqual(cuerpo["obra_social_id"], "sim-os-010")
+        self.assertEqual(cuerpo["paciente_nombre"], "Ana Pérez")
+        self.assertEqual(cuerpo["fecha"], "2026-11-02")
+        # numero_afiliado no viaja en el POST (queda solo en el core).
+        self.assertNotIn("numero_afiliado", cuerpo)
+        self.assertEqual(registro.pedidos[0].headers["x-api-key"], "clave-de-prueba")
+
+    def test_http_crear_solicitud_400_error_de_dominio(self):
+        registro = Registro(httpx.Response(400, json={"error": {"codigo": "VALIDACION",
+                                                              "mensaje": "Fecha inválida",
+                                                              "detalle": {"campo": "fecha"}}}))
+        with entorno("obras_sociales", modo="http"):
+            with self.assertRaisesMessage(ErrorDeDominio, "Fecha inválida"):
+                obtener_cliente("obras_sociales", transport=registro.transport).crear_solicitud(
+                    obra_social_id="sim-os-001", paciente_nombre="Ana Pérez", fecha="invalida",
+                    referencia_externa="estudio-123")
+
+    def test_http_crear_solicitud_409_conflicto(self):
+        registro = Registro(httpx.Response(409, json={"error": {"codigo": "ESTADO_INVALIDO",
+                                                                 "mensaje": "Solicitud ya autorizada",
+                                                                 "detalle": {}}}))
+        with entorno("obras_sociales", modo="http"):
+            with self.assertRaisesMessage(ConflictoDeDominio, "Solicitud ya autorizada"):
+                obtener_cliente("obras_sociales", transport=registro.transport).crear_solicitud(
+                    obra_social_id="sim-os-001", paciente_nombre="Ana Pérez", fecha="2026-11-02",
+                    referencia_externa="estudio-123")
+
+    def test_http_crear_solicitud_timeout_es_no_disponible(self):
+        with entorno("obras_sociales", modo="http"):
+            with self.assertRaises(IntegracionNoDisponible):
+                obtener_cliente("obras_sociales", transport=Registro(httpx.ConnectError("timeout"))\
+                                .transport).crear_solicitud(
+                    obra_social_id="sim-os-001", paciente_nombre="Ana Pérez", fecha="2026-11-02",
+                    referencia_externa="estudio-123")
+
+    def test_http_autorizar_solicitud_exito(self):
+        registro = Registro(httpx.Response(200, json={
+            "estado": "autorizada", "porcentaje_cobertura": 40,
+            "motivo_rechazo": None, "resuelta_at": "2026-11-03T16:00:00Z"}))
+        with entorno("obras_sociales", modo="http"):
+            resultado = obtener_cliente("obras_sociales", transport=registro.transport).autorizar_solicitud(
+                url_autorizar=f"{URL}/simulacion/tok/autorizar")
+        self.assertEqual(resultado.estado, "autorizada")
+        self.assertEqual(resultado.porcentaje_cobertura, 40)
+        # GenLab §10.6: la autorización inicial no requiere cuerpo en el request.
+
+    def test_http_rechazar_solicitud_con_motivo(self):
+        registro = Registro(httpx.Response(200, json={
+            "estado": "rechazada", "motivo_rechazo": "Sin evidencia suficiente",
+            "porcentaje_cobertura": None, "resuelta_at": "2026-11-03T16:00:00Z"}))
+        with entorno("obras_sociales", modo="http"):
+            resultado = obtener_cliente("obras_sociales", transport=registro.transport).rechazar_solicitud(
+                url_rechazar=f"{URL}/simulacion/tok/rechazar",
+                motivo="Sin evidencia suficiente de que el estudio mejore la salud del paciente")
+        self.assertEqual(resultado.estado, "rechazada")
+        self.assertEqual(resultado.motivo, "Sin evidencia suficiente")
+        cuerpo = json.loads(registro.pedidos[0].content)
+        self.assertEqual(cuerpo["motivo"], "Sin evidencia suficiente de que el estudio mejore la salud del paciente")
+
+    def test_http_autorizar_url_mismo_host_ok(self):
+        """URL de simulación del mismo host: se envía la petición con x-api-key."""
+        registro = Registro(httpx.Response(200, json={"estado": "autorizada", "porcentaje_cobertura": 40}))
+        with entorno("obras_sociales", modo="http"):
+            resultado = obtener_cliente("obras_sociales", transport=registro.transport).autorizar_solicitud(
+                url_autorizar=f"{URL}/simulacion/tok/autorizar")
+        self.assertEqual(resultado.estado, "autorizada")
+        self.assertEqual(len(registro.pedidos), 1)
+        self.assertEqual(registro.pedidos[0].headers["x-api-key"], "clave-de-prueba")
+
+    def test_http_autorizar_url_otro_host_rechazada_sin_llamada(self):
+        """URL de simulación de otro host: se rechaza sin enviar la petición (ni x-api-key)."""
+        registro = Registro()
+        with entorno("obras_sociales", modo="http"):
+            with self.assertRaises(IntegracionNoDisponible):
+                obtener_cliente("obras_sociales", transport=registro.transport).autorizar_solicitud(
+                    url_autorizar="https://otro.host/simulacion/tok/autorizar")
+        self.assertEqual(len(registro.pedidos), 0)
+
+    def test_http_rechazar_url_otro_host_rechazada_sin_llamada(self):
+        """URL de rechazo de otro host: se rechaza sin enviar la petición (ni x-api-key)."""
+        registro = Registro()
+        with entorno("obras_sociales", modo="http"):
+            with self.assertRaises(IntegracionNoDisponible):
+                obtener_cliente("obras_sociales", transport=registro.transport).rechazar_solicitud(
+                    url_rechazar="https://otro.host/simulacion/tok/rechazar", motivo="m")
+        self.assertEqual(len(registro.pedidos), 0)
+
+    def test_http_autorizar_netloc_mismo_puerto_ok(self):
+        """Mismo netloc (esquema+host+puerto): se envía la petición con x-api-key."""
+        registro = Registro(httpx.Response(200, json={"estado": "autorizada", "porcentaje_cobertura": 40}))
+        with entorno("obras_sociales", modo="http"):
+            resultado = obtener_cliente("obras_sociales", transport=registro.transport).autorizar_solicitud(
+                url_autorizar=f"{URL}/simulacion/tok/autorizar")
+        self.assertEqual(resultado.estado, "autorizada")
+        self.assertEqual(len(registro.pedidos), 1)
+        self.assertEqual(registro.pedidos[0].headers["x-api-key"], "clave-de-prueba")
+
+    def test_http_autorizar_netloc_puerto_diferente_rechazado(self):
+        """Mismo host pero puerto diferente: netloc distinto, se rechaza sin llamar."""
+        registro = Registro()
+        with entorno("obras_sociales", modo="http"):
+            with self.assertRaises(IntegracionNoDisponible):
+                obtener_cliente("obras_sociales", transport=registro.transport).autorizar_solicitud(
+                    url_autorizar="https://proveedor.test:8080/simulacion/tok/autorizar")
+        self.assertEqual(len(registro.pedidos), 0)
+
+    def test_http_autorizar_no_sigue_redirecciones(self):
+        """follow_redirects=False: ante un 302 no se sigue la redirección ni se reenvía x-api-key."""
+        registro = Registro(httpx.Response(302, headers={"location": "https://otro.host/destino"}))
+        with entorno("obras_sociales", modo="http"):
+            with self.assertRaises(IntegracionRechazada):
+                obtener_cliente("obras_sociales", transport=registro.transport).autorizar_solicitud(
+                    url_autorizar=f"{URL}/simulacion/tok/autorizar")
+        self.assertEqual(len(registro.pedidos), 1)
+        self.assertEqual(registro.pedidos[0].headers["x-api-key"], "clave-de-prueba")
+        self.assertEqual(registro.pedidos[0].url.host, "proveedor.test")
+
+    def test_http_presentar_demanda_extension_no_pdf_sin_red(self):
+        """Extensión no .pdf: se rechaza localmente sin hacer la petición HTTP."""
+        with entorno("obras_sociales", modo="http"):
+            cliente = obtener_cliente("obras_sociales")
+            with self.assertRaises(ErrorDeDominio):
+                cliente.presentar_demanda_con_pdf(id_solicitud="1",
+                                                  pdf_bytes=b"%PDF-1.4\n%%EOF",
+                                                  nombre_archivo="demanda.txt")
+
+    def test_http_presentar_demanda_firma_invalida_sin_red(self):
+        """Firma no %PDF-: se rechaza localmente sin hacer la petición HTTP."""
+        with entorno("obras_sociales", modo="http"):
+            cliente = obtener_cliente("obras_sociales")
+            with self.assertRaises(ErrorDeDominio):
+                cliente.presentar_demanda_con_pdf(id_solicitud="1",
+                                                  pdf_bytes=b"no es un pdf",
+                                                  nombre_archivo="demanda.pdf")
+
+    def test_http_presentar_demanda_con_pdf_exito(self):
+        registro = Registro(httpx.Response(201, json={
+            "estado": "demanda_en_curso", "demandas_presentadas": 1, "resuelta_at": None}))
+        with entorno("obras_sociales", modo="http"):
+            resultado = obtener_cliente("obras_sociales", transport=registro.transport).presentar_demanda_con_pdf(
+                id_solicitud="18f5c467-8a64-4acb-b621-3bec228c8d7f",
+                pdf_bytes=b"%PDF-1.4\ncontenido de la demanda\n%%EOF",
+                nombre_archivo="demanda.pdf")
+        self.assertEqual(resultado.estado, "demanda_en_curso")
+        self.assertEqual(resultado.demandas_presentadas, 1)
+        pedido = registro.pedidos[0]
+        self.assertEqual(pedido.url.path, f"/solicitudes/18f5c467-8a64-4acb-b621-3bec228c8d7f/demanda")
+        self.assertTrue(pedido.headers.get("content-type", "").startswith("multipart/form-data"))
+        self.assertIn(b"demanda.pdf", pedido.content)
+
+    def test_http_presentar_demanda_pdf_grande_sin_red(self):
+        """Validación local del tamaño: no se hace la petición HTTP."""
+        with entorno("obras_sociales", modo="http"):
+            cliente = obtener_cliente("obras_sociales")
+            with self.assertRaises(ErrorDeDominio) as ctx:
+                cliente.presentar_demanda_con_pdf(id_solicitud="1",
+                                                  pdf_bytes=b"%PDF-1.4\n" + b"x" * (PDF_TAMANIO_MAXIMO + 1),
+                                                  nombre_archivo="demanda.pdf")
+        self.assertIn("5 MB", str(ctx.exception))
+
+    def test_http_presentar_demanda_409_demanda_en_curso(self):
+        registro = Registro(httpx.Response(409, json={"error": {"codigo": "ESTADO_INVALIDO",
+                                                                 "mensaje": "Ya hay una demanda en curso para esta solicitud",
+                                                                 "detalle": {"estado_actual": "demanda_en_curso"}}}))
+        with entorno("obras_sociales", modo="http"):
+            with self.assertRaisesMessage(ConflictoDeDominio, "Ya hay una demanda en curso para esta solicitud"):
+                obtener_cliente("obras_sociales", transport=registro.transport).presentar_demanda_con_pdf(
+                    id_solicitud="1", pdf_bytes=b"%PDF-1.4\n%%EOF", nombre_archivo="demanda.pdf")
+
 
 
 class AvisosTests(SimpleTestCase):

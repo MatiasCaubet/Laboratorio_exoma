@@ -1,4 +1,4 @@
-"""Armado de cada pestaña del tablero de la Dirección (D-33) leyendo **solo el almacén de datos** (esquema estrella,
+"""Armado de cada pestaña del tablero de la Dirección (D-41) leyendo **solo el almacén de datos** (esquema estrella,
 `almacen/`). Solo agregados, con supresión de valores chicos.
 
 Cada gráfico se declara en `GRAFICOS` con su pestaña, su función y los niveles de agregación que admite:
@@ -42,7 +42,7 @@ class Contexto:
     ahora_carga: date                                  # día de la última carga (foto actual)
     umbrales: dict = field(default_factory=dict)
     propios: dict = field(default_factory=dict)        # {clave: {"tiempo", "dimension", "circular"}} del Director/a
-    ocultos: list = field(default_factory=list)        # claves que el Director/a ocultó (no se calculan)
+    ocultos: list = field(default_factory=list)        # ocultas en su pestaña y no fijadas en Inicio (no se calculan)
     validos: list = field(default_factory=list)        # niveles de tiempo válidos para el rango (se calcula una vez)
 
     def validos_de(self, clave: str) -> list[str]:
@@ -74,7 +74,8 @@ class DefGrafico:
     tiempo: bool = False
     dimensiones: tuple = ()
     niveles: tuple | None = None        # niveles de tiempo fijos del gráfico (None: los válidos para el rango)
-    distribucion: bool = False          # reparto de un total en categorías: dona/torta (≤ 5) o treemap (> 5)
+    distribucion: bool = False    # partes excluyentes de un total (cada caso en una sola categoría)
+    temporal: bool = False        # eje temporal no calendario (día de la semana, hora del día)
 
 
 def _numero(valor: float, decimales: int = 1) -> str:
@@ -934,7 +935,7 @@ GRAFICOS: dict[str, DefGrafico] = {
     "ingresos.serie": DefGrafico("ingresos", g_ingresos_serie, tiempo=True,
                                  dimensiones=(("total", "Total"), ("medio", "Medio de pago"))),
     "ingresos.medios_pago": DefGrafico("ingresos", g_medios_pago, distribucion=True),
-    "ingresos.decisiones_os": DefGrafico("ingresos", g_decisiones_os, distribucion=True),
+    "ingresos.decisiones_os": DefGrafico("ingresos", g_decisiones_os),
     "ingresos.conversion": DefGrafico("ingresos", g_conversion),
     "ingresos.cuotas": DefGrafico("ingresos", g_cuotas, distribucion=True),
     "ingresos.tasa_por_os": DefGrafico("ingresos", g_tasa_por_os),
@@ -946,7 +947,7 @@ GRAFICOS: dict[str, DefGrafico] = {
     "clinica.positivos_por_patologia": DefGrafico("clinica", g_positivos_por_patologia),
     "clinica.clasificacion_variantes": DefGrafico("clinica", g_clasificacion_variantes, distribucion=True),
     "clinica.tipo_sospecha": DefGrafico("clinica", g_tipo_sospecha, distribucion=True),
-    "clinica.sintomas": DefGrafico("clinica", g_sintomas, distribucion=True),
+    "clinica.sintomas": DefGrafico("clinica", g_sintomas),
     "extracciones.muestras_por_centro": DefGrafico("extracciones", g_muestras_por_centro, tiempo=True,
                                                    dimensiones=CENTRO_O_PROVINCIA),
     "extracciones.turnos_proximos": DefGrafico("extracciones", g_turnos_proximos, distribucion=True),
@@ -956,8 +957,8 @@ GRAFICOS: dict[str, DefGrafico] = {
                                                     dimensiones=CENTRO_O_PROVINCIA),
     "extracciones.ausentismo_por_centro": DefGrafico("extracciones", g_ausentismo_por_centro,
                                                      dimensiones=CENTRO_O_PROVINCIA),
-    "extracciones.demanda_dia": DefGrafico("extracciones", g_demanda_dia, distribucion=True),
-    "extracciones.demanda_hora": DefGrafico("extracciones", g_demanda_hora, distribucion=True),
+    "extracciones.demanda_dia": DefGrafico("extracciones", g_demanda_dia, temporal=True),
+    "extracciones.demanda_hora": DefGrafico("extracciones", g_demanda_hora, temporal=True),
     "logistica.muestras_por_estado": DefGrafico("logistica", g_muestras_por_estado, distribucion=True),
     "logistica.lotes_por_etapa": DefGrafico("logistica", g_lotes_por_etapa, distribucion=True),
     "logistica.completos": DefGrafico("logistica", g_completos, distribucion=True),
@@ -969,7 +970,7 @@ GRAFICOS: dict[str, DefGrafico] = {
     "bioinformatica.carga": DefGrafico("bioinformatica", g_carga_bio, distribucion=True),
     "bioinformatica.flujo_semanal": DefGrafico("bioinformatica", g_flujo_bio, tiempo=True),
     "medicos.pacientes_nuevos": DefGrafico("medicos", g_pacientes_nuevos, tiempo=True),
-    "medicos.ranking": DefGrafico("medicos", g_ranking, dimensiones=MEDICO_O_ESPECIALIDAD, distribucion=True),
+    "medicos.ranking": DefGrafico("medicos", g_ranking, dimensiones=MEDICO_O_ESPECIALIDAD),
     "medicos.catalogo": DefGrafico("medicos", g_catalogo),
     "medicos.cupones": DefGrafico("medicos", g_cupones, distribucion=True),
     "sistema.usuarios_por_rol": DefGrafico("sistema", g_usuarios_por_rol),
@@ -996,7 +997,8 @@ def _forma_visual(ctx: Contexto, clave: str, definicion: DefGrafico, resultado: 
     Devuelve la forma circular elegida (o None si el gráfico no es circular)."""
     if resultado["no_medible"] or resultado["tipo"] in ("tabla", "proyeccion"):
         return None
-    if resultado["eje"] == "periodo" and resultado["tipo"] in TIPOS_TEMPORALES:
+    # Lo temporal va en línea: series por período y también el día de la semana o la hora del día (ordenados).
+    if definicion.temporal or (resultado["eje"] == "periodo" and resultado["tipo"] in TIPOS_TEMPORALES):
         resultado["tipo"] = "linea"
         return None
     if definicion.distribucion:

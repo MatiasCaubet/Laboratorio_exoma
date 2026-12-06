@@ -33,7 +33,7 @@
   --input: var(--color-input-border);
   --ring: var(--color-primary);
   --radius: var(--radius-md);
-  /* Paleta de los charts de shadcn (tablero de la Dirección, D-33): derivada de la identidad GenomIT (violeta de
+  /* Paleta de los charts de shadcn (tablero de la Dirección, D-41): derivada de la identidad GenomIT (violeta de
      marca, azul noche y complementarios con contraste ≥ 3:1 sobre la tarjeta). */
   --chart-1: #5A3EF8;
   --chart-2: #0E9384;
@@ -165,7 +165,7 @@
   }
 }
 
-/* Reporte imprimible del tablero de la Dirección (D-33): sin menú, cabecera ni controles; tarjetas sin cortes. */
+/* Reporte imprimible del tablero de la Dirección (D-41): sin menú, cabecera ni controles; tarjetas sin cortes. */
 @media print {
   header, nav.sidebar, [data-no-imprimir], [data-sonner-toaster] {
     display: none !important;

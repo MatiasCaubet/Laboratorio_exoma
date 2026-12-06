@@ -1,4 +1,4 @@
-// Configuración propia del tablero (D-33): período por defecto y umbrales de las alertas. Son criterio de cada
+// Configuración propia del tablero (D-41): período por defecto y umbrales de las alertas. Son criterio de cada
 // Director/a, no plazos ni reglas del laboratorio. Diálogo de shadcn con validación junto a cada campo (Nielsen N5, N9).
 import { useState } from 'react';
 import { Button, Input, Modal, Select } from '@/components/ui';

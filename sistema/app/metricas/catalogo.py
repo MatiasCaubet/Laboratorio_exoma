@@ -1,4 +1,4 @@
-"""Catálogo de métricas del tablero de la Dirección (D-33; propuesta v1.1).
+"""Catálogo de métricas del tablero de la Dirección (D-41; propuesta v1.1).
 
 Cada métrica tiene una clave estable `pestaña.nombre`: es lo que guarda la configuración de Inicio, no el gráfico.
 Los umbrales son valores por defecto configurables por parámetro: no son plazos ni reglas de dominio (P-15)."""

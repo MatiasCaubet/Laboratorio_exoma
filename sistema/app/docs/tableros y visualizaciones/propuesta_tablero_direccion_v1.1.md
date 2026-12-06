@@ -23,8 +23,8 @@ La v1.0 no llegó a versionarse.
 
 **Encuadre de dominio:**
 - El tablero gerencial figuraba fuera del alcance implementado. Sus métricas, eventos y granularidad estaban pendientes en P-15 (LEL v3.1 p. 52, O44; Análisis v1.1 zona 28).
-- Esta propuesta es una **decisión del proyecto, no del PO**. Hay que registrarla como D-33 en `sistema/DECISIONES.md` antes de implementar.
-  - D-33 no resuelve P-15 ni O44 I1 ante el PO: los deja con un criterio del equipo.
+- Esta propuesta es una **decisión del proyecto, no del PO**. Hay que registrarla como D-41 en `sistema/DECISIONES.md` antes de implementar.
+  - D-41 no resuelve P-15 ni O44 I1 ante el PO: los deja con un criterio del equipo.
   - El Director/a es un **actor nuevo decidido por el proyecto**. No es un sujeto del LEL v3.2 ni un valor de Rol previsto en D-22, así que el LEL queda señalado para revisión.
 - Los umbrales (días de demora, porcentajes de alerta) son **configurables** y no son reglas de dominio.
 - Los nombres de estado se escriben con los valores exactos de `EstadoEstudio` y `Muestra.EstadoLogistico`. N-01 normaliza las cuatro etiquetas de la Facility.
@@ -405,7 +405,7 @@ Esta fase va después del tablero y aprovecha el mismo catálogo de métricas.
 
 ## 6. Rol Director/a del laboratorio
 
-- Es un valor nuevo de `Rol`. Se registra en D-33 como actor nuevo decidido por el proyecto (D-22 no lo prevé) y se crea con la semilla `cargar_datos_iniciales`.
+- Es un valor nuevo de `Rol`. Se registra en D-41 como actor nuevo decidido por el proyecto (D-22 no lo prevé) y se crea con la semilla `cargar_datos_iniciales`.
 - Quién da de alta la cuenta sigue abierto (P-09). Mientras tanto se crea con un comando o con la semilla, como los demás roles internos.
 - Como tiene login real, le aplica el 2FA para todos los roles con login (P-44).
 - Su inicio (`INICIO_POR_ROL`) es el tablero y su menú tiene solo las pestañas, los reportes y su perfil.

@@ -130,7 +130,7 @@ else:
     }
 
 
-# Almacén de datos del tablero (D-33, CT 2026-12-06): base aparte opcional. Sin la variable, las tablas dw_* van a la
+# Almacén de datos del tablero (D-41, CT 2026-12-06): base aparte opcional. Sin la variable, las tablas dw_* van a la
 # base por defecto. El ETL solo escribe en el almacén.
 _almacen_url = os.getenv("ALMACEN_DATABASE_URL", "").strip().strip("'\"")
 if _almacen_url:

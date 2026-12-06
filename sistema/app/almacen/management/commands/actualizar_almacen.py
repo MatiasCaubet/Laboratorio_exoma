@@ -1,4 +1,4 @@
-"""Carga el almacén de datos del tablero desde la base operativa (D-33, CT). Pensado para correr periódicamente
+"""Carga el almacén de datos del tablero desde la base operativa (D-41, CT). Pensado para correr periódicamente
 (cron o tarea programada) y a mano. Solo escribe en las tablas dw_* del almacén.
 
 Uso: poetry run python manage.py actualizar_almacen

@@ -20,7 +20,9 @@ from .models import Paciente
 
 # O21, V01 p.7: el tipo de sospecha es clínica o familiar y es obligatorio. CT (decisión del usuario, 2026-11-28):
 # sigue siendo CharField en la base y se valida acá y no con TextChoices (sin migración).
-TIPOS_SOSPECHA = ("Clínica", "Familiar")
+TIPO_SOSPECHA_CLINICA = "Clínica"
+TIPO_SOSPECHA_FAMILIAR = "Familiar"
+TIPOS_SOSPECHA = (TIPO_SOSPECHA_CLINICA, TIPO_SOSPECHA_FAMILIAR)
 
 # CT: el mensaje de conflicto no distingue qué dato choca ni muestra datos del existente (privacidad; zona 25 y
 # P-43 abiertas).
@@ -323,7 +325,7 @@ def _sintomas_validados(datos) -> list:
     """Feature 2 (S02 I12, D-09, ESC-03 ep. 3): Síntomas que el Médico eligió en el buscador de SNOMED.
 
     Son opcionales: este servicio no exige un mínimo. V01 (un cardinal o dos secundarios) se evalúa en
-    `_patologias_que_cumplen_v01` (D-31) y solo cuando hay Síntomas; qué hacer sin ellos es P-01 (feature 6). Se descartan los repetidos (gana el primero). Cada `sctid` es texto numérico (integraciones.md §4).
+    `_patologias_que_cumplen_v01` (D-31) y solo cuando hay Síntomas; sin ellos solo se admite la sospecha familiar (P-01, feature 6: `_es_sospecha_familiar_asintomatica`). Se descartan los repetidos (gana el primero). Cada `sctid` es texto numérico (integraciones.md §4).
     Devuelve una lista de objetos con `sctid` y `termino_preferido`.
     """
     vistos = {}
@@ -340,6 +342,19 @@ def _sintomas_validados(datos) -> list:
     if len(vistos) > MAX_SINTOMAS_ALTA:
         raise DatosInvalidos(f"Se admiten hasta {MAX_SINTOMAS_ALTA} síntomas por alta.")
     return list(vistos.values())
+
+
+def _es_sospecha_familiar_asintomatica(tipo_sospecha, sintomas) -> bool:
+    """Feature 6 (P-01, ESC-38): sospecha familiar sin Síntomas. Única excepción provisoria a la exigencia de Síntomas.
+
+    Criterio provisorio del usuario (2026-11-28; del proyecto, no del PO; P-01 y P-19 siguen abiertos). Con esta
+    combinación el alta solo conserva los datos del caso (O21, O46): no exige V01, no consulta al CDSS ni a Apigen y
+    no crea Diagnóstico presuntivo (D-10: la Patología nunca se escribe a mano). La excepción NO alcanza a:
+    - la sospecha Clínica sin Síntomas (ESC-37, D-31: 422);
+    - la sospecha Familiar con Síntomas, que sigue la regla general V01 ∩ CDSS ∩ D-01 (D-31);
+    - un Paciente existente, que se selecciona sin revalidar nada.
+    """
+    return tipo_sospecha == TIPO_SOSPECHA_FAMILIAR and not sintomas
 
 
 def _asegurar_sintomas_en_catalogo(sintomas, cliente=None) -> None:
@@ -395,7 +410,10 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
       (ESC-04, P-20 a); si el módulo falla, el alta no falla (ESC-36) y `familiograma` informa el motivo.
 
     D-31/V01: con sospecha Clínica se exigen Síntomas; se autoincluye la intersección V01 local ∩ CDSS ∩ D-01.
-    La sospecha familiar asintomática conserva la exención provisoria de P-01. P-19/P-21/P-28/P-33 siguen abiertos.
+    Feature 6 (P-01 provisorio, ESC-38): la sospecha familiar asintomática (`_es_sospecha_familiar_asintomatica`) es
+    la única que se registra sin Síntomas: se guardan los datos personales, el resumen, el tipo de sospecha y la
+    Información familiar, sin consultar al CDSS ni a Apigen y sin Diagnóstico presuntivo. P-01/P-19/P-21/P-28/P-33
+    siguen abiertos.
 
     D-30: las Patologías incluidas también tienen sus Genes obligatorios obtenidos con Apigen y persistidos como
     instantánea del Diagnóstico presuntivo para precargar futuros Estudios.
@@ -421,9 +439,11 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     if (Persona.objects.filter(correo__iexact=valores["email"]).exists()
             or Usuario.objects.filter(login=dni).exists()):
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
-    if not sintomas and valores["tipo_sospecha"] == "Clínica":
-        # V01/ESC-37 se aplica al alta nueva, nunca a la selección de un Paciente existente.
-        raise DatosInvalidos("Ingresá síntomas para evaluar la sospecha clínica.")
+    if not sintomas and not _es_sospecha_familiar_asintomatica(valores["tipo_sospecha"], sintomas):
+        # V01/ESC-37 se aplica al alta nueva, nunca a la selección de un Paciente existente. La única alta sin
+        # Síntomas es la sospecha familiar asintomática (feature 6, P-01 provisorio, ESC-38).
+        raise DatosInvalidos("Ingresá síntomas para evaluar la sospecha clínica. Sin síntomas solo se admite la "
+                             "sospecha familiar.")
     familiares = familia.validar_familiares(getattr(datos, "familiares", None))
 
     rol = Rol.objects.filter(nombre=PACIENTE).first()

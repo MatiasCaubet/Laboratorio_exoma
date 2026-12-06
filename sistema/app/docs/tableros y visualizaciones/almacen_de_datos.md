@@ -4,7 +4,7 @@
 
 **Origen:**
 - Instrucción del usuario del 2026-12-06, decisión del proyecto: el apartado de visualizaciones se arma sobre una arquitectura estrella y un almacén de datos que consume de la base original, para que la lectura y el armado de las pantallas sean más eficientes. El usuario dio libertad de criterio para el armado, siempre que permita **niveles de agregación** por pestaña y, cuando aplique, por gráfico.
-- Todo el diseño es **criterio técnico derivado** (no es una decisión del PO) que implementa D-33.
+- Todo el diseño es **criterio técnico derivado** (no es una decisión del PO) que implementa D-41.
 - Código: `sistema/app/almacen/`. Plan: `app/plans/features/metricas/plan-tablero-director.md`.
 
 ---
@@ -42,7 +42,7 @@ flowchart LR
 - **Carga completa con reemplazo, en una transacción:** se vacían las tablas y se vuelven a llenar. Así una corrección o un borrado en la base operativa llega al almacén en la carga siguiente y no quedan filas huérfanas. Si la carga falla, el almacén queda como estaba y la falla se registra en `dw_carga`. Con el volumen de demo (180 estudios) carga unas 5.000 filas en 0,4 s.
 - **Cuándo se carga:**
   - con el comando `poetry run python manage.py actualizar_almacen`, pensado para una tarea programada;
-  - con el botón «Actualizar datos» del tablero, que solo reemplaza tablas `dw_*` y no toca entidades del dominio (interpretación del equipo, ver D-33);
+  - con el botón «Actualizar datos» del tablero, que solo reemplaza tablas `dw_*` y no toca entidades del dominio (interpretación del equipo, ver D-41);
   - automáticamente, la primera vez que se usa con el almacén vacío.
 - **Frescura:** cada pestaña muestra «Datos al dd/mm/aaaa hh:mm». Si la carga tiene más de `ALMACEN_VIGENCIA_MINUTOS` (60 por defecto), aparece el aviso «Puede estar desactualizado». La «próxima acción», las antigüedades y Pompe urgente (hoy) se calculan respecto del momento de la carga, no de «ahora».
 - **Base aparte, opcional:** con `ALMACEN_DATABASE_URL`, el router `almacen/router.py` manda las tablas `dw_*` a esa base, que se migra con `migrate --database=almacen`; sin la variable, quedan en la base por defecto. Con base aparte, la transacción cubre solo el almacén: las lecturas de la base operativa no comparten una misma instantánea y pueden mezclar momentos si hay escrituras durante la carga (aceptable para un tablero).
@@ -316,7 +316,7 @@ erDiagram
   Las cubetas sin datos igual aparecen, con cero. Las series usan los **agregados diarios**, así que subir de nivel es solo sumar (`almacen/consultas.py::serie`).
 - **Niveles válidos:** se ofrecen solo los que dan entre 1 y 400 períodos para el rango elegido (`niveles_validos`); pedir otro devuelve 422. Sin elegir, el nivel es automático: hasta 31 días, día; hasta 184, semana; hasta 731, mes; más, trimestre.
 - **Categoría:** se sube por la jerarquía de cada dimensión: centro → provincia, estado → etapa, médico → especialidad, total → medio de pago.
-- **Privacidad:** la supresión de valores chicos (menos de 5) y la complementaria se aplican **después** de agregar y del lado del servidor (`metricas/privacidad.py`), en cada nivel, a los conteos cruzados con un atributo clínico, demográfico o con el médico (por ejemplo patología × período). Las series sin atributo clínico (solicitados, informados, pacientes nuevos, recaudación) no se suprimen, igual que en el criterio técnico de D-33. En las tablas clínicas por período (`clinica.evolucion`) la complementaria se aplica en filas **y** columnas (`suprimir_tabla`), porque el total por patología y el total por período se ven en otros gráficos. Si una fila o columna no se puede proteger (queda una sola celda oculta, sin otra para complementar), la tabla se retiene entera, ceros incluidos, con la nota «Pocos casos en el período». Lo mismo vale para los desgloses simples (`suprimir_desglose`): si el único valor oculto no tiene otro con qué complementarse, se retiene el desglose entero.
+- **Privacidad:** la supresión de valores chicos (menos de 5) y la complementaria se aplican **después** de agregar y del lado del servidor (`metricas/privacidad.py`), en cada nivel, a los conteos cruzados con un atributo clínico, demográfico o con el médico (por ejemplo patología × período). Las series sin atributo clínico (solicitados, informados, pacientes nuevos, recaudación) no se suprimen, igual que en el criterio técnico de D-41. En las tablas clínicas por período (`clinica.evolucion`) la complementaria se aplica en filas **y** columnas (`suprimir_tabla`), porque el total por patología y el total por período se ven en otros gráficos. Si una fila o columna no se puede proteger (queda una sola celda oculta, sin otra para complementar), la tabla se retiene entera, ceros incluidos, con la nota «Pocos casos en el período». Lo mismo vale para los desgloses simples (`suprimir_desglose`): si el único valor oculto no tiene otro con qué complementarse, se retiene el desglose entero.
 - **Riesgo conocido:** comparar el mismo cruce a distintos niveles (por ejemplo un trimestre contra sus meses) puede acotar valores ocultos. Para reducirlo, `clinica.evolucion` solo admite mes, trimestre y año. El riesgo residual queda registrado junto con la zona 23.
 
 ### 3.2 Por pestaña y por gráfico
@@ -345,16 +345,16 @@ erDiagram
 
 ## 3.3 Tipo de gráfico, visibilidad y tarjetas propias (2026-12-06)
 
-- **Tipo de gráfico (lo decide el servidor):** lo temporal (eje período) va en línea de tiempo. Las distribuciones con hasta 5 categorías van en dona o torta, y el Director/a elige la forma en el propio gráfico. Con más de 5 categorías van en treemap. Una categoría oculta por privacidad cuenta como categoría, pero no se dibuja ni se deduce del total.
+- **Tipo de gráfico (lo decide el servidor):** lo temporal (eje período, día de la semana u hora del día) va en línea de tiempo. Dona, torta y treemap solo se usan cuando las categorías son partes excluyentes de un total; los conteos donde un caso entra en varias categorías (síntomas, médicos por especialidad) o que mezclan universos (decisiones de obra social) quedan en barras. Las distribuciones con hasta 5 categorías van en dona o torta, y el Director/a elige la forma en el propio gráfico. Con más de 5 categorías van en treemap. Una categoría oculta por privacidad cuenta como categoría, pero no se dibuja ni se deduce del total.
 - **Visibilidad y preferencias:** `PreferenciaTablero.ocultos` guarda las métricas desactivadas y `niveles_pestana` el nivel de tiempo de cada pestaña. Ocultar una métrica no la quita de Inicio.
 - **Tarjetas propias de Inicio:** son una medida del almacén (Estudios solicitados o informados, recaudación, pagos, muestras, muestras con menos de 2 ml, turnos, inasistencias, Pacientes nuevos o lotes enviados), con un filtro opcional (patología, centro, provincia o medio de pago, según la medida).
   - Se calculan con las mismas tablas de hechos. No hacen falta claves nuevas de Paciente ni de Estudio.
-  - Con filtro por patología rigen las reglas de §3.1 y las de la anotación de D-33: un solo filtro, el período del tablero, la línea por mes, trimestre o año, y el número y la variación ocultos con 1 a 4 casos.
+  - Con filtro por patología rigen las reglas de §3.1 y las de la anotación de D-41: un solo filtro, el período del tablero, la línea por mes, trimestre o año, y el número y la variación ocultos con 1 a 4 casos.
 
 ## 4. Qué no se copia y qué sigue pendiente
 
 - **No se copian:** nombres, DNI, fecha de nacimiento ni datos de contacto de Pacientes; Informes, datos crudos, Familiogramas, Información familiar, texto de los Avisos y audio del dictado.
-- **Sin clave del Paciente o del Estudio:** síntomas, diagnósticos presuntivos y variantes se guardan sin ella, para que no se puedan reconstruir variantes por Estudio (D-26, D-33) ni sospechas por Paciente (zona 25, P-43).
+- **Sin clave del Paciente o del Estudio:** síntomas, diagnósticos presuntivos y variantes se guardan sin ella, para que no se puedan reconstruir variantes por Estudio (D-26, D-41) ni sospechas por Paciente (zona 25, P-43).
 - **Sin claves del core:** los hechos no guardan la clave natural del Estudio ni del Paciente; el puente de patologías se arma en memoria durante la carga.
 - **Nombres del personal:** se guardan los de médicos, bioinformáticos y transportistas para los rankings con supresión. No se muestran tiempos por persona; mostrar desempeño individual queda para que el equipo lo decida.
 - **Pendientes:**

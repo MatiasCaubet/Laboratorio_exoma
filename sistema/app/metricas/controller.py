@@ -1,4 +1,4 @@
-"""Endpoints del tablero de la Dirección (D-33). Todos exigen sesión; el servicio exige el rol Director/a. Las
+"""Endpoints del tablero de la Dirección (D-41). Todos exigen sesión; el servicio exige el rol Director/a. Las
 métricas salen del almacén de datos (esquema estrella), no de la base operativa."""
 from datetime import date
 

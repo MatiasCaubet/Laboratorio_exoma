@@ -1,6 +1,6 @@
-"""Servicios del tablero de la Dirección (D-33). Solo el rol Director/a del laboratorio. Las métricas se leen del
+"""Servicios del tablero de la Dirección (D-41). Solo el rol Director/a del laboratorio. Las métricas se leen del
 almacén de datos (`almacen/`), nunca de la base operativa. Las únicas escrituras son la configuración propia del
-Director/a y la recarga del almacén, que no toca entidades del dominio (interpretación del equipo, ver D-33)."""
+Director/a y la recarga del almacén, que no toca entidades del dominio (interpretación del equipo, ver D-41)."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -102,7 +102,9 @@ def _contexto(actor, desde, hasta, nivel, umbral_dias=None, pestana_nombre=None)
         nivel = guardado
     ctx = Contexto(rango=rango, nivel=nivel or por_defecto, ahora_carga=timezone.localtime(carga.inicio).date(),
                    umbrales=umbrales, propios=dict((pref.niveles if pref else {}) or {}), validos=validos_rango,
-                   ocultos=list((pref.ocultos if pref else []) or []))
+                   # Una métrica oculta en su pestaña pero fijada en Inicio se sigue calculando: Inicio la muestra y
+                   # la pestaña la filtra en la interfaz.
+                   ocultos=[k for k in ((pref.ocultos if pref else []) or []) if k not in ((pref.claves if pref else []) or [])])
     return ctx, carga, ofrecidos
 
 
@@ -161,7 +163,8 @@ def _salida_vista(pref) -> dict:
 
 @transaction.atomic
 def cambiar_visibilidad(*, actor, clave: str, visible: bool) -> dict:
-    """Muestra u oculta una métrica en su pestaña (persiste entre sesiones). Ocultar no la quita de Inicio."""
+    """Muestra u oculta una métrica en su pestaña (persiste entre sesiones). Ocultar no la quita de Inicio: si está
+    fijada, se sigue calculando y la pestaña la filtra en la interfaz."""
     requiere_rol(actor, DIRECTOR)
     if clave not in METRICAS:
         raise RecursoNoEncontrado("Esa métrica no existe en el tablero.")

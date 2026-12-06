@@ -1,4 +1,4 @@
-// Tablero de la Dirección (D-33): solo lectura de métricas agregadas y configuración de la pestaña Inicio.
+// Tablero de la Dirección (D-41): solo lectura de métricas agregadas y configuración de la pestaña Inicio.
 import { api } from './api';
 import type {
   CargaAlmacen, GraficoMetrica, InicioTablero, NivelTiempo, OpcionesTarjeta, PestanaDatos, PestanaMetricas,

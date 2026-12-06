@@ -1,4 +1,4 @@
-"""ETL del almacén de datos (D-33; CT del 2026-12-06): extrae de la base operativa, transforma a las dimensiones y
+"""ETL del almacén de datos (D-41; CT del 2026-12-06): extrae de la base operativa, transforma a las dimensiones y
 hechos del esquema estrella y carga reemplazando todas las tablas `dw_*` en una sola transacción.
 
 CT: carga completa con reemplazo. Así una corrección o un borrado en la base operativa se refleja en la carga

@@ -1,4 +1,4 @@
-"""Tablero de la Dirección (D-33, decisión del proyecto). La única persistencia propia es la configuración de la
+"""Tablero de la Dirección (D-41, decisión del proyecto). La única persistencia propia es la configuración de la
 pestaña Inicio de cada Director/a: las métricas se calculan siempre a partir de los datos del core (solo lectura)."""
 from django.db import models
 
@@ -32,7 +32,7 @@ class PreferenciaTablero(Auditable):
 
 class TarjetaPersonalizada(Auditable):
     """Tarjeta que el Director/a arma en Inicio: una medida del almacén, con un filtro opcional, un período propio o el
-    del tablero y una forma de verla (número o línea de tiempo). Ver `metricas/tarjetas.py` (CT, D-33)."""
+    del tablero y una forma de verla (número o línea de tiempo). Ver `metricas/tarjetas.py` (CT, D-41)."""
     VISUALES = (("numero", "Número"), ("linea", "Línea de tiempo"))
 
     id_tarjeta = models.AutoField(primary_key=True)

@@ -1,10 +1,15 @@
-from ninja import Query, Router
+from ninja import File, Query, Router, UploadedFile
 from ninja.security import django_auth
-from django.http import HttpRequest
-from typing import List, Optional
+from django.http import HttpRequest, HttpResponse
+from typing import List, Optional, Union
 
 from . import schemas, services
-from config.errores import ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado
+from config.errores import (ConflictoDeDominio, ErrorDeDominio,
+                            IntegracionNoDisponible, RecursoNoEncontrado,
+                            PermisoDenegado)
+from estudios.models import Estudio
+from extracciones.queries import habilitacion_vigente
+from usuarios.roles import ADMINISTRATIVO, PACIENTE
 
 router = Router(tags=["gestion_economica"], auth=django_auth)
 webhook_router = Router(tags=["gestion_economica"], auth=None)
@@ -112,7 +117,11 @@ def emitir_presupuesto(request: HttpRequest, payload: schemas.EmitirPresupuestoI
 def obtener_presupuesto(request: HttpRequest, id_estudio: int):
     """Obtiene el presupuesto de un estudio. PACIENTE (dueño) o ADMINISTRATIVO."""
     try:
-        return services.obtener_presupuesto(request.user, id_estudio)
+        result = services.obtener_presupuesto(request.user, id_estudio)
+        # Habilitacion_completa se completa en el endpoint con la fuente de verdad.
+        estudio = Estudio.objects.get(pk=id_estudio)
+        result.habilitacion_completa = habilitacion_vigente(estudio)
+        return result
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
 
@@ -129,6 +138,274 @@ def listar_obras_sociales(
         return services.listar_obras_sociales_catalogo(request.user, buscar, pagina, por_pagina)
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
+
+
+@router.post("/solicitudes", response=schemas.SolicitudOutPaciente)
+def crear_solicitud_endpoint(request: HttpRequest, payload: schemas.CrearSolicitudIn):
+    """PACIENTE crea una solicitud de cobertura de obra social (D-31).
+    Devuelve el esquema sin URLs de simulación (solo el Administrativo las ve)."""
+    solicitud = services.crear_solicitud(
+        request.user, payload.id_estudio, payload.id_obra_social, payload.numero_afiliado
+    )
+    return {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+
+
+@router.post("/solicitudes/{id_solicitud}/desistir", response=schemas.SolicitudOutPaciente)
+def desistir_solicitud_endpoint(request: HttpRequest, id_solicitud: int):
+    """PACIENTE desiste de una solicitud (cierre local, D-33).
+
+    Devuelve SolicitudOutPaciente (sin url_autorizar ni url_rechazar).
+    Errores: 403 rol, 404 inexistente, 403 no pertenece, 409 estado no desistible.
+    """
+    solicitud = services.desistir_solicitud(request.user, id_solicitud)
+    return {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+
+
+@router.post("/solicitudes/{id_solicitud}/autorizar", response=schemas.SolicitudOut)
+def autorizar_solicitud_endpoint(request: HttpRequest, id_solicitud: int, payload: schemas.AutorizarSolicitudIn):
+    """ADMINISTRATIVO autoriza una solicitud pendiente o en_reclamo (D-25).
+
+    Devuelve SolicitudOut (con url_autorizar y url_rechazar, solo el
+    Administrativo las ve). Errores: 403 rol, 404 inexistente, 409 estado
+    no pendiente (incluida desistida, P-56), 400 porcentaje inválido.
+    """
+    solicitud = services.autorizar_solicitud(request.user, id_solicitud, payload.porcentaje)
+    return {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "url_autorizar": solicitud.url_autorizar,
+        "url_rechazar": solicitud.url_rechazar,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "reclamo_cargado": bool(solicitud.archivo_demanda),
+        "demanda_presentada_en": solicitud.demanda_presentada_en,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+
+
+@router.post("/solicitudes/{id_solicitud}/rechazar", response=schemas.SolicitudOut)
+def rechazar_solicitud_endpoint(request: HttpRequest, id_solicitud: int, payload: schemas.RechazarSolicitudIn):
+    """ADMINISTRATIVO rechaza una solicitud pendiente (D-25).
+
+    Devuelve SolicitudOut (con url_autorizar y url_rechazar). El rechazo
+    lleva motivo. Errores: 403 rol, 404 inexistente, 422 motivo vacío,
+    409 estado no pendiente (incluida desistida, P-56).
+    """
+    solicitud = services.rechazar_solicitud(request.user, id_solicitud, payload.motivo)
+    return {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "url_autorizar": solicitud.url_autorizar,
+        "url_rechazar": solicitud.url_rechazar,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "reclamo_cargado": bool(solicitud.archivo_demanda),
+        "demanda_presentada_en": solicitud.demanda_presentada_en,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+
+
+@router.post("/solicitudes/{id_solicitud}/reclamo", response=schemas.SolicitudOutPaciente)
+def cargar_reclamo_endpoint(request: HttpRequest, id_solicitud: int,
+                            archivo: UploadedFile = File(...)):
+    """PACIENTE carga el PDF de un reclamo para una solicitud rechazada (D-20, P-61).
+
+    Endpoint multipart con el PDF. `UploadedFile = File(...)` es el patrón
+    correcto de Django Ninja: genera el schema OpenAPI y devuelve 422 cuando
+    falta el archivo. El objeto UploadedFile real llega inyectado por Ninja;
+    no es necesario leer request.FILES.
+    Pasa la solicitud a en_reclamo y guarda el PDF. El Administrativo lo
+    presenta después (POST /solicitudes/{id}/reclamo/presentar).
+    Devuelve SolicitudOutPaciente (SIN ruta ni URL del archivo).
+    Errores: 403 rol/no pertenece, 404 inexistente, 400 PDF inválido,
+    409 estado no rechazado o ya existe otra solicitud activa del mismo estudio.
+    """
+    solicitud = services.cargar_reclamo(request.user, id_solicitud, archivo)
+    return {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "reclamo_cargado": bool(solicitud.archivo_demanda),
+        "demanda_presentada_en": solicitud.demanda_presentada_en,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+
+
+@router.get("/solicitudes/{id_solicitud}/reclamo/archivo")
+def descargar_reclamo_endpoint(request: HttpRequest, id_solicitud: int):
+    """PACIENTE dueño o ADMINISTRATIVO descarga el PDF del reclamo (D-20, P-61).
+
+    Endpoint sin cuerpo. Devuelve el PDF como attachment con nombre fijo
+    ("reclamo.pdf") y cabecera X-Content-Type-Options: nosniff.
+    Nunca expone la ruta interna ni la URL del archivo.
+    Sin ruta pública de media: no se toca urls.py ni se agregan rutas MEDIA.
+    Errores: 403 rol/no pertenece, 404 inexistente o sin archivo.
+    """
+    contenido = services.descargar_reclamo(request.user, id_solicitud)
+    respuesta = HttpResponse(contenido, content_type="application/pdf")
+    respuesta["Content-Disposition"] = 'attachment; filename="reclamo.pdf"'
+    respuesta["X-Content-Type-Options"] = "nosniff"
+    return respuesta
+
+
+@router.post("/solicitudes/{id_solicitud}/reclamo/presentar", response=schemas.SolicitudOut)
+def presentar_reclamo_endpoint(request: HttpRequest, id_solicitud: int):
+    """ADMINISTRATIVO presenta el reclamo de una solicitud en en_reclamo (D-20, P-61).
+
+    Endpoint sin cuerpo. Lee el archivo PDF guardado, lo presenta al módulo
+    de obras sociales y registra demanda_presentada_en.
+    Devuelve SolicitudOut (con url_autorizar y url_rechazar, igual que
+    autorizar/rechazar), porque es un endpoint solo de Administrativo.
+    Nunca expone la ruta ni URL del archivo.
+    Errores: 403 rol/no pertenece, 404 inexistente, 409 estado no en_reclamo
+    o demanda ya presentada o sin archivo.
+    """
+    solicitud = services.presentar_reclamo(request.user, id_solicitud)
+    return {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "url_autorizar": solicitud.url_autorizar,
+        "url_rechazar": solicitud.url_rechazar,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "demanda_presentada_en": solicitud.demanda_presentada_en,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+
+
+@router.get("/solicitudes", response=List[schemas.SolicitudOut])
+def listar_solicitudes_endpoint(
+    request: HttpRequest,
+    estado: Optional[str] = Query(None, description="Filtrar por estado: pendiente, autorizada, rechazada, desistida, en_reclamo"),
+    pagina: int = Query(1, ge=1),
+    por_pagina: int = Query(20, ge=1, le=100),
+):
+    """ADMINISTRATIVO lista solicitudes con filtro opcional por estado.
+
+    Uso principal: estado=en_reclamo para la tabla de reclamos pendientes de presentar.
+    Solo ADMINISTRATIVO (rol por nombre persistido: id_rol.nombre == ADMINISTRATIVO).
+    PACIENTE y Médico: 403.
+    Paginación: pagina (>=1), por_pagina (1..100). Orden: -id_solicitud.
+    Response: List[SolicitudOut] con reclamo_cargado y demanda_presentada_en; nunca la ruta del archivo.
+    Errores: 403 rol, 400 ErrorDeDominio estado inválido.
+    """
+    solicitudes = services.listar_solicitudes(request.user, estado, pagina, por_pagina)
+    return [
+        {
+            "id_solicitud": s.id_solicitud,
+            "referencia_externa": s.referencia_externa_id,
+            "id_solicitud_externa": s.id_solicitud_externa,
+            "id_obra_social": s.id_obra_social_id,
+            "numero_afiliado": s.numero_afiliado,
+            "estado": s.estado,
+            "url_autorizar": s.url_autorizar,
+            "url_rechazar": s.url_rechazar,
+            "porcentaje_cobertura": s.porcentaje_cobertura,
+            "porcentaje_cobertura_defecto": s.id_obra_social.porcentaje_cobertura,
+            "obra_social_nombre": s.id_obra_social.nombre,
+            "motivo_rechazo": s.motivo_rechazo,
+            "reclamo_cargado": bool(s.archivo_demanda),
+            "demanda_presentada_en": s.demanda_presentada_en,
+            "fecha_creacion": s.fecha_creacion,
+            "fecha_actualizacion": s.fecha_actualizacion,
+        }
+        for s in solicitudes
+    ]
+
+
+@router.get("/solicitudes/estudio/{id_estudio}",
+            response=Union[schemas.SolicitudOutPaciente, schemas.SolicitudOut])
+def obtener_solicitud_estudio_endpoint(request: HttpRequest, id_estudio: int):
+    """PACIENTE dueño o ADMINISTRATIVO consulta la solicitud vigente del Estudio.
+
+    Ruta declarada al final del bloque /solicitudes, a propósito: 'estudio'
+    es un literal y las demás rutas usan {id_solicitud} seguido de un
+    literal ('/desistir', '/reclamo/archivo', ...), así que ninguna
+    expresión captura a otra sin importar el orden.
+    test_endpoint_rutas_no_se_tapan verifica la convivencia con las URLs
+    hoy existentes (desistir, reclamo/archivo, reclamo/presentar); no
+    cubre rutas futuras: si algún día se agrega un patrón con 2 segmentos
+    tras /solicitudes, hay que reevaluar el orden. Ninja convierte {param}
+    a <param> sin conversor de tipo.
+
+    Response por rol, documentado en OpenAPI como anyOf de los dos schemas:
+    el controller arma el schema según el rol decidido con el mismo
+    mecanismo de descargar_reclamo, y ninja lo serializa a través de la
+    Union.
+    - ADMINISTRATIVO: SolicitudOut, con url_autorizar y url_rechazar.
+    - PACIENTE: SolicitudOutPaciente, SIN url_autorizar ni url_rechazar,
+      con reclamo_cargado y demanda_presentada_en.
+    Nunca la ruta ni URL del archivo.
+    Errores: 403 rol/no dueño/sin perfil de Paciente, 404 estudio
+    inexistente o sin solicitudes.
+    """
+    solicitud = services.obtener_solicitud_estudio(request.user, id_estudio)
+    datos = {
+        "id_solicitud": solicitud.id_solicitud,
+        "referencia_externa": solicitud.referencia_externa_id,
+        "id_solicitud_externa": solicitud.id_solicitud_externa,
+        "id_obra_social": solicitud.id_obra_social_id,
+        "numero_afiliado": solicitud.numero_afiliado,
+        "estado": solicitud.estado,
+        "porcentaje_cobertura": solicitud.porcentaje_cobertura,
+        "motivo_rechazo": solicitud.motivo_rechazo,
+        "reclamo_cargado": bool(solicitud.archivo_demanda),
+        "demanda_presentada_en": solicitud.demanda_presentada_en,
+        "fecha_creacion": solicitud.fecha_creacion,
+        "fecha_actualizacion": solicitud.fecha_actualizacion,
+    }
+    # Mismo mecanismo que descargar_reclamo y que el servicio: rol
+    # persistido (id_rol.nombre) contra la constante, no la property
+    # actor.rol ni la existencia del perfil.
+    rol_nombre = getattr(getattr(request.user, 'id_rol', None), 'nombre', None)
+    if rol_nombre == ADMINISTRATIVO:
+        datos["url_autorizar"] = solicitud.url_autorizar
+        datos["url_rechazar"] = solicitud.url_rechazar
+        return schemas.SolicitudOut(**datos)
+    return schemas.SolicitudOutPaciente(**datos)
 
 
 @router.post("/autorizaciones", response=schemas.AutorizacionOut)

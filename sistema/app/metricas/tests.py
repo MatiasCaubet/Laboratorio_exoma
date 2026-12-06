@@ -1,4 +1,4 @@
-"""Tests del tablero de la Dirección (D-33). Plan: plans/features/metricas/plan-tablero-director.md."""
+"""Tests del tablero de la Dirección (D-41). Plan: plans/features/metricas/plan-tablero-director.md."""
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -389,18 +389,40 @@ class VisualizacionYPreferenciasTests(TestCase):
         self.assertEqual(medios["tipo"], "torta")
 
     def test_ocultar_y_mostrar_metricas(self):
-        r = self.c.put("/api/metricas/preferencias/visibilidad", {"clave": "estudios.serie", "visible": False},
+        r = self.c.put("/api/metricas/preferencias/visibilidad", {"clave": "estudios.por_etapa", "visible": False},
                        content_type="application/json")
-        self.assertEqual(r.json()["ocultos"], ["estudios.serie"])
+        self.assertEqual(r.json()["ocultos"], ["estudios.por_etapa"])
         cuerpo = self.c.get("/api/metricas/pestanas/estudios").json()
-        self.assertNotIn("estudios.serie", [g["clave"] for g in cuerpo["graficos"]])
-        self.assertEqual(self.c.get("/api/metricas/inicio").json()["ocultos"], ["estudios.serie"])   # persiste
-        self.c.put("/api/metricas/preferencias/visibilidad", {"clave": "estudios.serie", "visible": True},
+        self.assertNotIn("estudios.por_etapa", [g["clave"] for g in cuerpo["graficos"]])
+        self.assertEqual(self.c.get("/api/metricas/inicio").json()["ocultos"], ["estudios.por_etapa"])   # persiste
+        self.c.put("/api/metricas/preferencias/visibilidad", {"clave": "estudios.por_etapa", "visible": True},
                    content_type="application/json")
         cuerpo = self.c.get("/api/metricas/pestanas/estudios").json()
-        self.assertIn("estudios.serie", [g["clave"] for g in cuerpo["graficos"]])
+        self.assertIn("estudios.por_etapa", [g["clave"] for g in cuerpo["graficos"]])
         self.assertEqual(self.c.put("/api/metricas/preferencias/visibilidad", {"clave": "no.existe", "visible": False},
                                     content_type="application/json").status_code, 404)
+
+    def test_ocultar_una_fijada_no_la_saca_de_inicio(self):
+        self.assertIn("estudios.pct_informados", INICIO_POR_DEFECTO)
+        self.c.get("/api/metricas/inicio")              # crea la preferencia con las fijadas por defecto
+        self.c.put("/api/metricas/preferencias/visibilidad", {"clave": "estudios.pct_informados", "visible": False},
+                   content_type="application/json")
+        cuerpo = self.c.get("/api/metricas/pestanas/estudios").json()
+        # Sigue calculándose para Inicio; la pestaña la filtra con `ocultos`.
+        self.assertIn("estudios.pct_informados", [i["clave"] for i in cuerpo["indicadores"]])
+        self.assertIn("estudios.pct_informados", self.c.get("/api/metricas/inicio").json()["claves"])
+
+    def test_conteos_no_excluyentes_no_van_en_dona(self):
+        from .pestanas import GRAFICOS
+        for clave in ("medicos.ranking", "clinica.sintomas", "ingresos.decisiones_os"):
+            self.assertFalse(GRAFICOS[clave].distribucion, clave)
+        cargar()
+        r = self.c.put("/api/metricas/graficos/medicos.ranking/nivel", {"dimension": "especialidad"},
+                       content_type="application/json").json()
+        self.assertNotIn(r["tipo"], ("dona", "torta", "treemap"))
+        hora = next(g for g in self.c.get("/api/metricas/pestanas/extracciones").json()["graficos"]
+                    if g["clave"] == "extracciones.demanda_hora")
+        self.assertEqual(hora["tipo"], "linea")
 
     def test_nivel_de_pestana_persistente_y_con_caida(self):
         self.c.put("/api/metricas/preferencias/nivel-pestana", {"pestana": "estudios", "nivel": "trimestre"},
