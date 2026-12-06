@@ -1,6 +1,6 @@
 """Servicios de gestión económica: presupuestos, obras sociales, autorizaciones, cupones."""
 import os
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 from typing import Optional
 from django.conf import settings
@@ -693,6 +693,87 @@ def validar_bloqueo_por_solicitud(id_estudio: int) -> None:
         raise ConflictoDeDominio(
             "No se puede pagar: existe una solicitud de obra social pendiente "
             "o un reclamo en curso para este estudio."
+        )
+
+
+# ==================== PLAZO DE PAGO (D-40) ====================
+
+PLAZO_PAGO_DIAS = 2  # D-40: 2 días calendario desde la referencia, hasta las
+                     # 23:59:59 America/Argentina/Buenos_Aires del segundo día.
+
+
+def calcular_plazo_pago(estudio, ahora=None) -> types.SimpleNamespace:
+    """D-40: calcula el vencimiento del plazo para pagar el presupuesto.
+
+    Referencia = la más reciente entre Presupuesto.fecha_creacion y el último
+    cierre de una Solicitud del estudio (rechazada/desistida/autorizada) medido
+    con Solicitud.fecha_actualizacion. Reemitir el presupuesto no reinicia el
+    plazo (fecha_creacion no se actualiza al hacer update_or_create).
+
+    Devuelve un SimpleNamespace con:
+      - vence_en: datetime aware (BA) con el límite (23:59:59.999999 del segundo
+        día), o None si no aplica (sin presupuesto, habilitación vigente, o
+        solicitud pendiente/en_reclamo).
+      - vencido: bool, True si ahora > vence_en.
+    """
+    if ahora is None:
+        ahora = timezone.now()
+
+    # Sin presupuesto -> no aplica.
+    try:
+        presupuesto = Presupuesto.objects.get(id_estudio=estudio)
+    except Presupuesto.DoesNotExist:
+        return types.SimpleNamespace(vence_en=None, vencido=False)
+
+    # Habilitación vigente -> no aplica.
+    # Import local: extracciones/queries importa de gestion_economica.services,
+    # por lo que un import de nivel módulo generaría un ciclo.
+    from extracciones.queries import habilitacion_vigente
+    if habilitacion_vigente(estudio):
+        return types.SimpleNamespace(vence_en=None, vencido=False)
+
+    # Solicitud pendiente o en_reclamo (D-32) -> no aplica.
+    bloqueada = Solicitud.objects.filter(
+        referencia_externa_id=estudio.id_estudio,
+        estado__in=[SolicitudEstado.PENDIENTE, SolicitudEstado.EN_RECLAMO],
+    ).exists()
+    if bloqueada:
+        return types.SimpleNamespace(vence_en=None, vencido=False)
+
+    # Referencia = max(fecha_creacion del presupuesto,
+    # fecha_actualizacion de solicitudes rechazada/desistida/autorizada).
+    referencia = presupuesto.fecha_creacion
+    cierre_solicitudes = (
+        Solicitud.objects
+        .filter(referencia_externa_id=estudio.id_estudio,
+                estado__in=[SolicitudEstado.RECHAZADA, SolicitudEstado.DESISTIDA,
+                            SolicitudEstado.AUTORIZADA])
+        .aggregate(models.Max("fecha_actualizacion"))["fecha_actualizacion__max"]
+    )
+    if cierre_solicitudes is not None and cierre_solicitudes > referencia:
+        referencia = cierre_solicitudes
+
+    # Hora local BA y solo la fecha local.
+    fecha_local = timezone.localtime(referencia).date()
+    vence_en_naive = datetime.combine(
+        fecha_local + timedelta(days=PLAZO_PAGO_DIAS), time(23, 59, 59, 999999))
+    vence_en = timezone.make_aware(vence_en_naive, ZoneInfo(settings.TIME_ZONE))
+
+    return types.SimpleNamespace(vence_en=vence_en, vencido=ahora > vence_en)
+
+
+def validar_plazo_pago(estudio, ahora=None) -> None:
+    """D-40: si el plazo para pagar venció, levanta ConflictoDeDominio.
+
+    No hay devolución una vez vencido el plazo. No se llama aún desde
+    registrar_pago_particular ni desde Mercado Pago.
+    """
+    plazo = calcular_plazo_pago(estudio, ahora=ahora)
+    if plazo.vencido:
+        raise ConflictoDeDominio(
+            f"El plazo para pagar el presupuesto venció el "
+            f"{plazo.vence_en:%d/%m/%Y %H:%M:%S} (hora de Buenos Aires). "
+            "No hay devolución."
         )
 
 
