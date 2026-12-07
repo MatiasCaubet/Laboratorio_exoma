@@ -5,6 +5,7 @@ import { LARGO as LARGO_CAMPO, sinEspacios } from '@/lib/validaciones';
 import { Alert, Button, Input, PasswordInput } from '@/components/ui';
 import logoGenomit from '@/assets/logo-genomit-blanco.png';
 import { HeliceAdn } from '@/components/login/HeliceAdn';
+import { MarcaGenomit } from '@/components/login/MarcaGenomit';
 
 const BASES = 'ACGT';
 const COLUMNAS = 9;
@@ -82,12 +83,8 @@ export function Login() {
       <section className="login-panel">
         <div className="login-form">
           <div className="login-encabezado">
-            <svg className="logo-icon" viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M7 3c0 6 10 6 10 12s-10 0-10 6" />
-              <path d="M17 3c0 6-10 6-10 12s10 0 10 6" />
-              <path d="M9 7h6M9 17h6" />
-            </svg>
-            <p className="login-producto">GenomIT · Exoma clínico</p>
+            <MarcaGenomit className="login-marca-icono" />
+            <p className="login-producto">GenomIT · Plataforma del laboratorio</p>
             <h2>Iniciar sesión</h2>
             <p className="text-muted">Ingresá con tu usuario del laboratorio</p>
           </div>

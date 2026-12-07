@@ -1507,13 +1507,6 @@ tr.fila-seleccionada td {
 }
 
 /* Avatar/logo */
-.logo-icon {
-  width: 28px;
-  height: 28px;
-  stroke: var(--color-logo-stroke);
-  stroke-width: 1.8;
-}
-
 /* ---------------------------------------------------------------- Bottom nav for Transportista */
 .bottom-nav {
   display: flex;
@@ -1839,8 +1832,12 @@ tr.fila-seleccionada td {
   margin-bottom: var(--space-2xl);
 }
 
-.login-encabezado .logo-icon {
-  stroke: var(--color-primary);
+/* Símbolo de GenomIT (components/login/MarcaGenomit.tsx): trazos en currentColor. */
+.login-marca-icono {
+  display: block;
+  height: 44px;
+  width: auto;
+  color: var(--color-primary);
   margin-bottom: var(--space-lg);
 }
 
