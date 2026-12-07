@@ -84,9 +84,16 @@ def informados(request, filtros: Query[schemas.FiltrosInformados]):
 
 
 @router.get("/historial", response=list[schemas.HistorialOut])
+@paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)
 def historial(request):
-    # ESC-28/29, D-26
+    # ESC-28/29, D-26; paginado como bandeja e informados (más reciente primero).
     return services.historial(actor=request.auth)
+
+
+@router.get("/historial/{id_estudio}", response=schemas.HistorialOut)
+def historial_detalle(request, id_estudio: int):
+    # ESC-28/29, D-26; detalle de un estudio del historial (sin paginar).
+    return services.historial_detalle(actor=request.auth, id_estudio=id_estudio)
 
 
 @router.get("/estudios/{id_estudio}/informe.pdf")

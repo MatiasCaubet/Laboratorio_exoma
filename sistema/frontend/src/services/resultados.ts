@@ -46,7 +46,8 @@ export const resultadosService = {
     const query = params.toString();
     return api.get<Pagina<EstudioInformado>>(`${BASE}/informados${query ? `?${query}` : ''}`);
   },
-  historial: () => api.get<EstudioHistorial[]>(`${BASE}/historial`),
+  historial: (pagina = 1) => api.get<Pagina<EstudioHistorial>>(`${BASE}/historial?page=${pagina}`),
+  historialDetalle: (id: number) => api.get<EstudioHistorial>(`${BASE}/historial/${id}`),
   descargarInforme: (id: number) => api.descargar(`${BASE}/estudios/${id}/informe.pdf`, `informe-${codigoEstudio(id)}.pdf`),
   descargarDatosCrudos: (id: number) =>
     api.descargar(`${BASE}/estudios/${id}/datos-crudos`, `datos-crudos-${codigoEstudio(id)}.actg`),
