@@ -1,5 +1,7 @@
 # DECISIONES.md — Registro de decisiones y cuestiones abiertas
 
+**Versión 1.23 · 2026-12-06.** Registra D-33: alta de Transportista por Administrativo del laboratorio central, con una Provincia y contraseña inicial elegida por el Administrativo. Resuelve el alta solo para Transportista; Bioinformático y Gerente médico siguen pendientes en P-09. Se conserva v1.22.
+
 **Versión 1.22 · 2026-12-05.** Aclara que la primera implementación paralela de V01 fue retirada: la regla vigente es D-31 (V01 local ∩ CDSS ∩ D-01, con autoinclusión de todas las coincidencias). Las notas de v1.21 se conservan solo como antecedente y no describen el comportamiento actual.
 
 **Versión 1.21 · 2026-12-03.** Registro histórico de la primera implementación paralela de V01, parcialmente superada por D-31: no debe usarse como guía de nuevos desarrollos. Se conserva como antecedente.
@@ -138,6 +140,8 @@ Instrucción del usuario del 2026-11-25. Es una aclaración del proyecto (AGENTS
 
 | D-32 | **Búsqueda del Paciente en Alta Estudio.** Coexisten dos búsquedas visibles: por nombre, apellido o nombre y apellido juntos; y por DNI. Al editar una se limpia la otra y se invalida la selección anterior. Seleccionar un Paciente completa ambos datos y ejecuta la precarga D-30. No se muestra el ID interno. La etiqueta redundante «Obligatorio» se quita de Patologías incluidas sin cambiar la obligatoriedad. | Instrucciones explícitas del usuario del 2026-12-05. Aclaración del proyecto, no del PO. | La búsqueda se limita a Pacientes con `id_medico_alta=actor` o con al menos un Estudio solicitado por el actor, sin duplicados. Incluye Pacientes propios recién creados sin Estudio y no abre Pacientes ajenos. No resuelve el alcance general de P-43. |
 
+| D-33 | **Alta de Transportista por Administrativo.** El Administrativo del laboratorio central crea la cuenta del Transportista con login, contraseña inicial, nombre, apellido, correo, teléfono y una única Provincia existente. La contraseña se guarda hasheada y debe cambiarse en el primer acceso. No se envían credenciales por correo a Transportistas. | Decisión explícita del usuario del 2026-12-06. Aclaración del proyecto, no del PO. | Seleccionar solo una Provincia libre y rechazar provincias ocupadas y duplicados. No incluye alta de Provincias, Bioinformático ni Gerente médico. La creación de credenciales del Paciente sigue siendo por correo con cambio obligatorio en primer acceso. |
+
 ## Reglas respaldadas pero con riesgos de interpretación
 | ID | Aspecto | Fuente | Cuidado al modelar |
 |---|---|---|---|
@@ -159,7 +163,7 @@ Instrucción del usuario del 2026-11-25. Es una aclaración del proyecto (AGENTS
 | P-06 | Tratamiento de cobertura parcial por obra social | Destilación §7; LEL kernel v2 §9 |
 | P-07 | Límites de generación/asignación, soporte adicional de importe fijo, compatibilidad con obra social y agrupación de igual descuento con distintas vigencias | Reformulado por D-19, PO-20261021 §10: descuento porcentual confirmado; no confirma importes fijos ni reglas concretas de vigencia |
 | P-08 | Si variantes benignas e inocuas son categorías distintas | Destilación §7; LEL kernel v2 §9 |
-| P-09 | Quién da de alta transportistas, bioinformáticos y gerentes médicos; seguridad del autoregistro de administrativos | Destilación §7; LEL kernel v2 §9 |
+| P-09 | Quién da de alta bioinformáticos y gerentes médicos; seguridad del autoregistro de administrativos | Destilación §7; LEL kernel v2 §9. **D-33 (2026-12-06):** el Administrativo da de alta Transportistas, con una Provincia y contraseña inicial que deberá cambiar en el primer acceso. No se envían credenciales por correo a Transportistas ni se definen altas para Bioinformático/Gerente en esa decisión. |
 | P-10 | Contador global por Paciente o por Estudio; actor/mecanismo que registra inasistencia; reinicio; estudios con obra social; conservación/vinculación del pago anterior y nuevo importe | Reformulado por D-16, PO-20261021 §7. Umbral > 5 y retorno a pago confirmados; no borrar pago ni inventar devolución. El antecedente de quinta inasistencia queda sustituido; fase 09 (2026-11-18): criterio técnico provisorio, contador por Estudio sin reinicio y registro por comando de simulación; tras el retorno a Por pagar solo rehabilita un Pago posterior, y el caso de obra social y el importe siguen abiertos; sin reinicio, la siguiente inasistencia después de un Pago nuevo vuelve a Por pagar |
 | P-11 | Inclusión definitiva del administrador general, optimización de rutas y mejoras deseables | Destilación §§5–7; LEL kernel v2 §9 |
 | P-12 | Lista de avisos internos: evidencia con diferente firmeza entre entrevista y destilación | Entrevista y LEL kernel v2, símbolo Aviso. **Criterio provisorio del 2026-11-24 (decisión del usuario, no del PO; no resuelve P-12):** la lista se implementa como Deseable (ESC-48, O41 I3) mostrando a cada usuario solo sus Avisos ya registrados, sin estado leído/no leído porque no está documentado. La firmeza sigue sin verificar (F3 ausente). |

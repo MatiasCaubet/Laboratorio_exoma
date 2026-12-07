@@ -37,7 +37,7 @@ La columna «Modo» indica el modo **por defecto del código**. El modo configur
 | 4 | CDSS | `cdss` | S22; V01; ESC-03/35/51/52 | Lista de síntomas → patología, o «no compatible con patologías lisosomales»; estrategia configurable | stub | D-23: el core conserva V01 (cardinal o dos secundarios) y solo toma de acá la Patología sospechada. P-19, P-01, P-28 |
 | 5 | Apigen | `apigen` | S12; V02, V17; ESC-06 | Genes por patología, genes de hallazgos secundarios (ACMG SF), variantes por gen (ClinVar), `confirmaDiagnostico`, `hallazgosSecundarios` | stub | `confirmaDiagnostico` solo es apoyo: el core no infiere diagnóstico (O38). Uso de ambas: P-31. Catálogo de hallazgos: P-22. El PDF no menciona la clasificación de variantes que exigen S12 I3/I6: a confirmar con el grupo del módulo |
 | 6 | Obras sociales | `obras_sociales` | S21; ESC-14/39/49 | Lista con % de cobertura; alta de estudio; decisión en su web | stub | D-25: solo se usa el catálogo. La decisión la registra el Administrativo; el core no la lee de la web del módulo. El % no se aplica (P-06). El alta del estudio no se invoca hasta resolver P-32 |
-| 7 | Avisos | `avisos` | O41 | Envío por WhatsApp, Telegram o mail | stub | Solo correo mientras siga abierto P-30. Eventos: P-12 |
+| 7 | Avisos | `avisos` | O41 | Envío por WhatsApp, Telegram o mail | **http** | Solo correo mientras siga abierto P-30. Eventos: P-12. La credencial HTTP debe ser válida para el grupo; el servicio rechaza credenciales incorrectas. |
 | 8 | Chatbot | `chatbot` | S20; ESC-34 | Chatbot especializado en estudios genéticos | http (Grupo 5) | Proxy `POST /api/chatbot/` solo para el Paciente (desde 2026-11-25). 429: un reintento con `Retry-After` (máx. 10 s); 503: `detail` tal cual. Sin historial en el core (zona 23) ni derivación a una persona (zona 29) |
 | 9 | Optimización de recorrido | `recorridos` | O34; P-11 (deseable) | Direcciones → orden del recorrido | stub | Deseable. El orden queda fijo después (ESC-19). Faltan direcciones (P-27). P-26 |
 | 10 | FedEx | `fedex` | S17, V14; ESC-21/22 | Programar retiro (día, hora, lugar) → URL de estado; el estado cambia a la hora programada | stub | D-24: se adopta este contrato. Franja de 9 a 18 |
@@ -112,7 +112,7 @@ Instrucción del usuario del 2026-11-19: dejar de depender de los stubs y usar l
 | obras_sociales | http | `listar_obras_sociales` OK |
 | fedex | http | `GET /retiros` con Basic Auth 200 (sin retiros propios); `programar_retiro` no probado porque crea un retiro real |
 | chatbot | http | Token propio del Grupo 4 entregado por el Grupo 5 el 2026-11-25 (archivo de conexión en `.gitignore`); stub para tests y sin credenciales |
-| avisos | stub | Credencial pendiente (GenLab §17.8) |
+| avisos | http | La prueba real del 2026-12-06 rechazó la credencial configurada (401/403). Debe solicitarse una clave vigente al equipo de Avisos; no se sustituye por stub en ejecución normal. |
 | recorridos | stub | Autenticación no documentada (GenLab §17.9) |
 | vouchers | http | Contrato CUPONES-API.md v2 (§5, divergencia 7); stub para tests y sin credenciales |
 

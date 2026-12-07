@@ -6,7 +6,7 @@ from django.core.validators import validate_email
 from django.db import transaction, IntegrityError
 from django.db.models import F
 from django.utils import timezone
-from config.errores import PermisoDenegado, ErrorDeDominio, ErrorDeIntegracion
+from config.errores import ConflictoDeDominio, PermisoDenegado, ErrorDeDominio, ErrorDeIntegracion, RecursoNoEncontrado
 from .models import Usuario, Persona, Rol, Especialidad, Declara, DispositivoConfianza, Intento2FA
 from pacientes.models import Paciente
 from estudios.models import Estudio
@@ -165,6 +165,69 @@ def registrar_medico(data):
     for esp in especialidades:
         Declara.objects.create(id_usuario=usuario, id_especialidad=esp)
 
+    return usuario
+
+
+def listar_provincias_disponibles(actor):
+    """D-33: Provincias que todavía no tienen un Transportista asignado."""
+    from usuarios.roles import ADMINISTRATIVO
+    from extracciones.models import Provincia
+
+    requiere_rol(actor, ADMINISTRATIVO)
+    return Provincia.objects.filter(id_usuario__isnull=True).order_by("nombre")
+
+
+@transaction.atomic
+def registrar_transportista(actor, data):
+    """D-33: el Administrativo crea un Transportista con una única Provincia libre.
+
+    La contraseña inicial la elige el Administrativo y queda hasheada; no se envía por correo. El primer acceso exige
+    cambiarla. La Provincia se bloquea para impedir asignaciones concurrentes duplicadas.
+    """
+    from usuarios.roles import ADMINISTRATIVO, TRANSPORTISTA
+    from extracciones.models import Provincia
+
+    requiere_rol(actor, ADMINISTRATIVO)
+    campos = {
+        "login": "El login", "nombre": "El nombre", "apellido": "El apellido",
+        "telefono": "El teléfono", "password": "La contraseña inicial",
+    }
+    valores = {}
+    for campo, etiqueta in campos.items():
+        valor = (getattr(data, campo) or "").strip()
+        if not valor:
+            raise ValidationError(f"{etiqueta} es obligatorio")
+        valores[campo] = valor
+    email = normalizar_email(data.email)
+    if not email:
+        raise ValidationError("El email es obligatorio")
+    validar_formato_email(email)
+    validate_password(data.password, Usuario(login=valores["login"]))
+    if Usuario.objects.filter(login=valores["login"]).exists() or Persona.objects.filter(correo__iexact=email).exists():
+        raise ConflictoDeDominio(MENSAJE_CUENTA_EXISTENTE)
+
+    provincia = Provincia.objects.select_for_update().filter(pk=data.id_provincia).first()
+    if provincia is None:
+        raise RecursoNoEncontrado("La provincia indicada no existe.")
+    if provincia.id_usuario_id is not None:
+        raise ConflictoDeDominio("La provincia ya tiene un Transportista asignado.")
+    rol = Rol.objects.filter(nombre=TRANSPORTISTA).first()
+    if rol is None:
+        raise ErrorDeDominio("El rol Transportista no está configurado.")
+    try:
+        with transaction.atomic():
+            persona = Persona.objects.create(
+                nombre=valores["nombre"], apellido=valores["apellido"],
+                telefono=valores["telefono"], correo=email,
+            )
+            usuario = Usuario.objects.create_user(
+                login=valores["login"], password=data.password,
+                id_rol=rol, id_persona=persona, debe_cambiar_contrasena=True,
+            )
+            provincia.id_usuario = usuario
+            provincia.save(update_fields=["id_usuario", "fecha_actualizacion"])
+    except IntegrityError:
+        raise ConflictoDeDominio(MENSAJE_CUENTA_EXISTENTE)
     return usuario
 
 

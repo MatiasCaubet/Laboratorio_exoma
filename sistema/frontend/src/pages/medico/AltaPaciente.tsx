@@ -270,7 +270,7 @@ export function AltaPaciente() {
         <Alert variant="success">
           {creado.existente
             ? `El paciente ya estaba registrado: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Se lo seleccionó sin crear uno nuevo y no se modificaron sus datos${familiaDescartada ? ': la información familiar cargada no se guardó' : ''}.`
-            : `Paciente dado de alta: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Su usuario es el DNI. El envío de las credenciales por correo todavía no está disponible.`}
+            : `Paciente dado de alta: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Su usuario es el DNI. El envío de las credenciales iniciales por correo quedó programado.`}
         </Alert>
       )}
 

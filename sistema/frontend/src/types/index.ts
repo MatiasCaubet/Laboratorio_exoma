@@ -27,6 +27,21 @@ export interface RegistroMedicoPayload {
   password: string;
 }
 
+export interface RegistroTransportistaPayload {
+  login: string;
+  password: string;
+  nombre: string;
+  apellido: string;
+  telefono: string;
+  email: string;
+  id_provincia: number;
+}
+
+export interface ProvinciaOut {
+  id_provincia: number;
+  nombre: string;
+}
+
 export interface PerfilPaciente {
   dni: string;
   nombre: string;

@@ -28,6 +28,7 @@ const MENU_ITEMS: Record<string, ItemMenu[]> = {
     { label: 'Presupuestos y obras sociales', path: '/admin/presupuestos', icono: Receipt },
     { label: 'Muestras y sample sets', path: '/admin/muestras', icono: Package },
     { label: 'Ministerio, FedEx y Facility', path: '/admin/envios', icono: Truck },
+    { label: 'Alta de transportista', path: '/admin/transportistas/alta', icono: UserPlus },
   ],
   transportista: [
     { label: 'Recorrido', path: '/transportista/recorrido', icono: MapPinned },
