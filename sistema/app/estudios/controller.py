@@ -16,7 +16,7 @@ sintomas_router = Router(tags=["sintomas"], auth=django_auth)
 def listar_estudios_administrativo(request,
                     estado: Optional[str] = Query(None, description="Filtrar por estado (ej. Creado, Por_pagar)"),
                     pagina: int = Query(1, ge=1),
-                    por_pagina: int = Query(20, ge=1, le=100)):
+                    por_pagina: int = Query(TAMANIO_PAGINA, ge=1, le=TAMANIO_PAGINA)):
     """
     Lista estudios con filtro opcional por estado.
     Solo ADMINISTRATIVO.

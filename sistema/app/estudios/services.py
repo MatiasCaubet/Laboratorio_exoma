@@ -20,7 +20,7 @@ def obtener_estudio(estudio_id: int):
     return Estudio.objects.filter(pk=estudio_id).first()
 
 
-def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int = 20):
+def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int = 25):
     """
     Lista estudios con filtro opcional por estado.
     Solo ADMINISTRATIVO puede listar todos los estudios.
@@ -31,7 +31,7 @@ def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int 
 
     queryset = Estudio.objects.select_related(
         'id_paciente__id_usuario__id_persona'
-    ).order_by('-fecha_creacion')
+    ).order_by('-fecha_creacion', '-id_estudio')
 
     if estado:
         queryset = queryset.filter(estado=estado)
