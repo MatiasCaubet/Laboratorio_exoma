@@ -502,5 +502,27 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     except IntegrityError:
         # Carrera entre dos altas con el mismo DNI o correo: el rollback ya dejó la base intacta.
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
+
+    # ESC-03/05: el aviso sale solo después del commit y contiene lo necesario para el primer acceso. La clave evita
+    # reenvíos accidentales; nunca se incluye la contraseña en logs ni en el modelo Aviso.
+    def enviar_credenciales():
+        from notificaciones.services import EVENTO_CREDENCIALES, avisar
+        mensaje = (
+            f"Hola {paciente.id_usuario.id_persona.nombre}:\n\n"
+            f"Tu usuario para ingresar a GenomIT es tu DNI: {paciente.id_usuario.login}.\n"
+            f"Tu contraseña inicial es: {password}.\n\n"
+            "Ingresá a la plataforma y cambiá la contraseña en tu primer acceso. Después de cambiarla, "
+            "vas a poder acceder a tu perfil. Por seguridad, no compartas este correo."
+        )
+        avisar(
+            evento=EVENTO_CREDENCIALES,
+            usuarios=[paciente.id_usuario],
+            asunto="Credenciales iniciales de GenomIT",
+            mensaje=mensaje,
+            clave=f"credenciales-paciente-{paciente.id_usuario_id}",
+            estudio=None,
+        )
+    transaction.on_commit(enviar_credenciales)
+
     generacion = familia.generar_familiograma(paciente.pk, cliente=cliente_familiograma) if familiares else None
     return ResultadoAlta(paciente, password, True, generacion)

@@ -21,6 +21,7 @@ from .models import Aviso
 
 logger = logging.getLogger("notificaciones")
 CANAL_CORREO = "correo"
+EVENTO_CREDENCIALES = "credenciales iniciales"
 
 
 def enviar_codigo_2fa(*, destinatario_email: str, codigo: str, intento_id: int, n_envio: int, huella: str) -> bool:
@@ -105,24 +106,31 @@ def enviar_codigo_2fa(*, destinatario_email: str, codigo: str, intento_id: int, 
     return False
 
 
-def avisar(*, evento, usuarios, asunto, mensaje, clave, estudio):
+def avisar(*, evento, usuarios, asunto, mensaje, clave, estudio=None):
+    """Envía un aviso y devuelve si el proveedor lo aceptó; no afirma entrega efectiva.
+
+    `estudio=None` se usa para credenciales iniciales del Paciente (ESC-03/05). La referencia y el Aviso local
+    pueden quedar desvinculados de Estudios (ajuste 13).
+    """
     destinatarios = [u for u in usuarios if u.email]
     if not destinatarios:
-        logger.warning("Aviso %s sin destinatarios con correo (estudio %s).", evento, estudio.pk)
-        return
+        logger.warning("Aviso %s sin destinatarios con correo (estudio %s).", evento, estudio.pk if estudio else None)
+        return False
     try:
         obtener_cliente("avisos").enviar_aviso(
             asunto=asunto, mensaje=mensaje, destinatarios=[u.email for u in destinatarios],
-            clave_idempotencia=clave, referencia=f"EST-{estudio.pk}",
+            clave_idempotencia=clave,
+            referencia=f"EST-{estudio.pk}" if estudio else f"PACIENTE-{destinatarios[0].id_usuario}",
         )
     except (ErrorDeIntegracion, ErrorDeDominio) as exc:
-        logger.warning("No se pudo enviar el aviso %s del estudio %s: %s", evento, estudio.pk, exc)
-        return
+        logger.warning("No se pudo enviar el aviso %s del estudio %s: %s", evento, estudio.pk if estudio else None, exc)
+        return False
     ahora = timezone.now()
     Aviso.objects.bulk_create([
         Aviso(evento=evento, canal=CANAL_CORREO, fecha_envio=ahora, id_usuario=u, id_estudio=estudio)
         for u in destinatarios
     ])
+    return True
 
 
 # ---------------------------------------------------------------- Bandeja del Administrativo (t-3-12-1)

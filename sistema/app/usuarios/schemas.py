@@ -45,6 +45,22 @@ class RegistroMedicoIn(Schema):
     password: str
 
 
+class RegistroTransportistaIn(Schema):
+    """D-33: alta de Transportista por Administrativo, con una única Provincia libre."""
+    login: str = Field(max_length=150)
+    password: str
+    nombre: str = Field(max_length=150)
+    apellido: str = Field(max_length=150)
+    telefono: str = Field(max_length=30)
+    email: str = Field(max_length=254)
+    id_provincia: int
+
+
+class ProvinciaOut(Schema):
+    id_provincia: int
+    nombre: str
+
+
 class PerfilPacienteOut(Schema):
     """Datos de perfil del paciente (solo lectura + contacto editable)."""
     dni: str
