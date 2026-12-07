@@ -41,6 +41,7 @@ class EstudioTurnoOut(Schema):
     inasistencias: int
     remuestreo: bool
     turno_activo: TurnoOut | None
+    habilitacion_economica: bool = False
 
 
 class ReservaIn(Schema):

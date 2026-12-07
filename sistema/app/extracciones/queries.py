@@ -29,12 +29,20 @@ def ultimo_retorno_a_por_pagar(estudio):
 
 
 def habilitacion_vigente(estudio) -> bool:
-    """D-28: un Pago o una Autorización Autorizada. Tras un retorno a Por pagar por más de 5 inasistencias
-    (D-16) solo rehabilita un Pago posterior: cómo sigue un estudio de obra social queda en P-10 (CT)."""
+    """D-28: un Pago habilita. Una Autorizada habilita SOLO si su cobertura es 100%.
+    Con cobertura parcial no habilita por sí sola; requiere Pago del saldo.
+    Tras un retorno a Por pagar por más de 5 inasistencias (D-16) solo rehabilita
+    un Pago posterior: cómo sigue un estudio de obra social queda en P-10 (CT)."""
+    from gestion_economica.services import porcentaje_cobertura_estudio
     pagos = Pago.objects.filter(id_estudio=estudio)
     if not CambioDeEstado.objects.filter(id_estudio=estudio, estado=EstadoEstudio.POR_PAGAR,
                                          fecha_creacion__gt=_primer_turno(estudio)).exists():
         autorizada = Autorizacion.objects.filter(id_estudio=estudio, resultado=Autorizacion.Resultado.AUTORIZADA)
+        if autorizada.exists():
+            pct = porcentaje_cobertura_estudio(estudio.id_estudio)
+            if pct is not None and pct < 100:
+                # Cobertura parcial: no habilita por sí sola.
+                return pagos.exists()
         return pagos.exists() or autorizada.exists()
     return pagos.filter(fecha_creacion__gt=ultimo_retorno_a_por_pagar(estudio)).exists()
 

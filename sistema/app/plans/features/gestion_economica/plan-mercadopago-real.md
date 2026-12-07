@@ -66,3 +66,6 @@
 ## Notas
 - Las `back_urls` apuntan a `localhost`, así que Mercado Pago no vuelve solo (`auto_return` exige https público). Después de pagar hay que tocar «Volver al sitio». Al volver, la app confirma el pago consultando la API de Mercado Pago. El webhook necesita una URL https pública (`MERCADOPAGO_WEBHOOK_URL`, por ejemplo con un túnel).
 - La conversión USD→ARS usa `MERCADOPAGO_USD_ARS_RATE` (por defecto 1000). Es la P-39, que sigue abierta.
+- **D-32 (bloqueo pagos):** validar solo al crear la preferencia MP (`_estudio_pagable_del_paciente` antes de crear la preferencia). Si hay solicitud de obra social pendiente o reclamo en curso, bloquear con mensaje claro. El webhook **no** valida D-32 porque el pago ya fue cobrado.
+- **D-36 (cálculo importe):** aplicar al crear la preferencia MP: primero % de cobertura de obra social sobre el importe, luego cupón sobre el resto. El webhook usa el importe ya calculado en la preferencia, no reaplica D-36.
+- **D-35 (exclusividad Pago/Autorizada):** al crear la preferencia, verificar que no exista `Autorizada` para el estudio. Si existe, bloquear con 409.

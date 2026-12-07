@@ -95,7 +95,7 @@ Para reglas de **formato y notación**, las fuentes metodológicas respectivas m
 - Todos los Genes de Patologías incluidas son obligatorios mientras alguna los requiera; Genes adicionales opcionales. Hallazgos secundarios como solicitud global del conjunto completo, distinta de resultados encontrados. Retiro de Patología P-21; catálogo P-22 y costo P-04. Integridad backend CT-02.
 - Información familiar distinta del Familiograma: cambiar el origen desactualiza la representación; obtener una actual antes de mostrarla como tal. Momento P-20; marca/versiones es CT-01, no tecnología fijada.
 - Validación descrita: síntoma cardinal o al menos dos síntomas secundarios; **tensión abierta** para sospecha familiar asintomática.
-- Particular: pago **simulado** y único; obra social: administrativo tramita externamente y registra autorizado/rechazado. Autorizado habilita el turno. No inventar cobertura parcial.
+- Particular: pago **simulado** y único; obra social: administrativo tramita externamente y registra autorizado/rechazado. Autorizado habilita el turno. Con cobertura parcial el Paciente paga el saldo (D-36, D-38); una Autorizada de cobertura total habilita sin pago.
 - Cada Pago particular se realiza en una operación; D-16 confirma nueva instancia de pago por > 5 inasistencias. No borrar operación anterior ni inventar devolución. Detalles P-10.
 - Reclamo tras rechazo a cargo directo del Paciente ante Obra social, sin intermediario Administrativo. Canal, documento, endpoint y gestión dentro/fuera de aplicación P-25. Autorización inicial conserva Administrativo.
 - Turnos de extracción cada 15 minutos, lunes a viernes 9–18, sin feriados; centros tercerizados sin usuarios del core. Consentimiento firmado en papel, no almacenado.

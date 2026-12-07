@@ -63,7 +63,8 @@ export type Rol =
   | 'administrativo'
   | 'transportista'
   | 'bioinformatico'
-  | 'gerente';
+  | 'gerente'
+  | 'director';
 
 export interface Estudio {
   id: number;
@@ -207,6 +208,12 @@ export interface Presupuesto {
   id_estudio: number;
   fecha_creacion: string;
   fecha_actualizacion: string;
+  habilitacion_completa?: boolean | null;
+  porcentaje_cobertura?: string | null;
+  saldo_a_pagar?: string | null;
+  /** D-40: lo calcula el backend; null = no corre plazo */
+  vence_en?: string | null;
+  vencido?: boolean;
 }
 
 export interface EmitirPresupuestoPayload {
@@ -451,6 +458,7 @@ export interface EstudioTurno {
   } | null;
   habilitado: boolean;
   motivo: string;
+  habilitacion_economica: boolean;
 }
 
 export interface TurnoExtraccion {
@@ -905,4 +913,64 @@ export interface InformacionFamiliar {
   familiares: FamiliarOut[];
   familiograma: FamiliogramaOut | null;
   generacion: GeneracionFamiliograma | null;
+}
+
+// ============================================================
+// Feature 07: Gestión Económica - Solicitudes de Obra Social
+// ============================================================
+
+/** Estados de la solicitud (espejo de SolicitudEstado del backend). */
+export type EstadoSolicitud =
+  | 'pendiente'
+  | 'autorizada'
+  | 'rechazada'
+  | 'desistida'
+  | 'en_reclamo';
+
+/** Payload para crear una solicitud (POST /solicitudes).
+ *  id_obra_social es el id del catálogo externo del módulo de obras sociales (str, ej. "sim-os-001").
+ *  Espejo de CrearSolicitudIn del backend. */
+export interface CrearSolicitudPayload {
+  id_estudio: number;
+  id_obra_social: string;
+  numero_afiliado: string;
+}
+
+/** Solicitud de obra social - salida para Administrativo (CON url_autorizar y url_rechazar).
+ *  Espejo de SolicitudOut del backend. */
+export interface SolicitudOut {
+  id_solicitud: number;
+  referencia_externa: number;
+  id_solicitud_externa: string | null;
+  id_obra_social: number;
+  numero_afiliado: string;
+  estado: EstadoSolicitud;
+  url_autorizar: string | null;
+  url_rechazar: string | null;
+  porcentaje_cobertura: number | null;
+  porcentaje_cobertura_defecto?: number | string | null;
+  motivo_rechazo: string | null;
+  reclamo_cargado: boolean;
+  demanda_presentada_en: string | null;
+  fecha_creacion: string;
+  fecha_actualizacion: string;
+  obra_social_nombre?: string | null;
+}
+
+/** Solicitud de obra social - salida para Paciente (SIN url_autorizar ni url_rechazar).
+ *  Nunca expone la ruta ni URL del archivo.
+ *  Espejo de SolicitudOutPaciente del backend. */
+export interface SolicitudOutPaciente {
+  id_solicitud: number;
+  referencia_externa: number;
+  id_solicitud_externa: string | null;
+  id_obra_social: number;
+  numero_afiliado: string;
+  estado: EstadoSolicitud;
+  porcentaje_cobertura: string | null;
+  motivo_rechazo: string | null;
+  reclamo_cargado: boolean;
+  demanda_presentada_en: string | null;
+  fecha_creacion: string;
+  fecha_actualizacion: string;
 }

@@ -33,6 +33,41 @@
   --input: var(--color-input-border);
   --ring: var(--color-primary);
   --radius: var(--radius-md);
+  /* Paleta de los charts de shadcn (tablero de la Dirección, D-41): derivada de la identidad GenomIT (violeta de
+     marca, azul noche y complementarios con contraste ≥ 3:1 sobre la tarjeta). */
+  --chart-1: #5A3EF8;
+  --chart-2: #0E9384;
+  --chart-3: #E07A1F;
+  --chart-4: #1B4AA6;
+  --chart-5: #C11574;
+  --chart-6: #6B7A8F;
+}
+
+:root[data-theme='dark'] {
+  --chart-1: #9E8CFF;
+  --chart-2: #3CCBB4;
+  --chart-3: #F5A35C;
+  --chart-4: #7AA2F0;
+  --chart-5: #F070B4;
+  --chart-6: #A7B1BF;
+}
+
+:root[data-contraste='alto'] {
+  --chart-1: #2D14C9;
+  --chart-2: #04574F;
+  --chart-3: #8A3F00;
+  --chart-4: #0B2E73;
+  --chart-5: #7A0B47;
+  --chart-6: #2E3A4A;
+}
+
+:root[data-theme='dark'][data-contraste='alto'] {
+  --chart-1: #C8BDFF;
+  --chart-2: #7FF0DD;
+  --chart-3: #FFC48F;
+  --chart-4: #B4CCFF;
+  --chart-5: #FFB0DA;
+  --chart-6: #D5DBE3;
 }
 
 @theme inline {
@@ -54,6 +89,12 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
   --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 }
@@ -121,5 +162,19 @@
     border: 0;
     box-shadow: none;
     background: transparent;
+  }
+}
+
+/* Reporte imprimible del tablero de la Dirección (D-41): sin menú, cabecera ni controles; tarjetas sin cortes. */
+@media print {
+  header, nav.sidebar, [data-no-imprimir], [data-sonner-toaster] {
+    display: none !important;
+  }
+  [data-slot='card'] {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+  [data-slot='tabs-content'][data-state='inactive'] {
+    display: none !important;
   }
 }

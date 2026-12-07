@@ -1,22 +1,38 @@
 """Servicios de gestión económica: presupuestos, obras sociales, autorizaciones, cupones."""
 import os
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 from typing import Optional
 from django.conf import settings
+from django.core.files.base import ContentFile
 from django.db import transaction, models
 from django.utils import timezone
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 import types
 
-from config.errores import ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado
+from config.errores import (ConflictoDeDominio, DatosInvalidos, ErrorDeDominio,
+                            IntegracionNoDisponible, RecursoNoEncontrado,
+                            PermisoDenegado)
 from usuarios.services import requiere_rol
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.models import Estudio
 from estudios.estados import EstadoEstudio
-from .models import Presupuesto, Autorizacion, ObraSocial, RegistroFinanciero, Cupon, Pago, ComprobanteARCA
+from .models import (Presupuesto, Autorizacion, ObraSocial, RegistroFinanciero,
+                     Cupon, Pago, ComprobanteARCA, Solicitud, SolicitudEstado)
 from . import schemas
 from .integridad import _registrar_cobertura
 from pacientes.models import Paciente
+from integraciones import obtener_cliente
+
+# Estados del Estudio en los que se permite pagar (tarjeta, cupón o Mercado Pago).
+# Fuente única para los tres chequeos de estado para pagar:
+# registrar_pago_particular, _estudio_pagable_del_paciente y _aprobar_pago_mp.
+ESTADOS_PAGABLES = (
+    EstadoEstudio.CREADO,
+    EstadoEstudio.POR_PAGAR,
+    EstadoEstudio.PENDIENTE_AUTORIZACION,
+)
 
 
 @transaction.atomic
@@ -54,7 +70,8 @@ def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
         estudio.solicita_hallazgos_secundarios = bool(payload.hallazgos_secundarios)
     estudio.save(update_fields=["modalidad_economica", "fecha_actualizacion", "solicita_hallazgos_secundarios"])
 
-    # Construir respuesta que coincide con PresupuestoOut
+    # Construir respuesta que coincide con PresupuestoOut.
+    # Los campos de habilitación van en None en la emisión; se completan en el endpoint de lectura.
     data = {
         "id_presupuesto": presupuesto.id_presupuesto,
         "importe": presupuesto.importe,
@@ -66,6 +83,9 @@ def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
         "id_estudio": estudio.id_estudio,
         "fecha_creacion": presupuesto.fecha_creacion,
         "fecha_actualizacion": presupuesto.fecha_actualizacion,
+        "habilitacion_completa": None,
+        "porcentaje_cobertura": None,
+        "saldo_a_pagar": None,
     }
     return types.SimpleNamespace(**data)
 
@@ -100,6 +120,21 @@ def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
     importe = Decimal(presupuesto.importe)
     cantidad_genes_adicionales = int((importe - base_usd) / adicional_por_gen) if importe >= base_usd else 0
 
+    # saldo_a_pagar = bruto x (1 - pct/100), antes del cupón, con 2 decimales.
+    # Mismo modo de redondeo que commit 8-3 (registrar_pago_particular / preferencia MP).
+    pct = porcentaje_cobertura_estudio(estudio.id_estudio)
+    importe_bruto = Decimal(importe)
+    if pct is None:
+        saldo_a_pagar = importe_bruto.quantize(Decimal("0.01"))
+    elif pct >= 100:
+        saldo_a_pagar = Decimal("0.00")
+    else:
+        saldo_a_pagar = (importe_bruto * (Decimal("1") - pct / Decimal("100"))).quantize(Decimal("0.01"))
+
+    # D-40: el plazo lo calcula el backend; null = no corre plazo
+    # (habilitado, solicitud en curso o sin presupuesto).
+    plazo = calcular_plazo_pago(estudio)
+
     data = {
         "id_presupuesto": presupuesto.id_presupuesto,
         "importe": importe,
@@ -111,6 +146,10 @@ def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
         "id_estudio": estudio.id_estudio,
         "fecha_creacion": presupuesto.fecha_creacion,
         "fecha_actualizacion": presupuesto.fecha_actualizacion,
+        "porcentaje_cobertura": pct,
+        "saldo_a_pagar": saldo_a_pagar,
+        "vence_en": plazo.vence_en,
+        "vencido": plazo.vencido,
     }
     return types.SimpleNamespace(**data)
 
@@ -144,9 +183,65 @@ def listar_obras_sociales_catalogo(actor, buscar: str = None, pagina: int = 1, p
     }
 
 
+def _registrar_decision_autorizacion_interno(
+    id_estudio: int,
+    id_obra_social: int,
+    resultado: str,
+    *,
+    motivo: str = None,
+    porcentaje_cobertura: Decimal = None,
+):
+    """Escribe SOLO Autorizacion, estudio.id_obra_social / modalidad_economica
+    y RegistroFinanciero (_registrar_cobertura). No recibe actor ni toca
+    Solicitud. El caller ya debe tener el lock del Estudio (select_for_update)
+    dentro de la misma transacción.
+
+    Se usa tanto por el flujo viejo (registrar_decision_autorizacion) como por
+    el flujo nuevo (autorizar_solicitud / rechazar_solicitud de Solicitud).
+    """
+    try:
+        obra_social = ObraSocial.objects.get(pk=id_obra_social)
+    except ObraSocial.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Obra social no encontrada.") from exc
+
+    if resultado not in ["Autorizada", "Rechazada"]:
+        raise ErrorDeDominio("Resultado inválido. Debe ser 'Autorizada' o 'Rechazada'.")
+
+    # D-35: exclusividad Pago XOR Autorizada. No se puede autorizar si ya hay un Pago.
+    if resultado == "Autorizada" and Pago.objects.filter(id_estudio_id=id_estudio).exists():
+        raise ConflictoDeDominio(
+            "No se puede autorizar la obra social: el estudio ya tiene un pago registrado."
+        )
+
+    autorizacion = Autorizacion.objects.create(
+        id_estudio_id=id_estudio,
+        resultado=resultado,
+    )
+
+    estudio = Estudio.objects.get(pk=id_estudio)
+
+    if resultado == "Autorizada":
+        estudio.id_obra_social = obra_social
+        estudio.modalidad_economica = "obra_social"
+        estudio.save(update_fields=["id_obra_social", "modalidad_economica", "fecha_actualizacion"])
+
+        _registrar_cobertura(autorizacion.id_autorizacion)
+    else:  # Rechazada
+        if estudio.estado == EstadoEstudio.CREADO:
+            estudio.estado = EstadoEstudio.PENDIENTE_AUTORIZACION
+            estudio.save(update_fields=["estado", "fecha_actualizacion"])
+
+    return autorizacion
+
+
 @transaction.atomic
 def registrar_decision_autorizacion(actor, payload):
-    """Registra la decisión de obra social (Autorizada/Rechazada). Solo ADMINISTRATIVO."""
+    """Registra la decisión de obra social (Autorizada/Rechazada). Solo ADMINISTRATIVO.
+
+    Wrapper del flujo viejo: valida rol y estado del Estudio, bloquea el
+    Estudio y delega las escrituras en _registrar_decision_autorizacion_interno.
+    Su comportamiento no cambia (sus tests siguen en verde sin modificarse).
+    """
     requiere_rol(actor, ADMINISTRATIVO)
 
     try:
@@ -158,41 +253,11 @@ def registrar_decision_autorizacion(actor, payload):
     if estudio.estado not in [EstadoEstudio.CREADO, EstadoEstudio.PENDIENTE_AUTORIZACION]:
         raise ErrorDeDominio("El estudio no está en un estado que permita registrar autorización.")
 
-    try:
-        obra_social = ObraSocial.objects.get(pk=payload.id_obra_social)
-    except ObraSocial.DoesNotExist as exc:
-        raise RecursoNoEncontrado("Obra social no encontrada.") from exc
-
-    if payload.resultado not in ["Autorizada", "Rechazada"]:
-        raise ErrorDeDominio("Resultado inválido. Debe ser 'Autorizada' o 'Rechazada'.")
-
-    # Crear registro de autorización (sin id_obra_social - se guarda en RegistroFinanciero)
-    autorizacion = Autorizacion.objects.create(
-        id_estudio=estudio,
-        resultado=payload.resultado,
+    return _registrar_decision_autorizacion_interno(
+        estudio.id_estudio,
+        payload.id_obra_social,
+        payload.resultado,
     )
-
-    if payload.resultado == "Autorizada":
-        # IMPORTANTE: Asignar obra social y modalidad ANTES de invocar _registrar_cobertura
-        # porque integridad.py exige estudio.id_obra_social_id no nulo
-        estudio.id_obra_social = obra_social
-        estudio.modalidad_economica = "obra_social"
-        estudio.save(update_fields=["id_obra_social", "modalidad_economica", "fecha_actualizacion"])
-
-        # Invocar primitiva de integridad para generar RegistroFinanciero (O26)
-        _registrar_cobertura(autorizacion.id_autorizacion)
-
-        # Cambiar estado a Turno sacado (habilita reserva de turno - Fase 9)
-        # Nota: La transición real la maneja el servicio de extracciones; aquí solo preparamos
-        # El estado se cambiará cuando el paciente reserve el turno
-    else:  # Rechazada
-        # NO invoca _registrar_cobertura
-        # El estudio queda en Pendiente de autorización (o vuelve a Por pagar si era particular)
-        if estudio.estado == EstadoEstudio.CREADO:
-            estudio.estado = EstadoEstudio.PENDIENTE_AUTORIZACION
-            estudio.save(update_fields=["estado", "fecha_actualizacion"])
-
-    return autorizacion
 
 
 def listar_autorizaciones(actor, id_estudio: int = None):
@@ -231,6 +296,34 @@ def listar_autorizaciones(actor, id_estudio: int = None):
             'fecha_actualizacion': a.fecha_actualizacion,
         })
     return result
+
+
+def porcentaje_cobertura_estudio(id_estudio: int) -> Optional[Decimal]:
+    """Devuelve el % de cobertura de obra social del estudio, o None si no hay Autorizada.
+
+    Opción A (commit 8-2b):
+    - None si no existe Autorizacion con resultado 'Autorizada'.
+    - Si hay Solicitud del estudio en estado 'autorizada' (la más reciente), devuelve
+      su porcentaje_cobertura; si es NULL, 100.
+    - Si hay Autorizada pero ninguna Solicitud autorizada (flujo viejo), devuelve 100.
+    Cobertura total = 100.
+    """
+    tiene_autorizada = Autorizacion.objects.filter(
+        id_estudio_id=id_estudio, resultado=Autorizacion.Resultado.AUTORIZADA
+    ).exists()
+    if not tiene_autorizada:
+        return None
+    solicitud = (Solicitud.objects
+                 .filter(referencia_externa_id=id_estudio,
+                         estado=SolicitudEstado.AUTORIZADA)
+                 .order_by('-id_solicitud')
+                 .first())
+    if solicitud is not None:
+        if solicitud.porcentaje_cobertura is not None:
+            return Decimal(solicitud.porcentaje_cobertura)
+        return Decimal("100")
+    # Flujo viejo: Autorizada sin Solicitud -> cobertura total por compatibilidad.
+    return Decimal("100")
 
 
 # ==================== CUPONES ====================
@@ -603,6 +696,113 @@ def _sincronizar_y_paginar_cupones(page, pagina: int, por_pagina: int, actor) ->
 
 # ==================== PAGOS ====================
 
+def validar_bloqueo_por_solicitud(id_estudio: int) -> None:
+    """D-32: mientras exista una Solicitud del estudio en pendiente o
+    en_reclamo, se bloquean tarjeta y Mercado Pago. No bloquean
+    rechazada, desistida ni autorizada."""
+    bloqueada = Solicitud.objects.filter(
+        referencia_externa_id=id_estudio,
+        estado__in=[SolicitudEstado.PENDIENTE, SolicitudEstado.EN_RECLAMO],
+    ).exists()
+    if bloqueada:
+        raise ConflictoDeDominio(
+            "No se puede pagar: existe una solicitud de obra social pendiente "
+            "o un reclamo en curso para este estudio."
+        )
+
+
+# ==================== PLAZO DE PAGO (D-40) ====================
+
+PLAZO_PAGO_DIAS = 2  # D-40: 2 días calendario desde la referencia, hasta las
+                     # 23:59:59 America/Argentina/Buenos_Aires del segundo día.
+
+
+def calcular_plazo_pago(estudio, ahora=None) -> types.SimpleNamespace:
+    """D-40: calcula el vencimiento del plazo para pagar el presupuesto.
+
+    Referencia = la más reciente entre Presupuesto.fecha_creacion y el último
+    cierre de una Solicitud del estudio (rechazada/desistida/autorizada) medido
+    con Solicitud.fecha_actualizacion. Reemitir el presupuesto no reinicia el
+    plazo (fecha_creacion no se actualiza al hacer update_or_create).
+
+    Devuelve un SimpleNamespace con:
+      - vence_en: datetime aware (BA) con el límite (23:59:59.999999 del segundo
+        día), o None si no aplica (sin presupuesto, habilitación vigente, o
+        solicitud pendiente/en_reclamo).
+      - vencido: bool, True si ahora > vence_en.
+    """
+    if ahora is None:
+        ahora = timezone.now()
+
+    # Sin presupuesto -> no aplica.
+    try:
+        presupuesto = Presupuesto.objects.get(id_estudio=estudio)
+    except Presupuesto.DoesNotExist:
+        return types.SimpleNamespace(vence_en=None, vencido=False)
+
+    # Habilitación vigente -> no aplica.
+    # Import local: extracciones/queries importa de gestion_economica.services,
+    # por lo que un import de nivel módulo generaría un ciclo.
+    from extracciones.queries import habilitacion_vigente
+    if habilitacion_vigente(estudio):
+        return types.SimpleNamespace(vence_en=None, vencido=False)
+
+    # Solicitud pendiente o en_reclamo (D-32) -> no aplica.
+    bloqueada = Solicitud.objects.filter(
+        referencia_externa_id=estudio.id_estudio,
+        estado__in=[SolicitudEstado.PENDIENTE, SolicitudEstado.EN_RECLAMO],
+    ).exists()
+    if bloqueada:
+        return types.SimpleNamespace(vence_en=None, vencido=False)
+
+    # Referencia = max(fecha_creacion del presupuesto,
+    # fecha_actualizacion de solicitudes rechazada/desistida/autorizada).
+    referencia = presupuesto.fecha_creacion
+    cierre_solicitudes = (
+        Solicitud.objects
+        .filter(referencia_externa_id=estudio.id_estudio,
+                estado__in=[SolicitudEstado.RECHAZADA, SolicitudEstado.DESISTIDA,
+                            SolicitudEstado.AUTORIZADA])
+        .aggregate(models.Max("fecha_actualizacion"))["fecha_actualizacion__max"]
+    )
+    if cierre_solicitudes is not None and cierre_solicitudes > referencia:
+        referencia = cierre_solicitudes
+
+    # Hora local BA y solo la fecha local.
+    fecha_local = timezone.localtime(referencia).date()
+    vence_en_naive = datetime.combine(
+        fecha_local + timedelta(days=PLAZO_PAGO_DIAS), time(23, 59, 59, 999999))
+    vence_en = timezone.make_aware(vence_en_naive, ZoneInfo(settings.TIME_ZONE))
+
+    return types.SimpleNamespace(vence_en=vence_en, vencido=ahora > vence_en)
+
+
+def validar_plazo_pago(estudio, ahora=None) -> None:
+    """D-40: si el plazo para pagar venció, levanta ConflictoDeDominio.
+
+    No hay devolución una vez vencido el plazo. No se llama aún desde
+    registrar_pago_particular ni desde Mercado Pago.
+    """
+    plazo = calcular_plazo_pago(estudio, ahora=ahora)
+    if plazo.vencido:
+        raise ConflictoDeDominio(
+            f"El plazo para pagar el presupuesto venció el "
+            f"{plazo.vence_en:%d/%m/%Y %H:%M:%S} (hora de Buenos Aires). "
+            "No hay devolución."
+        )
+
+
+def validar_presupuesto_emitido(estudio) -> Presupuesto:
+    """Misma regla que registrar_pago_particular y crear solicitud de obra
+    social: el estudio debe tener un Presupuesto emitido antes de avanzar."""
+    try:
+        return Presupuesto.objects.get(id_estudio=estudio)
+    except Presupuesto.DoesNotExist as exc:
+        raise RecursoNoEncontrado(
+            "El estudio todavía no tiene presupuesto emitido."
+        ) from exc
+
+
 @transaction.atomic
 def registrar_pago_particular(actor, payload) -> dict:
     """
@@ -627,21 +827,37 @@ def registrar_pago_particular(actor, payload) -> dict:
     if estudio.id_paciente_id != paciente.id_paciente:
         raise PermisoDenegado("El estudio no pertenece a este paciente.")
 
-    # Validar estado: Por pagar (o Creado si primera vez)
-    from estudios.estados import EstadoEstudio
-    if estudio.estado not in [EstadoEstudio.POR_PAGAR, EstadoEstudio.CREADO]:
+    # Validar estado: CREADO, POR_PAGAR o PENDIENTE_AUTORIZACION (ESTADOS_PAGABLES)
+    if estudio.estado not in ESTADOS_PAGABLES:
         raise ErrorDeDominio("El estudio no está en un estado que permita pagar.")
 
-    # Obtener presupuesto
-    try:
-        presupuesto = Presupuesto.objects.get(id_estudio=estudio)
-    except Presupuesto.DoesNotExist as exc:
-        raise RecursoNoEncontrado("Presupuesto no emitido para este estudio.") from exc
+    # Obtener presupuesto (misma regla que crear solicitud de obra social)
+    presupuesto = validar_presupuesto_emitido(estudio)
+
+    # D-32: bloqueo de pago mientras exista solicitud pendiente o reclamo en curso.
+    validar_bloqueo_por_solicitud(estudio.id_estudio)
+    # D-40: plazo para pagar vencido -> no se puede pagar
+    validar_plazo_pago(estudio)
+
+    # D-35: exclusividad Pago XOR Autorizada. Con cobertura total (100%), una
+    # Autorizada ya habilita y no se puede pagar. Con cobertura parcial se puede
+    # pagar el saldo (el importe se ajusta en el commit 8-3).
+    pct = porcentaje_cobertura_estudio(estudio.id_estudio)
+    if pct is not None and pct >= 100:
+        raise ConflictoDeDominio(
+            "No se puede pagar: el estudio ya tiene una autorización de obra social vigente con cobertura total."
+        )
 
     importe_bruto = presupuesto.importe
+    # D-36 (commit 8-3): con cobertura parcial p<100, importe_base = bruto × (1 − p/100);
+    # sin Autorizada (pct=None) no hay descuento de obra social: importe_base = bruto.
+    if pct is None:
+        importe_base = importe_bruto
+    else:
+        importe_base = (importe_bruto * (Decimal("1") - pct / Decimal("100"))).quantize(Decimal("0.01"))
     origen = payload.origen or "particular_simulado"
     porcentaje_descuento_aplicado = None
-    importe_neto = importe_bruto
+    importe_neto = importe_base
     cupon = None
 
     if payload.cupon_codigo:
@@ -667,9 +883,11 @@ def registrar_pago_particular(actor, payload) -> dict:
         if cupon.fecha_vencimiento < timezone.now():
             raise ErrorDeDominio("El cupón ha vencido.")
 
-        # Calcular descuento
+        # Calcular descuento sobre importe_base (saldo tras cobertura parcial)
         porcentaje_descuento_aplicado = cupon.porcentaje_descuento
-        importe_neto = importe_bruto * (Decimal("1") - porcentaje_descuento_aplicado / Decimal("100"))
+        importe_neto = (importe_base * (Decimal("1") - porcentaje_descuento_aplicado / Decimal("100"))).quantize(
+            Decimal("0.01")
+        )
 
     # Calcular cuotas y monto por cuota (formato consistente con Mercado Pago)
     cuotas_totales = int(getattr(payload, 'cuotas_totales', 1)) if getattr(payload, 'cuotas_totales', 1) else 1
@@ -679,7 +897,7 @@ def registrar_pago_particular(actor, payload) -> dict:
     # Crear Pago
     pago = Pago.objects.create(
         id_estudio=estudio,
-        importe=importe_bruto,
+        importe=importe_base,
         origen=origen,
         id_cupon=cupon,
         cuotas_totales=cuotas_totales,
@@ -1007,3 +1225,800 @@ def obtener_registro_financiero(actor, id_estudio: int):
         models.Q(pago__id_estudio=id_estudio) | models.Q(autorizacion__id_estudio=id_estudio)
     ).first()
     return rf
+
+
+def fecha_para_solicitud_externa() -> str:
+    """Fecha actual en America/Argentina/Buenos_Aires, formato YYYY-MM-DD.
+
+    Criterio tecnico PROVISORIO (P-54, P-58): pendiente de confirmacion
+    de la catedra o del Grupo 9 sobre el significado real de "fecha" en
+    POST /solicitudes del modulo de obras sociales (GenLab §10.4).
+    """
+    tz_arg = ZoneInfo("America/Argentina/Buenos_Aires")
+    return timezone.localtime(timezone.now(), tz_arg).date().isoformat()
+
+
+def obtener_o_crear_obra_social_local(id_externo: str) -> ObraSocial:
+    """Resuelve el id externo del catálogo de obras sociales a la fila local ObraSocial.
+
+    Lee el listado del catálogo vía el adaptador paginando (GenLab §10.3: solo hay
+    listado, no consulta por id) y filtra localmente por id. Recorre las páginas hasta
+    encontrar el id o agotar el catálogo, con un tope de 100 páginas para no quedar en
+    un bucle. Si no existe en el catálogo, lanza ErrorDeDominio sin llamar a la API de
+    solicitudes.
+    Hace update_or_create por id_externo dentro de transaction.atomic (apoyándose en la
+    unicidad de la base ante pedidos simultáneos). Devuelve la fila local, que es la FK
+    de Solicitud.
+    """
+    from integraciones import obtener_cliente
+    cliente = obtener_cliente("obras_sociales")
+    pagina = 1
+    tope_paginas = 100
+    while pagina <= tope_paginas:
+        catalogo = cliente.listar_obras_sociales(pagina=pagina, por_pagina=100)
+        entrada = next((o for o in catalogo.obras_sociales if o.id == id_externo), None)
+        if entrada is not None:
+            break
+        if pagina >= catalogo.total_paginas:
+            pagina = tope_paginas + 1  # forzar salida del bucle
+        else:
+            pagina += 1
+    else:
+        entrada = None
+    if entrada is None:
+        raise ErrorDeDominio(
+            f"La obra social con id '{id_externo}' no existe en el catálogo del módulo de obras sociales."
+        )
+    defaults = {"nombre": entrada.nombre}
+    if entrada.porcentaje_cobertura_informado is not None:
+        defaults["porcentaje_cobertura"] = entrada.porcentaje_cobertura_informado
+    obra_social, creado = ObraSocial.objects.update_or_create(
+        id_externo=id_externo,
+        defaults=defaults,
+    )
+    return obra_social
+
+
+def crear_solicitud(actor, id_estudio: int, id_obra_social: str,
+                    numero_afiliado: str) -> Solicitud:
+    """PACIENTE crea una solicitud de cobertura de obra social.
+
+    Valida: pertenencia del estudio al paciente, estado del estudio,
+    existencia de la obra social, numero_afiliado no vacio y unicidad
+    de solicitud pendiente/en_reclamo por estudio.
+
+    Resuelve la obra social (consulta al catálogo y update_or_create) ANTES
+    de abrir la transacción con el Estudio bloqueado. Dentro del atomic quedan
+    solo: select_for_update del Estudio, revalidación de pertenencia/estado/
+    unicidad, la llamada de crear al adaptador y el guardado local.
+
+    Si el adaptador falla, no se guarda nada local y se propaga el error.
+    Si la API responde bien pero el guardado local falla, queda una
+    solicitud huérfana en el modulo (no hay cancelar): limitacion conocida.
+
+    D-35 (Feature 8): la exclusividad con un Pago ya registrado se
+    validara aqui; por ahora solo queda anotada como comentario.
+    """
+    requiere_rol(actor, PACIENTE)
+
+    # Resolver el id externo del catálogo a la fila local ObraSocial (fuera
+    # de la transacción con el Estudio bloqueado: es una consulta de lectura
+    # externa que no debe retener el lock).
+    obra_social = obtener_o_crear_obra_social_local(id_obra_social)
+
+    # Si la fila local no tiene id_externo, no se puede llamar a la API
+    if not obra_social.id_externo:
+        raise ErrorDeDominio(
+            f"La obra social '{obra_social.nombre}' no tiene id de catálogo externo asignado."
+        )
+
+    # Validar numero_afiliado no vacio (sin inventar formato)
+    if not numero_afiliado or not numero_afiliado.strip():
+        raise ErrorDeDominio("El número de afiliado es obligatorio.")
+
+    # Dentro de la transacción con el Estudio bloqueado: select_for_update,
+    # revalidaciones, llamada al adaptador y guardado local.
+    with transaction.atomic():
+        # Obtener el Estudio con bloqueo para evitar condiciones de carrera
+        try:
+            estudio = Estudio.objects.select_for_update().get(pk=id_estudio)
+        except Estudio.DoesNotExist as exc:
+            raise RecursoNoEncontrado("Estudio no encontrado.") from exc
+
+        # Validar pertenencia del estudio al Paciente autenticado
+        try:
+            paciente = Paciente.objects.get(id_usuario=actor)
+        except Paciente.DoesNotExist as exc:
+            raise PermisoDenegado("Usuario sin perfil de paciente asociado.") from exc
+
+        if estudio.id_paciente_id != paciente.id_paciente:
+            raise PermisoDenegado("El estudio no pertenece a este paciente.")
+
+        # Validar estado del Estudio: Creado o Pendiente de autorización
+        # (criterio tecnico PROVISORIO: los mismos estados que acepta
+        # registrar_decision_autorizacion)
+        if estudio.estado not in [EstadoEstudio.CREADO, EstadoEstudio.PENDIENTE_AUTORIZACION]:
+            raise ErrorDeDominio(
+                f"El estudio no está en un estado que permita crear una solicitud de obra social "
+                f"(estado actual: {estudio.estado})."
+            )
+
+        # Validar que no exista otra solicitud pendiente o en_reclamo para este estudio
+        solicitud_existente = Solicitud.objects.filter(
+            referencia_externa=estudio,
+            estado__in=['pendiente', 'en_reclamo']
+        ).exists()
+        if solicitud_existente:
+            raise ConflictoDeDominio("Ya existe una solicitud pendiente o en reclamo para este estudio.")
+
+        # Validar presupuesto emitido (misma regla que registrar_pago_particular)
+        validar_presupuesto_emitido(estudio)
+
+        # Armar paciente_nombre: "nombre apellido" desde Paciente.id_persona
+        # (Paciente.id_usuario.id_persona es el acceso válido al objeto Persona).
+        try:
+            persona = paciente.id_usuario.id_persona
+        except AttributeError as exc:
+            raise ErrorDeDominio("El paciente no tiene datos de persona asociados.") from exc
+        paciente_nombre = f"{persona.nombre or ''} {persona.apellido or ''}".strip()
+        if not paciente_nombre:
+            raise ErrorDeDominio("No se pudo obtener el nombre del paciente.")
+
+        fecha = fecha_para_solicitud_externa()
+
+        # Llamar al adaptador dentro de la transacción, enviando el id externo del catálogo
+        try:
+            cliente = obtener_cliente("obras_sociales")
+            solicitud_externa = cliente.crear_solicitud(
+                obra_social_id=obra_social.id_externo,
+                paciente_nombre=paciente_nombre,
+                fecha=fecha,
+                referencia_externa=str(estudio.id_estudio),
+            )
+        except (IntegracionNoDisponible, ConflictoDeDominio, ErrorDeDominio):
+            # No se guarda nada local; se propaga el error mapeado
+            raise
+
+        # Guardar la Solicitud localmente
+        solicitud = Solicitud.objects.create(
+            referencia_externa=estudio,
+            id_solicitud_externa=solicitud_externa.id,
+            id_obra_social=obra_social,
+            numero_afiliado=numero_afiliado.strip(),
+            estado=SolicitudEstado.PENDIENTE,
+            url_autorizar=solicitud_externa.urls_simulacion.get("autorizar", ""),
+            url_rechazar=solicitud_externa.urls_simulacion.get("rechazar", ""),
+        )
+
+    # TODO (D-35, Feature 8): validar exclusividad con un Pago ya registrado
+    # para este estudio (un Estudio no puede tener a la vez un Pago y una
+    # Autorizada). Pendiente de implementar en Feature 8.
+
+    return solicitud
+
+
+def desistir_solicitud(actor, id_solicitud: int) -> Solicitud:
+    """PACIENTE desiste de una solicitud (cierre local, sin llamada externa; D-33).
+
+    Criterio PROVISORIO (P-59 pendiente del PO): se puede desistir si el estado
+    es pendiente o en_reclamo. Autorizada, rechazada o desistida:
+    ConflictoDeDominio (409) con mensaje claro. No toca el Estudio ni invoca
+    el adaptador (la API no tiene "cancelar"; el cierre es solo local).
+    """
+    requiere_rol(actor, PACIENTE)
+
+    with transaction.atomic():
+        try:
+            solicitud = (
+                Solicitud.objects.select_for_update()
+                .select_related("referencia_externa")
+                .get(pk=id_solicitud)
+            )
+        except Solicitud.DoesNotExist as exc:
+            raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
+
+        # La solicitud debe ser de un Estudio del Paciente autenticado
+        # (mismo error que usa crear_solicitud).
+        try:
+            paciente = Paciente.objects.get(id_usuario=actor)
+        except Paciente.DoesNotExist as exc:
+            raise PermisoDenegado("Usuario sin perfil de paciente asociado.") from exc
+
+        if solicitud.referencia_externa_id is None or \
+                solicitud.referencia_externa.id_paciente_id != paciente.id_paciente:
+            raise PermisoDenegado("La solicitud no pertenece a este paciente.")
+
+        # Criterio PROVISORIO de estados desistibles (P-56 pendiente del PO).
+        # En en_reclamo la demanda sigue viva en la API (no tiene "cancelar");
+        # el cierre es solo local.
+        if solicitud.estado not in [SolicitudEstado.PENDIENTE, SolicitudEstado.EN_RECLAMO]:
+            raise ConflictoDeDominio(
+                f"No se puede desistir: la solicitud está '{solicitud.estado}'. "
+                "Solo se puede desistir cuando está pendiente o en reclamo."
+            )
+
+        solicitud.estado = SolicitudEstado.DESISTIDA
+        solicitud.save(update_fields=["estado", "fecha_actualizacion"])
+
+    # TODO (D-32, Feature 8): tras el desistimiento se habilita el pago del
+    # estudio (la exclusividad Pago/Autorizada se valida en Feature 8).
+    # No se implementa en este commit.
+
+    return solicitud
+
+
+def autorizar_solicitud(actor, id_solicitud: int,
+                        porcentaje: Optional[int] = None) -> Solicitud:
+    """ADMINISTRATIVO autoriza una solicitud de obra social (D-25).
+
+    Orden: valida rol, abre transaction.atomic, select_for_update sobre la
+    Solicitud (misma fila que bloquea desistir_solicitud) y luego sobre el
+    Estudio; revalida estado dentro del lock; llama al adaptador; y hace
+    todas las escrituras locales (Solicitud, Autorizacion, RegistroFinanciero,
+    estudio) en esa misma transacción.
+
+    Desde en_reclamo, si no se informa porcentaje se usa el de la obra social
+    de la solicitud (id_obra_social.porcentaje_cobertura); si la obra social no
+    tiene ninguno, DatosInvalidos sin llamar al adaptador. Desde pendiente,
+    porcentaje se ignora y se envía None al adaptador.
+
+    Si la API responde 409 (ya resuelta), se propaga sin cambios locales.
+    Si el guardado local falla, rollback y la solicitud no queda resuelta.
+    """
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    with transaction.atomic():
+        # Mismo orden de bloqueo que desistir_solicitud: Solicitud primero,
+        # Estudio después (evita deadlocks entre ambos flujos).
+        try:
+            solicitud = (
+                Solicitud.objects.select_for_update()
+                .select_related("referencia_externa")
+                .get(pk=id_solicitud)
+            )
+        except Solicitud.DoesNotExist as exc:
+            raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
+
+        # Solo desde pendiente o desde en_reclamo con demanda presentada
+        # (criterio P-59: desistida/autorizada/rechazada -> 409; la desistida
+        # bloquea acciones del Administrativo, P-56).
+        if solicitud.estado == SolicitudEstado.PENDIENTE:
+            pass
+        elif solicitud.estado == SolicitudEstado.EN_RECLAMO:
+            if solicitud.demanda_presentada_en is None:
+                raise ConflictoDeDominio(
+                    "No se puede autorizar: la solicitud está 'en_reclamo' "
+                    "pero la demanda aún no fue presentada."
+                )
+            if isinstance(porcentaje, bool):
+                raise DatosInvalidos("El porcentaje no puede ser un booleano.")
+            if porcentaje is None:
+                porcentaje = solicitud.id_obra_social.porcentaje_cobertura
+                if porcentaje is None:
+                    raise DatosInvalidos(
+                        "La obra social no tiene porcentaje de cobertura informado."
+                    )
+        else:
+            raise ConflictoDeDominio(
+                f"No se puede autorizar: la solicitud está '{solicitud.estado}'. "
+                "Solo se puede autorizar desde pendiente o desde en_reclamo "
+                "con demanda presentada."
+            )
+
+        estudio = solicitud.referencia_externa
+        if estudio is None:
+            raise ErrorDeDominio("La solicitud no referencia un Estudio válido.")
+
+        # Bloquear el Estudio (después de la Solicitud, orden fijo).
+        estudio = Estudio.objects.select_for_update().get(pk=estudio.id_estudio)
+
+        if estudio.estado not in [EstadoEstudio.CREADO, EstadoEstudio.PENDIENTE_AUTORIZACION]:
+            raise ErrorDeDominio(
+                f"El estudio no está en un estado que permita autorizar la solicitud "
+                f"(estado actual: {estudio.estado})."
+            )
+
+        # D-35: exclusividad Pago XOR Autorizada. No se autoriza si ya hay un Pago;
+        # se comprueba antes de invocar el adaptador para no llamar a la API externa en vano.
+        if Pago.objects.filter(id_estudio=estudio).exists():
+            raise ConflictoDeDominio(
+                "No se puede autorizar la obra social: el estudio ya tiene un pago registrado."
+            )
+
+        if not solicitud.url_autorizar:
+            raise ErrorDeDominio("La solicitud no tiene URL de simulación de autorizar.")
+
+        # Llamada al adaptador. Si responde 409 (ya resuelta en el módulo), se
+        # propaga sin cambios locales. Limitación: no hay GET de solicitud en el
+        # módulo, así que si lo resolvió por su web el core no puede reconciliarla.
+        try:
+            cliente = obtener_cliente("obras_sociales")
+            porcentaje_api = (
+                int(porcentaje) if solicitud.estado == SolicitudEstado.EN_RECLAMO else None
+            )
+            resultado_api = cliente.autorizar_solicitud(
+                url_autorizar=solicitud.url_autorizar, porcentaje=porcentaje_api)
+        except ConflictoDeDominio:
+            raise
+
+        # Escrituras locales en la misma transacción.
+        _registrar_decision_autorizacion_interno(
+            estudio.id_estudio,
+            solicitud.id_obra_social_id,
+            "Autorizada",
+            porcentaje_cobertura=(
+                Decimal(resultado_api.porcentaje_cobertura)
+                if resultado_api.porcentaje_cobertura is not None
+                else None
+            ),
+        )
+
+        solicitud.estado = SolicitudEstado.AUTORIZADA
+        solicitud.porcentaje_cobertura = (
+            Decimal(resultado_api.porcentaje_cobertura)
+            if resultado_api.porcentaje_cobertura is not None
+            else None
+        )
+        solicitud.motivo_rechazo = None
+        solicitud.save(
+            update_fields=["estado", "porcentaje_cobertura", "motivo_rechazo", "fecha_actualizacion"]
+        )
+
+    # TODO (D-35, Feature 8): exclusividad con un Pago ya registrado para este
+    # estudio (un Estudio no puede tener a la vez un Pago y una Autorizada).
+    # Pendiente de implementar en Feature 8.
+
+    return solicitud
+
+
+def rechazar_solicitud(actor, id_solicitud: int, motivo: str) -> Solicitud:
+    """ADMINISTRATIVO rechaza una solicitud de obra social (D-25).
+
+    Exige un motivo no vacío (validado antes de llamar a la API). Mismo orden
+    de bloqueo y transacción que autorizar_solicitud.
+    """
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    if not motivo or not motivo.strip():
+        raise ErrorDeDominio("El motivo de rechazo es obligatorio.")
+
+    with transaction.atomic():
+        try:
+            solicitud = (
+                Solicitud.objects.select_for_update()
+                .select_related("referencia_externa")
+                .get(pk=id_solicitud)
+            )
+        except Solicitud.DoesNotExist as exc:
+            raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
+
+        # Solo desde pendiente o desde en_reclamo con demanda presentada
+        # (criterio P-59: desistida/autorizada/rechazada -> 409; la desistida
+        # bloquea acciones del Administrativo, P-56).
+        if solicitud.estado == SolicitudEstado.PENDIENTE:
+            pass
+        elif solicitud.estado == SolicitudEstado.EN_RECLAMO:
+            if solicitud.demanda_presentada_en is None:
+                raise ConflictoDeDominio(
+                    "No se puede rechazar: la solicitud está 'en_reclamo' "
+                    "pero la demanda aún no fue presentada."
+                )
+        else:
+            raise ConflictoDeDominio(
+                f"No se puede rechazar: la solicitud está '{solicitud.estado}'. "
+                "Solo se puede rechazar desde pendiente o desde en_reclamo "
+                "con demanda presentada."
+            )
+
+        estudio = solicitud.referencia_externa
+        if estudio is None:
+            raise ErrorDeDominio("La solicitud no referencia un Estudio válido.")
+
+        estudio = Estudio.objects.select_for_update().get(pk=estudio.id_estudio)
+
+        if estudio.estado not in [EstadoEstudio.CREADO, EstadoEstudio.PENDIENTE_AUTORIZACION]:
+            raise ErrorDeDominio(
+                f"El estudio no está en un estado que permita rechazar la solicitud "
+                f"(estado actual: {estudio.estado})."
+            )
+
+        if not solicitud.url_rechazar:
+            raise ErrorDeDominio("La solicitud no tiene URL de simulación de rechazar.")
+
+        try:
+            cliente = obtener_cliente("obras_sociales")
+            cliente.rechazar_solicitud(url_rechazar=solicitud.url_rechazar, motivo=motivo.strip())
+        except ConflictoDeDominio:
+            raise
+
+        _registrar_decision_autorizacion_interno(
+            estudio.id_estudio,
+            solicitud.id_obra_social_id,
+            "Rechazada",
+            motivo=motivo.strip(),
+        )
+
+        solicitud.estado = SolicitudEstado.RECHAZADA
+        solicitud.motivo_rechazo = motivo.strip()
+        solicitud.porcentaje_cobertura = None
+        solicitud.save(
+            update_fields=["estado", "motivo_rechazo", "porcentaje_cobertura", "fecha_actualizacion"]
+        )
+
+    return solicitud
+
+
+def presentar_reclamo(actor, id_solicitud: int) -> Solicitud:
+    """ADMINISTRATIVO presenta el reclamo de una solicitud en en_reclamo.
+
+    Pasa la solicitud a tener demanda_presentada_en seteada. El estado
+    sigue en_reclamo.
+
+    Orden de operaciones:
+    1. requiere_rol(ADMINISTRATIVO).
+    2. transaction.atomic; select_for_update sobre la Solicitud sola, y
+       después sobre el Estudio con su propia consulta (mismo patrón que
+       autorizar_solicitud). Sin select_related en el lock.
+    3. Dentro del lock, revalidar: solicitud existe (404); estado ==
+       en_reclamo (409); demanda_presentada_en es None (409, "ya
+       presentada"); archivo_demanda presente (409 claro si no hay
+       archivo).
+    4. Leer el archivo guardado dentro de un try: si falta en disco
+       (OSError / FileNotFoundError), error claro (400).
+    5. Llamar a presentar_demanda_con_pdf(id_solicitud_externa, pdf) del
+       adaptador, mapeando los errores igual que en el Commit 6 (409 de
+       la API, caída, timeout). Si la API falla: nada local.
+    6. Solo si la API respondió bien: demanda_presentada_en =
+       timezone.now(); save(update_fields=[...]). El estado sigue
+       en_reclamo.
+    7. Limitación documentada: si falla el guardado local tras la llamada
+       ya hecha, la solicitud queda presentada en el módulo y sin reflejo
+       local.
+    """
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    with transaction.atomic():
+        # (a) Bloquear la Solicitud sola, sin select_related.
+        try:
+            solicitud = Solicitud.objects.select_for_update().get(pk=id_solicitud)
+        except Solicitud.DoesNotExist as exc:
+            raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
+
+        # (b) Leer el estudio y bloquearlo con select_for_update separado.
+        estudio = solicitud.referencia_externa
+        if estudio is None:
+            raise ErrorDeDominio("La solicitud no referencia un Estudio válido.")
+        estudio = Estudio.objects.select_for_update().get(pk=estudio.id_estudio)
+
+        # Estado debe ser en_reclamo (dentro del lock).
+        if solicitud.estado != SolicitudEstado.EN_RECLAMO:
+            raise ConflictoDeDominio(
+                f"No se puede presentar el reclamo: la solicitud está '{solicitud.estado}'. "
+                "Solo se puede presentar desde en_reclamo."
+            )
+
+        # demanda_presentada_en debe ser None (no se presenta dos veces).
+        if solicitud.demanda_presentada_en is not None:
+            raise ConflictoDeDominio(
+                "No se puede presentar el reclamo: la demanda ya fue presentada."
+            )
+
+        # Debe haber un archivo de reclamo cargado.
+        if not solicitud.archivo_demanda:
+            raise ConflictoDeDominio(
+                "No se puede presentar el reclamo: no hay un archivo de reclamo cargado."
+            )
+
+        # Leer el archivo guardado.
+        try:
+            with solicitud.archivo_demanda.open("rb") as f:
+                contenido = f.read()
+        except (OSError, FileNotFoundError) as exc:
+            raise ConflictoDeDominio(
+                "No se puede presentar el reclamo: el archivo del reclamo no está disponible en el servidor."
+            ) from exc
+
+        # Llamar al adaptador. Si la API responde 409 (ya resuelta en el módulo),
+        # se propaga sin cambios locales. Mismo patrón que autorizar_solicitud
+        # (Commit 6): errores de conexión/timeout/otros se propagan tal cual.
+        cliente = obtener_cliente("obras_sociales")
+        cliente.presentar_demanda_con_pdf(
+            id_solicitud=solicitud.id_solicitud_externa,
+            pdf_bytes=contenido,
+            nombre_archivo="reclamo.pdf",
+        )
+
+        # Escritura local solo si la API respondió bien.
+        solicitud.demanda_presentada_en = timezone.now()
+        solicitud.save(
+            update_fields=["demanda_presentada_en", "fecha_actualizacion"]
+        )
+
+    return solicitud
+
+
+def _borrar_archivo_si_existe(ruta: str) -> None:
+    """Borra un archivo de disco si existe. No levanta si no existe ni si falla."""
+    try:
+        if ruta and os.path.exists(ruta):
+            os.remove(ruta)
+    except OSError:
+        pass
+
+
+def cargar_reclamo(actor, id_solicitud: int, pdf) -> Solicitud:
+    """PACIENTE carga el PDF de un reclamo para una solicitud rechazada.
+
+    Pasa la solicitud a en_reclamo y guarda el PDF. NO llama al adaptador.
+
+    Orden de operaciones:
+    1. requiere_rol(PACIENTE).
+    2. Validar el PDF ANTES de abrir la transacción (extensión .pdf, firma
+       %PDF- en los primeros bytes, máximo 5 MB). Leer con tope: no cargar en
+       memoria más de 5 MB + 1 byte; si supera, rechazar con ErrorDeDominio
+       (400, regla de dominio).
+    3. transaction.atomic; select_for_update sobre la Solicitud y después
+       sobre el Estudio (mismo orden que desistir/autorizar/rechazar).
+    4. Dentro del lock, revalidar: pertenencia del Estudio al Paciente (403);
+       estado == rechazada (409); que NO exista otra Solicitud del mismo
+       Estudio en pendiente o en_reclamo (409 con mensaje claro, nunca
+       IntegrityError).
+    5. Nombre en disco generado por el servidor (uuid4 + ".pdf"); nunca usar
+       el nombre del cliente. Guardar con ContentFile y save=False; si se
+       reemplaza un archivo previo (segundo reclamo), borrarlo recién cuando
+       la transacción confirme (transaction.on_commit).
+    6. Pasar la Solicitud a en_reclamo, demanda_presentada_en = None, save().
+    7. Si falla algo dentro de la transacción, borrar el archivo recién
+       escrito (limpieza explícita). NO llama al adaptador.
+    """
+    requiere_rol(actor, PACIENTE)
+
+    # --- Validar PDF ANTES de abrir la transacción ---
+    MAX_PDF_SIZE = 5 * 1024 * 1024  # 5 MB
+
+    # 1. Extensión .pdf
+    nombre_cliente = getattr(pdf, 'name', '') or ''
+    if not nombre_cliente.lower().endswith('.pdf'):
+        raise ErrorDeDominio("El archivo debe tener extensión .pdf.")
+
+    # 2. Lectura con tope: lee MAX + 1 bytes; si supera MAX, ErrorDeDominio.
+    # No depende de pdf.size. Firma sobre contenido[:5].
+    pdf.seek(0)
+    contenido = pdf.read(MAX_PDF_SIZE + 1)
+    if len(contenido) > MAX_PDF_SIZE:
+        raise ErrorDeDominio(
+            f"El PDF supera los 5 MB ({len(contenido)} bytes). "
+            f"Máximo permitido: {MAX_PDF_SIZE} bytes."
+        )
+
+    # 3. Firma %PDF- en los primeros bytes del contenido leído.
+    if contenido[:5] != b"%PDF-":
+        raise ErrorDeDominio(
+            "El archivo no tiene firma de PDF válida (debe comenzar con %PDF-)."
+        )
+
+    archivo_guardado_path = None
+
+    try:
+        with transaction.atomic():
+            # (a) Bloquear la Solicitud sola, sin select_related.
+            try:
+                solicitud = Solicitud.objects.select_for_update().get(pk=id_solicitud)
+            except Solicitud.DoesNotExist as exc:
+                raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
+
+            # (b) Leer el estudio y bloquearlo con select_for_update separado.
+            estudio = solicitud.referencia_externa
+            if estudio is None:
+                raise ErrorDeDominio("La solicitud no referencia un Estudio válido.")
+            estudio = Estudio.objects.select_for_update().get(pk=estudio.id_estudio)
+
+            # Pertenencia del estudio al Paciente autenticado (dentro del lock).
+            try:
+                paciente = Paciente.objects.get(id_usuario=actor)
+            except Paciente.DoesNotExist as exc:
+                raise PermisoDenegado("Usuario sin perfil de paciente asociado.") from exc
+
+            if estudio.id_paciente_id != paciente.id_paciente:
+                raise PermisoDenegado("La solicitud no pertenece a este paciente.")
+
+            # Estado debe ser rechazada (dentro del lock).
+            if solicitud.estado != SolicitudEstado.RECHAZADA:
+                raise ConflictoDeDominio(
+                    f"No se puede cargar reclamo: la solicitud está '{solicitud.estado}'. "
+                    "Solo se puede reclamar desde rechazada."
+                )
+
+            # Que NO exista otra solicitud pendiente o en_reclamo del mismo estudio
+            # (excluyendo la propia, que está rechazada). 409 claro, nunca IntegrityError.
+            otra_solicitud = Solicitud.objects.filter(
+                referencia_externa=estudio,
+                estado__in=['pendiente', 'en_reclamo']
+            ).exclude(pk=id_solicitud).exists()
+            if otra_solicitud:
+                raise ConflictoDeDominio(
+                    "Ya existe otra solicitud pendiente o en reclamo para este estudio. "
+                    "No se puede cargar un nuevo reclamo."
+                )
+
+            # Nombre en disco generado por el servidor (uuid4 + .pdf), nunca el del cliente
+            nombre_disco = f"{uuid4().hex}.pdf"
+
+            # Si hay un archivo previo (segundo reclamo), anotarlo para borrarlo en on_commit
+            archivo_previo = None
+            if solicitud.archivo_demanda:
+                try:
+                    archivo_previo = solicitud.archivo_demanda.path
+                except ValueError:
+                    archivo_previo = None
+
+            # Guardar con ContentFile y save=False (el archivo se escribe en disco
+            # pero el modelo no se guarda todavía)
+            solicitud.archivo_demanda.save(nombre_disco, ContentFile(contenido), save=False)
+            archivo_guardado_path = solicitud.archivo_demanda.path
+
+            solicitud.demanda_presentada_en = None
+            solicitud.estado = SolicitudEstado.EN_RECLAMO
+            solicitud.save(
+                update_fields=[
+                    "archivo_demanda", "demanda_presentada_en",
+                    "estado", "fecha_actualizacion",
+                ]
+            )
+
+            # Borrar archivo previo recién cuando la transacción confirme
+            if archivo_previo:
+                transaction.on_commit(
+                    lambda p=archivo_previo: _borrar_archivo_si_existe(p)
+                )
+
+    except Exception:
+        # Si falló algo dentro de la transacción, borrar el archivo recién
+        # escrito (limpieza explícita). La transacción ya hizo rollback de la BD.
+        if archivo_guardado_path:
+            _borrar_archivo_si_existe(archivo_guardado_path)
+        raise
+
+    return solicitud
+
+
+def descargar_reclamo(actor, id_solicitud: int) -> bytes:
+    """ADMINISTRATIVO o PACIENTE dueño descarga el PDF del reclamo.
+
+    Orden de operaciones:
+    1. requiere_rol(PACIENTE, ADMINISTRATIVO).
+    2. Buscar la Solicitud por id_solicitud (404 si no existe).
+    3. Validar pertenencia: PACIENTE debe ser dueño del Estudio
+       (estudio.id_paciente.id_usuario_id == actor.pk); ADMINISTRATIVO puede
+       descargar cualquier solicitud. Otro rol: 403. Paciente de otro dueño: 403.
+    4. Validar que archivo_demanda exista (404 claro si no hay archivo).
+    5. Leer el archivo con archivo_demanda.open("rb").
+    6. Si el archivo falta en disco (OSError/FileNotFoundError), error claro
+       (ConflictoDeDominio), nunca un traceback crudo.
+    """
+    requiere_rol(actor, PACIENTE, ADMINISTRATIVO)
+
+    try:
+        solicitud = Solicitud.objects.get(pk=id_solicitud)
+    except Solicitud.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Solicitud no encontrada.") from exc
+
+    estudio = solicitud.referencia_externa
+    if estudio is None:
+        raise ErrorDeDominio("La solicitud no referencia un Estudio válido.")
+
+    # Validar pertenencia del estudio al Paciente autenticado.
+    # Mismo mecanismo que requiere_rol: nombre persistido del rol
+    # (actor.id_rol.nombre) comparado en forma exacta contra la constante
+    # PACIENTE, sin normalización de texto. actor.rol es la property técnica
+    # del frontend ('paciente', 'medico', 'gerente'), no el rol persistido.
+    rol_nombre = getattr(getattr(actor, 'id_rol', None), 'nombre', None)
+    if rol_nombre == PACIENTE:
+        try:
+            paciente = Paciente.objects.get(id_usuario=actor)
+        except Paciente.DoesNotExist as exc:
+            raise PermisoDenegado("Usuario sin perfil de Paciente.") from exc
+        if estudio.id_paciente_id != paciente.id_paciente:
+            raise PermisoDenegado("La solicitud no pertenece a este paciente.")
+
+    # Debe haber un archivo de reclamo cargado.
+    if not solicitud.archivo_demanda:
+        raise RecursoNoEncontrado("La solicitud no tiene un archivo de reclamo.")
+
+    # Leer el archivo guardado.
+    try:
+        with solicitud.archivo_demanda.open("rb") as f:
+            return f.read()
+    except (OSError, FileNotFoundError) as exc:
+        raise ConflictoDeDominio(
+            "El archivo del reclamo no está disponible en el servidor."
+        ) from exc
+
+
+def obtener_solicitud_estudio(actor, id_estudio: int) -> Solicitud:
+    """PACIENTE dueño o ADMINISTRATIVO consulta la solicitud vigente de un Estudio.
+
+    Orden de operaciones:
+    1. requiere_rol(PACIENTE, ADMINISTRATIVO). Otro rol: 403.
+    2. Buscar el Estudio por id_estudio (404 si no existe).
+    3. Acceso decidido por rol con el mismo mecanismo de descargar_reclamo:
+       actor.id_rol.nombre comparado en forma exacta contra la constante
+       PACIENTE (nunca por la property actor.rol ni por la existencia del
+       perfil). PACIENTE exige perfil de Paciente (403 si falta) y ser
+       dueño del Estudio (403 si no); ADMINISTRATIVO consulta cualquiera
+       sin consultar Paciente.
+    4. Devolver la solicitud vigente: la pendiente o en_reclamo si existe
+       (a lo sumo una por Estudio, por la restricción única parcial del
+       modelo); si no hay ninguna activa, la más reciente por id_solicitud
+       (AutoField monotónico; fecha_creacion puede empatar). Sin
+       solicitudes: 404 claro.
+    """
+    requiere_rol(actor, PACIENTE, ADMINISTRATIVO)
+
+    try:
+        estudio = Estudio.objects.get(pk=id_estudio)
+    except Estudio.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Estudio no encontrado.") from exc
+
+    rol_nombre = getattr(getattr(actor, 'id_rol', None), 'nombre', None)
+    if rol_nombre == PACIENTE:
+        try:
+            paciente = Paciente.objects.get(id_usuario=actor)
+        except Paciente.DoesNotExist as exc:
+            raise PermisoDenegado("Usuario sin perfil de Paciente.") from exc
+        if estudio.id_paciente_id != paciente.id_paciente:
+            raise PermisoDenegado("La solicitud no pertenece a este paciente.")
+
+    # Solicitud vigente: activa (pendiente o en_reclamo) primero. La
+    # restricción única parcial garantiza a lo sumo una por Estudio, así
+    # que esta consulta devuelve una fila o nada; el orden explícito la
+    # vuelve determinista de todos modos. Sin activas, la más reciente.
+    activa = (Solicitud.objects
+              .filter(referencia_externa=estudio)
+              .filter(estado__in=[SolicitudEstado.PENDIENTE,
+                                  SolicitudEstado.EN_RECLAMO])
+              .order_by('-id_solicitud')
+              .first())
+    if activa is not None:
+        return activa
+    solicitud = (Solicitud.objects
+                 .filter(referencia_externa=estudio)
+                 .order_by('-id_solicitud')
+                 .first())
+    if solicitud is None:
+        raise RecursoNoEncontrado("El estudio no tiene solicitudes de obra social.")
+    return solicitud
+
+
+def listar_solicitudes(actor, estado: Optional[str] = None, pagina: int = 1, por_pagina: int = 20):
+    """ADMINISTRATIVO lista solicitudes con filtro opcional por estado.
+
+    Orden de operaciones:
+    1. requiere_rol(ADMINISTRATIVO). PACIENTE y Médico: 403.
+    2. Validar estado contra SolicitudEstado.values si se proporciona (400 ErrorDeDominio si inválido).
+    3. Paginación: pagina >= 1, por_pagina 1..100 (tope).
+    4. Orden: -id_solicitud (más recientes primero).
+    5. Response: lista de SolicitudOut con reclamo_cargado y demanda_presentada_en; nunca la ruta del archivo.
+    """
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    # Validar estado contra los valores permitidos
+    if estado is not None:
+        estados_validos = [c[0] for c in SolicitudEstado.choices]
+        if estado not in estados_validos:
+            raise ErrorDeDominio(f"Estado inválido: '{estado}'. Valores permitidos: {', '.join(estados_validos)}")
+
+    # Validar y normalizar paginación
+    if pagina < 1:
+        pagina = 1
+    if por_pagina < 1:
+        por_pagina = 20
+    if por_pagina > 100:
+        por_pagina = 100
+
+    qs = Solicitud.objects.select_related('id_obra_social').all().order_by('-id_solicitud')
+    if estado is not None:
+        qs = qs.filter(estado=estado)
+
+    offset = (pagina - 1) * por_pagina
+    return list(qs[offset:offset + por_pagina])
