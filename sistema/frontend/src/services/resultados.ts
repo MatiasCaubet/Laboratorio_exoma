@@ -23,7 +23,7 @@ export interface FiltrosInformados {
   hasta?: string;
 }
 
-export const TAMANIO_PAGINA = 20; // igual a resultados/controller.py
+export { TAMANIO_PAGINA } from '@/lib/paginacion';
 
 export const resultadosService = {
   bandeja: (pagina = 1) => api.get<Pagina<EstudioBandeja>>(`${BASE}/bandeja?page=${pagina}`),

@@ -200,6 +200,15 @@ ARCA_CERT_PATH = os.getenv('ARCA_CERT_PATH', '')
 ARCA_KEY_PATH = os.getenv('ARCA_KEY_PATH', '')
 
 # -----------------------------------------------------------------------------
+# Django Ninja paginación: 25 ítems por página en todos los endpoints propios.
+# NINJA_PAGINATION_PER_PAGE es el default global; NINJA_MAX_PER_PAGE_SIZE el tope del cliente
+# cuando el paginador acepta page_size (PageNumberPagination lo permite).
+# Endpoints propios con @paginate(..., page_size=TAMANIO_PAGINA) sobrescriben el default por endpoint.
+# -----------------------------------------------------------------------------
+NINJA_PAGINATION_PER_PAGE = 25
+NINJA_MAX_PER_PAGE_SIZE = 25
+
+# -----------------------------------------------------------------------------
 # Segundo Factor (2FA) — t-3-12-5
 # -----------------------------------------------------------------------------
 def _env_bool(name: str, default: bool = False) -> bool:

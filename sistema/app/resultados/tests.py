@@ -302,6 +302,19 @@ class ApiResultadosTests(BaseResultados):
         self.assertEqual(r3.json()["items"], [])
         self.assertEqual(r3.json()["count"], TAMANIO_PAGINA + 1)
 
+    def test_historial_page_size_tope(self):
+        # page_size=100 excede NINJA_MAX_PER_PAGE_SIZE (25): debe devolver exactamente TAMANIO_PAGINA.
+        creados = []
+        for _ in range(TAMANIO_PAGINA + 1):
+            creados.append(self.nuevo_estudio(paciente=self.paciente).pk)
+        esperado = sorted(creados, reverse=True)
+        r = self.cliente(self.paciente).get("/api/resultados/historial?page=1&page_size=100")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(len(data["items"]), TAMANIO_PAGINA)
+        self.assertEqual(data["count"], TAMANIO_PAGINA + 1)
+        self.assertEqual([e["id_estudio"] for e in data["items"]], esperado[:TAMANIO_PAGINA])
+
     def test_historial_detalle_paciente_dueno_200(self):
         e = self.nuevo_estudio(paciente=self.paciente, estado=EstadoEstudio.INFORMADO)
         r = self.cliente(self.paciente).get(f"/api/resultados/historial/{e.pk}")

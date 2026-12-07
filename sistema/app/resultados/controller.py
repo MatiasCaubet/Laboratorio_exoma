@@ -7,7 +7,7 @@ from ninja.security import django_auth
 from . import schemas, services
 
 router = Router(tags=["resultados"], auth=django_auth)
-TAMANIO_PAGINA = 20      # CT: tamaño de página de bandeja e informados
+TAMANIO_PAGINA = 25      # CT: tamaño de página de bandeja e informados
 
 
 @router.get("/bandeja", response=list[schemas.EstudioBandejaOut])

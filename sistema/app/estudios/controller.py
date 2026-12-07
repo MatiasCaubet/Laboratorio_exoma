@@ -6,6 +6,7 @@ from ninja.security import django_auth
 from . import schemas, services, queries
 
 router = Router(tags=["estudios"], auth=django_auth)
+TAMANIO_PAGINA = 25  # CT: tamaño de página
 
 # Fase 03: proxy de SNOMED montado en /api/sintomas/ (la clave nunca llega al frontend).
 sintomas_router = Router(tags=["sintomas"], auth=django_auth)
@@ -84,7 +85,7 @@ def dar_alta_estudio(request, payload: schemas.AltaEstudioIn):
 
 
 @router.get("/", response=list[schemas.EstudioListOut])
-@paginate(PageNumberPagination, page_size=20)  # CT: tamaño de página
+@paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)  # CT: tamaño de página
 def listar_estudios(request, estado: str | None = Query(None),
                     patologia: str | None = Query(None)):
     """Listado de estudios con filtros opcionales. D-15: Estudios de mis pacientes."""
