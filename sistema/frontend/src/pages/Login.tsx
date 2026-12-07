@@ -4,6 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { LARGO as LARGO_CAMPO, sinEspacios } from '@/lib/validaciones';
 import { Alert, Button, Input, PasswordInput } from '@/components/ui';
 import logoGenomit from '@/assets/logo-genomit-blanco.png';
+import { HeliceAdn } from '@/components/login/HeliceAdn';
 
 const BASES = 'ACGT';
 const COLUMNAS = 9;
@@ -23,27 +24,6 @@ function secuencias() {
 }
 
 const COLUMNAS_SECUENCIA = secuencias();
-
-/** Doble hélice trazada: se dibuja una vez al entrar (stroke-dashoffset). */
-function Helice() {
-  // Curva muestreada fino (49 puntos) para que el trazo sea suave; un peldaño cada cuatro puntos.
-  const puntos = Array.from({ length: 49 }, (_, i) => i);
-  const x = (i: number, signo: 1 | -1) => (60 + signo * 44 * Math.sin(i * 0.155)).toFixed(2);
-  const y = (i: number) => (20 + i * 7.5).toFixed(2);
-  const a = puntos.map((i) => `${i === 0 ? 'M' : 'L'} ${x(i, 1)} ${y(i)}`).join(' ');
-  const b = puntos.map((i) => `${i === 0 ? 'M' : 'L'} ${x(i, -1)} ${y(i)}`).join(' ');
-  const pasos = puntos.filter((i) => i % 4 === 0);
-  return (
-    <svg className="login-helice" viewBox="0 0 120 400" fill="none" aria-hidden="true">
-      <path className="login-trazo" d={a} />
-      <path className="login-trazo login-trazo-2" d={b} />
-      {pasos.map((i) => (
-        <line key={i} className="login-peldano" style={{ animationDelay: `${600 + i * 12}ms` }}
-          x1={x(i, 1)} y1={y(i)} x2={x(i, -1)} y2={y(i)} />
-      ))}
-    </svg>
-  );
-}
 
 export function Login() {
   const navigate = useNavigate();
@@ -91,7 +71,7 @@ export function Login() {
             </div>
           ))}
         </div>
-        <Helice />
+        <HeliceAdn />
         <div className="login-texto">
           <img className="login-logo" src={logoGenomit} alt="GenomIT" width={124} height={60} />
           <p className="login-marca">Laboratorio central · La Plata</p>
