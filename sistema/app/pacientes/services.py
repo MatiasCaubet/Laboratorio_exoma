@@ -17,6 +17,7 @@ from usuarios.models import Persona, Rol, Usuario
 from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE
 from usuarios.services import normalizar_email, requiere_rol, validar_formato_email
 
+from . import tutor
 from .models import Paciente
 
 logger = logging.getLogger("pacientes")
@@ -392,18 +393,28 @@ def _clave_credenciales(usuario) -> str:
     return f"credenciales-paciente-{usuario.pk}"
 
 
-def _mensaje_credenciales(usuario, password: str) -> str:
-    """Texto del correo (ESC-03 ep. 13, ESC-05 ep. 1–4): login, contraseña inicial y cambio obligatorio."""
-    return (
+MENSAJE_COPIA_TUTOR = (
+    f"Este correo también se envió al padre, madre o tutor registrado, porque el paciente es menor de "
+    f"{tutor.EDAD_MAYORIA} años."
+)
+
+
+def _mensaje_credenciales(usuario, password: str, con_tutor: bool = False) -> str:
+    """Texto del correo (ESC-03 ep. 13, ESC-05 ep. 1–4): login, contraseña inicial y cambio obligatorio.
+
+    Feature 10: con `con_tutor`, una línea final aclara que el Tutor recibe la misma copia (S04, P-29 provisorio).
+    """
+    mensaje = (
         f"Hola {usuario.id_persona.nombre}:\n\n"
         f"Tu usuario para ingresar a GenomIT es tu DNI: {usuario.login}.\n"
         f"Tu contraseña inicial es: {password}.\n\n"
         "Ingresá a la plataforma y cambiá la contraseña en tu primer acceso. Después de cambiarla, "
         "vas a poder acceder a tu perfil. Por seguridad, no compartas este correo."
     )
+    return f"{mensaje}\n\n{MENSAJE_COPIA_TUTOR}" if con_tutor else mensaje
 
 
-def _enviar_credenciales_iniciales(usuario, password: str) -> bool:
+def _enviar_credenciales_iniciales(usuario, password: str, correos_en_copia=()) -> bool:
     """Envía las credenciales iniciales del Paciente por correo (V01 p.11, ESC-03 ep. 13; solo correo, P-30).
 
     Se invoca con `transaction.on_commit` desde `dar_alta_paciente`. Devuelve True si el módulo de avisos aceptó el
@@ -412,7 +423,9 @@ def _enviar_credenciales_iniciales(usuario, password: str) -> bool:
     - La contraseña solo viaja en el cuerpo del correo: no se guarda en `Aviso` ni se escribe en el log.
     - Una falla del envío, esperada (`avisar` devuelve False) o inesperada (cualquier excepción), no revierte el
       alta ya confirmada ni convierte la respuesta en un error: se registra en el log con el id de la cuenta y la
-      clase del error. El reenvío queda pendiente de decisión del usuario (plan, §Decisiones).
+      clase del error. Reenvío: plan-reenvio-credenciales.md.
+    - Feature 10 (plan-tutor.md): `correos_en_copia` lleva el correo del Tutor del Paciente menor. Va en el mismo
+      pedido, con la misma clave, y no crea otro `Aviso`. El log no registra ese correo.
     """
     from notificaciones.services import EVENTO_CREDENCIALES, avisar
     try:
@@ -420,9 +433,10 @@ def _enviar_credenciales_iniciales(usuario, password: str) -> bool:
             evento=EVENTO_CREDENCIALES,
             usuarios=[usuario],
             asunto=ASUNTO_CREDENCIALES,
-            mensaje=_mensaje_credenciales(usuario, password),
+            mensaje=_mensaje_credenciales(usuario, password, con_tutor=bool(correos_en_copia)),
             clave=_clave_credenciales(usuario),
             estudio=None,
+            correos_adicionales=correos_en_copia,
         )
     except Exception as exc:  # noqa: BLE001 — el alta ya se confirmó; ningún error del envío debe revertirla.
         logger.error("Falló el envío de las credenciales iniciales de la cuenta %s (error=%s).",
@@ -438,7 +452,7 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
                       cliente_familiograma=None):
     """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36).
 
-    Fase 06, features 1 a 9; V01 según D-31.
+    Fase 06, features 1 a 10; V01 según D-31.
 
     Crea Persona + Usuario (rol Paciente) + Paciente + Síntomas presentados en una sola transacción.
     - Solo Médico tratante (403 para el resto).
@@ -475,6 +489,11 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     Información familiar, sin consultar al CDSS ni a Apigen y sin Diagnóstico presuntivo. P-01/P-19/P-21/P-28/P-33
     siguen abiertos.
 
+    Feature 10 (plans/features/pacientes/plan-tutor.md; S04, Análisis §2.2, P-29 provisorio): si el Paciente es menor
+    de 18 años en la fecha del alta, `correo_tutor` es obligatorio y se guarda en el Paciente; si es mayor, enviarlo da
+    422 (`pacientes/tutor.py`). Se valida solo en el alta nueva: con el Paciente existente se ignora, como los demás
+    datos. Las credenciales iniciales van al Paciente y, en copia, al Tutor (CT provisorio).
+
     D-30: las Patologías incluidas también tienen sus Genes obligatorios obtenidos con Apigen y persistidos como
     instantánea del Diagnóstico presuntivo para precargar futuros Estudios.
 
@@ -499,6 +518,8 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     if (Persona.objects.filter(correo__iexact=valores["email"]).exists()
             or Usuario.objects.filter(login=dni).exists()):
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
+    # Feature 10: dato personal del alta nueva; va antes de las reglas clínicas y de las consultas externas.
+    correo_tutor = tutor.correo_tutor_validado(datos, valores["fecha_nacimiento"])
     if not sintomas and not _es_sospecha_familiar_asintomatica(valores["tipo_sospecha"], sintomas):
         # V01/ESC-37 se aplica al alta nueva, nunca a la selección de un Paciente existente. La única alta sin
         # Síntomas es la sospecha familiar asintomática (feature 6, P-01 provisorio, ESC-38).
@@ -545,6 +566,7 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
             paciente = Paciente.objects.create(
                 id_usuario=usuario, id_medico_alta=actor, fecha_nacimiento=valores["fecha_nacimiento"],
                 resumen_historia_clinica=valores["resumen_historia_clinica"], tipo_sospecha=valores["tipo_sospecha"],
+                correo_tutor=correo_tutor,
             )
             Presentar.objects.bulk_create([
                 Presentar(id_paciente=paciente, id_sintoma_id=s.sctid) for s in sintomas
@@ -565,7 +587,9 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
 
     # Feature 9 (ESC-03 ep. 13, ESC-05): el aviso sale solo después del commit. Si la transacción se revierte, el
     # callback no llega a registrarse y no se envía nada.
-    transaction.on_commit(lambda: _enviar_credenciales_iniciales(usuario, password))
+    # Feature 10: el Tutor del Paciente menor recibe la misma copia (pacientes/tutor.py).
+    copia = [correo_tutor] if correo_tutor else []
+    transaction.on_commit(lambda: _enviar_credenciales_iniciales(usuario, password, copia))
 
     generacion = familia.generar_familiograma(paciente.pk, cliente=cliente_familiograma) if familiares else None
-    return ResultadoAlta(paciente, password, True, generacion)
+    return ResultadoAlta(paciente, password, True, generacion)

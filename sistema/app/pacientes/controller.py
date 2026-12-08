@@ -29,7 +29,9 @@ def dar_alta_paciente(request, payload: schemas.AltaPacienteIn):
     cumplen V01 para alguna patología elegida (cardinal o dos secundarios, ESC-37); 409 si el DNI,
     el correo o el login chocan con una persona o cuenta que no es ese Paciente. La contraseña inicial no se
     devuelve: con el 201, el servicio programa su envío por correo después del commit (feature 9, ESC-03 ep. 13,
-    P-30); una falla del envío no cambia la respuesta ni revierte el alta.
+    P-30); una falla del envío no cambia la respuesta ni revierte el alta. Feature 10 (S04, P-29 provisorio): si el
+    Paciente es menor de 18 años, `correo_tutor` es obligatorio (422) y recibe una copia de las credenciales; si es
+    mayor, enviarlo da 422. El correo del Tutor no se devuelve.
     """
     resultado = services.dar_alta_paciente(actor=request.user, datos=payload)
     salida = {**_resumen(resultado.paciente), "existente": not resultado.creado,
@@ -136,8 +138,9 @@ def reenviar_credenciales(request, paciente_id: int):
     """Reenvío de las credenciales iniciales por el Médico que dio el alta, mientras el Paciente no haya cambiado su
     contraseña (plan-reenvio-credenciales.md). Genera una contraseña nueva que reemplaza la anterior. 403 si no es
     Médico tratante; 404 si el Paciente no fue dado de alta por este Médico; 409 si ya cambió su contraseña.
-    Con `enviado=false` la contraseña nueva ya rige y conviene reintentar."""
+    Con `enviado=false` la contraseña nueva ya rige y conviene reintentar. Si el Paciente sigue siendo menor, el Tutor
+    recibe una copia (feature 10)."""
     enviado = credenciales.reenviar_credenciales_iniciales(actor=request.user, paciente_id=paciente_id)
     mensaje = ("Las credenciales se reenviaron al correo del Paciente." if enviado else
                "Se generó una contraseña nueva, pero el módulo de avisos no aceptó el envío. Podés reintentar.")
-    return {"enviado": enviado, "mensaje": mensaje}
+    return {"enviado": enviado, "mensaje": mensaje}
