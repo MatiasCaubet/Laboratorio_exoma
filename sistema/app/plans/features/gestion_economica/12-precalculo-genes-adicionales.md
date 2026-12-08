@@ -8,17 +8,17 @@
 
 **Skills aplicadas:** `django-ninja-api`, `pytest-ninja`, `api-error-handling`, `ninja-react-contract`, `react-feature-ui` y `exoma-ux-ui`.
 
-**Estado:** en curso.
+**Estado:** aprobado por `revisor-backend` (iteración 1, tras reintento por límite de cola) y `revisor-calidad` (iteración 1), sin hallazgos bloqueantes.
 
 ## Checklist de pasos
-- [ ] Extender únicamente la salida administrativa con R, M exclusivo, H exclusivo, cantidades y sugerencia.
-- [ ] Calcular R∪M sin duplicados y `max(0, cantidad - 5)` desde las relaciones persistidas.
-- [ ] Conservar `genes` como cantidad R por compatibilidad y no modificar el contrato de emisión ni el importe histórico.
-- [ ] Mostrar en la tabla y en el diálogo los tres grupos, sus cantidades y la sugerencia editable.
-- [ ] Agregar pruebas de límites, solapamientos R/M/H, H exclusivo y contrato HTTP.
-- [ ] Verificar backend, migraciones, contratos TypeScript, lint, tests y build.
-- [ ] Revisar con `revisor-backend` hasta APROBADO y luego con `revisor-calidad`.
-- [ ] Actualizar documentación con evidencia y registrar el impedimento del WBS compartido.
+- [x] Extender únicamente la salida administrativa con R, M exclusivo, H exclusivo, cantidades y sugerencia.
+- [x] Calcular R∪M sin duplicados y `max(0, cantidad - 5)` desde las relaciones persistidas.
+- [x] Conservar `genes` como cantidad R por compatibilidad y no modificar el contrato de emisión ni el importe histórico.
+- [x] Mostrar en la tabla y en el diálogo los tres grupos, sus cantidades y la sugerencia editable.
+- [x] Agregar pruebas de límites, solapamientos R/M/H, H exclusivo y contrato HTTP.
+- [x] Verificar backend, migraciones, contratos TypeScript, lint, tests y build.
+- [x] Revisar con `revisor-backend` hasta APROBADO y luego con `revisor-calidad`.
+- [x] Actualizar documentación con evidencia y registrar el impedimento del WBS compartido.
 
 ## Archivos que toca
 - `sistema/app/estudios/schemas.py`, `services.py`, `controller.py` y `tests.py`.
@@ -33,13 +33,22 @@
 - Checklist: `.claude/skills/django-ninja-api/recursos/checklist_endpoint.md` para `GET /api/estudios/administrativo`, más los checklists de contrato y UI.
 - Revisión: `revisor-backend` iterando hasta APROBADO y compuerta final `revisor-calidad`.
 
+## Evidencia de ejecución (2026-12-08)
+- `poetry run python manage.py test estudios.tests.ListarEstudiosApiTests estudios.tests.Esc67Tests --settings=config.test_settings`: **19 tests OK**.
+- `poetry run python manage.py test --settings=config.test_settings`: **1208 tests OK, 16 omitidos preexistentes**.
+- `manage.py check`: OK. `makemigrations --check --dry-run`: **No changes detected**.
+- OpenAPI: `EstudioAdministrativoOut` expone los ocho campos nuevos y el endpoint conserva `EstudioPageOut`.
+- Frontend: typecheck, lint, **3 tests OK** y build **OK**.
+- La migración vacía `0014_merge_0012_plazo_0013_autorizacion` reconcilia las dos hojas heredadas del merge; no modifica el esquema.
+- Se corrigieron dos precondiciones de tests ajenas a la feature: el resumen logístico esperaba 25 aunque creaba `TAMANIO_PAGINA+5=30`, y el test de Pago posterior podía compartir timestamp en Windows. La suite completa final quedó verde.
+
 ## Notas
-- No hay migraciones ni consulta externa: se usan `Investiga`, `SeAsocia`, `Incluye` y `Gen`.
+- No hay cambios de modelo para el precálculo ni consulta externa: se usan `Investiga`, `SeAsocia`, `Incluye` y `Gen`.
 - `cantidad_genes_adicionales_sugerida` es el exceso sobre cinco, no la cantidad total del conjunto M.
 - El Administrativo conserva la revisión manual de la cantidad antes de emitir como criterio técnico actual; no puede alterar R/M/H ni la solicitud del Médico.
 - `emitir_presupuesto` sigue calculando el importe con la cantidad confirmada y no recotiza Presupuestos anteriores.
 - No se resuelven P-04, P-05, P-10, P-14, P-22 ni la moneda/tipo de cambio.
 
 ## Cierre de seguimiento
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+- [x] Documentación e índice global actualizados con evidencia y aprobaciones.
+- [x] WBS compartido: sincronización pendiente porque el artefacto de Claude exige iniciar sesión; impedimento registrado, sin cambiar responsables/plazos. Al acceder, asignar la funcionalidad terminada a Joaquín Giménez Ruiz.
