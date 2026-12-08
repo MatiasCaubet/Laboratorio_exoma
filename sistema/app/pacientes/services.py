@@ -1,3 +1,4 @@
+import logging
 import re
 import secrets
 import unicodedata
@@ -17,6 +18,8 @@ from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE
 from usuarios.services import normalizar_email, requiere_rol, validar_formato_email
 
 from .models import Paciente
+
+logger = logging.getLogger("pacientes")
 
 # O21, V01 p.7: el tipo de sospecha es clínica o familiar y es obligatorio. CT (decisión del usuario, 2026-11-28):
 # sigue siendo CharField en la base y se valida acá y no con TextChoices (sin migración).
@@ -379,9 +382,63 @@ def _asegurar_sintomas_en_catalogo(sintomas, cliente=None) -> None:
         _registrar_sintomas_snomed(sintomas, [s.sctid for s in faltantes], cliente=cliente)
 
 
+# ---------------------------------------------------------------- Feature 9: credenciales iniciales por correo
+ASUNTO_CREDENCIALES = "Credenciales iniciales de GenomIT"
+
+
+def _clave_credenciales(usuario) -> str:
+    """Clave de idempotencia del aviso (GenLab §13.5): una por cuenta del Paciente. El alta crea la cuenta una sola
+    vez, así que un reintento del mismo envío no duplica el correo."""
+    return f"credenciales-paciente-{usuario.pk}"
+
+
+def _mensaje_credenciales(usuario, password: str) -> str:
+    """Texto del correo (ESC-03 ep. 13, ESC-05 ep. 1–4): login, contraseña inicial y cambio obligatorio."""
+    return (
+        f"Hola {usuario.id_persona.nombre}:\n\n"
+        f"Tu usuario para ingresar a GenomIT es tu DNI: {usuario.login}.\n"
+        f"Tu contraseña inicial es: {password}.\n\n"
+        "Ingresá a la plataforma y cambiá la contraseña en tu primer acceso. Después de cambiarla, "
+        "vas a poder acceder a tu perfil. Por seguridad, no compartas este correo."
+    )
+
+
+def _enviar_credenciales_iniciales(usuario, password: str) -> bool:
+    """Envía las credenciales iniciales del Paciente por correo (V01 p.11, ESC-03 ep. 13; solo correo, P-30).
+
+    Se invoca con `transaction.on_commit` desde `dar_alta_paciente`. Devuelve True si el módulo de avisos aceptó el
+    pedido («aceptado» no es «entregado», GenLab §13). Criterios técnicos (plan-credenciales-iniciales.md):
+    - Sin Estudio: `avisar(estudio=None)`; el `Aviso` local queda con `id_estudio` nulo (ajuste 13).
+    - La contraseña solo viaja en el cuerpo del correo: no se guarda en `Aviso` ni se escribe en el log.
+    - Una falla del envío, esperada (`avisar` devuelve False) o inesperada (cualquier excepción), no revierte el
+      alta ya confirmada ni convierte la respuesta en un error: se registra en el log con el id de la cuenta y la
+      clase del error. El reenvío queda pendiente de decisión del usuario (plan, §Decisiones).
+    """
+    from notificaciones.services import EVENTO_CREDENCIALES, avisar
+    try:
+        aceptado = avisar(
+            evento=EVENTO_CREDENCIALES,
+            usuarios=[usuario],
+            asunto=ASUNTO_CREDENCIALES,
+            mensaje=_mensaje_credenciales(usuario, password),
+            clave=_clave_credenciales(usuario),
+            estudio=None,
+        )
+    except Exception as exc:  # noqa: BLE001 — el alta ya se confirmó; ningún error del envío debe revertirla.
+        logger.error("Falló el envío de las credenciales iniciales de la cuenta %s (error=%s).",
+                     usuario.pk, exc.__class__.__name__)
+        return False
+    if not aceptado:
+        logger.warning("Las credenciales iniciales de la cuenta %s no se enviaron: el Paciente no puede ingresar "
+                       "hasta recibirlas.", usuario.pk)
+    return aceptado
+
+
 def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, cliente_apigen=None,
                       cliente_familiograma=None):
-    """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36). Fase 06, features 1 a 3; V01 según D-31.
+    """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36).
+
+    Fase 06, features 1 a 9; V01 según D-31.
 
     Crea Persona + Usuario (rol Paciente) + Paciente + Síntomas presentados en una sola transacción.
     - Solo Médico tratante (403 para el resto).
@@ -393,9 +450,12 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     - Un DNI de una persona que no es Paciente, o un correo o login que ya usa otra persona o cuenta: 409
       (ConflictoDeDominio) con un mensaje único, sin datos del existente.
     - CT (decisión del usuario, 2026-11-28): el `login` del Paciente es su DNI.
-    - La contraseña inicial es aleatoria y `debe_cambiar_contrasena=True` (ESC-05). Se devuelve solo al llamador
-      para que la feature 9 la envíe por correo; no se guarda en claro, no se registra en el log y el controller no
-      la expone. Hasta la feature 9 el Paciente no puede ingresar.
+    - La contraseña inicial es aleatoria y `debe_cambiar_contrasena=True` (ESC-05). Solo se guarda hasheada.
+    - Feature 9 (plans/features/pacientes/plan-credenciales-iniciales.md; V01 p.11–12, ESC-03 ep. 13, P-30): después
+      del commit, `_enviar_credenciales_iniciales` manda el login (DNI) y la contraseña inicial al correo del Paciente,
+      sin Estudio (`avisar(estudio=None)`). Si el envío falla, el alta no se revierte (CT): queda en el log, sin la
+      contraseña, y sin registro `Aviso`. El Paciente existente no recibe credenciales nuevas. `contrasena_inicial`
+      se devuelve en `ResultadoAlta` solo para los tests del servicio: el controller no la expone.
     - Feature 2: los Síntomas (opcionales) se guardan como `Presentar`; los que faltan en el catálogo local se
       confirman en SNOMED antes de la transacción (`_asegurar_sintomas_en_catalogo`). SNOMED caído: 503, sin alta.
 
@@ -503,26 +563,9 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
         # Carrera entre dos altas con el mismo DNI o correo: el rollback ya dejó la base intacta.
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
 
-    # ESC-03/05: el aviso sale solo después del commit y contiene lo necesario para el primer acceso. La clave evita
-    # reenvíos accidentales; nunca se incluye la contraseña en logs ni en el modelo Aviso.
-    def enviar_credenciales():
-        from notificaciones.services import EVENTO_CREDENCIALES, avisar
-        mensaje = (
-            f"Hola {paciente.id_usuario.id_persona.nombre}:\n\n"
-            f"Tu usuario para ingresar a GenomIT es tu DNI: {paciente.id_usuario.login}.\n"
-            f"Tu contraseña inicial es: {password}.\n\n"
-            "Ingresá a la plataforma y cambiá la contraseña en tu primer acceso. Después de cambiarla, "
-            "vas a poder acceder a tu perfil. Por seguridad, no compartas este correo."
-        )
-        avisar(
-            evento=EVENTO_CREDENCIALES,
-            usuarios=[paciente.id_usuario],
-            asunto="Credenciales iniciales de GenomIT",
-            mensaje=mensaje,
-            clave=f"credenciales-paciente-{paciente.id_usuario_id}",
-            estudio=None,
-        )
-    transaction.on_commit(enviar_credenciales)
+    # Feature 9 (ESC-03 ep. 13, ESC-05): el aviso sale solo después del commit. Si la transacción se revierte, el
+    # callback no llega a registrarse y no se envía nada.
+    transaction.on_commit(lambda: _enviar_credenciales_iniciales(usuario, password))
 
     generacion = familia.generar_familiograma(paciente.pk, cliente=cliente_familiograma) if familiares else None
     return ResultadoAlta(paciente, password, True, generacion)

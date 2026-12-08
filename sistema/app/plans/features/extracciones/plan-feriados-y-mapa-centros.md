@@ -72,7 +72,7 @@ Instrucción del usuario del 2026-12-07.
 
 ## Checklist de pasos
 - [x] Consulta a `analista-requerimientos` (2026-12-07).
-- [x] D-42 y P-63 en `DECISIONES.md` v1.28. Actualizados CONTEXTO v1.14, `app/AGENTS.md`, `docs/guias/integraciones.md` §10, `.env.example` y la fase 09.
+- [x] D-42 y P-63 en `DECISIONES.md` v1.30 (renumerada al integrar `development`). Actualizados CONTEXTO v1.14, `app/AGENTS.md`, `docs/guias/integraciones.md` §11, `.env.example` y la fase 09.
 - [x] Integración, modelo y migración, calendario, servicio, endpoint, comando y ETL.
 - [x] Checklist del endpoint nuevo, `GET /feriados`: rol Paciente con `requiere_rol`; 401, 403 y 422 con tests; sin datos de terceros; schema tipado; contrato TypeScript sincronizado.
 - [x] Frontend: mapa y calendario.

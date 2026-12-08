@@ -66,7 +66,7 @@ Instrucción del usuario del 2026-12-08. El usuario la planteó como «reprogram
 
 ## Checklist
 - [x] Consulta a `analista-requerimientos` (2026-12-08).
-- [x] D-43, P-64 a P-68 y la ampliación de P-62 en `DECISIONES.md` v1.29. CONTEXTO v1.15 y `app/AGENTS.md` v1.33.
+- [x] D-43, P-64 a P-68 y la ampliación de P-62 en `DECISIONES.md` v1.31 (renumerada al integrar `development`). CONTEXTO v1.15 y `app/AGENTS.md` v1.33.
 - [x] Modelo, migración, servicios, endpoints, comando y aviso.
 - [x] Checklist de endpoint para los dos POST: rol Paciente con `requiere_rol`; pertenencia con 404; 401, 403 y 409 con tests; schema tipado; contrato TypeScript sincronizado.
 - [x] Frontend: acciones, avisos y mensajes.
