@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { useSearchParams, useNavigate } from 'react-router-dom';
@@ -12,7 +12,6 @@ import { extraccionesService } from '@/services/extracciones';
 import { desistirEstudio, obtenerSolicitudEstudio, renovarPlazoPago } from '@/services/gestionEconomica';
 import { avisarExito } from '@/lib/toast';
 import { ApiError } from '@/services/api';
-import { resultadosService } from '@/services/resultados';
 import { codigoEstudio, fecha, moneda } from '@/lib/formato';
 import { LARGO, soloDigitos, soloNombre } from '@/lib/validaciones';
 import type { Presupuesto, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut, SolicitudOutPaciente, EstadoSolicitud } from '@/types';
@@ -51,7 +50,6 @@ export function Presupuesto() {
 
   const [estudios, setEstudios] = useState<EstudioTurno[]>([]);
   const [estudio, setEstudio] = useState<EstudioInfo>({ id_estudio: estudioQuery || 0 });
-  const [medicos, setMedicos] = useState<Record<number, string>>({});
   const [errorPago, setErrorPago] = useState<string | null>(null);
   const [redirigiendoMP, setRedirigiendoMP] = useState(false);
   const confirmar = useConfirmar();
@@ -87,13 +85,6 @@ export function Presupuesto() {
   const [erroresTarjeta, setErroresTarjeta] = useState<Record<string, string | undefined>>({});
   const [cuotasSeleccionadas, setCuotasSeleccionadas] = useState<1 | 3 | 6 | 12>(1);
   const [procesandoTarjeta, setProcesandoTarjeta] = useState(false);
-
-  // Médico tratante de cada estudio, para mostrar quién lo solicitó.
-  useEffect(() => {
-    resultadosService.historial()
-      .then((h) => setMedicos(Object.fromEntries(h.map((e) => [e.id_estudio, e.medico_tratante ?? '']))))
-      .catch(() => undefined);
-  }, []);
 
   const cargarDatos = useCallback(async () => {
     const estudioId = estudio.id_estudio;
@@ -569,7 +560,16 @@ export function Presupuesto() {
 
   const estudiosVisibles = estudios.filter((e) => filtroEstudios === 'todos' || getEstadoEconomico(e).label === 'Pendiente de pago'
     || e.id_estudio === estudio.id_estudio);
-  const medicoDelEstudio = medicos[estudio.id_estudio];
+  const medicosPorEstudio = useMemo<Record<number, string>>(() => {
+    const mapa: Record<number, string> = {};
+    for (const e of estudios) {
+      const nombre = e.medico_tratante;
+      if (nombre) mapa[e.id_estudio] = nombre;
+    }
+    return mapa;
+  }, [estudios]);
+
+  const medicoDelEstudio = medicosPorEstudio[estudio.id_estudio];
 
   const handleChangeEstudio = (id: number) => {
     clearError();
@@ -755,6 +755,12 @@ export function Presupuesto() {
             </div>
             <div className="flex justify-between border-b border-[var(--color-divider)] py-2"><dt>Hallazgos secundarios</dt><dd className="m-0">{presupuesto.hallazgos_secundarios_registrados ? 'Incluidos' : 'No solicitados'}</dd></div>
             <div className="flex justify-between py-2 text-base font-semibold"><dt>Total</dt><dd className="m-0 tabular-nums">{moneda(presupuesto.total_usd, 'USD')}</dd></div>
+            {presupuesto.saldo_a_pagar != null && Number(presupuesto.saldo_a_pagar) < presupuesto.total_usd ? (
+              <>
+                <div className="flex justify-between border-b border-[var(--color-divider)] py-2"><dt>Cobertura obra social</dt><dd className="m-0 tabular-nums">{moneda(presupuesto.total_usd - Number(presupuesto.saldo_a_pagar), 'USD')}{presupuesto.porcentaje_cobertura != null ? ` · ${Number(presupuesto.porcentaje_cobertura)}%` : ''}</dd></div>
+                <div className="flex justify-between py-2 text-base font-semibold"><dt>Saldo a pagar</dt><dd className="m-0 tabular-nums">{moneda(Number(presupuesto.saldo_a_pagar), 'USD')}</dd></div>
+              </>
+            ) : null}
           </dl>
         ) : (
           <p className="m-0 text-sm text-muted-foreground">Todavía no hay presupuesto para este estudio. El laboratorio lo emite y te avisamos.</p>

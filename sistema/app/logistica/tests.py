@@ -28,6 +28,7 @@ from config.errores import (
     TransicionInvalida,
 )
 from config.factories import estudio as crear_estudio, usuario
+from .controller import TAMANIO_PAGINA
 from estudios.estados import EstadoEstudio
 from estudios.models import Investiga, Patologia
 from extracciones.models import CentroDeExtraccion, Muestra, Provincia, Turno
@@ -841,14 +842,15 @@ class ApiLogisticaTests(BaseLogistica):
         self.assertIsNone(ajena.id_transportista)
 
     def test_filtro_por_etapa_y_resumen_no_dependen_de_la_pagina(self):
-        # El lote autorizado es el más antiguo; quedan más de 20 lotes más nuevos sin autorizar.
+        # El lote autorizado es el más antiguo; quedan TAMANIO_PAGINA + 5 pendientes
+        # (5 de ellos se ven en la página 2).
         autorizado = SampleSet.objects.create(fecha_listo_envio=timezone.now(),
                                               fecha_autorizacion_ministerio=timezone.now())
-        for _ in range(25):
+        for _ in range(TAMANIO_PAGINA + 5):
             SampleSet.objects.create()
         a = self.cliente(self.admin)
         todos = a.get("/api/logistica/sample-sets").json()
-        self.assertEqual(todos["count"], 26)
+        self.assertEqual(todos["count"], TAMANIO_PAGINA + 6)
         self.assertNotIn(autorizado.pk, [l["id_sample_set"] for l in todos["items"]])
         filtrado = a.get("/api/logistica/sample-sets?etapa=autorizados").json()
         self.assertEqual(filtrado["count"], 1)
@@ -856,7 +858,7 @@ class ApiLogisticaTests(BaseLogistica):
         self.assertEqual(a.get("/api/logistica/sample-sets?etapa=autorizado").json()["count"], 1)
         self.assertEqual(a.get("/api/logistica/sample-sets?etapa=sellado").json()["count"], 0)
         segunda = a.get("/api/logistica/sample-sets?etapa=pendiente_autorizacion&page=2").json()
-        self.assertEqual((segunda["count"], len(segunda["items"])), (25, 5))
+        self.assertEqual((segunda["count"], len(segunda["items"])), (TAMANIO_PAGINA + 5, 5))
         resumen = a.get("/api/logistica/sample-sets/resumen").json()
         self.assertEqual(resumen, {"pendiente_autorizacion": 25, "autorizados": 1, "autorizado": 1, "sellado": 0,
                                    "retiro_programado": 0, "en_viaje": 0,
@@ -977,10 +979,10 @@ class HistorialRecorridosTests(BaseLogistica):
                 self.assertEqual(self.pedir(actor, "get", "/api/logistica/historial").status_code, 403)
 
     def test_historial_paginado(self):
-        for dias in range(1, 23):
+        for dias in range(1, TAMANIO_PAGINA + 3):
             self.orden_pasada(self.t1, dias, [self.centro1])
         pagina2 = self.pedir(self.t1, "get", "/api/logistica/historial?page=2").json()
-        self.assertEqual(pagina2["count"], 22)
+        self.assertEqual(pagina2["count"], TAMANIO_PAGINA + 2)
         self.assertEqual(len(pagina2["items"]), 2)
 
 

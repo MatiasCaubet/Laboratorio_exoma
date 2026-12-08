@@ -1,16 +1,17 @@
 // Presupuestos y decisiones de obra social (Administrativo).
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  Alert, Button, Card, Checkbox, Combobox, Input, Modal, PageHeader, SectionHeader, Skeleton, Table, Tag, useConfirmar,
+  Alert, Button, Card, Checkbox, Input, Modal, PageHeader, Paginador, SectionHeader, Skeleton, Table, Tag, useConfirmar,
 } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { listarEstudiosAdministrativo } from '@/services/estudios';
-import { listarSolicitudes, autorizarSolicitud, rechazarSolicitud, presentarReclamo, descargarReclamoArchivo } from '@/services/gestionEconomica';
+import { listarSolicitudes, autorizarSolicitud, rechazarSolicitud, presentarReclamo, descargarReclamoArchivo, listarEstudiosConDecisiones } from '@/services/gestionEconomica';
 import { ApiError } from '@/services/api';
 import { avisarExito } from '@/lib/toast';
-import { codigoEstudio, fecha, moneda } from '@/lib/formato';
+import { codigoEstudio, moneda } from '@/lib/formato';
 import { soloDigitos } from '@/lib/validaciones';
-import type { Autorizacion, EstudioListOut, SolicitudOut } from '@/types';
+import { TAMANIO_PAGINA } from '@/lib/paginacion';
+import type { EstudioConDecisiones, EstudioListOut, SolicitudOut } from '@/types';
 
 const BASE_USD = 500;
 const GEN_EXTRA_USD = 30;
@@ -18,19 +19,114 @@ const GENES_INCLUIDOS = 5;
 const MOTIVO_MIN = 3;
 const MOTIVO_MAX = 500;
 
+type PendientesSetters = {
+  setCargandoPagina: (v: boolean) => void;
+  setPendientes: (v: EstudioListOut[] | null) => void;
+  setTotalPendientes: (v: number) => void;
+  setPaginaPendientes: (v: number) => void;
+};
+
+type PendientesRefs = {
+  pendientesRequest: { current: number };
+  paginaPendientes: { current: number };
+};
+
+/** Carga una página de pendientes ignorando respuestas fuera de orden (último pedido gana). */
+function ejecutarCargarPendientes(
+  numero: number,
+  refs: PendientesRefs,
+  setters: PendientesSetters,
+): Promise<void> {
+  refs.pendientesRequest.current = refs.pendientesRequest.current + 1;
+  const miPedido = refs.pendientesRequest.current;
+  setters.setCargandoPagina(true);
+  return (async () => {
+    try {
+      const res = await listarEstudiosAdministrativo({
+        estado: 'Creado',
+        pagina: numero,
+        por_pagina: TAMANIO_PAGINA,
+      });
+      if (miPedido !== refs.pendientesRequest.current) return;
+      setters.setPendientes(res.items);
+      setters.setTotalPendientes(res.count);
+      setters.setPaginaPendientes(numero);
+      refs.paginaPendientes.current = numero;
+      if (res.items.length === 0 && numero > 1 && res.count > 0) {
+        const ultima = Math.max(1, Math.ceil(res.count / TAMANIO_PAGINA));
+        await ejecutarCargarPendientes(ultima, refs, setters);
+      }
+    } catch {
+      if (miPedido !== refs.pendientesRequest.current) return;
+      // Fallo: no se pisan pendientes ni totalPendientes. El Alert global de error de la pantalla (si lo hay) da cuenta del error.
+    } finally {
+      if (miPedido === refs.pendientesRequest.current) {
+        setters.setCargandoPagina(false);
+      }
+    }
+  })();
+}
+
+/** Carga una página de estudios con decisiones ignorando respuestas fuera de orden (último pedido gana). */
+function ejecutarCargarDecisiones(
+  numero: number,
+  refs: { decisionesRequest: { current: number }; paginaDecisiones: { current: number } },
+  setters: {
+    setCargandoDecisiones: (v: boolean) => void;
+    setEstudiosConDecisiones: (v: EstudioConDecisiones[] | null) => void;
+    setTotalDecisiones: (v: number) => void;
+    setPaginaDecisiones: (v: number) => void;
+  },
+): Promise<void> {
+  refs.decisionesRequest.current = refs.decisionesRequest.current + 1;
+  const miPedido = refs.decisionesRequest.current;
+  setters.setCargandoDecisiones(true);
+  return (async () => {
+    try {
+      const res = await listarEstudiosConDecisiones(numero);
+      if (miPedido !== refs.decisionesRequest.current) return;
+      setters.setEstudiosConDecisiones(res.items);
+      setters.setTotalDecisiones(res.count);
+      setters.setPaginaDecisiones(numero);
+      refs.paginaDecisiones.current = numero;
+      if (res.items.length === 0 && numero > 1 && res.count > 0) {
+        const ultima = Math.max(1, Math.ceil(res.count / TAMANIO_PAGINA));
+        await ejecutarCargarDecisiones(ultima, refs, setters);
+      }
+    } catch {
+      if (miPedido !== refs.decisionesRequest.current) return;
+    } finally {
+      if (miPedido === refs.decisionesRequest.current) {
+        setters.setCargandoDecisiones(false);
+      }
+    }
+  })();
+}
+
 export function Presupuestos() {
-  const { emitirPresupuesto, listarObrasSociales, registrarAutorizacion, listarAutorizaciones, loading, error } = useGestionEconomica();
+  const { emitirPresupuesto, loading, error } = useGestionEconomica();
   const confirmar = useConfirmar();
 
   const [pendientes, setPendientes] = useState<EstudioListOut[] | null>(null);
-  const [autorizaciones, setAutorizaciones] = useState<Autorizacion[]>([]);
-  const [obrasSociales, setObrasSociales] = useState<Array<{ id: string; nombre: string }>>([]);
+  const [estudiosConDecisiones, setEstudiosConDecisiones] = useState<EstudioConDecisiones[] | null>(null);
   const [elegido, setElegido] = useState<EstudioListOut | null>(null);
   const [genesAdicionales, setGenesAdicionales] = useState(0);
   const [hallazgos, setHallazgos] = useState(false);
-  const [estudioDecision, setEstudioDecision] = useState('');
-  const [obraSocialDecision, setObraSocialDecision] = useState('');
-  const [registrando, setRegistrando] = useState<'Autorizada' | 'Rechazada' | null>(null);
+
+  // ===== Paginación: Pendientes de presupuesto =====
+  const [paginaPendientes, setPaginaPendientes] = useState(1);
+  const [totalPendientes, setTotalPendientes] = useState(0);
+  const [cargandoPagina, setCargandoPagina] = useState(false);
+  const pendientesRequestRef = useRef(0);
+  const paginaPendientesRef = useRef(1);
+
+  // ===== Paginación: Decisiones de autorización por estudio =====
+  const [paginaDecisiones, setPaginaDecisiones] = useState(1);
+  const [totalDecisiones, setTotalDecisiones] = useState(0);
+  const [cargandoDecisiones, setCargandoDecisiones] = useState(false);
+  const decisionesRequestRef = useRef(0);
+  const paginaDecisionesRef = useRef(1);
+  const abrirAutorizarRef = useRef(0);
 
   // ===== FLUJO NUEVO: Solicitudes pendientes =====
   const [solicitudesPendientes, setSolicitudesPendientes] = useState<SolicitudOut[]>([]);
@@ -41,6 +137,7 @@ export function Presupuestos() {
   const [motivoRechazo, setMotivoRechazo] = useState('');
   const [errorRechazo, setErrorRechazo] = useState<string | null>(null);
   const [autorizarDialog, setAutorizarDialog] = useState<{ idSolicitud: number; abierto: boolean; porcentaje: number | null; obraSocial: string | null }>({ idSolicitud: 0, abierto: false, porcentaje: null, obraSocial: null });
+  const [porcentajeInput, setPorcentajeInput] = useState('');
   const [errorAutorizar, setErrorAutorizar] = useState<string | null>(null);
 
   // ===== FLUJO NUEVO: Reclamos en_reclamo =====
@@ -50,14 +147,16 @@ export function Presupuestos() {
   const [procesandoPresentarId, setProcesandoPresentarId] = useState<number | null>(null);
   const [procesandoDescargaId, setProcesandoDescargaId] = useState<number | null>(null);
 
-  const cargarSolicitudesEnReclamo = useCallback(async () => {
+  const cargarSolicitudesEnReclamo = useCallback(async (): Promise<SolicitudOut[]> => {
     try {
       setCargandoEnReclamo(true);
       setErrorEnReclamo(null);
       const data = await listarSolicitudes({ estado: 'en_reclamo', por_pagina: 100 });
       setSolicitudesEnReclamo(data);
+      return data;
     } catch (e) {
       setErrorEnReclamo(e instanceof ApiError ? e.detail : 'No se pudo cargar la lista de reclamos.');
+      return [];
     } finally {
       setCargandoEnReclamo(false);
     }
@@ -95,6 +194,7 @@ export function Presupuestos() {
       await autorizarSolicitud(idSolicitud);
       // Sacar la fila de la lista
       setSolicitudesPendientes(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
+      await cargarDecisiones(paginaDecisionesRef.current);
     } catch (e) {
       setErrorSolicitudes(e instanceof ApiError ? e.detail : 'No se pudo autorizar la solicitud.');
       cargarSolicitudesPendientes(); // recargar para sincronizar estado
@@ -125,6 +225,7 @@ export function Presupuestos() {
       setSolicitudesPendientes(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
       setSolicitudesEnReclamo(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
       cerrarRechazar();
+      await cargarDecisiones(paginaDecisionesRef.current);
     } catch (e) {
       setErrorRechazo(e instanceof ApiError ? e.detail : 'No se pudo rechazar la solicitud.');
     } finally {
@@ -159,26 +260,50 @@ export function Presupuestos() {
     }
   };
 
-  const abrirAutorizar = (s: SolicitudOut) => {
-    const porcentaje = s.porcentaje_cobertura_defecto == null
-      ? null
-      : Number(s.porcentaje_cobertura_defecto);
-    setAutorizarDialog({ idSolicitud: s.id_solicitud, abierto: true, porcentaje, obraSocial: s.obra_social_nombre ?? null });
+  const abrirAutorizar = async (s: SolicitudOut) => {
+    // Evitar doble click mientras se recarga la lista de reclamos.
+    abrirAutorizarRef.current = abrirAutorizarRef.current + 1;
+    const miPedido = abrirAutorizarRef.current;
     setErrorAutorizar(null);
+    try {
+      const refrescada = await cargarSolicitudesEnReclamo();
+      if (miPedido !== abrirAutorizarRef.current) return;
+      const actualizada = refrescada.find(x => x.id_solicitud === s.id_solicitud) ?? s;
+      const porcentaje = actualizada.porcentaje_cobertura_defecto == null
+        ? null
+        : Number(actualizada.porcentaje_cobertura_defecto);
+      setAutorizarDialog({ idSolicitud: actualizada.id_solicitud, abierto: true, porcentaje, obraSocial: actualizada.obra_social_nombre ?? null });
+      setPorcentajeInput(porcentaje === null ? '' : String(porcentaje));
+    } catch {
+      if (miPedido !== abrirAutorizarRef.current) return;
+      // Fallo de recarga: usamos la fila original y dejamos el input vacío si no hay dato.
+      const porcentaje = s.porcentaje_cobertura_defecto == null
+        ? null
+        : Number(s.porcentaje_cobertura_defecto);
+      setAutorizarDialog({ idSolicitud: s.id_solicitud, abierto: true, porcentaje, obraSocial: s.obra_social_nombre ?? null });
+      setPorcentajeInput(porcentaje === null ? '' : String(porcentaje));
+    }
   };
 
   const cerrarAutorizar = () => {
     setAutorizarDialog({ idSolicitud: 0, abierto: false, porcentaje: null, obraSocial: null });
+    setPorcentajeInput('');
   };
+
+  const porcentajeValido = useMemo(() => {
+    const n = Number(porcentajeInput);
+    return Number.isInteger(n) && n >= 1 && n <= 100;
+  }, [porcentajeInput]);
 
   const confirmarAutorizar = async () => {
     const { idSolicitud } = autorizarDialog;
     setProcesandoId(idSolicitud);
     setErrorAutorizar(null);
     try {
-      await autorizarSolicitud(idSolicitud);
+      await autorizarSolicitud(idSolicitud, porcentajeValido ? Number(porcentajeInput) : undefined);
       setSolicitudesEnReclamo(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
       cerrarAutorizar();
+      await cargarDecisiones(paginaDecisionesRef.current);
     } catch (e) {
       setErrorAutorizar(e instanceof ApiError ? e.detail : 'No se pudo autorizar la solicitud.');
       cargarSolicitudesEnReclamo();
@@ -187,33 +312,57 @@ export function Presupuestos() {
     }
   };
 
+  const cargarPendientes = useCallback(
+    (numero: number) =>
+      void ejecutarCargarPendientes(
+        numero,
+        { pendientesRequest: pendientesRequestRef, paginaPendientes: paginaPendientesRef },
+        { setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes },
+      ),
+    [pendientesRequestRef, paginaPendientesRef, setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes],
+  );
+
+  const cargarDecisiones = useCallback(
+    (numero: number) =>
+      void ejecutarCargarDecisiones(
+        numero,
+        { decisionesRequest: decisionesRequestRef, paginaDecisiones: paginaDecisionesRef },
+        { setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones },
+      ),
+    [decisionesRequestRef, paginaDecisionesRef, setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones],
+  );
+
   const cargarDatos = useCallback(async () => {
-    const [res, auths, os] = await Promise.all([
-      listarEstudiosAdministrativo({ estado: 'Creado' }).catch(() => null),
-      listarAutorizaciones(),
-      listarObrasSociales(),
+    await Promise.all([
+      ejecutarCargarPendientes(
+        paginaPendientesRef.current,
+        { pendientesRequest: pendientesRequestRef, paginaPendientes: paginaPendientesRef },
+        { setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes },
+      ),
+      ejecutarCargarDecisiones(
+        paginaDecisionesRef.current,
+        { decisionesRequest: decisionesRequestRef, paginaDecisiones: paginaDecisionesRef },
+        { setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones },
+      ),
     ]);
-    setPendientes(res ? res.items : []);
-    if (auths) setAutorizaciones(auths);
-    if (os) setObrasSociales(os.items.map((o) => ({ id: o.id, nombre: o.nombre })));
-  }, [listarAutorizaciones, listarObrasSociales]);
+  }, [pendientesRequestRef, paginaPendientesRef, paginaDecisionesRef, decisionesRequestRef, setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes, setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones]);
 
   useEffect(() => {
-    void Promise.all([
-      listarEstudiosAdministrativo({ estado: 'Creado' }).catch(() => null),
-      listarAutorizaciones(),
-      listarObrasSociales(),
-    ]).then(([res, auths, os]) => {
-      setPendientes(res ? res.items : []);
-      if (auths) setAutorizaciones(auths);
-      if (os) setObrasSociales(os.items.map((o) => ({ id: o.id, nombre: o.nombre })));
-    });
-  }, [listarAutorizaciones, listarObrasSociales]);
-
-  const nombreObraSocial = useMemo(() => {
-    const porId = new Map(obrasSociales.map((o) => [String(o.id), o.nombre]));
-    return (id: number | null) => (id === null ? '—' : porId.get(String(id)) ?? 'Obra social registrada');
-  }, [obrasSociales]);
+    void (async () => {
+      await Promise.all([
+        ejecutarCargarPendientes(
+          paginaPendientesRef.current,
+          { pendientesRequest: pendientesRequestRef, paginaPendientes: paginaPendientesRef },
+          { setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes },
+        ),
+        ejecutarCargarDecisiones(
+          paginaDecisionesRef.current,
+          { decisionesRequest: decisionesRequestRef, paginaDecisiones: paginaDecisionesRef },
+          { setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones },
+        ),
+      ]);
+    })();
+  }, [pendientesRequestRef, paginaPendientesRef, paginaDecisionesRef, decisionesRequestRef, setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes, setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones]);
 
   const abrirEmitir = (estudio: EstudioListOut) => {
     setElegido(estudio);
@@ -245,34 +394,6 @@ export function Presupuestos() {
       await cargarDatos();
     }
   };
-
-  const registrarDecision = async (resultado: 'Autorizada' | 'Rechazada') => {
-    const estudio = pendientes?.find((p) => String(p.id) === estudioDecision);
-    const os = obrasSociales.find((o) => String(o.id) === obraSocialDecision);
-    if (!estudio || !os) return;
-    const ok = await confirmar({
-      titulo: `¿Registrar la cobertura como ${resultado.toLowerCase()}?`,
-      descripcion: `${codigoEstudio(estudio.id)} · ${estudio.paciente} · ${os.nombre}. La decisión queda registrada y no se puede cambiar desde acá.`,
-      confirmar: `Registrar ${resultado.toLowerCase()}`,
-      peligro: resultado === 'Rechazada',
-    });
-    if (!ok) return;
-    setRegistrando(resultado);
-    try {
-      // El resultado se pasa directo: antes se leía del estado y podía enviarse la decisión anterior.
-      const r = await registrarAutorizacion({ id_estudio: estudio.id, id_obra_social: parseInt(os.id, 10), resultado });
-      if (r) {
-        avisarExito(`Cobertura ${resultado.toLowerCase()} registrada`, `${codigoEstudio(estudio.id)} · ${estudio.paciente}`);
-        setEstudioDecision('');
-        setObraSocialDecision('');
-        await cargarDatos();
-      }
-    } finally {
-      setRegistrando(null);
-    }
-  };
-
-  const puedeDecidir = Boolean(estudioDecision && obraSocialDecision) && registrando === null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -499,16 +620,24 @@ export function Presupuestos() {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 id="autorizar-titulo" style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: '600' }}>Autorizar reclamo</h3>
-            {autorizarDialog.porcentaje !== null && (
-              <p style={{ margin: 0, color: 'var(--color-text)', lineHeight: 1.5 }}>
-                Se autoriza con la cobertura de {autorizarDialog.obraSocial}: {autorizarDialog.porcentaje}%
-              </p>
-            )}
-            {autorizarDialog.porcentaje === null && (
-              <Alert variant="danger" style={{ marginTop: '8px', marginBottom: '8px' }}>
-                La obra social no tiene porcentaje de cobertura informado.
-              </Alert>
-            )}
+            <p style={{ margin: 0, color: 'var(--color-text)', lineHeight: 1.5 }}>
+              Obra social: {autorizarDialog.obraSocial ?? '—'}
+            </p>
+            <label className="lbl" style={{ display: 'block' }}>
+              Porcentaje de cobertura (1-100)
+              <Input
+                className="in"
+                type="number"
+                min={1}
+                max={100}
+                value={porcentajeInput}
+                onChange={e => setPorcentajeInput(e.target.value)}
+                placeholder="Ej. 80"
+                helperText={autorizarDialog.porcentaje === null
+                  ? 'La obra social no informa cobertura: ingresala manualmente.'
+                  : `Valor del catálogo: ${autorizarDialog.porcentaje}%`}
+              />
+            </label>
             {errorAutorizar && (
               <Alert variant="danger" style={{ marginTop: '8px', marginBottom: '8px' }}>
                 {errorAutorizar}
@@ -516,7 +645,7 @@ export function Presupuestos() {
             )}
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '8px' }}>
               <Button variant="ghost" type="button" onClick={cerrarAutorizar}>Cancelar</Button>
-              <Button variant="primary" type="button" disabled={autorizarDialog.porcentaje === null} isLoading={procesandoId === autorizarDialog.idSolicitud} onClick={confirmarAutorizar}>
+              <Button variant="primary" type="button" disabled={!porcentajeValido} isLoading={procesandoId === autorizarDialog.idSolicitud} onClick={confirmarAutorizar}>
                 {procesandoId === autorizarDialog.idSolicitud ? 'Autorizando…' : 'Sí, autorizar'}
               </Button>
             </div>
@@ -547,9 +676,19 @@ export function Presupuestos() {
             emptyMessage="No hay estudios pendientes de presupuesto"
           />
         )}
+        {pendientes !== null && (
+          <Paginador
+            pagina={paginaPendientes}
+            total={totalPendientes}
+            tamanio={TAMANIO_PAGINA}
+            cargando={cargandoPagina}
+            unidad="estudios"
+            onCambiar={cargarPendientes}
+          />
+        )}
       </Card>
 
-      <Modal isOpen={elegido !== null} onClose={() => setElegido(null)} title={`Presupuesto de ${elegido ? codigoEstudio(elegido.id) : ''}`}
+      <Modal isOpen={elegido !== null} onClose={() => setElegido(null)} title={`Presupuesto de ${elegido ? codigoEstudio(elegido.id) : ''}`} 
         description={elegido ? `${elegido.paciente} · ${elegido.patologias || 'Sin patologías'} · ${elegido.genes} genes obligatorios` : undefined}>
         <form onSubmit={emitir} className="flex flex-col gap-4">
           <div className="flex items-center justify-between border-b border-[var(--color-divider)] pb-2 text-sm">
@@ -574,51 +713,64 @@ export function Presupuestos() {
         </form>
       </Modal>
 
-      {/* ===== FLUJO ANTERIOR: Decisión sin solicitud previa ===== */}
-      <Card>
-        <SectionHeader title="Registrar la decisión de la obra social" subtitle="Cargá lo que respondió la obra social del paciente." />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Combobox
-            label="Estudio"
-            options={(pendientes ?? []).map((p) => ({ value: String(p.id), label: `${codigoEstudio(p.id)} · ${p.paciente}` }))}
-            value={estudioDecision}
-            onChange={setEstudioDecision}
-            placeholder="Buscá por código o paciente"
-            vacio="No hay estudios para registrar."
-          />
-          <Combobox
-            label="Obra social"
-            options={obrasSociales.map((o) => ({ value: String(o.id), label: o.nombre }))}
-            value={obraSocialDecision}
-            onChange={setObraSocialDecision}
-            placeholder="Buscá la obra social"
-            vacio="No encontramos esa obra social."
-          />
-        </div>
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <Button variant="destructive" disabled={!puedeDecidir} isLoading={registrando === 'Rechazada'}
-            onClick={() => void registrarDecision('Rechazada')}>Registrar rechazada</Button>
-          <Button variant="primary" disabled={!puedeDecidir} isLoading={registrando === 'Autorizada'}
-            onClick={() => void registrarDecision('Autorizada')}>Registrar autorizada</Button>
-        </div>
-      </Card>
-
       <Card className="p-0">
-        <div className="px-4 pt-4"><SectionHeader title="Decisiones registradas" /></div>
-        <Table<Autorizacion>
-          columns={[
-            { key: 'estudio', header: 'Estudio', render: (a) => <span className="font-mono">{codigoEstudio(a.id_estudio)}</span> },
-            { key: 'obra', header: 'Obra social', render: (a) => nombreObraSocial(a.id_obra_social) },
-            {
-              key: 'decision', header: 'Decisión', render: (a) =>
-                a.resultado === 'Autorizada' ? <Tag variant="default">Autorizada</Tag> : <Tag variant="out">Rechazada</Tag>,
-            },
-            { key: 'fecha', header: 'Fecha', render: (a) => fecha(a.fecha_creacion) },
-          ]}
-          data={autorizaciones}
-          keyExtractor={(a) => String(a.id_autorizacion)}
-          emptyMessage="Todavía no hay decisiones registradas"
-        />
+        <div className="px-4 pt-4"><SectionHeader title="Decisiones de autorización por estudio" /></div>
+        {estudiosConDecisiones === null ? (
+          <div className="p-4"><Skeleton etiqueta="Cargando decisiones" /></div>
+        ) : estudiosConDecisiones.length === 0 ? (
+          <p style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: '24px' }}>
+            No hay estudios con decisiones de autorización registradas.
+          </p>
+        ) : (
+          <>
+            {estudiosConDecisiones.map((estudio) => (
+              <details key={estudio.id_estudio} className="border border-[var(--color-divider)] rounded-md overflow-hidden">
+                <summary className="px-4 py-3 bg-[var(--color-muted)] cursor-pointer list-item flex justify-between items-center">
+                  <div>
+                    <span className="font-mono">#{String(estudio.id_estudio).padStart(4, '0')}</span>{' · '}
+                    <span>{estudio.ultima_decision}</span>{' · '}
+                    <span>{estudio.ultima_decision_fecha ? new Date(estudio.ultima_decision_fecha).toLocaleDateString('es-AR') : '—'}</span>{' · '}
+                    <span>{estudio.obra_social_nombre ?? '—'}</span>
+                  </div>
+                </summary>
+                <div className="px-4 py-3 border-t border-[var(--color-divider)]">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr>
+                        <th className="font-semibold text-muted-foreground">Fecha</th>
+                        <th className="font-semibold text-muted-foreground">Decisión</th>
+                        <th className="font-semibold text-muted-foreground">Obra social</th>
+                        <th className="font-semibold text-muted-foreground">Cobertura</th>
+                        <th className="font-semibold text-muted-foreground">Motivo de rechazo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {estudio.decisiones.map((d) => (
+                        <tr key={d.id_autorizacion} className="border-b border-[var(--color-divider)]">
+                          <td>{d.fecha_creacion ? new Date(d.fecha_creacion).toLocaleDateString('es-AR') : '—'}</td>
+                          <td>
+                            {d.resultado === 'Autorizada' ? <Tag variant="default">Autorizada</Tag> : <Tag variant="out">Rechazada</Tag>}
+                          </td>
+                          <td>{d.obra_social_nombre ?? '—'}</td>
+                          <td>{d.porcentaje_cobertura == null ? '—' : `${Number(d.porcentaje_cobertura)}%`}</td>
+                          <td>{d.motivo_rechazo ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            ))}
+            <Paginador
+              pagina={paginaDecisiones}
+              total={totalDecisiones}
+              tamanio={TAMANIO_PAGINA}
+              cargando={cargandoDecisiones}
+              unidad="estudios"
+              onCambiar={cargarDecisiones}
+            />
+          </>
+        )}
       </Card>
     </div>
   );
