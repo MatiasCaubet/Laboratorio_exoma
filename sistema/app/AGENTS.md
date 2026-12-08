@@ -1,6 +1,8 @@
 # AGENTS.md — Backend Django sistema/app/
 
-**Versión:** 1.37 · **Fecha:** 2026-12-08 · v1.37 agrega el criterio técnico del Tutor del Paciente menor (fase 06, feature 10; P-29 provisorio). No cambia reglas de dominio. Se conserva v1.36.
+**Versión:** 1.38 · **Fecha:** 2026-12-08 · v1.37 agrega el criterio técnico del Tutor del Paciente menor (fase 06, feature 10; P-29 provisorio). No cambia reglas de dominio. Se conserva v1.36.
+
+**Versión:** 1.37 · **Fecha:** 2026-12-08 · v1.37 registra la corrección de la descarga del informe sin archivo (404 con log, fase 11) y la generación de los PDF en `cargar_demo_metricas` (`--solo-pdfs`). No cambia reglas de dominio. Se conserva v1.36.
 
 **Versión:** 1.36 · **Fecha:** 2026-12-08 · v1.36 agrega el criterio técnico de D-47 (alta de usuarios internos por el Administrativo). No cambia reglas de dominio. Se conserva v1.35.
 
@@ -398,4 +400,4 @@ Fase 03 (2026-11-17, CT): adaptadores en `integraciones/` con `obtener_cliente("
 
 Fase 11 (2026-11-17, CT): archivos de salud (datos crudos, informes PDF) en `MEDIA_ROOT` (`DJANGO_MEDIA_ROOT` opcional), sin rutas públicas de media: se descargan por endpoints con control de acceso (D-26). PDF con `config/pdf.py` (sin dependencias). Recepción de datos crudos solo por el comando de simulación `simular_entrega_facility` (P-03); desde D-44 (2026-12-08) también la registra el Administrativo. Detalle en `plans/fases/11-resultados.md`.
 
-Fase 09 (2026-11-18, CT): feriados para turnos en `settings.FERIADOS` (variable `DJANGO_FERIADOS`; no es fuente oficial) y `validar_bloque_turno` movido a `extracciones/calendario.py`; último bloque 17:45. Comandos de simulación `simular_aviso_bot` (P-02/P-16; crea la Muestra al recibir el aviso) y `registrar_inasistencias` (P-10; contador por Estudio, sin reinicio). Vista de avisos del Administrativo como CT (P-23). Aviso por correo compartido en `notificaciones.services.avisar`. D-28 habilita la reserva directa a Turno sacado. Detalle en `plans/fases/09-extracciones.md`.
+Fase 09 (2026-11-18, CT): feriados para turnos en `settings.FERIADOS` (variable `DJANGO_FERIADOS`; no es fuente oficial) y `validar_bloque_turno` movido a `extracciones/calendario.py`; último bloque 17:45. Comandos de simulación `simular_aviso_bot` (P-02/P-16; crea la Muestra al recibir el aviso) y `registrar_inasistencias` (P-10; contador por Estudio, sin reinicio). Vista de avisos del Administrativo como CT (P-23). Aviso por correo compartido en `notificaciones.services.avisar`. D-28 habilita la reserva directa a Turno sacado. Detalle en `plans/fases/09-extracciones.md`.
