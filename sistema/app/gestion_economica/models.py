@@ -115,6 +115,11 @@ class Autorizacion(Auditable):
         'gestion_economica.Solicitud', db_column='id_solicitud',
         null=True, blank=True, on_delete=models.PROTECT,
     )
+    # Datos congelados al momento de la decisión, para no depender de que la
+    # Solicitud vinculada cambie después (p. ej. al autorizar se borra el motivo
+    # y se pone el porcentaje).
+    porcentaje_cobertura = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    motivo_rechazo = models.TextField(null=True, blank=True)
 
     class Meta:
         db_table = 'autorizacion'

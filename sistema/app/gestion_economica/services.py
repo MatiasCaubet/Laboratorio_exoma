@@ -220,6 +220,10 @@ def _registrar_decision_autorizacion_interno(
         id_estudio_id=id_estudio,
         resultado=resultado,
         id_solicitud=solicitud,
+        # Congelar al momento de decidir: la Solicitud vinculada puede cambiar
+        # después (al autorizar se borra el motivo y se pone el porcentaje).
+        porcentaje_cobertura=porcentaje_cobertura if resultado == "Autorizada" else None,
+        motivo_rechazo=motivo if resultado == "Rechazada" else None,
     )
 
     estudio = Estudio.objects.get(pk=id_estudio)
@@ -334,10 +338,14 @@ def listar_estudios_con_decisiones(actor):
     """Lista estudios con decisiones de autorización, para paginación en servidor.
 
     Solo ADMINISTRATIVO. Devuelve una fila por estudio con su decisión más
-    reciente y el recorrido completo de decisiones. El vínculo
-    Autorizacion.id_solicitud es opcional: decisiones anteriores a este
-    cambio (flujo viejo) tienen id_solicitud NULL y sus campos de solicitud
-    devuelven None.
+    reciente y el recorrido completo de decisiones.
+
+    El vínculo Autorizacion.id_solicitud es opcional: decisiones anteriores a
+    este cambio (flujo viejo) tienen id_solicitud NULL y su obra_social_nombre
+    devuelve None. El porcentaje y el motivo de rechazo se leen de la propia
+    Autorizacion (congelados al momento de decidir), no de la Solicitud
+    vinculada, porque ésta cambia con el tiempo (al autorizar se borra el
+    motivo y se pone el porcentaje).
     """
     requiere_rol(actor, ADMINISTRATIVO)
 
@@ -373,12 +381,8 @@ def listar_estudios_con_decisiones(actor):
                     if solicitud and solicitud.id_obra_social_id
                     else None
                 ),
-                porcentaje_cobertura=(
-                    solicitud.porcentaje_cobertura if solicitud else None
-                ),
-                motivo_rechazo=(
-                    solicitud.motivo_rechazo if solicitud else None
-                ),
+                porcentaje_cobertura=autorizacion.porcentaje_cobertura,
+                motivo_rechazo=autorizacion.motivo_rechazo,
             ))
         primera = decisiones[0]
         resultado.append(schemas.EstudioConDecisionesOut(

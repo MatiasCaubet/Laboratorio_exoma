@@ -5782,7 +5782,11 @@ class EstudiosConDecisionesTests(TestCase):
         for i in range(cantidad_decisiones):
             resultado = 'Autorizada' if i % 2 == 0 else 'Rechazada'
             a = Autorizacion.objects.create(
-                id_estudio=e, resultado=resultado, id_solicitud=solicitud)
+                id_estudio=e, resultado=resultado, id_solicitud=solicitud,
+                # Congelados al momento de decidir (None para decisiones viejas/flujo viejo).
+                porcentaje_cobertura=Decimal('40') if resultado == 'Autorizada' else None,
+                motivo_rechazo='No cubre' if resultado == 'Rechazada' else None,
+            )
             fecha = fecha_base - timedelta(minutes=i)
             Autorizacion.objects.filter(pk=a.pk).update(fecha_creacion=fecha)
             auths.append(a)
@@ -5846,39 +5850,49 @@ class EstudiosConDecisionesTests(TestCase):
 
         self.assertEqual(queries_1, queries_5)
 
-    def test_decision_devuelve_datos_de_su_solicitud(self):
-        """Cada decisión devuelve los datos de SU solicitud (misma solicitud para dos decisiones)."""
-        e, os_, solicitud, _ = self._crear_estudio_con_decisiones(cantidad_decisiones=2)
-        resultado = services.listar_estudios_con_decisiones(self.admin)
-        self.assertEqual(len(resultado), 1)
-        decisiones = resultado[0].decisiones
-        self.assertEqual(len(decisiones), 2)
-        for d in decisiones:
-            self.assertEqual(d.obra_social_nombre, os_.nombre)
+    def test_decision_devuelve_datos_de_la_autorizacion_no_de_la_solicitud(self):
+        """Los datos de cada decisión salen de la Autorizacion (congelados), no de la Solicitud.
 
-    def test_decision_con_solicitud_rechazada_y_autorizada(self):
-        """Una Rechazada trae motivo_rechazo; una Autorizada trae porcentaje_cobertura."""
+        La Solicitud puede cambiar después (al autorizar se borra el motivo y se
+        pone el porcentaje), pero la decisión ya registrada no se mueve.
+        """
         e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico,
                     paciente_usuario=self.paciente_user)
         os_ = self._crear_obra_social('OS Test')
         s_rechazada = Solicitud.objects.create(
             referencia_externa=e, id_obra_social=os_, numero_afiliado='11111111',
-            estado='rechazada', motivo_rechazo='No cubre el estudio')
+            estado='rechazada', motivo_rechazo='motivo de la solicitud (cambia)')
         s_autorizada = Solicitud.objects.create(
             referencia_externa=e, id_obra_social=os_, numero_afiliado='22222222',
-            estado='autorizada', porcentaje_cobertura=Decimal('40'))
+            estado='autorizada', porcentaje_cobertura=Decimal('99'))
+        # La Autorizacion congela sus propios valores, distintos de la solicitud.
         Autorizacion.objects.create(
-            id_estudio=e, resultado='Rechazada', id_solicitud=s_rechazada)
+            id_estudio=e, resultado='Rechazada', id_solicitud=s_rechazada,
+            porcentaje_cobertura=None, motivo_rechazo='motivo congelado de la decision')
         Autorizacion.objects.create(
-            id_estudio=e, resultado='Autorizada', id_solicitud=s_autorizada)
+            id_estudio=e, resultado='Autorizada', id_solicitud=s_autorizada,
+            porcentaje_cobertura=Decimal('40'), motivo_rechazo=None)
+        # Ahora la solicitud cambia (simulando que pasa el tiempo / otra decision):
+        s_rechazada.estado = 'autorizada'
+        s_rechazada.porcentaje_cobertura = Decimal('100')
+        s_rechazada.motivo_rechazo = None
+        s_rechazada.save()
+        s_autorizada.porcentaje_cobertura = None
+        s_autorizada.motivo_rechazo = 'motivo nuevo de la solicitud'
+        s_autorizada.save()
+
         resultado = services.listar_estudios_con_decisiones(self.admin)
         self.assertEqual(len(resultado), 1)
         decisiones = resultado[0].decisiones
         self.assertEqual(len(decisiones), 2)
         rechazada = next(d for d in decisiones if d.resultado == 'Rechazada')
         autorizada = next(d for d in decisiones if d.resultado == 'Autorizada')
-        self.assertEqual(rechazada.motivo_rechazo, 'No cubre el estudio')
+        # La rechazada conserva su motivo congelado y porcentaje None (no los de la solicitud).
+        self.assertEqual(rechazada.motivo_rechazo, 'motivo congelado de la decision')
+        self.assertIsNone(rechazada.porcentaje_cobertura)
+        # La autorizada conserva su porcentaje congelado y motivo None.
         self.assertEqual(autorizada.porcentaje_cobertura, Decimal('40'))
+        self.assertIsNone(autorizada.motivo_rechazo)
         self.assertEqual(rechazada.obra_social_nombre, os_.nombre)
         self.assertEqual(autorizada.obra_social_nombre, os_.nombre)
 
@@ -5894,8 +5908,8 @@ class EstudiosConDecisionesTests(TestCase):
         self.assertIsNone(d.porcentaje_cobertura)
         self.assertIsNone(d.motivo_rechazo)
 
-    def test_autorizar_solicitud_guarda_id_solicitud(self):
-        """autorizar_solicitud deja id_solicitud guardado en la Autorizacion."""
+    def test_autorizar_solicitud_guarda_id_solicitud_y_campos_congelados(self):
+        """autorizar_solicitud deja id_solicitud, porcentaje y motivo None en la Autorizacion."""
         obras_sociales_stub.reiniciar()
         e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico,
                     paciente_usuario=self.paciente_user)
@@ -5919,9 +5933,11 @@ class EstudiosConDecisionesTests(TestCase):
             id_estudio=e, resultado='Autorizada').first()
         self.assertIsNotNone(auth)
         self.assertEqual(auth.id_solicitud_id, solicitud.id_solicitud)
+        self.assertEqual(auth.porcentaje_cobertura, Decimal('40'))
+        self.assertIsNone(auth.motivo_rechazo)
 
-    def test_rechazar_solicitud_guarda_id_solicitud(self):
-        """rechazar_solicitud deja id_solicitud guardado en la Autorizacion."""
+    def test_rechazar_solicitud_guarda_id_solicitud_y_campos_congelados(self):
+        """rechazar_solicitud deja id_solicitud, motivo y porcentaje None en la Autorizacion."""
         obras_sociales_stub.reiniciar()
         e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico,
                     paciente_usuario=self.paciente_user)
@@ -5945,6 +5961,8 @@ class EstudiosConDecisionesTests(TestCase):
             id_estudio=e, resultado='Rechazada').first()
         self.assertIsNotNone(auth)
         self.assertEqual(auth.id_solicitud_id, solicitud.id_solicitud)
+        self.assertEqual(auth.motivo_rechazo, 'No cubre')
+        self.assertIsNone(auth.porcentaje_cobertura)
 
     def test_listar_estudios_con_decisiones_403_paciente(self):
         """PACIENTE no puede listar: PermisoDenegado."""
