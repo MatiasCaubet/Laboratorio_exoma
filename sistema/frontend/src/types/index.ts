@@ -973,3 +973,9 @@ export interface SolicitudOutPaciente {
   fecha_creacion: string;
   fecha_actualizacion: string;
 }
+
+// Fase 06, feature 9 (reenvío de credenciales; espejo de pacientes/schemas.py)
+export interface ReenvioCredenciales {
+  enviado: boolean;
+  mensaje: string;
+}

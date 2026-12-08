@@ -23,6 +23,7 @@ import type {
   AltaPacientePayload,
   AltaPacienteResultado,
   PatologiasSugeridasResultado,
+  ReenvioCredenciales,
   TipoSospecha,
 } from '@/types';
 
@@ -77,7 +78,10 @@ export function AltaPaciente() {
   const [errores, setErrores] = useState<ErroresCampo>({});
   const [intentoGuardar, setIntentoGuardar] = useState(false);
   const [creado, setCreado] = useState<AltaPacienteResultado | null>(null);
-
+  // Reenvío de credenciales iniciales (plan-reenvio-credenciales.md): solo para Pacientes dados de alta aquí.
+  const [reenviando, setReenviando] = useState(false);
+  const [reenvio, setReenvio] = useState<ReenvioCredenciales | null>(null);
+  const [errorReenvio, setErrorReenvio] = useState<string | null>(null);
   // Dictado por voz del resumen (t-3-12-4, Deseable): agrega al texto actual, que sigue editable.
   const [resumen, setResumen] = useState('');
   const agregarDictado = useCallback(
@@ -172,8 +176,9 @@ export function AltaPaciente() {
   const guardar = async (): Promise<AltaPacienteResultado | null> => {
     setError(null);
     setCreado(null);
-    const faltan = validar(form, resumen);
-    // ESC-37: la sospecha Clínica sin síntomas no se puede registrar; la familiar asintomática sí (ESC-38, P-01
+    setReenvio(null);
+    setErrorReenvio(null);
+    const faltan = validar(form, resumen);    // ESC-37: la sospecha Clínica sin síntomas no se puede registrar; la familiar asintomática sí (ESC-38, P-01
     // provisorio). El backend vuelve a validarlo.
     const faltaSintomas = tipoSospecha === 'Clínica' && sintomas.length === 0;
     setIntentoGuardar(true);
@@ -260,7 +265,10 @@ export function AltaPaciente() {
   const guardarYCrearEstudio = async () => {
     const paciente = await guardar();
     if (paciente) {
-      avisarExito('Paciente guardado', 'Ahora completá el estudio.');
+      // Feature 9 (ESC-03 ep. 13): al navegar no se ve el aviso de éxito, así que el toast menciona el correo.
+      avisarExito('Paciente guardado', paciente.existente
+        ? 'Ahora completá el estudio.'
+        : 'Las credenciales iniciales se envían a su correo. Ahora completá el estudio.');
       navigate('/medico/estudios/alta', {
         state: {
           idPaciente: paciente.id_paciente,
@@ -275,8 +283,23 @@ export function AltaPaciente() {
     }
   };
 
-  const familiograma = creado?.familiograma ?? null;
+  const reenviarCredenciales = async () => {
+    if (!creado || creado.existente) return;
+    setReenviando(true);
+    setReenvio(null);
+    setErrorReenvio(null);
+    try {
+      setReenvio(await pacientesService.reenviarCredenciales(creado.id_paciente));
+    } catch (e) {
+      // 409: el Paciente ya cambió su contraseña inicial; 404: no fue dado de alta por este médico.
+      setErrorReenvio(e instanceof ApiError ? e.detail : 'No se pudieron reenviar las credenciales.');
+    } finally {
+      setReenviando(false);
+    }
+  };
 
+  const familiograma = creado?.familiograma ?? null;
+  
   return (
     <form onSubmit={guardarPaciente} className="flex flex-col gap-4" noValidate>
       <PageHeader
@@ -295,6 +318,18 @@ export function AltaPaciente() {
             ? `El paciente ya estaba registrado: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Se lo seleccionó sin crear uno nuevo y no se modificaron sus datos${familiaDescartada ? ': la información familiar cargada no se guardó' : ''}.`
             : `Paciente dado de alta: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Su usuario es el DNI. El envío de las credenciales iniciales por correo quedó programado.`}
         </Alert>
+      )}
+
+      {creado && !creado.existente && (
+        <div className="flex flex-col gap-3">
+          <div>
+            <Button size="sm" type="button" isLoading={reenviando} disabled={reenviando} onClick={reenviarCredenciales}>
+              Reenviar credenciales
+            </Button>
+          </div>
+          {reenvio && <Alert variant={reenvio.enviado ? 'success' : 'warn'}>{reenvio.mensaje}</Alert>}
+          {errorReenvio && <Alert variant="danger">{errorReenvio}</Alert>}
+        </div>
       )}
 
       <Card>

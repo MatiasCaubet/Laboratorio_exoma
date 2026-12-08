@@ -4,12 +4,19 @@
  * (atributos que escribe hooks/usePreferencias en <html>) cambian también los componentes de shadcn.
  * tokens.css vive en la capa `legacy`, debajo de `components` y `utilities`: las clases propias siguen funcionando,
  * pero no pisan las utilidades de los componentes de shadcn. No se usa el preflight de Tailwind para no alterar
- * las pantallas existentes; la base mínima para los componentes de shadcn va abajo, acotada a [data-slot]. */
+ * las pantallas existentes; la base mínima para los componentes de shadcn va abajo, acotada a [data-slot].
+ * Ojo: una clase de tokens.css con el mismo nombre que una utilidad de Tailwind pierde contra ella (pasó con
+ * `.text-muted`, ver abajo). Al crear clases propias, evitar nombres de utilidades de Tailwind. */
 @layer theme, base, legacy, components, utilities;
 
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
 @import 'tw-animate-css';
+
+/* `.text-muted` es la clase de texto secundario de GenomIT (tokens.css, var(--color-text-muted)). Tailwind generaría
+ * su propia `.text-muted` (color var(--muted), que es un color de fondo) en la capa utilities y la pisaría: el texto
+ * quedaba casi del color del fondo. Para texto secundario en Tailwind está `text-muted-foreground`. */
+@source not inline('text-muted');
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 

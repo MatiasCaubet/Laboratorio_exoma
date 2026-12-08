@@ -109,21 +109,23 @@ def enviar_codigo_2fa(*, destinatario_email: str, codigo: str, intento_id: int, 
 def avisar(*, evento, usuarios, asunto, mensaje, clave, estudio=None):
     """Envía un aviso y devuelve si el proveedor lo aceptó; no afirma entrega efectiva.
 
-    `estudio=None` se usa para credenciales iniciales del Paciente (ESC-03/05). La referencia y el Aviso local
-    pueden quedar desvinculados de Estudios (ajuste 13).
+    `estudio=None` se usa para credenciales iniciales del Paciente (ESC-03 ep. 13, ESC-05; fase 06, feature 9). La
+    referencia y el Aviso local pueden quedar desvinculados de Estudios (ajuste 13). Los mensajes del log nombran la
+    referencia (`EST-<id>` o `PACIENTE-<id_usuario>`), nunca el contenido: un mensaje puede llevar una contraseña
+    inicial.
     """
     destinatarios = [u for u in usuarios if u.email]
     if not destinatarios:
         logger.warning("Aviso %s sin destinatarios con correo (estudio %s).", evento, estudio.pk if estudio else None)
         return False
+    referencia = f"EST-{estudio.pk}" if estudio else f"PACIENTE-{destinatarios[0].id_usuario}"
     try:
         obtener_cliente("avisos").enviar_aviso(
             asunto=asunto, mensaje=mensaje, destinatarios=[u.email for u in destinatarios],
-            clave_idempotencia=clave,
-            referencia=f"EST-{estudio.pk}" if estudio else f"PACIENTE-{destinatarios[0].id_usuario}",
+            clave_idempotencia=clave, referencia=referencia,
         )
     except (ErrorDeIntegracion, ErrorDeDominio) as exc:
-        logger.warning("No se pudo enviar el aviso %s del estudio %s: %s", evento, estudio.pk if estudio else None, exc)
+        logger.warning("No se pudo enviar el aviso %s (%s): %s", evento, referencia, exc)
         return False
     ahora = timezone.now()
     Aviso.objects.bulk_create([
