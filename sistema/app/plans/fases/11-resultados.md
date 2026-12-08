@@ -40,7 +40,7 @@ Nota para la implementación:
 | Registrar variante | Bioinformático asignado | Ver detalle abajo | V17 pasos 4–5, S06 I11, O08, P-08, P-35 |
 | Emitir Informe | Bioinformático asignado consigna el resultado; El sistema genera y publica | Ver detalle abajo | S06 I13, O38, O39 I1/I6–I8, V18, ESC-26/27, O41 I4/I5, P-36 |
 | Informados | Bioinformático | Estudios en E17 tomados por el actor (CT, como en la maqueta). | — |
-| Historial y descarga del PDF | Paciente dueño, Médico tratante solicitante, Bioinformático asignado | Cualquier otro actor recibe 404. | ESC-28, O40, D-26 |
+| Historial y descarga del PDF | Paciente dueño, Médico tratante solicitante, Bioinformático asignado | Cualquier otro actor recibe 404. Si el Informe existe pero falta su archivo, 404 «no está disponible por el momento» y queda en el log; no se regenera (corrección del 2026-12-08). | ESC-28, O40, D-26 |
 | Descargar datos crudos | Bioinformático asignado | Archivo ACTG del estudio. | S06 I4 (compatible) |
 
 Detalle de las reglas:
@@ -150,7 +150,7 @@ Común a todos los endpoints:
 | POST `/estudios/{id}/informe` | Bioinformático asignado | `atomic` con `select_for_update`; un Informe por Estudio (409); avisos `on_commit` | 401, 403, 404, 409, 422 | `test_esc26_*`, `test_esc27_*`, `test_resultado_vacio_422_y_segunda_emision_409`, `test_aviso_fallido_*`, matriz | S06 I13, O38, O39, V18, P-36 |
 | GET `/informados` | Bioinformático, solo los que tomó | Lectura paginada | 401, 403 | flujo HTTP, matriz | CT (maqueta) |
 | GET `/historial` | Paciente (propios) o Médico tratante (solicitados) | Lectura | 401, 403 | `test_historial_por_rol`, flujo HTTP, matriz 403 | ESC-28/29, D-26 |
-| GET `/estudios/{id}/informe.pdf` | D-26: Paciente dueño, médico solicitante o bioinformático asignado. Cualquier otro actor, de cualquier rol, recibe 404 (no revela existencia), por eso no hay 403 | Lectura; requiere Informado | 401, 404 | `test_descargan_*`, `test_otros_reciben_404`, flujo HTTP, matriz 401/404 | ESC-28, D-26, P-29 |
+| GET `/estudios/{id}/informe.pdf` | D-26: Paciente dueño, médico solicitante o bioinformático asignado. Cualquier otro actor, de cualquier rol, recibe 404 (no revela existencia), por eso no hay 403 | Lectura; requiere Informado | 401, 404 | `test_descargan_*`, `test_otros_reciben_404`, `test_archivo_faltante_da_404_claro_y_queda_en_el_log`, flujo HTTP, matriz 401/404 | ESC-28, D-26, P-29 |
 
 ### Despliegue de las migraciones
 Antes de aplicar `estudios/0005` en la base compartida, con aviso al equipo, verificar que no haya duplicados:

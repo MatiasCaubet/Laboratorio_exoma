@@ -58,7 +58,6 @@ class PresupuestoOut(Schema):
 class EmitirPresupuestoIn(Schema):
     id_estudio: int
     cantidad_genes_adicionales: int
-    hallazgos_secundarios: bool
 
 
 class AutorizacionOut(Schema):
@@ -74,6 +73,23 @@ class AutorizacionIn(Schema):
     id_estudio: int
     id_obra_social: int
     resultado: str
+
+
+class DecisionOut(Schema):
+    id_autorizacion: int
+    resultado: str
+    fecha_creacion: datetime
+    obra_social_nombre: Optional[str] = None
+    porcentaje_cobertura: Optional[Decimal] = None
+    motivo_rechazo: Optional[str] = None
+
+
+class EstudioConDecisionesOut(Schema):
+    id_estudio: int
+    ultima_decision: str
+    ultima_decision_fecha: datetime
+    obra_social_nombre: Optional[str] = None
+    decisiones: List[DecisionOut]
 
 
 class RegistroFinancieroOut(Schema):

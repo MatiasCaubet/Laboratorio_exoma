@@ -999,4 +999,4 @@ export interface SolicitudOutPaciente {
 export interface ReenvioCredenciales {
   enviado: boolean;
   mensaje: string;
-}
+}

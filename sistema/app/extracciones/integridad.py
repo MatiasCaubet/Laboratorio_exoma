@@ -23,13 +23,15 @@ def _persistir_turno(*, id_estudio, id_centro, fecha_hora, es_feriado):
 
 @transaction.atomic
 def _transicionar_muestra(*, id_muestra, estado_esperado, destino, id_transportista=None):
-    """O33: recogida, llegada y retiro de FedEx (D-24, fase 10). E13→E14 sigue P-03."""
+    """O33: recogida, llegada, retiro de FedEx (D-24, fase 10) e inicio del procesamiento en la Facility
+    (D-44, P-03 provisorio: lo registra el Administrativo)."""
     from django.utils import timezone
     muestra = Muestra.objects.select_for_update().get(pk=id_muestra)
     permitidas = {
         Muestra.EstadoLogistico.LISTO_PARA_RETIRAR: Muestra.EstadoLogistico.EN_TRANSPORTE,
         Muestra.EstadoLogistico.EN_TRANSPORTE: Muestra.EstadoLogistico.RECIBIDA,
         Muestra.EstadoLogistico.RECIBIDA: Muestra.EstadoLogistico.EN_VIAJE_FACILITY,
+        Muestra.EstadoLogistico.EN_VIAJE_FACILITY: Muestra.EstadoLogistico.PROCESANDO_FACILITY,
     }
     if muestra.estado_logistico != estado_esperado or permitidas.get(estado_esperado) != destino:
         raise TransicionInvalida("Transición de muestra no respaldada.")

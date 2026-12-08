@@ -229,8 +229,7 @@ class PlazoVencidoTests(TestCase):
     def test_comando_sigue_si_un_estudio_falla(self):
         from django.core.management.base import CommandError
         self._vencer()
-        with patch('gestion_economica.management.commands.avisar_plazos_vencidos.avisar_plazo_vencido',
-                   side_effect=RuntimeError('x')), \
+        with patch('gestion_economica.services.avisar_plazo_vencido', side_effect=RuntimeError('x')), \
                 self.assertLogs('gestion_economica', level='ERROR'):
             with self.assertRaises(CommandError):
                 call_command('avisar_plazos_vencidos', stdout=StringIO(), stderr=StringIO())

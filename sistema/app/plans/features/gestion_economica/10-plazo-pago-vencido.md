@@ -100,7 +100,7 @@ Instrucción del usuario del 2026-12-08. El usuario la planteó como «reprogram
 
 ## Notas
 - Pendiente menor: `vencido` y `puede_renovar_plazo` no miran el estado. Si un Estudio fuera de la etapa de pago no tuviera habilitación (caso raro), la pantalla ofrecería las acciones y el backend respondería 409.
-- Sincronización del WBS compartido pendiente.
+- WBS compartido sincronizado el 2026-12-08 (t-3-6-2 a t-3-6-5, sin cambiar responsables ni estados).
 - La migración `gestion_economica/0012` no se aplicó a la base compartida. Hay que avisar al equipo antes de correr `migrate`.
 - La fase 08 la implementan otros colegas; este cambio lo pidió el usuario de forma explícita.
 - Un Estudio desistido sigue mostrándose con su estado (por ejemplo, Por pagar) fuera del Presupuesto (P-67).

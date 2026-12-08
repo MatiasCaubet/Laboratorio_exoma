@@ -20,8 +20,10 @@ class Provincia(Auditable):
 
 
 class CentroDeExtraccion(Auditable):
-    """Alta, mantenimiento y dirección: P-27."""
+    """D-45 (P-27 provisorio): el Administrativo los da de alta y los edita; no hay baja (los Turnos los referencian).
+    El nombre es CT para distinguirlos en las pantallas; el LEL (S10) no define atributos."""
     id_centro = models.AutoField(primary_key=True)
+    nombre = models.CharField(max_length=150, default="")
     ubicacion = models.CharField(max_length=255)
     # CT de mapa (P-27 sigue abierto): par opcional; nunca se deriva de `ubicacion` ni se geocodifica.
     lat = models.FloatField(null=True, blank=True)
@@ -42,6 +44,13 @@ class CentroDeExtraccion(Auditable):
         ]
 
     def __str__(self):
+        return self.etiqueta
+
+    @property
+    def etiqueta(self):
+        """Cómo se muestra en pantallas y documentos: nombre y dirección (o solo la dirección si no hay nombre)."""
+        if self.nombre and self.nombre != self.ubicacion:
+            return f"{self.nombre} - {self.ubicacion}"
         return self.ubicacion
 
 
@@ -110,6 +119,9 @@ class Muestra(Auditable):
     estado_logistico = models.CharField(max_length=100, choices=EstadoLogistico.choices)
     fecha_recogida = models.DateTimeField(null=True, blank=True)
     fecha_llegada_central = models.DateTimeField(null=True, blank=True)
+    # ESC-50 / D-46 (P-17 provisorio): la Facility informa que la Muestra es inutilizable y el Administrativo lo
+    # registra. Es una marca, no un estado logístico: la Muestra conserva dónde estaba.
+    fecha_inutilizable = models.DateTimeField(null=True, blank=True)
     # 'se obtiene'. Una muestra inutilizable se resuelve con un nuevo Turno y una nueva Muestra (V19).
     id_turno = models.ForeignKey(Turno, db_column='id_turno', on_delete=models.PROTECT)
     # 'traslada': FK nula, obligatoria al registrar la recogida (ajuste 9; D-18, ESC-72).

@@ -7,8 +7,9 @@ datos crudos, informes y variantes) para ver el tablero con contenido. No pasa p
 directamente y retrocede las fechas de auditoría con `update()`, algo que el código de producción no debe hacer.
 Por eso se niega a correr sin DEBUG, sin `--base-local` o si ya cargó la demo (personas con DNI 9901xxxx).
 Además comprueba que la base sea SQLite o un PostgreSQL en esta máquina. Los datos son incompletos a propósito: los
-Pagos no tienen RegistroFinanciero (O26) y los Informes apuntan a un PDF que no existe. No ejecutar contra la base
-PostgreSQL compartida."""
+Pagos no tienen RegistroFinanciero (O26). Los Informes llevan su PDF, generado con el mismo armado que el informe
+emitido; para una demo cargada antes, `--solo-pdfs` genera los que faltan. No ejecutar contra la base PostgreSQL
+compartida."""
 from __future__ import annotations
 
 import random
@@ -74,11 +75,16 @@ class Command(BaseCommand):
         parser.add_argument("--base-local", action="store_true",
                             help="Confirma que la base es local de desarrollo y no la compartida.")
         parser.add_argument("--semilla", type=int, default=2026)
+        parser.add_argument("--solo-pdfs", action="store_true",
+                            help="No carga datos: genera los PDF que faltan de los informes de la demo ya cargada.")
 
     def handle(self, *args, **opciones):
         if not settings.DEBUG or not opciones["base_local"] or not base_es_local():
             raise CommandError("Solo para la base local de desarrollo: requiere DEBUG, --base-local y una base en "
                                "esta máquina (SQLite o PostgreSQL en localhost).")
+        if opciones["solo_pdfs"]:
+            self.stdout.write(self.style.SUCCESS(f"PDF de informes generados: {self._generar_pdfs_demo()}."))
+            return
         if Persona.objects.filter(dni__startswith=MARCA_DNI).exists():
             raise CommandError("La demo ya está cargada en esta base.")
         self.r = random.Random(opciones["semilla"])
@@ -88,7 +94,28 @@ class Command(BaseCommand):
             for n in range(CANTIDAD):
                 self._estudio(n)
             self._armar_lotes()
-        self.stdout.write(self.style.SUCCESS(f"Demo cargada: {CANTIDAD} estudios en 12 meses."))
+        pdfs = self._generar_pdfs_demo()
+        self.stdout.write(self.style.SUCCESS(f"Demo cargada: {CANTIDAD} estudios en 12 meses y {pdfs} informes en PDF."))
+
+    @staticmethod
+    def _generar_pdfs_demo() -> int:
+        """Genera el PDF de cada informe de la demo que no tiene archivo, con el mismo armado que el informe emitido
+        por el Bioinformático (`resultados.services.pdf_del_informe`). Solo toca informes de la demo
+        (`informes/demo-*`): un informe real sin archivo no se regenera. No cambia las fechas de auditoría."""
+        from django.core.files.base import ContentFile
+        from resultados import queries as resultados_queries
+        from resultados.services import pdf_del_informe
+
+        generados = 0
+        for informe in Informe.objects.filter(archivo_pdf__startswith="informes/demo-").order_by("pk"):
+            if informe.archivo_pdf.storage.exists(informe.archivo_pdf.name):
+                continue
+            estudio = resultados_queries.estudio_completo(informe.id_estudio_id)
+            nombre = informe.archivo_pdf.name.rsplit("/", 1)[-1]
+            informe.archivo_pdf.save(nombre, ContentFile(pdf_del_informe(estudio)), save=False)
+            Informe.objects.filter(pk=informe.pk).update(archivo_pdf=informe.archivo_pdf.name)
+            generados += 1
+        return generados
 
     # ------------------------------------------------------------------ catálogo y personal
     def _persona(self, dni, nombre, apellido):

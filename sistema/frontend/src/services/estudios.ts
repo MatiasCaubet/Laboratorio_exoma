@@ -14,7 +14,7 @@ export async function listarEstudios(params?: {
   const query = new URLSearchParams();
   if (params?.estado) query.append('estado', params.estado);
   if (params?.patologia) query.append('patologia', params.patologia);
-  // GET /api/estudios/ pagina con PageNumberPagination de Ninja (parámetro `page`, 20 por página).
+  // GET /api/estudios/ pagina con PageNumberPagination de Ninja (parámetro `page`, TAMANIO_PAGINA por página).
   if (params?.pagina) query.append('page', params.pagina.toString());
   return api.get<{ items: EstudioListOut[]; count: number; page: number; page_size: number }>(
     `/estudios/?${query.toString()}`

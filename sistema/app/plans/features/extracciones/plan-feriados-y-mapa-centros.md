@@ -134,4 +134,4 @@ Instrucción del usuario del 2026-12-07.
 - Los turnos ya reservados en una fecha que después se publica como feriado no se reprograman (P-63).
 
 ## Cierre de seguimiento
-- [ ] WBS t-3-7 actualizado con la evidencia (sin cambiar responsables ni plazos).
+- [x] WBS t-3-7 actualizado con la evidencia el 2026-12-08 (sin cambiar responsables ni plazos; la línea vieja de t-3-7-4 quedó como histórica).

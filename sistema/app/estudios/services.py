@@ -20,7 +20,7 @@ def obtener_estudio(estudio_id: int):
     return Estudio.objects.filter(pk=estudio_id).first()
 
 
-def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int = 20):
+def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int = 25):
     """
     Lista estudios con filtro opcional por estado.
     Solo ADMINISTRATIVO puede listar todos los estudios.
@@ -31,7 +31,7 @@ def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int 
 
     queryset = Estudio.objects.select_related(
         'id_paciente__id_usuario__id_persona'
-    ).order_by('-fecha_creacion')
+    ).order_by('-fecha_creacion', '-id_estudio')
 
     if estado:
         queryset = queryset.filter(estado=estado)
@@ -50,9 +50,8 @@ def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int 
         patologias_qs = Patologia.objects.filter(id_patologia__in=patologias_ids)
         patologias = ", ".join([p.nombre for p in patologias_qs])
 
-        # Genes obligatorios son aquellos Incluye con agregado_por_medico=False
-        # (creados por sincronización con SeAsocia)
-        genes_obligatorios = Incluye.objects.filter(id_estudio=e, agregado_por_medico=False).count()
+        # R: Genes requeridos por Patologías, sin inflar el precálculo con H exclusivos (P-04 abierto).
+        genes_obligatorios = len(_ids_genes_requeridos_por_patologias(e))
         hallazgos = "Sí" if e.solicita_hallazgos_secundarios else "No"
 
         items.append({
@@ -92,8 +91,12 @@ _TRANSICIONES = {
                                  EstadoEstudio.POR_PAGAR},            # D-16: más de 5 inasistencias
     EstadoEstudio.LISTO_PARA_RETIRAR: {EstadoEstudio.EN_VIAJE,       # D-24: retiro informado por FedEx
                                        EstadoEstudio.TURNO_SACADO},  # ESC-43: remuestreo sin nuevo cobro
+    # D-44 (P-03 provisorio, instrucción del usuario del 2026-12-08): el Administrativo registra que la Facility
+    # empezó a procesar el lote. La señal real de recepción o inicio sigue abierta.
+    EstadoEstudio.EN_VIAJE: {EstadoEstudio.PROCESANDO},
     # Fase 11 (resultados) - definidas aquí por infraestructura compartida _transicionar_estudio
-    EstadoEstudio.PROCESANDO: {EstadoEstudio.DATOS_RECIBIDOS},
+    EstadoEstudio.PROCESANDO: {EstadoEstudio.DATOS_RECIBIDOS,
+                               EstadoEstudio.TURNO_SACADO},          # ESC-50 / D-46: nuevo turno por Muestra inutilizable
     EstadoEstudio.DATOS_RECIBIDOS: {EstadoEstudio.EN_ANALISIS},
     EstadoEstudio.EN_ANALISIS: {EstadoEstudio.INFORMADO},
 }
@@ -362,6 +365,53 @@ def _validar_genes_adicionales_apigen(simbolos, cliente=None) -> list[str]:
     return validados
 
 
+def _simbolos_hallazgos_secundarios_apigen(cliente=None) -> list[str]:
+    """D-13/O23: catálogo global completo de Hallazgos secundarios, no genes por Patología."""
+    from integraciones import obtener_cliente
+
+    resultado = (cliente or obtener_cliente("apigen")).genes_hallazgos_secundarios()
+    simbolos = []
+    for item in resultado.genes:
+        simbolo = (item.gen or "").strip().upper()
+        if not _SIMBOLO_GEN_VALIDO.fullmatch(simbolo):
+            raise ErrorDeDominio("Apigen devolvió un símbolo de Hallazgos secundarios inválido.")
+        if simbolo not in simbolos:
+            simbolos.append(simbolo)
+    if not simbolos:
+        raise ErrorDeDominio("Apigen no devolvió el conjunto de Hallazgos secundarios.")
+    return simbolos
+
+
+def _incorporar_hallazgos_secundarios(estudio, simbolos) -> None:
+    """Sincroniza H sin duplicar y sin cambiar el motivo manual de las filas existentes."""
+    for simbolo in simbolos:
+        gen, _ = Gen.objects.get_or_create(nombre=simbolo)
+        inclusion, creada = Incluye.objects.get_or_create(
+            id_estudio=estudio, id_gen=gen,
+            defaults={"agregado_por_medico": False, "es_hallazgo_secundario": True},
+        )
+        if not creada and not inclusion.es_hallazgo_secundario:
+            inclusion.es_hallazgo_secundario = True
+            inclusion.save(update_fields=["es_hallazgo_secundario"])
+
+
+def _ids_genes_requeridos_por_patologias(estudio) -> set[int]:
+    """R: Genes requeridos por las Patologías incluidas; R+H cuenta una sola vez."""
+    patologias = Investiga.objects.filter(id_estudio=estudio).values_list("id_patologia_id", flat=True)
+    return set(SeAsocia.objects.filter(id_patologia_id__in=patologias).values_list("id_gen_id", flat=True))
+
+
+def _retirar_hallazgos_secundarios(estudio) -> None:
+    """ESC-67: elimina solo H exclusivo; conserva R y M y limpia H en todas las filas retenidas."""
+    requeridos = _ids_genes_requeridos_por_patologias(estudio)
+    for inclusion in Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True):
+        if inclusion.agregado_por_medico or inclusion.id_gen_id in requeridos:
+            inclusion.es_hallazgo_secundario = False
+            inclusion.save(update_fields=["es_hallazgo_secundario"])
+        else:
+            inclusion.delete()
+
+
 # ---------------------------------------------------------------- Fase 07: alta de estudio
 def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
                      genes_adicionales: list[str] = [],
@@ -402,6 +452,7 @@ def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
         actor=actor, patologias=patologias_nuevas, cliente=cliente_apigen,
     )
     adicionales = _validar_genes_adicionales_apigen(genes_adicionales, cliente=cliente_apigen)
+    hallazgos = _simbolos_hallazgos_secundarios_apigen(cliente_apigen) if solicita_hallazgos_secundarios else []
 
     with transaction.atomic():
         estudio = Estudio.objects.create(
@@ -438,6 +489,7 @@ def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
                 id_estudio=estudio, id_gen=gen,
                 defaults={"agregado_por_medico": True, "es_hallazgo_secundario": False},
             )
+        _incorporar_hallazgos_secundarios(estudio, hallazgos)
     return estudio
 
 
@@ -468,7 +520,8 @@ def asociar_patologias(*, actor, id_estudio: int, patologias: list[int], cliente
         for patologia in nuevas:
             Investiga.objects.get_or_create(id_estudio=estudio, id_patologia=patologia)
             for gen in _registrar_genes_en_catalogo(patologia, genes_nuevos.genes[patologia.pk]):
-                Incluye.objects.update_or_create(
+                # R se deriva de SeAsocia: no sobrescribir M/H si la fila ya existía (R+M+H).
+                Incluye.objects.get_or_create(
                     id_estudio=estudio, id_gen=gen,
                     defaults={"agregado_por_medico": False, "es_hallazgo_secundario": False},
                 )
@@ -509,51 +562,37 @@ def agregar_genes_adicionales(*, actor, id_estudio: int, genes: list[int]) -> Es
             raise ErrorDeDominio(
                 f"El gen {id_gen} es obligatorio para una patología del estudio."
             )
-        Incluye.objects.get_or_create(
+        inclusion, _ = Incluye.objects.get_or_create(
             id_estudio=estudio, id_gen_id=id_gen,
             defaults={"agregado_por_medico": True},
         )
+        if not inclusion.agregado_por_medico:
+            # H ya estaba incluido: se suma M sin duplicar ni limpiar H (M+H).
+            inclusion.agregado_por_medico = True
+            inclusion.save(update_fields=["agregado_por_medico"])
 
     return estudio
 
 
-@transaction.atomic
 def set_hallazgos_secundarios(*, actor, id_estudio: int, solicita: bool) -> Estudio:
-    """V02 / ESC-06: activa o desactiva la solicitud global de hallazgos secundarios.
+    """D-13/O23 y ESC-54/55/67: sincroniza la solicitud global de Hallazgos secundarios.
 
-    Reglas:
-    - Solo Médico tratante (R-01, S02 I2).
-    - Es una solicitud global del conjunto completo (D-13, O23), no selección individual.
-    - Costo y versión del catálogo siguen pendientes (P-04, P-22).
-    - Al activar: marca genes de hallazgos secundarios con es_hallazgo_secundario=True (CT, divergencia 2 fase 07).
-    - Al desactivar: conserva genes obligatorios por patologías (ESC-67).
+    Al activar consulta Apigen antes de la transacción e incorpora todo el catálogo. La activación repetida reconcilia
+    también Estudios históricos incompletos. Al desactivar retira solo H exclusivo y conserva R/M sin integración externa.
+    Costo y versión del catálogo siguen pendientes (P-04, P-22); la eliminación de H exclusivo es CT de ESC-67, no P-21.
     """
     requiere_rol(actor, MEDICO_TRATANTE)  # R-01 / S02 I2
-
-    estudio = _estudio_del_medico_para_editar(actor=actor, id_estudio=id_estudio)
-    estudio.solicita_hallazgos_secundarios = solicita
-    estudio.save(update_fields=['solicita_hallazgos_secundarios', 'fecha_actualizacion'])
-
-    if solicita:
-        # Marcar genes de hallazgos secundarios: ni obligatorios por patología (D-12)
-        # ni Genes adicionales elegidos por el Médico tratante (agregado_por_medico),
-        # para que ESC-67 no los confunda con el conjunto de hallazgos secundarios.
-        patologias_del_estudio = Investiga.objects.filter(
-            id_estudio=estudio
-        ).values_list("id_patologia_id", flat=True)
-        genes_obligatorios = SeAsocia.objects.filter(
-            id_patologia_id__in=patologias_del_estudio
-        ).values_list('id_gen_id', flat=True).distinct()
-        Incluye.objects.filter(id_estudio=estudio, agregado_por_medico=False).exclude(
-            id_gen_id__in=genes_obligatorios
-        ).update(es_hallazgo_secundario=True)
-    else:
-        # ESC-67: al desactivar, ningún gen queda marcado como hallazgo secundario.
-        # No se eliminan genes: la política de retiro sigue pendiente (P-21).
-        Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True).update(
-            es_hallazgo_secundario=False
-        )
-
+    # Pertenencia antes de la integración: un Estudio ajeno o inexistente devuelve 404 sin consultar Apigen.
+    _obtener(Estudio.objects, pk=id_estudio, id_usuario=actor)
+    simbolos = _simbolos_hallazgos_secundarios_apigen() if solicita else []
+    with transaction.atomic():
+        estudio = _estudio_del_medico_para_editar(actor=actor, id_estudio=id_estudio)
+        if solicita:
+            _incorporar_hallazgos_secundarios(estudio, simbolos)
+        else:
+            _retirar_hallazgos_secundarios(estudio)
+        estudio.solicita_hallazgos_secundarios = solicita
+        estudio.save(update_fields=['solicita_hallazgos_secundarios', 'fecha_actualizacion'])
     return estudio
 
 

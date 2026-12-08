@@ -266,7 +266,8 @@ class TurnosConFeriadosTests(BaseExtracciones):
         cliente.force_login(self.paciente)
         r = cliente.get("/api/extracciones/centros")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()[0], {"id_centro": self.centro.pk, "ubicacion": "Centro La Plata",
+        self.assertEqual(r.json()[0], {"id_centro": self.centro.pk, "nombre": "", "ubicacion": "Centro La Plata",
+                                             "id_provincia": self.centro.id_provincia_id,
                                              "provincia": "Buenos Aires", "lat": -34.92, "lon": -57.95})
 
 
