@@ -177,17 +177,32 @@ def listar_provincias_disponibles(actor):
     return Provincia.objects.filter(id_usuario__isnull=True).order_by("nombre")
 
 
-@transaction.atomic
-def registrar_transportista(actor, data):
-    """D-33: el Administrativo crea un Transportista con una única Provincia libre.
+def _roles_alta_interna():
+    from usuarios.roles import BIOINFORMATICO, DIRECTOR, GERENTE_MEDICO, TRANSPORTISTA
+    return (GERENTE_MEDICO, TRANSPORTISTA, BIOINFORMATICO, DIRECTOR)
 
-    La contraseña inicial la elige el Administrativo y queda hasheada; no se envía por correo. El primer acceso exige
-    cambiarla. La Provincia se bloquea para impedir asignaciones concurrentes duplicadas.
-    """
+
+@transaction.atomic
+def registrar_usuario_interno(actor, data):
+    """D-47 (P-09 provisorio, 2026-12-08): el Administrativo da de alta Gerentes médicos, Transportistas,
+    Bioinformáticos y Directores/as. No crea Administrativos (criterio técnico: se crean por superusuario o comando),
+    ni Pacientes (los crea el Médico, ESC-03) ni Médicos tratantes (autorregistro, ESC-01).
+
+    Igual que D-33 para todos: la contraseña inicial la elige el Administrativo, queda hasheada, no se envía por
+    correo y se cambia en el primer acceso. Solo el Transportista lleva una Provincia libre, bloqueada para impedir
+    asignaciones concurrentes duplicadas (S07)."""
+    from config.errores import DatosInvalidos
     from usuarios.roles import ADMINISTRATIVO, TRANSPORTISTA
     from extracciones.models import Provincia
 
     requiere_rol(actor, ADMINISTRATIVO)
+    if data.rol not in _roles_alta_interna():
+        raise DatosInvalidos("El Administrativo no puede dar de alta usuarios con ese rol.")
+    es_transportista = data.rol == TRANSPORTISTA
+    if es_transportista and data.id_provincia is None:
+        raise ValidationError("La provincia es obligatoria para el Transportista")
+    if not es_transportista and data.id_provincia is not None:
+        raise ValidationError("La provincia solo corresponde al Transportista")
     campos = {
         "login": "El login", "nombre": "El nombre", "apellido": "El apellido",
         "telefono": "El teléfono", "password": "La contraseña inicial",
@@ -206,14 +221,16 @@ def registrar_transportista(actor, data):
     if Usuario.objects.filter(login=valores["login"]).exists() or Persona.objects.filter(correo__iexact=email).exists():
         raise ConflictoDeDominio(MENSAJE_CUENTA_EXISTENTE)
 
-    provincia = Provincia.objects.select_for_update().filter(pk=data.id_provincia).first()
-    if provincia is None:
-        raise RecursoNoEncontrado("La provincia indicada no existe.")
-    if provincia.id_usuario_id is not None:
-        raise ConflictoDeDominio("La provincia ya tiene un Transportista asignado.")
-    rol = Rol.objects.filter(nombre=TRANSPORTISTA).first()
+    provincia = None
+    if es_transportista:
+        provincia = Provincia.objects.select_for_update().filter(pk=data.id_provincia).first()
+        if provincia is None:
+            raise RecursoNoEncontrado("La provincia indicada no existe.")
+        if provincia.id_usuario_id is not None:
+            raise ConflictoDeDominio("La provincia ya tiene un Transportista asignado.")
+    rol = Rol.objects.filter(nombre=data.rol).first()
     if rol is None:
-        raise ErrorDeDominio("El rol Transportista no está configurado.")
+        raise ErrorDeDominio(f"El rol {data.rol} no está configurado.")
     try:
         with transaction.atomic():
             persona = Persona.objects.create(
@@ -224,11 +241,22 @@ def registrar_transportista(actor, data):
                 login=valores["login"], password=data.password,
                 id_rol=rol, id_persona=persona, debe_cambiar_contrasena=True,
             )
-            provincia.id_usuario = usuario
-            provincia.save(update_fields=["id_usuario", "fecha_actualizacion"])
+            if provincia is not None:
+                provincia.id_usuario = usuario
+                provincia.save(update_fields=["id_usuario", "fecha_actualizacion"])
     except IntegrityError:
         raise ConflictoDeDominio(MENSAJE_CUENTA_EXISTENTE)
     return usuario
+
+
+def registrar_transportista(actor, data):
+    """D-33: el Administrativo crea un Transportista con una única Provincia libre. Desde D-47 es un caso de
+    `registrar_usuario_interno`; el endpoint se conserva por compatibilidad."""
+    from types import SimpleNamespace
+    from usuarios.roles import TRANSPORTISTA
+    return registrar_usuario_interno(actor, SimpleNamespace(
+        rol=TRANSPORTISTA, login=data.login, password=data.password, nombre=data.nombre, apellido=data.apellido,
+        telefono=data.telefono, email=data.email, id_provincia=data.id_provincia))
 
 
 def obtener_perfil_paciente(usuario: Usuario) -> dict:

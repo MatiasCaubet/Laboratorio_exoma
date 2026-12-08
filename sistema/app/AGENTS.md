@@ -1,5 +1,6 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.36 · **Fecha:** 2026-12-08 · v1.36 agrega el criterio técnico de D-47 (alta de usuarios internos por el Administrativo). No cambia reglas de dominio. Se conserva v1.35.
 
 **Versión:** 1.35 · **Fecha:** 2026-12-08 · v1.35 integra D-13/O23 y ESC-54/55/67 con D-42 y D-43 sin perder funcionalidad ni documentación. Se conservan v1.34 y las dos ramas de v1.32.
 
@@ -135,9 +136,15 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
-
+- **D-47 — Alta de usuarios internos (2026-12-08, instrucción del usuario):**
+  - `POST /api/usuarios/registro/usuario` (`AltaUsuarioIn`), solo para el Administrativo. Roles: Gerente médico, Transportista, Bioinformático y Director/a; cualquier otro rol da 422 en el schema y `DatosInvalidos` en el servicio (`usuarios.services.registrar_usuario_interno`).
+  - Para todos: `debe_cambiar_contrasena=True`, la contraseña se valida con `AUTH_PASSWORD_VALIDATORS` y no se envía por correo. Login o email repetido da 409 con mensaje único.
+  - La Provincia (bloqueada con `select_for_update`) es obligatoria solo para el Transportista y se rechaza para los demás roles (422). Provincia inexistente: 404; ocupada: 409.
+  - `registrar_transportista` y `POST /registro/transportista` (D-33) se conservan y delegan en el servicio nuevo.
+  - El Administrativo no crea Administrativos: se crean con el superusuario de Django o con `cargar_usuarios_prueba` en desarrollo.
+  - Frontend: `pages/admin/AltaUsuario.tsx` («Alta de usuario» en el menú). `/admin/transportistas/alta` redirige ahí. La pantalla advierte que el Módulo de cupones admite un solo gerente (P-70).
+  Detalle: `plans/features/usuarios/plan-alta-usuarios.md`.
 - **D-13 — Conjunto de Hallazgos secundarios (2026-12-07):** al activar, `_simbolos_hallazgos_secundarios_apigen` consulta el catálogo global antes de la transacción y `_incorporar_hallazgos_secundarios` agrega o marca todo el conjunto sin duplicar ni cambiar `agregado_por_medico`. Al desactivar, `_retirar_hallazgos_secundarios` elimina solo H exclusivo y limpia H en R/M, conservando obligatorios y adicionales. La activación es idempotente y repara Estudios históricos; una falla de Apigen impide cambios parciales. La pertenencia se valida antes de consultar Apigen y se vuelve a bloquear el Estudio al escribir. `agregar_genes_adicionales` suma M a H sin duplicar y `asociar_patologias` no sobrescribe M/H existentes; R se deriva de `SeAsocia`. Las proyecciones de obligatorio usan R, mientras que los adicionales visibles son solo M exclusivo. Desactivar no consulta Apigen y eliminar H exclusivo es CT de ESC-67, no P-21. `emitir_presupuesto` conserva la elección del Médico y `EmitirPresupuestoIn` ya no la admite como dato editable. El conteo administrativo incluye solo R con R+H una vez, para no inflar el precálculo; P-04/P-22 siguen abiertos. Detalle: `plans/features/estudios/plan-hallazgos-secundarios-conjunto.md`.
-
 - **Recorrido completo para la demo (2026-12-08, instrucción del usuario):**
   - **D-44, Facility:**
     - Servicios del Administrativo en `logistica/services.py`: `marcar_lote_en_viaje` (exige un retiro programado y no consulta a FedEx; comparte `_pasar_lote_a_en_viaje` con el comando), `marcar_lote_en_secuenciacion` y `registrar_datos_recibidos`, que delega en `resultados.services.recibir_datos_crudos`.

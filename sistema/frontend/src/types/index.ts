@@ -27,6 +27,21 @@ export interface RegistroMedicoPayload {
   password: string;
 }
 
+/** D-47: roles que el Administrativo puede dar de alta (espejo de usuarios/schemas.py AltaUsuarioIn.rol). */
+export type RolAltaUsuario = 'Gerente médico' | 'Transportista' | 'Bioinformático' | 'Director/a del laboratorio';
+
+/** Espejo de usuarios/schemas.py AltaUsuarioIn. La provincia solo corresponde al Transportista. */
+export interface AltaUsuarioPayload {
+  rol: RolAltaUsuario;
+  login: string;
+  password: string;
+  nombre: string;
+  apellido: string;
+  telefono: string;
+  email: string;
+  id_provincia: number | null;
+}
+
 export interface RegistroTransportistaPayload {
   login: string;
   password: string;
