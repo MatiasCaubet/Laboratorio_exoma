@@ -798,6 +798,13 @@ export interface AltaPacientePayload {
 
   /** Features 7 y 8: Información familiar opcional (O46). Se ignora si el DNI ya existe. */
   familiares?: FamiliarPayload[];
+
+  /**
+   * Feature 10 (S04, P-29 provisorio): correo del padre, madre o tutor. Obligatorio si el paciente es menor de
+   * `EDAD_MAYORIA` años (`lib/validaciones.ts`); enviarlo para un mayor da 422. Recibe copia de las credenciales
+   * iniciales. Se ignora si el DNI ya existe. La respuesta no lo devuelve.
+   */
+  correo_tutor?: string;
 }
 
 /** Estado de la sugerencia del CDSS (P-19 provisorio): con `una` o `varias` el alta es posible. */
@@ -992,4 +999,4 @@ export interface SolicitudOutPaciente {
 export interface ReenvioCredenciales {
   enviado: boolean;
   mensaje: string;
-}
+}
