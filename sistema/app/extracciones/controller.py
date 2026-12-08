@@ -21,8 +21,15 @@ def mis_estudios(request):
 
 @router.get("/centros", response=list[schemas.CentroOut])
 def centros(request):
-    # V07 paso 1; mapa y alta de Centros: P-27
+    # V07 paso 1, ESC-15 ep. 1: lista y mapa de Centros; alta y coordenadas: P-27
     return services.centros(actor=request.auth)
+
+
+@router.get("/feriados", response=list[schemas.FeriadoOut])
+def feriados(request, desde: date = Query(...), hasta: date = Query(...)):
+    # O30, V07 paso 3, ESC-15: días sin turnos por feriado (D-42), para no ofrecerlos en el calendario
+    return [{"fecha": dia, "nombre": nombre}
+            for dia, nombre in services.feriados(actor=request.auth, desde=desde, hasta=hasta)]
 
 
 @router.get("/centros/{id_centro}/disponibilidad", response=list[str])

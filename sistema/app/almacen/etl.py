@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from django.db import connections, transaction
@@ -24,7 +24,7 @@ from estudios.models import (
     SeRegistran,
 )
 from estudios.reglas import es_pompe_urgente
-from extracciones.calendario import es_feriado
+from extracciones import calendario
 from extracciones.models import CentroDeExtraccion, Muestra, Turno
 from gestion_economica.models import Autorizacion, Cupon, Pago, Presupuesto
 from logistica.models import CAPACIDAD_LOTE, CambioEstadoSampleSet, OrdenDelDia, Recorre, SampleSet
@@ -125,9 +125,11 @@ class Cargador:
                      for v in extremos.values() if v is not None]
         inicio = min(dias + [self.hoy - timedelta(days=PERIODO_MAXIMO_DIAS)])   # todo el período elegible
         fin = max(dias + [self.hoy + timedelta(days=DIAS_FUTUROS)])
+        # Copia local preparada antes de la transacción (cargar); una sola lectura para todo el rango.
+        feriados = {d for d, _ in calendario.feriados_entre(inicio, fin, consultar=False)}
         filas, dia = [], inicio
         while dia <= fin:
-            feriado = es_feriado(dia)
+            feriado = dia in feriados
             filas.append(m.DimFecha(
                 id_fecha=id_fecha(dia), fecha=dia, anio=dia.year, trimestre=(dia.month - 1) // 3 + 1, mes=dia.month,
                 semana_inicio=dia - timedelta(days=dia.weekday()), dia_semana=dia.weekday(),
@@ -465,6 +467,10 @@ def cargar(ahora: datetime | None = None, *, solo_si_vacio: bool = False) -> m.C
     y el almacén queda como estaba."""
     alias = alias_almacen()
     inicio = ahora or timezone.now()
+    # Calendario oficial de feriados (D-42) fuera de la transacción: todos los años del período del tablero.
+    hoy = timezone.localtime(inicio).date()
+    primero, ultimo = (hoy - timedelta(days=PERIODO_MAXIMO_DIAS)).year, (hoy + timedelta(days=DIAS_FUTUROS)).year
+    calendario.preparar(*(date(a, 1, 1) for a in range(primero, ultimo + 1)), todos_los_anios=True)
     try:
         with transaction.atomic(using=alias):
             _bloquear(alias)

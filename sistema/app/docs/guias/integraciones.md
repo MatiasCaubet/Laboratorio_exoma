@@ -173,3 +173,13 @@ Plan: `plans/features/pacientes/plan-credenciales-iniciales.md`. Código: `pacie
 - **Errores:** `IntegracionNoDisponible` (red, timeout, 5xx, 401/403, configuración faltante) e `IntegracionRechazada` (otro 4xx, incluido el 409 por clave reutilizada con otro contenido) hacen que `avisar` devuelva False. Un error inesperado lo captura `_enviar_credenciales_iniciales`. En ningún caso se revierte el alta ni cambia la respuesta (201); no se crea `Aviso`. No hay reintento automático: el reenvío espera la decisión del usuario.
 - **Estado real:** la credencial de Avisos fue rechazada el 2026-12-06 (§6). Con el `.env` en `http`, toda alta queda sin correo de credenciales hasta tener una clave vigente.
 - **Tests:** `config/test_settings.py` fuerza `stub`. `pacientes/tests_credenciales.py` usa `StubAvisos` (estado en memoria; `reiniciar()` en cada test) y simula fallas con un `Mock` de `enviar_aviso`.
+
+## 11. Calendario oficial de feriados (D-42, 2026-12-07)
+
+Instrucción del usuario del 2026-12-07. Plan: `plans/features/extracciones/plan-feriados-y-mapa-centros.md`.
+
+- Fuente: el JSON-LD que usa https://www.argentina.gob.ar/feriados, uno por año: `<URL>/holidays-<año>-es.json` (`mainEntity.itemListElement[].item`: `startDate`, `name`, `additionalProperty.value` = tipo). Es un archivo público, sin clave.
+- `obtener_cliente("feriados").calendario(año)` → `CalendarioAnual(anio, publicado, feriados, simulado)`. Un 404 es «año todavía no publicado», no un error; 5xx, red o formato inválido son `IntegracionNoDisponible`.
+- Modo **http por defecto**, igual que SNOMED, con `INTEGRACION_FERIADOS_URL` por defecto `https://www.argentina.gob.ar/sites/default/files`. El stub (tests y sin red) no inventa feriados.
+- La copia local por año vive en `extracciones.CalendarioFeriados` (migración `extracciones/0005`). Se renueva cada 24 h y, tras una falla, se espera 1 h antes de reintentar. Qué tipos bloquean y qué pasa sin datos está en `extracciones/calendario.py` (D-42).
+- El comando `actualizar_feriados [--anio N ...]` fuerza la descarga. Prueba real del 2026-12-07: 2026 con 34 fechas (20 bloquean) y 2027 todavía no publicado (404).

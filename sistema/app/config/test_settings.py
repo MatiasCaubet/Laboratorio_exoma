@@ -6,7 +6,7 @@ from .settings import *  # noqa: F403
 # Pruebas aisladas de la red (CT, 2026-11-19): el .env local puede tener integraciones en modo http con
 # credenciales reales. Se fuerza stub; los tests del cliente HTTP lo cambian con mock.patch.dict y MockTransport.
 for _api in ("SNOMED", "CDSS", "APIGEN", "FAMILIOGRAMA", "VOUCHERS", "OBRAS_SOCIALES", "AVISOS", "CHATBOT",
-             "RECORRIDOS", "FEDEX"):
+             "RECORRIDOS", "FEDEX", "FERIADOS"):
     os.environ[f"INTEGRACION_{_api}_MODO"] = "stub"
 
 os.environ["MERCADOPAGO_SANDBOX"] = "true"

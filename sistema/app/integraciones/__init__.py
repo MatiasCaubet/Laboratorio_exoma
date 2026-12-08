@@ -48,6 +48,10 @@ _REGISTRO: dict[str, _Registro] = {
                             "integraciones.recorridos.cliente_http:ClienteHttpRecorridos"),
     "fedex": _Registro("integraciones.fedex.stub:StubFedex", "integraciones.fedex.cliente_http:ClienteHttpFedex",
                        timeout=15.0, extras=("USER", "PASSWORD")),
+    # Calendario oficial de feriados (2026-12-07, instrucción del usuario): archivo público, sin clave.
+    "feriados": _Registro("integraciones.feriados.stub:StubFeriados",
+                          "integraciones.feriados.cliente_http:ClienteHttpFeriados", timeout=8.0,
+                          modo_defecto=MODO_HTTP, url_defecto="https://www.argentina.gob.ar/sites/default/files"),
     "ministerio": _Registro("integraciones.simuladores:SimuladorMinisterio"),
     "facility": _Registro("integraciones.simuladores:SimuladorFacility"),
     "bot_mensajeria": _Registro("integraciones.simuladores:SimuladorBotMensajeria"),

@@ -147,6 +147,23 @@ class ComandoOrdenTests(BaseLogistica):
                      "--centros", str(self.centro1.pk), "--feriado", "no", stdout=StringIO())
         self.assertTrue(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=lunes).exists())
 
+    def test_d42_sin_declaracion_consulta_el_calendario_oficial(self):
+        from integraciones.feriados.protocolo import CalendarioAnual, FeriadoOficial
+
+        lunes = date(2026, 11, 23)
+        OrdenDelDia.objects.filter(id_usuario=self.t1).delete()
+        oficial = CalendarioAnual(anio=2026, publicado=True,
+                                  feriados=[FeriadoOficial(lunes, "Día de la Soberanía Nacional", "trasladable")])
+        with mock.patch("integraciones.obtener_cliente") as obtener:
+            obtener.return_value.calendario.return_value = oficial
+            with self.assertRaisesMessage(CommandError, "feriados"):
+                call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
+                             "--centros", str(self.centro1.pk), stdout=StringIO())
+            martes = lunes + timedelta(days=1)
+            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", martes.isoformat(),
+                         "--centros", str(self.centro1.pk), stdout=StringIO())
+        self.assertTrue(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=martes).exists())
+
     def test_p26_comando_conserva_orden_y_no_reemplaza_la_orden(self):
         lunes = date(2026, 11, 23)
         OrdenDelDia.objects.filter(id_usuario=self.t1).delete()
@@ -178,9 +195,7 @@ class ComandoOrdenTests(BaseLogistica):
         with self.assertRaises(CommandError):
             call_command("cargar_orden_del_dia", "--transportista", "medico-l", "--fecha", lunes.isoformat(),
                          "--centros", str(self.centro1.pk), "--feriado", "no", stdout=StringIO())
-        with self.assertRaises(CommandError):
-            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
-                         "--centros", str(self.centro1.pk), stdout=StringIO())
+        # Sin --feriado ya no es un error: se consulta el calendario oficial (D-42, test_d42_*).
         self.assertFalse(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=lunes).exists())
 
 

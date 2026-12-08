@@ -1,5 +1,5 @@
 """Contratos del módulo extracciones (fase 09). Tipos reales y etiquetas N-01."""
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from ninja import Schema
@@ -9,6 +9,9 @@ class CentroOut(Schema):
     id_centro: int
     ubicacion: str
     provincia: str
+    # Mapa de Centros (V07 paso 1, ESC-15 ep. 1): par opcional cargado a mano, nunca geocodificado (P-27 abierto).
+    lat: float | None = None
+    lon: float | None = None
 
     @staticmethod
     def resolve_provincia(obj):
@@ -81,3 +84,9 @@ class AvisoMuestraOut(Schema):
     @staticmethod
     def resolve_insuficiente(obj):
         return obj.es_insuficiente
+
+
+class FeriadoOut(Schema):
+    """Día sin turnos por feriado (D-42): calendario oficial de argentina.gob.ar y los agregados por configuración."""
+    fecha: date
+    nombre: str
