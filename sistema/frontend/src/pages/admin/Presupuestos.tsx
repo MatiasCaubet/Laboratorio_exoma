@@ -254,18 +254,17 @@ export function Presupuestos() {
   );
 
   const cargarDatos = useCallback(async () => {
-    const numero = paginaPendientesRef.current;
-    const [res, auths, os] = await Promise.all([
-      listarEstudiosAdministrativo({ estado: 'Creado', pagina: numero, por_pagina: TAMANIO_PAGINA }).catch(() => null),
+    // Los pendientes pasan por la misma función que el paginador: si la página actual quedó vacía
+    // (por ejemplo, al sacar el último estudio de la última página), vuelve a la última que existe.
+    const [auths, os] = await Promise.all([
       listarAutorizaciones(),
       listarObrasSociales(),
+      ejecutarCargarPendientes(
+        paginaPendientesRef.current,
+        { pendientesRequest: pendientesRequestRef, paginaPendientes: paginaPendientesRef },
+        { setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes },
+      ),
     ]);
-    if (res) {
-      setPendientes(res.items);
-      setTotalPendientes(res.count);
-      setPaginaPendientes(res.page ?? numero);
-      paginaPendientesRef.current = res.page ?? numero;
-    }
     if (auths) setAutorizaciones(auths);
     if (os) setObrasSociales(os.items.map((o) => ({ id: o.id, nombre: o.nombre })));
   }, [listarAutorizaciones, listarObrasSociales]);
@@ -273,7 +272,7 @@ export function Presupuestos() {
   useEffect(() => {
     void (async () => {
       const [res, auths, os] = await Promise.all([
-        listarEstudiosAdministrativo({ estado: 'Creado', pagina: 1, por_pagina: TAMANIO_PAGINA }),
+        listarEstudiosAdministrativo({ estado: 'Creado', pagina: 1, por_pagina: TAMANIO_PAGINA }).catch(() => null),
         listarAutorizaciones(),
         listarObrasSociales(),
       ]);
