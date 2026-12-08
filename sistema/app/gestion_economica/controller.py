@@ -1,4 +1,5 @@
 from ninja import File, Query, Router, UploadedFile
+from ninja.pagination import paginate, PageNumberPagination
 from ninja.security import django_auth
 from django.http import HttpRequest, HttpResponse
 from typing import List, Optional, Union
@@ -13,6 +14,7 @@ from usuarios.roles import ADMINISTRATIVO, PACIENTE
 
 router = Router(tags=["gestion_economica"], auth=django_auth)
 webhook_router = Router(tags=["gestion_economica"], auth=None)
+TAMANIO_PAGINA = 25  # CT: tamaño de página
 
 
 # ==================== CUPONES ====================
@@ -148,8 +150,8 @@ def desistir_estudio(request: HttpRequest, id_estudio: int):
 def listar_obras_sociales(
     request: HttpRequest,
     buscar: Optional[str] = None,
-    pagina: int = 1,
-    por_pagina: int = 20,
+    pagina: int = Query(1, ge=1),
+    por_pagina: int = Query(20, ge=1, le=100),
 ):
     """Lista el catálogo de obras sociales (proxy a integración). PACIENTE o ADMINISTRATIVO."""
     try:
@@ -442,6 +444,17 @@ def listar_autorizaciones(request: HttpRequest, id_estudio: Optional[int] = None
         return services.listar_autorizaciones(request.user, id_estudio)
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
+
+
+@router.get("/autorizaciones/estudios", response=List[schemas.EstudioConDecisionesOut])
+@paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)
+def listar_estudios_con_decisiones_endpoint(request: HttpRequest):
+    """Estudios con sus decisiones de autorización, una fila por estudio.
+
+    Solo ADMINISTRATIVO. Paginación por estudio en el servidor.
+    No incluye estudios sin decisiones.
+    """
+    return services.listar_estudios_con_decisiones(request.user)
 
 
 # ==================== PAGOS ====================

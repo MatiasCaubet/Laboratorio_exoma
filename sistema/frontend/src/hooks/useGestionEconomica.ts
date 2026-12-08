@@ -16,6 +16,7 @@ import type {
   SolicitudOut,
   SolicitudOutPaciente,
   EstadoSolicitud,
+  EstudioConDecisiones,
 } from '@/types';
 import {
   emitirPresupuesto,
@@ -43,6 +44,7 @@ import {
   descargarReclamoArchivo,
   obtenerSolicitudEstudio,
   listarSolicitudes,
+  listarEstudiosConDecisiones,
 } from '@/services/gestionEconomica';
 import { ApiError } from '@/services/api';
 
@@ -73,6 +75,7 @@ interface UseGestionEconomicaReturn {
   descargarReclamoArchivo: (idSolicitud: number, nombreArchivo: string) => Promise<void | null>;
   obtenerSolicitudEstudio: (idEstudio: number) => Promise<SolicitudOut | SolicitudOutPaciente | null>;
   listarSolicitudes: (params?: { estado?: EstadoSolicitud; pagina?: number; por_pagina?: number }) => Promise<SolicitudOut[] | null>;
+  listarEstudiosConDecisiones: (pagina?: number) => Promise<{ items: EstudioConDecisiones[]; count: number } | null>;
   loading: boolean;
   error: string | null;
   errorDetalleProveedor: string | null;
@@ -237,6 +240,11 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
     [handleRequest]
   );
 
+  const listarEstudiosConDecisionesFn = useCallback(
+    (pagina?: number) => handleRequest(() => listarEstudiosConDecisiones(pagina)),
+    [handleRequest]
+  );
+
   return {
     emitirPresupuesto: emitirPresupuestoFn,
     obtenerPresupuesto: obtenerPresupuestoFn,
@@ -264,6 +272,7 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
     descargarReclamoArchivo: descargarReclamoArchivoFn,
     obtenerSolicitudEstudio: obtenerSolicitudEstudioFn,
     listarSolicitudes: listarSolicitudesFn,
+    listarEstudiosConDecisiones: listarEstudiosConDecisionesFn,
     loading,
     error,
     errorDetalleProveedor,

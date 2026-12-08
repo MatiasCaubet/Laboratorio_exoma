@@ -8,7 +8,7 @@ from . import schemas, services
 router = Router(tags=["notificaciones"], auth=django_auth)
 # Chatbot de pacientes (fase 12 §3.6, ESC-34), montado en /api/chatbot/: el token nunca llega al frontend.
 chatbot_router = Router(tags=["chatbot"], auth=django_auth)
-TAMANIO_PAGINA = 20     # CT
+TAMANIO_PAGINA = 25     # CT
 
 
 @router.get("/bandeja", response=list[schemas.GrupoBandejaOut])

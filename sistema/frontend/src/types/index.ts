@@ -249,7 +249,6 @@ export interface Presupuesto {
 export interface EmitirPresupuestoPayload {
   id_estudio: number;
   cantidad_genes_adicionales: number;
-  hallazgos_secundarios: boolean;
 }
 
 export interface ObraSocialCatalogo {
@@ -281,6 +280,23 @@ export interface AutorizacionIn {
   id_estudio: number;
   id_obra_social: number;
   resultado: 'Autorizada' | 'Rechazada';
+}
+
+export interface Decision {
+  id_autorizacion: number;
+  resultado: 'Autorizada' | 'Rechazada';
+  fecha_creacion: string;
+  obra_social_nombre: string | null;
+  porcentaje_cobertura: number | string | null;
+  motivo_rechazo: string | null;
+}
+
+export interface EstudioConDecisiones {
+  id_estudio: number;
+  ultima_decision: string;
+  ultima_decision_fecha: string;
+  obra_social_nombre: string | null;
+  decisiones: Decision[];
 }
 
 export interface RegistroFinancieroOut {
@@ -506,6 +522,7 @@ export interface EstudioTurno {
   id_estudio: number;
   patologias: string[];
   estado: string;
+  medico_tratante: string | null;
   inasistencias: number;
   remuestreo: boolean;
   /** Causa del remuestreo: menos de 2 ml o muestra que la Facility informó inutilizable. */

@@ -66,12 +66,9 @@ def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
         },
     )
 
-    # Actualizar modalidad económica del estudio y hallazgos secundarios
+    # V03/D-13: el Administrativo emite el Presupuesto pero no cambia la solicitud del Médico.
     estudio.modalidad_economica = "particular"
-    # Registrar hallazgos secundarios si viene en payload
-    if hasattr(payload, 'hallazgos_secundarios'):
-        estudio.solicita_hallazgos_secundarios = bool(payload.hallazgos_secundarios)
-    estudio.save(update_fields=["modalidad_economica", "fecha_actualizacion", "solicita_hallazgos_secundarios"])
+    estudio.save(update_fields=["modalidad_economica", "fecha_actualizacion"])
 
     # Construir respuesta que coincide con PresupuestoOut.
     # Los campos de habilitación van en None en la emisión; se completan en el endpoint de lectura.
@@ -81,7 +78,7 @@ def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
         "estudio_base_usd": 500,
         "genes_adicionales_usd": 30,
         "cantidad_genes_adicionales": cantidad_adicionales,
-        "hallazgos_secundarios_registrados": bool(getattr(payload, 'hallazgos_secundarios', estudio.solicita_hallazgos_secundarios)),
+        "hallazgos_secundarios_registrados": estudio.solicita_hallazgos_secundarios,
         "total_usd": total,
         "id_estudio": estudio.id_estudio,
         "fecha_creacion": presupuesto.fecha_creacion,
@@ -203,6 +200,7 @@ def _registrar_decision_autorizacion_interno(
     *,
     motivo: str = None,
     porcentaje_cobertura: Decimal = None,
+    solicitud: Optional[Solicitud] = None,
 ):
     """Escribe SOLO Autorizacion, estudio.id_obra_social / modalidad_economica
     y RegistroFinanciero (_registrar_cobertura). No recibe actor ni toca
@@ -211,6 +209,8 @@ def _registrar_decision_autorizacion_interno(
 
     Se usa tanto por el flujo viejo (registrar_decision_autorizacion) como por
     el flujo nuevo (autorizar_solicitud / rechazar_solicitud de Solicitud).
+    `solicitud` es opcional: el flujo viejo no la pasa y la Autorizacion
+    queda con id_solicitud NULL.
     """
     try:
         obra_social = ObraSocial.objects.get(pk=id_obra_social)
@@ -229,6 +229,11 @@ def _registrar_decision_autorizacion_interno(
     autorizacion = Autorizacion.objects.create(
         id_estudio_id=id_estudio,
         resultado=resultado,
+        id_solicitud=solicitud,
+        # Congelar al momento de decidir: la Solicitud vinculada puede cambiar
+        # después (al autorizar se borra el motivo y se pone el porcentaje).
+        porcentaje_cobertura=porcentaje_cobertura if resultado == "Autorizada" else None,
+        motivo_rechazo=motivo if resultado == "Rechazada" else None,
     )
 
     estudio = Estudio.objects.get(pk=id_estudio)
@@ -340,6 +345,67 @@ def porcentaje_cobertura_estudio(id_estudio: int) -> Optional[Decimal]:
         return Decimal("100")
     # Flujo viejo: Autorizada sin Solicitud -> cobertura total por compatibilidad.
     return Decimal("100")
+
+
+def listar_estudios_con_decisiones(actor):
+    """Lista estudios con decisiones de autorización, para paginación en servidor.
+
+    Solo ADMINISTRATIVO. Devuelve una fila por estudio con su decisión más
+    reciente y el recorrido completo de decisiones.
+
+    El vínculo Autorizacion.id_solicitud es opcional: decisiones anteriores a
+    este cambio (flujo viejo) tienen id_solicitud NULL y su obra_social_nombre
+    devuelve None. El porcentaje y el motivo de rechazo se leen de la propia
+    Autorizacion (congelados al momento de decidir), no de la Solicitud
+    vinculada, porque ésta cambia con el tiempo (al autorizar se borra el
+    motivo y se pone el porcentaje).
+    """
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    queryset = (
+        Estudio.objects
+        .annotate(ultima=models.Max('autorizacion__fecha_creacion'))
+        .filter(ultima__isnull=False)
+        .order_by('-ultima', '-id_estudio')
+        .prefetch_related(
+            models.Prefetch(
+                'autorizacion_set',
+                queryset=(
+                    Autorizacion.objects
+                    .select_related('id_solicitud__id_obra_social')
+                    .order_by('-fecha_creacion', '-id_autorizacion')
+                ),
+                to_attr='decisiones',
+            )
+        )
+    )
+
+    resultado = []
+    for estudio in queryset:
+        decisiones = []
+        for autorizacion in estudio.decisiones:
+            solicitud = autorizacion.id_solicitud  # Solicitud o None
+            decisiones.append(schemas.DecisionOut(
+                id_autorizacion=autorizacion.id_autorizacion,
+                resultado=autorizacion.resultado,
+                fecha_creacion=autorizacion.fecha_creacion,
+                obra_social_nombre=(
+                    solicitud.id_obra_social.nombre
+                    if solicitud and solicitud.id_obra_social_id
+                    else None
+                ),
+                porcentaje_cobertura=autorizacion.porcentaje_cobertura,
+                motivo_rechazo=autorizacion.motivo_rechazo,
+            ))
+        primera = decisiones[0]
+        resultado.append(schemas.EstudioConDecisionesOut(
+            id_estudio=estudio.id_estudio,
+            ultima_decision=primera.resultado,
+            ultima_decision_fecha=primera.fecha_creacion,
+            obra_social_nombre=primera.obra_social_nombre,
+            decisiones=decisiones,
+        ))
+    return resultado
 
 
 # ==================== CUPONES ====================
@@ -1653,6 +1719,9 @@ def autorizar_solicitud(actor, id_solicitud: int,
                 )
             if isinstance(porcentaje, bool):
                 raise DatosInvalidos("El porcentaje no puede ser un booleano.")
+            if porcentaje is not None:
+                if porcentaje < 1 or porcentaje > 100:
+                    raise DatosInvalidos("El porcentaje debe estar entre 1 y 100.")
             if porcentaje is None:
                 porcentaje = solicitud.id_obra_social.porcentaje_cobertura
                 if porcentaje is None:
@@ -1715,6 +1784,7 @@ def autorizar_solicitud(actor, id_solicitud: int,
                 if resultado_api.porcentaje_cobertura is not None
                 else None
             ),
+            solicitud=solicitud,
         )
 
         solicitud.estado = SolicitudEstado.AUTORIZADA
@@ -1800,6 +1870,7 @@ def rechazar_solicitud(actor, id_solicitud: int, motivo: str) -> Solicitud:
             solicitud.id_obra_social_id,
             "Rechazada",
             motivo=motivo.strip(),
+            solicitud=solicitud,
         )
 
         solicitud.estado = SolicitudEstado.RECHAZADA

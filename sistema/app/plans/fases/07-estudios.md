@@ -24,6 +24,8 @@ No se puede certificar el formato, porque faltan `download.pdf` y EBNF.
 
 **Estado:** completado (backend y servicios aprobados por `revisor-backend` iteración 5 y `revisor-calidad` compuerta final). Queda **bloqueado por las decisiones de §3** del usuario (P-19, P-21, P-22/P-04, P-33, origen Genes adicionales, alcance D-15, modalidad_economica).
 
+**Actualización D-13/O23 (2026-12-07):** la activación consulta el catálogo global de Apigen e incorpora todo el conjunto sin duplicar; la desactivación elimina solo los Genes exclusivos de Hallazgos secundarios y conserva obligatorios/adicionales. Es idempotente y repara Estudios históricos. Presupuesto ya no sobrescribe la elección del Médico y el conteo administrativo incluye solo Genes requeridos por Patologías, con R+H una vez, para no inflar el precálculo. Detalle y evidencia: `plans/features/estudios/plan-hallazgos-secundarios-conjunto.md`.
+
 ## Contexto
 Hoy `estudios` tiene:
 - los modelos `Estudio`, `Patologia`, `Gen`, `Sintoma`, `Incluye`, `CambioDeEstado`, `Reanalisis` y sus relaciones;
@@ -163,6 +165,7 @@ La falla de Apigen o del CDSS es CT (503/502). Las respuestas con cero o varias 
   - [x] Apigen y CDSS en stub para tests aislados; en ejecución normal se usa HTTP y CDSS solo como consulta complementaria;
   - [x] 503 para nuevos endpoints (test de 503 en endpoint CDSS).
 - [x] `revisor-backend` y luego `revisor-calidad` en APROBADO (iteración 6).
+- [x] D-13/O23 y ESC-54/55/67: catálogo global incorporado, retiro selectivo, idempotencia, Presupuesto preservado y pruebas de conjunto aprobadas por `revisor-backend` y `revisor-calidad`.
 
 ## Archivos que toca
 - sistema/app/estudios/: services.py, controller.py, schemas.py, queries.py, reglas.py, tests.py y migrations/ (si se decide)
