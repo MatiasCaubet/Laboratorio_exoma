@@ -10,6 +10,7 @@ import type {
   PatologiasSugeridasResultado,
   PreconfiguracionEstudio,
   SintomaAltaPayload,
+  ReenvioCredenciales,
 } from '@/types';
 
 const BASE = '/pacientes';
@@ -54,6 +55,10 @@ export const pacientesService = {
   /** Vuelve a pedir el Familiograma con la Información familiar vigente. */
   regenerarFamiliograma: (idPaciente: number) =>
     api.post<InformacionFamiliar>(`${BASE}/${idPaciente}/familiograma`, {}),
+
+    /** Reenvío de credenciales iniciales (plan-reenvio-credenciales.md). Solo si el Paciente no cambió la contraseña. */
+  reenviarCredenciales: (idPaciente: number) =>
+    api.post<ReenvioCredenciales>(`${BASE}/${idPaciente}/credenciales`, {}),
 
   /**
    * URL del SVG del último Familiograma, para usar solo en <img> (nunca insertarlo como HTML). `version` evita que
