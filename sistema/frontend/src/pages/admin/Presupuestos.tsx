@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
 
-  Alert, Button, Card, Checkbox, Input, Modal, PageHeader, Paginador, SectionHeader, Skeleton, Table, Tag, useConfirmar,
+  Alert, Button, Card, Input, Modal, PageHeader, Paginador, SectionHeader, Skeleton, Table, Tag, useConfirmar,
 
 } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
@@ -13,7 +13,7 @@ import { avisarExito } from '@/lib/toast';
 import { codigoEstudio, moneda } from '@/lib/formato';
 import { soloDigitos } from '@/lib/validaciones';
 import { TAMANIO_PAGINA } from '@/lib/paginacion';
-import type { EstudioConDecisiones, EstudioListOut, SolicitudOut } from '@/types';
+import type { EstudioConDecisiones, EstudioAdministrativoOut, SolicitudOut } from '@/types';
 
 const BASE_USD = 500;
 const GEN_EXTRA_USD = 30;
@@ -23,7 +23,7 @@ const MOTIVO_MAX = 500;
 
 type PendientesSetters = {
   setCargandoPagina: (v: boolean) => void;
-  setPendientes: (v: EstudioListOut[] | null) => void;
+  setPendientes: (v: EstudioAdministrativoOut[] | null) => void;
   setTotalPendientes: (v: number) => void;
   setPaginaPendientes: (v: number) => void;
 };
@@ -32,6 +32,25 @@ type PendientesRefs = {
   pendientesRequest: { current: number };
   paginaPendientes: { current: number };
 };
+
+function DetalleGenes({ titulo, genes, ayuda }: { titulo: string; genes: string[]; ayuda: string }) {
+  return (
+    <section className="rounded-md border border-[var(--color-divider)] p-3" aria-label={titulo}>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="m-0 text-sm font-semibold">{titulo}</h3>
+        <Tag variant="muted">{genes.length}</Tag>
+      </div>
+      <p className="mb-2 mt-1 text-xs text-muted-foreground">{ayuda}</p>
+      {genes.length === 0 ? (
+        <p className="m-0 text-sm text-muted-foreground">Ninguno.</p>
+      ) : (
+        <ul className="m-0 flex max-h-24 list-none flex-wrap gap-1 overflow-y-auto p-0 pr-1">
+          {genes.map((gen) => <li key={gen}><Tag variant="muted" className="font-mono">{gen}</Tag></li>)}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 /** Carga una página de pendientes ignorando respuestas fuera de orden (último pedido gana). */
 function ejecutarCargarPendientes(
@@ -109,16 +128,10 @@ export function Presupuestos() {
   const { emitirPresupuesto, loading, error } = useGestionEconomica();
   const confirmar = useConfirmar();
 
-  const [pendientes, setPendientes] = useState<EstudioListOut[] | null>(null);
+  const [pendientes, setPendientes] = useState<EstudioAdministrativoOut[] | null>(null);
   const [estudiosConDecisiones, setEstudiosConDecisiones] = useState<EstudioConDecisiones[] | null>(null);
-  const [elegido, setElegido] = useState<EstudioListOut | null>(null);
+  const [elegido, setElegido] = useState<EstudioAdministrativoOut | null>(null);
   const [genesAdicionales, setGenesAdicionales] = useState(0);
-
-  const [estudioDecision, setEstudioDecision] = useState('');
-  const [obraSocialDecision, setObraSocialDecision] = useState('');
-  const [registrando, setRegistrando] = useState<'Autorizada' | 'Rechazada' | null>(null);
-
-  const [hallazgos, setHallazgos] = useState(false);
 
   // ===== Paginación: Pendientes de presupuesto =====
   const [paginaPendientes, setPaginaPendientes] = useState(1);
@@ -372,11 +385,10 @@ export function Presupuestos() {
     })();
   }, [pendientesRequestRef, paginaPendientesRef, paginaDecisionesRef, decisionesRequestRef, setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes, setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones]);
 
-  const abrirEmitir = (estudio: EstudioListOut) => {
+  const abrirEmitir = (estudio: EstudioAdministrativoOut) => {
     setElegido(estudio);
-    // ESC-57: USD 500 hasta 5 genes y USD 30 por cada gen que exceda los 5. El listado solo cuenta los genes
-    // obligatorios (no los adicionales que agregó el médico), así que el valor es un punto de partida a revisar.
-    setGenesAdicionales(Math.max(0, (estudio.genes ?? 0) - GENES_INCLUIDOS));
+    // ESC-57: la sugerencia del backend es max(0, |R ∪ M| - 5); H exclusivo no inventa un recargo (P-04 abierto).
+    setGenesAdicionales(estudio.cantidad_genes_adicionales_sugerida);
   };
 
   const total = BASE_USD + genesAdicionales * GEN_EXTRA_USD;
@@ -405,7 +417,7 @@ export function Presupuestos() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Presupuestos y obras sociales"
-        description="Emití los presupuestos (USD 500 hasta cinco genes y USD 30 por cada gen adicional) y registrá la decisión de la obra social."
+        description="Emití los presupuestos (USD 500 hasta cinco genes y USD 30 por cada gen que exceda los cinco incluidos) y registrá la decisión de la obra social."
       />
 
       {/* ===== FLUJO NUEVO: Solicitudes de obra social pendientes ===== */}
@@ -664,13 +676,19 @@ export function Presupuestos() {
       <Card className="p-0">
         <div className="px-4 pt-4"><SectionHeader title="Pendientes de presupuesto" subtitle="Estudios creados que todavía no tienen presupuesto." /></div>
         {pendientes === null ? <div className="p-4"><Skeleton etiqueta="Cargando estudios" /></div> : (
-          <Table<EstudioListOut>
+          <Table<EstudioAdministrativoOut>
             columns={[
               { key: 'id', header: 'Estudio', render: (e) => <span className="font-mono">{codigoEstudio(e.id)}</span> },
               { key: 'paciente', header: 'Paciente', render: (e) => e.paciente },
               { key: 'patologias', header: 'Patologías', render: (e) => e.patologias || '—' },
-              { key: 'genes', header: 'Genes obligatorios', render: (e) => e.genes },
-              { key: 'hallazgos', header: 'Hallazgos secundarios', render: (e) => e.hallazgos || '—' },
+              { key: 'genes', header: 'Genes obligatorios', render: (e) => e.cantidad_genes_requeridos },
+              { key: 'manuales', header: 'Adicionales del médico', render: (e) => e.cantidad_genes_manuales },
+              { key: 'considerados', header: 'Total para el precálculo', render: (e) => e.cantidad_genes_considerados },
+              {
+                key: 'hallazgos', header: 'Hallazgos secundarios', render: (e) => e.hallazgos === 'Sí'
+                  ? `Sí · ${e.cantidad_genes_hallazgos_exclusivos} exclusivos`
+                  : 'No'
+              },
               {
                 key: 'acciones', header: 'Acción', render: (e) => (
                   <Button size="sm" variant="primary" onClick={() => abrirEmitir(e)} disabled={loading}>Emitir presupuesto</Button>
@@ -694,17 +712,39 @@ export function Presupuestos() {
         )}
       </Card>
 
-      <Modal isOpen={elegido !== null} onClose={() => setElegido(null)} title={`Presupuesto de ${elegido ? codigoEstudio(elegido.id) : ''}`} 
-        description={elegido ? `${elegido.paciente} · ${elegido.patologias || 'Sin patologías'} · ${elegido.genes} genes obligatorios` : undefined}>
+      <Modal isOpen={elegido !== null} onClose={() => setElegido(null)} title={`Presupuesto de ${elegido ? codigoEstudio(elegido.id) : ''}`}
+        description={elegido ? `${elegido.paciente} · ${elegido.patologias || 'Sin patologías'}` : undefined}>
         <form onSubmit={emitir} className="flex flex-col gap-4">
+          {elegido && (
+            <>
+              <DetalleGenes
+                titulo="Genes obligatorios por patologías"
+                genes={elegido.genes_requeridos}
+                ayuda="Se cuentan una sola vez aunque también sean adicionales o Hallazgos secundarios."
+              />
+              <DetalleGenes
+                titulo="Genes adicionales del médico"
+                genes={elegido.genes_adicionales}
+                ayuda="No repiten los obligatorios; si también son Hallazgos secundarios, se conservan en este grupo."
+              />
+              <DetalleGenes
+                titulo="Hallazgos secundarios exclusivos"
+                genes={elegido.genes_hallazgos_exclusivos}
+                ayuda="Se muestran para revisión, pero no modifican la sugerencia mientras su costo esté pendiente de definición."
+              />
+              <p className="m-0 text-sm text-muted-foreground">
+                Total considerado: <strong className="text-foreground">{elegido.cantidad_genes_considerados} genes</strong> entre obligatorios y adicionales del médico, sin duplicados.
+              </p>
+            </>
+          )}
           <div className="flex items-center justify-between border-b border-[var(--color-divider)] pb-2 text-sm">
-            <span>Estudio base (hasta {GENES_INCLUIDOS} genes)</span><span className="tabular-nums">{moneda(BASE_USD, 'USD')}</span>
+            <span>Estudio base (hasta {GENES_INCLUIDOS} genes considerados)</span><span className="tabular-nums">{moneda(BASE_USD, 'USD')}</span>
           </div>
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--color-divider)] pb-2 text-sm">
-            <div className="w-40">
-              <Input label="Genes adicionales" type="number" min={0} max={999} step={1} value={genesAdicionales}
+            <div className="w-64">
+              <Input label="Genes que exceden los cinco incluidos" type="number" min={0} max={999} step={1} value={genesAdicionales}
                 onChange={(e) => setGenesAdicionales(Math.min(999, Math.max(0, parseInt(soloDigitos(e.target.value, 3), 10) || 0)))}
-                helperText={`× ${moneda(GEN_EXTRA_USD, 'USD')}. El listado solo informa los genes obligatorios; confirmá con el médico los adicionales.`} />
+                helperText={`× ${moneda(GEN_EXTRA_USD, 'USD')}. Sugeridos: ${elegido?.cantidad_genes_adicionales_sugerida ?? 0}. Podés revisar la cantidad antes de emitir.`} />
             </div>
             <span className="tabular-nums">{moneda(genesAdicionales * GEN_EXTRA_USD, 'USD')}</span>
           </div>

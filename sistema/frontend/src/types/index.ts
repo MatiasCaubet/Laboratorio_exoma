@@ -705,6 +705,17 @@ export interface EstudioListOut {
   estado: string;
 }
 
+export interface EstudioAdministrativoOut extends EstudioListOut {
+  genes_requeridos: string[];
+  genes_adicionales: string[];
+  genes_hallazgos_exclusivos: string[];
+  cantidad_genes_requeridos: number;
+  cantidad_genes_manuales: number;
+  cantidad_genes_hallazgos_exclusivos: number;
+  cantidad_genes_considerados: number;
+  cantidad_genes_adicionales_sugerida: number;
+}
+
 export interface PatologiaOut {
   id_patologia: number;
   nombre: string;
