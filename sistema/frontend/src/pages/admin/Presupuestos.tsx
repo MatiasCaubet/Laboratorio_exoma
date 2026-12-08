@@ -1,7 +1,7 @@
 // Presupuestos y decisiones de obra social (Administrativo).
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  Alert, Button, Card, Checkbox, Combobox, Input, Modal, PageHeader, Paginador, SectionHeader, Skeleton, Table, Tag, useConfirmar,
+  Alert, Button, Card, Checkbox, Input, Modal, PageHeader, Paginador, SectionHeader, Skeleton, Table, Tag, useConfirmar,
 } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { listarEstudiosAdministrativo } from '@/services/estudios';
@@ -68,7 +68,7 @@ function ejecutarCargarPendientes(
 }
 
 export function Presupuestos() {
-  const { emitirPresupuesto, listarObrasSociales, registrarAutorizacion, listarAutorizaciones, loading, error } = useGestionEconomica();
+  const { emitirPresupuesto, listarObrasSociales, listarAutorizaciones, loading, error } = useGestionEconomica();
   const confirmar = useConfirmar();
 
   const [pendientes, setPendientes] = useState<EstudioListOut[] | null>(null);
@@ -77,9 +77,6 @@ export function Presupuestos() {
   const [elegido, setElegido] = useState<EstudioListOut | null>(null);
   const [genesAdicionales, setGenesAdicionales] = useState(0);
   const [hallazgos, setHallazgos] = useState(false);
-  const [estudioDecision, setEstudioDecision] = useState('');
-  const [obraSocialDecision, setObraSocialDecision] = useState('');
-  const [registrando, setRegistrando] = useState<'Autorizada' | 'Rechazada' | null>(null);
 
   // ===== Paginación: Pendientes de presupuesto =====
   const [paginaPendientes, setPaginaPendientes] = useState(1);
@@ -318,34 +315,6 @@ export function Presupuestos() {
       await cargarDatos();
     }
   };
-
-  const registrarDecision = async (resultado: 'Autorizada' | 'Rechazada') => {
-    const estudio = pendientes?.find((p) => String(p.id) === estudioDecision);
-    const os = obrasSociales.find((o) => String(o.id) === obraSocialDecision);
-    if (!estudio || !os) return;
-    const ok = await confirmar({
-      titulo: `¿Registrar la cobertura como ${resultado.toLowerCase()}?`,
-      descripcion: `${codigoEstudio(estudio.id)} · ${estudio.paciente} · ${os.nombre}. La decisión queda registrada y no se puede cambiar desde acá.`,
-      confirmar: `Registrar ${resultado.toLowerCase()}`,
-      peligro: resultado === 'Rechazada',
-    });
-    if (!ok) return;
-    setRegistrando(resultado);
-    try {
-      // El resultado se pasa directo: antes se leía del estado y podía enviarse la decisión anterior.
-      const r = await registrarAutorizacion({ id_estudio: estudio.id, id_obra_social: parseInt(os.id, 10), resultado });
-      if (r) {
-        avisarExito(`Cobertura ${resultado.toLowerCase()} registrada`, `${codigoEstudio(estudio.id)} · ${estudio.paciente}`);
-        setEstudioDecision('');
-        setObraSocialDecision('');
-        await cargarDatos();
-      }
-    } finally {
-      setRegistrando(null);
-    }
-  };
-
-  const puedeDecidir = Boolean(estudioDecision && obraSocialDecision) && registrando === null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -656,35 +625,6 @@ export function Presupuestos() {
           </div>
         </form>
       </Modal>
-
-      {/* ===== FLUJO ANTERIOR: Decisión sin solicitud previa ===== */}
-      <Card>
-        <SectionHeader title="Registrar la decisión de la obra social" subtitle="Cargá lo que respondió la obra social del paciente." />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Combobox
-            label="Estudio"
-            options={(pendientes ?? []).map((p) => ({ value: String(p.id), label: `${codigoEstudio(p.id)} · ${p.paciente}` }))}
-            value={estudioDecision}
-            onChange={setEstudioDecision}
-            placeholder="Buscá por código o paciente"
-            vacio="No hay estudios para registrar."
-          />
-          <Combobox
-            label="Obra social"
-            options={obrasSociales.map((o) => ({ value: String(o.id), label: o.nombre }))}
-            value={obraSocialDecision}
-            onChange={setObraSocialDecision}
-            placeholder="Buscá la obra social"
-            vacio="No encontramos esa obra social."
-          />
-        </div>
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <Button variant="destructive" disabled={!puedeDecidir} isLoading={registrando === 'Rechazada'}
-            onClick={() => void registrarDecision('Rechazada')}>Registrar rechazada</Button>
-          <Button variant="primary" disabled={!puedeDecidir} isLoading={registrando === 'Autorizada'}
-            onClick={() => void registrarDecision('Autorizada')}>Registrar autorizada</Button>
-        </div>
-      </Card>
 
       <Card className="p-0">
         <div className="px-4 pt-4"><SectionHeader title="Decisiones registradas" /></div>
