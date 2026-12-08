@@ -1561,6 +1561,9 @@ def autorizar_solicitud(actor, id_solicitud: int,
                 )
             if isinstance(porcentaje, bool):
                 raise DatosInvalidos("El porcentaje no puede ser un booleano.")
+            if porcentaje is not None:
+                if porcentaje < 1 or porcentaje > 100:
+                    raise DatosInvalidos("El porcentaje debe estar entre 1 y 100.")
             if porcentaje is None:
                 porcentaje = solicitud.id_obra_social.porcentaje_cobertura
                 if porcentaje is None:

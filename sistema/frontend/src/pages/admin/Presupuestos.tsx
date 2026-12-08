@@ -1,5 +1,5 @@
 // Presupuestos y decisiones de obra social (Administrativo).
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Alert, Button, Card, Checkbox, Input, Modal, PageHeader, Paginador, SectionHeader, Skeleton, Table, Tag, useConfirmar,
 } from '@/components/ui';
@@ -126,6 +126,7 @@ export function Presupuestos() {
   const [cargandoDecisiones, setCargandoDecisiones] = useState(false);
   const decisionesRequestRef = useRef(0);
   const paginaDecisionesRef = useRef(1);
+  const abrirAutorizarRef = useRef(0);
 
   // ===== FLUJO NUEVO: Solicitudes pendientes =====
   const [solicitudesPendientes, setSolicitudesPendientes] = useState<SolicitudOut[]>([]);
@@ -136,6 +137,7 @@ export function Presupuestos() {
   const [motivoRechazo, setMotivoRechazo] = useState('');
   const [errorRechazo, setErrorRechazo] = useState<string | null>(null);
   const [autorizarDialog, setAutorizarDialog] = useState<{ idSolicitud: number; abierto: boolean; porcentaje: number | null; obraSocial: string | null }>({ idSolicitud: 0, abierto: false, porcentaje: null, obraSocial: null });
+  const [porcentajeInput, setPorcentajeInput] = useState('');
   const [errorAutorizar, setErrorAutorizar] = useState<string | null>(null);
 
   // ===== FLUJO NUEVO: Reclamos en_reclamo =====
@@ -145,14 +147,16 @@ export function Presupuestos() {
   const [procesandoPresentarId, setProcesandoPresentarId] = useState<number | null>(null);
   const [procesandoDescargaId, setProcesandoDescargaId] = useState<number | null>(null);
 
-  const cargarSolicitudesEnReclamo = useCallback(async () => {
+  const cargarSolicitudesEnReclamo = useCallback(async (): Promise<SolicitudOut[]> => {
     try {
       setCargandoEnReclamo(true);
       setErrorEnReclamo(null);
       const data = await listarSolicitudes({ estado: 'en_reclamo', por_pagina: 100 });
       setSolicitudesEnReclamo(data);
+      return data;
     } catch (e) {
       setErrorEnReclamo(e instanceof ApiError ? e.detail : 'No se pudo cargar la lista de reclamos.');
+      return [];
     } finally {
       setCargandoEnReclamo(false);
     }
@@ -256,24 +260,47 @@ export function Presupuestos() {
     }
   };
 
-  const abrirAutorizar = (s: SolicitudOut) => {
-    const porcentaje = s.porcentaje_cobertura_defecto == null
-      ? null
-      : Number(s.porcentaje_cobertura_defecto);
-    setAutorizarDialog({ idSolicitud: s.id_solicitud, abierto: true, porcentaje, obraSocial: s.obra_social_nombre ?? null });
+  const abrirAutorizar = async (s: SolicitudOut) => {
+    // Evitar doble click mientras se recarga la lista de reclamos.
+    abrirAutorizarRef.current = abrirAutorizarRef.current + 1;
+    const miPedido = abrirAutorizarRef.current;
     setErrorAutorizar(null);
+    try {
+      const refrescada = await cargarSolicitudesEnReclamo();
+      if (miPedido !== abrirAutorizarRef.current) return;
+      const actualizada = refrescada.find(x => x.id_solicitud === s.id_solicitud) ?? s;
+      const porcentaje = actualizada.porcentaje_cobertura_defecto == null
+        ? null
+        : Number(actualizada.porcentaje_cobertura_defecto);
+      setAutorizarDialog({ idSolicitud: actualizada.id_solicitud, abierto: true, porcentaje, obraSocial: actualizada.obra_social_nombre ?? null });
+      setPorcentajeInput(porcentaje === null ? '' : String(porcentaje));
+    } catch {
+      if (miPedido !== abrirAutorizarRef.current) return;
+      // Fallo de recarga: usamos la fila original y dejamos el input vacío si no hay dato.
+      const porcentaje = s.porcentaje_cobertura_defecto == null
+        ? null
+        : Number(s.porcentaje_cobertura_defecto);
+      setAutorizarDialog({ idSolicitud: s.id_solicitud, abierto: true, porcentaje, obraSocial: s.obra_social_nombre ?? null });
+      setPorcentajeInput(porcentaje === null ? '' : String(porcentaje));
+    }
   };
 
   const cerrarAutorizar = () => {
     setAutorizarDialog({ idSolicitud: 0, abierto: false, porcentaje: null, obraSocial: null });
+    setPorcentajeInput('');
   };
+
+  const porcentajeValido = useMemo(() => {
+    const n = Number(porcentajeInput);
+    return Number.isInteger(n) && n >= 1 && n <= 100;
+  }, [porcentajeInput]);
 
   const confirmarAutorizar = async () => {
     const { idSolicitud } = autorizarDialog;
     setProcesandoId(idSolicitud);
     setErrorAutorizar(null);
     try {
-      await autorizarSolicitud(idSolicitud);
+      await autorizarSolicitud(idSolicitud, porcentajeValido ? Number(porcentajeInput) : undefined);
       setSolicitudesEnReclamo(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
       cerrarAutorizar();
       await cargarDecisiones(paginaDecisionesRef.current);
@@ -593,16 +620,24 @@ export function Presupuestos() {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 id="autorizar-titulo" style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: '600' }}>Autorizar reclamo</h3>
-            {autorizarDialog.porcentaje !== null && (
-              <p style={{ margin: 0, color: 'var(--color-text)', lineHeight: 1.5 }}>
-                Se autoriza con la cobertura de {autorizarDialog.obraSocial}: {autorizarDialog.porcentaje}%
-              </p>
-            )}
-            {autorizarDialog.porcentaje === null && (
-              <Alert variant="danger" style={{ marginTop: '8px', marginBottom: '8px' }}>
-                La obra social no tiene porcentaje de cobertura informado.
-              </Alert>
-            )}
+            <p style={{ margin: 0, color: 'var(--color-text)', lineHeight: 1.5 }}>
+              Obra social: {autorizarDialog.obraSocial ?? '—'}
+            </p>
+            <label className="lbl" style={{ display: 'block' }}>
+              Porcentaje de cobertura (1-100)
+              <Input
+                className="in"
+                type="number"
+                min={1}
+                max={100}
+                value={porcentajeInput}
+                onChange={e => setPorcentajeInput(e.target.value)}
+                placeholder="Ej. 80"
+                helperText={autorizarDialog.porcentaje === null
+                  ? 'La obra social no informa cobertura: ingresala manualmente.'
+                  : `Valor del catálogo: ${autorizarDialog.porcentaje}%`}
+              />
+            </label>
             {errorAutorizar && (
               <Alert variant="danger" style={{ marginTop: '8px', marginBottom: '8px' }}>
                 {errorAutorizar}
@@ -610,7 +645,7 @@ export function Presupuestos() {
             )}
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '8px' }}>
               <Button variant="ghost" type="button" onClick={cerrarAutorizar}>Cancelar</Button>
-              <Button variant="primary" type="button" disabled={autorizarDialog.porcentaje === null} isLoading={procesandoId === autorizarDialog.idSolicitud} onClick={confirmarAutorizar}>
+              <Button variant="primary" type="button" disabled={!porcentajeValido} isLoading={procesandoId === autorizarDialog.idSolicitud} onClick={confirmarAutorizar}>
                 {procesandoId === autorizarDialog.idSolicitud ? 'Autorizando…' : 'Sí, autorizar'}
               </Button>
             </div>

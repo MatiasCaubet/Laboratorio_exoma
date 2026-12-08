@@ -5973,3 +5973,131 @@ class EstudiosConDecisionesTests(TestCase):
         """MEDICO_TRATANTE no puede listar: PermisoDenegado."""
         with self.assertRaises(PermisoDenegado):
             services.listar_estudios_con_decisiones(self.medico)
+
+    def _crear_solicitud_en_reclamo(self, porcentaje_obra_social=None, id_externo=None):
+        """Crea una solicitud en en_reclamo con demanda presentada.
+
+        Crea la ObraSocial vinculada con el porcentaje forzado (None o un valor)
+        y la Solicitud directamente, para poder assertar la precondición
+        sobre la obra social vinculada (None / 80) de forma confiable.
+        """
+        obras_sociales_stub.reiniciar()
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico,
+                    paciente_usuario=self.paciente_user)
+        e.id_paciente.id_persona_id = self.paciente_user.id_persona_id
+        e.id_paciente.save()
+        os_ = ObraSocial.objects.create(
+            nombre='OS Test', porcentaje_cobertura=porcentaje_obra_social)
+        solicitud = Solicitud.objects.create(
+            referencia_externa=e, id_obra_social=os_, numero_afiliado='12345678',
+            estado=SolicitudEstado.EN_RECLAMO, demanda_presentada_en=timezone.now(),
+            url_autorizar='http://stub/simulacion/tok/autorizar',
+            url_rechazar='http://stub/simulacion/tok/rechazar')
+        # Precondición: la obra social vinculada tiene el porcentaje esperado.
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.id_obra_social.porcentaje_cobertura, porcentaje_obra_social)
+        return e, solicitud
+
+    def test_autorizar_en_reclamo_con_porcentaje_explicito_obra_social_null(self):
+        """Autorizar en_reclamo con ObraSocial NULL y porcentaje explícito: OK, guarda el explícito."""
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=None)
+        self.assertIsNone(solicitud.id_obra_social.porcentaje_cobertura)
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=60, estado='autorizada')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 60)
+        mock_cliente.autorizar_solicitud.assert_called_once()
+        args, kwargs = mock_cliente.autorizar_solicitud.call_args
+        self.assertEqual(kwargs.get('porcentaje'), 60)
+
+        auth = Autorizacion.objects.filter(
+            id_estudio=e, resultado='Autorizada').first()
+        self.assertIsNotNone(auth)
+        self.assertEqual(auth.porcentaje_cobertura, Decimal('60'))
+        self.assertIsNone(auth.motivo_rechazo)
+
+    def test_autorizar_en_reclamo_usa_porcentaje_explicito_no_el_de_obra_social(self):
+        """Autorizar en_reclamo con porcentaje explícito distinto al de la ObraSocial: usa el explícito."""
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=Decimal('80'))
+        self.assertEqual(solicitud.id_obra_social.porcentaje_cobertura, Decimal('80'))
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=40, estado='autorizada')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 40)
+        mock_cliente.autorizar_solicitud.assert_called_once()
+        args, kwargs = mock_cliente.autorizar_solicitud.call_args
+        self.assertEqual(kwargs.get('porcentaje'), 40)
+
+        auth = Autorizacion.objects.filter(
+            id_estudio=e, resultado='Autorizada').first()
+        self.assertIsNotNone(auth)
+        self.assertEqual(auth.porcentaje_cobertura, Decimal('40'))
+        self.assertIsNone(auth.motivo_rechazo)
+
+    def test_autorizar_en_reclamo_porcentaje_fuera_de_rango_400(self):
+        """Autorizar en_reclamo con porcentaje 150: 400 (DatosInvalidos)."""
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=Decimal('80'))
+        with self.assertRaises(DatosInvalidos) as ctx:
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 150)
+        self.assertIn('entre 1 y 100', str(ctx.exception))
+        # No debe haber creado Autorizacion
+        self.assertEqual(
+            Autorizacion.objects.filter(id_estudio=e, resultado='Autorizada').count(), 0)
+
+    def test_autorizar_en_reclamo_porcentaje_cero_400(self):
+        """Autorizar en_reclamo con porcentaje 0: 400 (DatosInvalidos, fuera de rango)."""
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=Decimal('80'))
+        with self.assertRaises(DatosInvalidos) as ctx:
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 0)
+        self.assertIn('entre 1 y 100', str(ctx.exception))
+        self.assertEqual(
+            Autorizacion.objects.filter(id_estudio=e, resultado='Autorizada').count(), 0)
+
+    def test_autorizar_en_reclamo_porcentaje_101_400(self):
+        """Autorizar en_reclamo con porcentaje 101: 400 (DatosInvalidos, fuera de rango)."""
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=Decimal('80'))
+        with self.assertRaises(DatosInvalidos) as ctx:
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 101)
+        self.assertIn('entre 1 y 100', str(ctx.exception))
+        self.assertEqual(
+            Autorizacion.objects.filter(id_estudio=e, resultado='Autorizada').count(), 0)
+
+    def test_autorizar_en_reclamo_porcentaje_1_ok(self):
+        """Autorizar en_reclamo con porcentaje 1 (limite inferior): OK."""
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=Decimal('80'))
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=1, estado='autorizada')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 1)
+        mock_cliente.autorizar_solicitud.assert_called_once()
+        args, kwargs = mock_cliente.autorizar_solicitud.call_args
+        self.assertEqual(kwargs.get('porcentaje'), 1)
+
+        auth = Autorizacion.objects.filter(
+            id_estudio=e, resultado='Autorizada').first()
+        self.assertIsNotNone(auth)
+        self.assertEqual(auth.porcentaje_cobertura, Decimal('1'))
+
+    def test_autorizar_en_reclamo_porcentaje_100_ok(self):
+        """Autorizar en_reclamo con porcentaje 100 (limite superior): OK."""
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=Decimal('80'))
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=100, estado='autorizada')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 100)
+        mock_cliente.autorizar_solicitud.assert_called_once()
+        args, kwargs = mock_cliente.autorizar_solicitud.call_args
+        self.assertEqual(kwargs.get('porcentaje'), 100)
+
+        auth = Autorizacion.objects.filter(
+            id_estudio=e, resultado='Autorizada').first()
+        self.assertIsNotNone(auth)
+        self.assertEqual(auth.porcentaje_cobertura, Decimal('100'))

@@ -178,8 +178,8 @@ export async function listarSolicitudes(params?: {
 }
 
 /** POST /solicitudes/{id_solicitud}/autorizar - Administrativo autoriza solicitud. */
-export async function autorizarSolicitud(idSolicitud: number): Promise<SolicitudOut> {
-  return api.post<SolicitudOut>(`${BASE}/solicitudes/${idSolicitud}/autorizar`, {});
+export async function autorizarSolicitud(idSolicitud: number, porcentaje?: number | null): Promise<SolicitudOut> {
+  return api.post<SolicitudOut>(`${BASE}/solicitudes/${idSolicitud}/autorizar`, { porcentaje });
 }
 
 /** POST /solicitudes/{id_solicitud}/rechazar - Administrativo rechaza solicitud con motivo. */
