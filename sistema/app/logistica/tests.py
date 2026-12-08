@@ -860,7 +860,7 @@ class ApiLogisticaTests(BaseLogistica):
         segunda = a.get("/api/logistica/sample-sets?etapa=pendiente_autorizacion&page=2").json()
         self.assertEqual((segunda["count"], len(segunda["items"])), (TAMANIO_PAGINA + 5, 5))
         resumen = a.get("/api/logistica/sample-sets/resumen").json()
-        self.assertEqual(resumen, {"pendiente_autorizacion": 25, "autorizados": 1, "autorizado": 1, "sellado": 0,
+        self.assertEqual(resumen, {"pendiente_autorizacion": TAMANIO_PAGINA + 5, "autorizados": 1, "autorizado": 1, "sellado": 0,
                                    "retiro_programado": 0, "en_viaje": 0,
                                    "en_secuenciacion": 0})
         self.assertEqual(a.get("/api/logistica/sample-sets?etapa=otra").status_code, 422)
