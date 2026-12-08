@@ -249,6 +249,17 @@ def historial(*, actor):
     return queries.historial_de(actor, como_paciente=_rol(actor) == PACIENTE)
 
 
+def historial_detalle(*, actor, id_estudio: int):
+    """ESC-28/29 y D-26: un estudio del historial del Paciente o del Médico tratante.
+    404 si no existe o no pertenece al actor (nunca 403)."""
+    requiere_rol(actor, PACIENTE, MEDICO_TRATANTE)
+    como_paciente = _rol(actor) == PACIENTE
+    try:
+        return queries.historial_de(actor, como_paciente=como_paciente).get(pk=id_estudio)
+    except Estudio.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Estudio inexistente.") from exc
+
+
 def obtener_informe_pdf(*, actor, id_estudio) -> tuple[bytes, Estudio]:
     """D-26: Paciente dueño, Médico tratante solicitante o Bioinformático asignado. Otros: 404."""
     if not getattr(actor, "is_authenticated", False):

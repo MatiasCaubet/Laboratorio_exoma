@@ -11,7 +11,7 @@ from ninja.security import django_auth
 from . import schemas, services
 
 router = Router(tags=["logistica"], auth=django_auth)
-TAMANIO_PAGINA = 20     # CT
+TAMANIO_PAGINA = 25     # CT
 
 
 @router.get("/orden-del-dia", response=schemas.OrdenDelDiaOut)

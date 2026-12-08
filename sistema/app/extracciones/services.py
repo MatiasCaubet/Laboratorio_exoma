@@ -105,6 +105,7 @@ def mis_estudios(*, actor):
         resultado.append({
             "id_estudio": estudio.id_estudio, "estado": estudio.estado,
             "patologias": [i.id_patologia.nombre for i in estudio.investiga_set.all()],
+            "medico_tratante": estudio.id_usuario.nombre_completo,
             "habilitado": habilitado, "motivo": motivo, "inasistencias": estudio.inasistencias,
             "remuestreo": causa is not None, "motivo_remuestreo": causa,
             "turno_activo": queries.turno_activo(estudio),
