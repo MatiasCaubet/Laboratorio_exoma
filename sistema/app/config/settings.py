@@ -185,6 +185,10 @@ MEDIA_URL = "media/"
 # (fechas ISO separadas por coma) suma fechas a mano, p. ej. un asueto no publicado. Por defecto, ninguna.
 FERIADOS = [d.strip() for d in os.getenv("DJANGO_FERIADOS", "").split(",") if d.strip()]
 
+# CT (instrucción del usuario del 2026-12-08): botones de simulación para la demo (aviso del centro, inasistencias,
+# FedEx, Ministerio, Orden del día, plazos vencidos y feriados). Apagados, sus endpoints responden 404.
+SIMULACIONES_DEMO = os.getenv("DJANGO_SIMULACIONES_DEMO", str(DEBUG)) == "True"
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration

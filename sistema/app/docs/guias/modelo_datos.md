@@ -166,7 +166,7 @@ Estas ampliaciones completan los cinco entregables estructurales t-3-2, sin decl
 **Transiciones de D-24:**
 - Muestra: RECIBIDA → EN_VIAJE_FACILITY (`extracciones/integridad.py::_transicionar_muestra`).
 - Estudio: LISTO_PARA_RETIRAR → EN_VIAJE (`estudios/services.py::_TRANSICIONES`).
-- No se agrega EN_VIAJE → PROCESANDO (P-03).
+- ~~No se agrega EN_VIAJE → PROCESANDO (P-03).~~ **Actualización 2026-12-08 (D-44, P-03 provisorio):** EN_VIAJE → PROCESANDO (Estudio) y EN_VIAJE_FACILITY → PROCESANDO_FACILITY (Muestra), registrados por el Administrativo. D-46 agrega PROCESANDO → TURNO_SACADO al reservar el turno de remuestreo, y la marca `Muestra.fecha_inutilizable`. D-45 agrega `CentroDeExtraccion.nombre`.
 
 **Reglas y consultas:**
 - La URL de estado de FedEx se guarda solo si es https.

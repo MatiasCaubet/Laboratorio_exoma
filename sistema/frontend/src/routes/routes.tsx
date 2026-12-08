@@ -47,6 +47,8 @@ import { Variantes } from '@/pages/bioinformatico/Variantes';
 import { Catalogo } from '@/pages/gerente/Catalogo';
 import { Cupones as GerenteCupones } from '@/pages/gerente/Cupones';
 import { AltaTransportista } from '@/pages/admin/AltaTransportista';
+import { Centros } from '@/pages/admin/Centros';
+import { TareasSistema } from '@/pages/admin/TareasSistema';
 
 export const router = createBrowserRouter([
   {
@@ -104,6 +106,8 @@ export const router = createBrowserRouter([
               { path: 'muestras', element: <Muestras /> },
               { path: 'envios', element: <Envios /> },
               { path: 'transportistas/alta', element: <AltaTransportista /> },
+              { path: 'centros', element: <Centros /> },
+              { path: 'tareas', element: <TareasSistema /> },
             ],
           },
           // Transportista

@@ -1,5 +1,5 @@
 """Endpoints del módulo extracciones (fase 09). El controller traduce HTTP ↔ Python; el servicio decide.
-El aviso del Bot y las inasistencias no tienen endpoint: se simulan por comando (P-16, P-10)."""
+El aviso del Bot se simula por comando o, en la demo, con un botón del Administrativo (CT; P-16)."""
 from datetime import date
 
 from django.http import HttpResponse
@@ -75,3 +75,39 @@ def consentimiento(request, id_turno: int):
 def avisos(request):
     # V09 (CT: vista del Administrativo de la maqueta Admin_Muestras; P-23)
     return services.avisos_recibidos(actor=request.auth)
+
+
+# ---------------------------------------------------------------- simulación de demo (CT; P-16, P-02)
+@router.get("/simulacion/turnos-sin-aviso", response=list[schemas.TurnoSinAvisoOut])
+@paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)
+def turnos_sin_aviso(request):
+    return services.turnos_sin_aviso(actor=request.auth)
+
+
+@router.post("/simulacion/turnos/{id_turno}/aviso-centro", response={201: schemas.AvisoMuestraOut})
+def simular_aviso_centro(request, id_turno: int, payload: schemas.AvisoCentroIn):
+    # V09 / ESC-18 simulado (lo mismo que el comando simular_aviso_bot)
+    muestra = services.simular_aviso_centro(actor=request.auth, id_turno=id_turno, volumen_ml=payload.volumen_ml)
+    return 201, services.aviso_para_salida(muestra.pk)
+
+
+# ---------------------------------------------------------------- Centros de extracción (D-45, P-27 provisorio)
+@router.get("/admin/provincias", response=list[schemas.ProvinciaOut])
+def provincias(request):
+    return services.provincias(actor=request.auth)
+
+
+@router.get("/admin/centros", response=list[schemas.CentroOut])
+@paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)
+def centros_admin(request):
+    return services.centros_admin(actor=request.auth)
+
+
+@router.post("/admin/centros", response={201: schemas.CentroOut})
+def crear_centro(request, payload: schemas.CentroIn):
+    return 201, services.crear_centro(actor=request.auth, **payload.dict())
+
+
+@router.put("/admin/centros/{id_centro}", response=schemas.CentroOut)
+def editar_centro(request, id_centro: int, payload: schemas.CentroIn):
+    return services.editar_centro(actor=request.auth, id_centro=id_centro, **payload.dict())
