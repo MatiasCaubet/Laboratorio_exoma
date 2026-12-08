@@ -15,13 +15,16 @@ sintomas_router = Router(tags=["sintomas"], auth=django_auth)
 @router.get("/administrativo", response=schemas.EstudioPageOut)
 def listar_estudios_administrativo(request,
                     estado: Optional[str] = Query(None, description="Filtrar por estado (ej. Creado, Por_pagar)"),
+                    con_presupuesto: Optional[bool] = Query(None, description="Filtrar por existencia de presupuesto vinculado"),
                     pagina: int = Query(1, ge=1),
                     por_pagina: int = Query(TAMANIO_PAGINA, ge=1, le=TAMANIO_PAGINA)):
     """
-    Lista estudios con filtro opcional por estado.
+    Lista estudios con filtro opcional por estado y por existencia de presupuesto.
     Solo ADMINISTRATIVO.
     """
-    return services.listar_estudios(actor=request.auth, estado=estado, pagina=pagina, por_pagina=por_pagina)
+    return services.listar_estudios(actor=request.auth, estado=estado,
+                                    con_presupuesto=con_presupuesto,
+                                    pagina=pagina, por_pagina=por_pagina)
 
 
 @sintomas_router.get("/", response={200: schemas.BusquedaSintomasOut})
