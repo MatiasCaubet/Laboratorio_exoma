@@ -1,0 +1,11 @@
+{
+  "centros": [
+    {
+      "nombre": "<nombre del centro>",
+      "ubicacion": "<dirección>",
+      "provincia": "<provincia ya cargada>",
+      "lat": null,
+      "lon": null
+    }
+  ]
+}

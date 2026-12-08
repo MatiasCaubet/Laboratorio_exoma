@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { Shell } from '@/layout';
 import { RequireAuth, PublicOnly, IrAlInicio } from './guards';
 import { NoEncontrada, ErrorDePagina } from '@/pages/NoEncontrada';
@@ -46,7 +46,9 @@ import { Variantes } from '@/pages/bioinformatico/Variantes';
 // Gerente pages
 import { Catalogo } from '@/pages/gerente/Catalogo';
 import { Cupones as GerenteCupones } from '@/pages/gerente/Cupones';
-import { AltaTransportista } from '@/pages/admin/AltaTransportista';
+import { AltaUsuario } from '@/pages/admin/AltaUsuario';
+import { Centros } from '@/pages/admin/Centros';
+import { TareasSistema } from '@/pages/admin/TareasSistema';
 
 export const router = createBrowserRouter([
   {
@@ -103,7 +105,11 @@ export const router = createBrowserRouter([
               { path: 'presupuestos', element: <Presupuestos /> },
               { path: 'muestras', element: <Muestras /> },
               { path: 'envios', element: <Envios /> },
-              { path: 'transportistas/alta', element: <AltaTransportista /> },
+              { path: 'usuarios/alta', element: <AltaUsuario /> },
+              // Ruta anterior (D-33): sigue funcionando y lleva al alta de usuario.
+              { path: 'transportistas/alta', element: <Navigate to="/admin/usuarios/alta" replace /> },
+              { path: 'centros', element: <Centros /> },
+              { path: 'tareas', element: <TareasSistema /> },
             ],
           },
           // Transportista

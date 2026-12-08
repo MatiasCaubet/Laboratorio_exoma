@@ -504,6 +504,15 @@ def validar_cupon_para_canje(actor, codigo: str, paciente_id: int = None) -> dic
     if cupon.fecha_vencimiento < timezone.now():
         raise ErrorDeDominio("El cupón ha vencido.")
 
+    # ESC-58 ep. 2–4: además del reflejo local, El sistema consulta la vigencia al Módulo de cupones (fuente del
+    # estado del cupón) e informa su resultado. Si el Módulo no responde, el error de integración (503) se propaga:
+    # no se da por válido solo con los datos locales.
+    from integraciones import obtener_cliente
+    resultado = obtener_cliente("vouchers").validar_para_canje(str(paciente_id), codigo)
+    if not resultado.valido:
+        raise ErrorDeDominio(f"El Módulo de cupones informa que el cupón no es válido: {resultado.motivo}."
+                             if resultado.motivo else "El Módulo de cupones informa que el cupón no es válido.")
+
     return {
         "codigo": codigo,
         "valido": True,
@@ -913,6 +922,32 @@ def avisar_plazo_vencido(estudio, plazo=None) -> bool:
         clave=f"plazo-vencido-{estudio.pk}-{int(plazo.vence_en.timestamp())}", estudio=estudio,
     ), robust=True)
     return True
+
+
+def avisar_plazos_vencidos(*, al_fallar=None) -> dict:
+    """D-43 / P-68: recorre los Presupuestos no desistidos en etapa de pago y avisa los plazos vencidos que todavía
+    no se avisaron. Un Estudio que falla se informa (`al_fallar`) y queda en el log; se sigue con los demás.
+    La usan el comando `avisar_plazos_vencidos` y el botón de la demo."""
+    presupuestos = (Presupuesto.objects.select_related("id_estudio__id_paciente__id_usuario")
+                    .filter(fecha_desistimiento__isnull=True, id_estudio__estado__in=ESTADOS_PAGABLES)
+                    .order_by("id_estudio_id"))
+    vencidos = avisados = errores = 0
+    for presupuesto in presupuestos.iterator():
+        estudio = presupuesto.id_estudio
+        try:
+            plazo = calcular_plazo_pago(estudio)
+            if not plazo.vencido:
+                continue
+            vencidos += 1
+            if avisar_plazo_vencido(estudio, plazo):
+                avisados += 1
+        except Exception:
+            # Como consultar_retiros_fedex: se informa por Estudio y se sigue con los demás; el detalle va al log.
+            errores += 1
+            logger.exception("No se pudo procesar el plazo de pago del estudio %s.", estudio.pk)
+            if al_fallar is not None:
+                al_fallar(estudio)
+    return {"vencidos": vencidos, "avisados": avisados, "errores": errores}
 
 
 def validar_presupuesto_emitido(estudio) -> Presupuesto:

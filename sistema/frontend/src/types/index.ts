@@ -27,6 +27,21 @@ export interface RegistroMedicoPayload {
   password: string;
 }
 
+/** D-47: roles que el Administrativo puede dar de alta (espejo de usuarios/schemas.py AltaUsuarioIn.rol). */
+export type RolAltaUsuario = 'Gerente médico' | 'Transportista' | 'Bioinformático' | 'Director/a del laboratorio';
+
+/** Espejo de usuarios/schemas.py AltaUsuarioIn. La provincia solo corresponde al Transportista. */
+export interface AltaUsuarioPayload {
+  rol: RolAltaUsuario;
+  login: string;
+  password: string;
+  nombre: string;
+  apellido: string;
+  telefono: string;
+  email: string;
+  id_provincia: number | null;
+}
+
 export interface RegistroTransportistaPayload {
   login: string;
   password: string;
@@ -137,7 +152,17 @@ export type EtapaLote =
   | 'autorizado'
   | 'sellado'
   | 'retiro_programado'
-  | 'en_viaje';
+  | 'en_viaje'
+  | 'en_secuenciacion';
+
+/** Espejo de logistica/schemas.py EstudioDeLoteOut: Estudio de un lote, para registrar la entrega de la Facility. */
+export interface EstudioDeLote {
+  id_estudio: number;
+  estudio: string;
+  estado: string;
+  patologias: string[];
+  muestra_inutilizable: boolean;
+}
 
 /** Espejo de logistica/schemas.py ResumenSampleSetsOut. */
 export type ResumenSampleSets = Record<EtapaLote, number>;
@@ -445,11 +470,30 @@ export interface RegistroFinanciero {
 
 export interface CentroExtraccion {
   id_centro: number;
+  nombre: string;
   ubicacion: string;
+  id_provincia: number;
   provincia: string;
   /** Coordenadas opcionales para el mapa; sin ellas el Centro solo aparece en la lista. */
   lat: number | null;
   lon: number | null;
+}
+
+/** Espejo de extracciones/schemas.py CentroIn (alta y edición del Administrativo). */
+export interface CentroIn {
+  nombre: string;
+  ubicacion: string;
+  id_provincia: number;
+  lat: number | null;
+  lon: number | null;
+}
+
+/** Simulación de la demo: turno todavía sin aviso del centro de extracción. */
+export interface TurnoSinAviso {
+  id_turno: number;
+  fecha_hora: string;
+  estudio: string;
+  centro: string;
 }
 
 /** Día sin turnos por feriado (calendario oficial de feriados nacionales). */
@@ -464,6 +508,8 @@ export interface EstudioTurno {
   estado: string;
   inasistencias: number;
   remuestreo: boolean;
+  /** Causa del remuestreo: menos de 2 ml o muestra que la Facility informó inutilizable. */
+  motivo_remuestreo?: 'insuficiente' | 'inutilizable' | null;
   turno_activo: {
     id_turno: number;
     fecha_hora: string;

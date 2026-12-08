@@ -1,10 +1,11 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   Bell, BookOpen, ChartColumn, ClipboardList, Dna, FilePlus2, FlaskConical, History, House, Inbox, MapPinned, Package, Receipt,
-  CalendarClock, Ticket, Truck, UserPlus, UserRound, type LucideIcon,
+  CalendarClock, MapPin, Ticket, Truck, UserPlus, UserRound, Wrench, type LucideIcon,
 } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
+import { useSimulacionesActivas } from '@/hooks/useSimulaciones';
 import { inicioDe } from '@/routes/inicio';
 import { cn } from '@/lib/utils';
 
@@ -28,7 +29,8 @@ const MENU_ITEMS: Record<string, ItemMenu[]> = {
     { label: 'Presupuestos y obras sociales', path: '/admin/presupuestos', icono: Receipt },
     { label: 'Muestras y sample sets', path: '/admin/muestras', icono: Package },
     { label: 'Ministerio, FedEx y Facility', path: '/admin/envios', icono: Truck },
-    { label: 'Alta de transportista', path: '/admin/transportistas/alta', icono: UserPlus },
+    { label: 'Centros de extracción', path: '/admin/centros', icono: MapPin },
+    { label: 'Alta de usuario', path: '/admin/usuarios/alta', icono: UserPlus },
   ],
   transportista: [
     { label: 'Recorrido', path: '/transportista/recorrido', icono: MapPinned },
@@ -52,6 +54,9 @@ const MENU_ITEMS: Record<string, ItemMenu[]> = {
 export function Sidebar({ isOpen, onClose, isMobile }: { isOpen: boolean; onClose: () => void; isMobile: boolean }) {
   const { user, loading } = useAuth();
   const location = useLocation();
+  // Botones de simulación de la demo: solo se muestran si el servidor los tiene activados.
+  const simulaciones = useSimulacionesActivas(
+    Boolean(user && !user.debe_cambiar_contrasena && user.rol === 'administrativo'));
 
   if (loading || !user || user.debe_cambiar_contrasena) {
     return null;
@@ -64,6 +69,7 @@ export function Sidebar({ isOpen, onClose, isMobile }: { isOpen: boolean; onClos
   const menuItems: ItemMenu[] = [
     ...propios.filter((item) => item.path === inicio).map((item) => ({ ...item, icono: House })),
     ...propios.filter((item) => item.path !== inicio),
+    ...(simulaciones ? [{ label: 'Tareas del sistema (demo)', path: '/admin/tareas', icono: Wrench }] : []),
     { label: 'Mis avisos', path: '/avisos', icono: Bell },
   ];
 

@@ -859,7 +859,8 @@ class ApiLogisticaTests(BaseLogistica):
         self.assertEqual((segunda["count"], len(segunda["items"])), (25, 5))
         resumen = a.get("/api/logistica/sample-sets/resumen").json()
         self.assertEqual(resumen, {"pendiente_autorizacion": 25, "autorizados": 1, "autorizado": 1, "sellado": 0,
-                                   "retiro_programado": 0, "en_viaje": 0})
+                                   "retiro_programado": 0, "en_viaje": 0,
+                                   "en_secuenciacion": 0})
         self.assertEqual(a.get("/api/logistica/sample-sets?etapa=otra").status_code, 422)
         self.assertEqual(self.pedir(self.t1, "get", "/api/logistica/sample-sets/resumen").status_code, 403)
         self.assertEqual(self.pedir(None, "get", "/api/logistica/sample-sets/resumen").status_code, 401)
@@ -1063,6 +1064,14 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
     def afirmar_tipo(self, propiedad, tipo_ts):
         self.assertEqual(self.normalizar(tipo_ts), self.normalizar(self.tipo_esperado(propiedad)))
 
+    def test_ct_alta_usuario_coincide_con_typescript(self):
+        """D-47: mismos campos y mismos roles permitidos en AltaUsuarioIn y en AltaUsuarioPayload / RolAltaUsuario."""
+        esquema = self.schemas["AltaUsuarioIn"]
+        self.assertEqual(set(self.campos_ts("AltaUsuarioPayload")), set(esquema["properties"]))
+        roles_ts = set(re.findall(r"'([^']+)'", re.search(r"export type RolAltaUsuario =([^;]+);",
+                                                          self.typescript).group(1)))
+        self.assertEqual(roles_ts, set(esquema["properties"]["rol"]["enum"]))
+
     def test_ct_schemas_logistica_coinciden_con_typescript(self):
         contratos = {
             "AvisoMuestraOut": "AvisoMuestra",
@@ -1075,6 +1084,11 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
             "SampleSetOut": "SampleSetLote",
             "ParadaHistorialOut": "ParadaHistorial",
             "RecorridoHistorialOut": "RecorridoHistorial",
+            # D-44 / D-45 (2026-12-08)
+            "EstudioDeLoteOut": "EstudioDeLote",
+            "CentroOut": "CentroExtraccion",
+            "CentroIn": "CentroIn",
+            "TurnoSinAvisoOut": "TurnoSinAviso",
         }
         for schema, interfaz in contratos.items():
             with self.subTest(schema=schema):

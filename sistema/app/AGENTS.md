@@ -1,5 +1,9 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.35 · **Fecha:** 2026-12-08 · v1.35 agrega el criterio técnico de D-47 (alta de usuarios internos por el Administrativo). No cambia reglas de dominio. Se conserva v1.34.
+
+**Versión:** 1.34 · **Fecha:** 2026-12-08 · v1.34 agrega el criterio técnico de D-44 (etapas de la Facility por el Administrativo), D-45 (Centros de extracción), D-46 (Muestra inutilizable), ESC-58 y los botones de simulación de la demo. Corrige las notas viejas de «Seguimiento Facility» y de la fase 11. No cambia reglas de dominio. Se conserva v1.33.
+
 **Versión:** 1.33 · **Fecha:** 2026-12-08 · v1.33 agrega el criterio técnico de D-43 (plazo de pago vencido: aviso, plazo nuevo una vez o desistir). No cambia reglas de dominio. Se conserva v1.32.
 
 **Versión:** 1.32 · **Fecha:** 2026-12-07 · v1.32 agrega el criterio técnico de D-42 (calendario oficial de feriados con copia local) y del mapa de Centros en el Turno del Paciente. No cambia reglas de dominio. Se conserva v1.31.
@@ -127,6 +131,38 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
+- **D-47 — Alta de usuarios internos (2026-12-08, instrucción del usuario):**
+  - `POST /api/usuarios/registro/usuario` (`AltaUsuarioIn`), solo para el Administrativo. Roles: Gerente médico, Transportista, Bioinformático y Director/a; cualquier otro rol da 422 en el schema y `DatosInvalidos` en el servicio (`usuarios.services.registrar_usuario_interno`).
+  - Para todos: `debe_cambiar_contrasena=True`, la contraseña se valida con `AUTH_PASSWORD_VALIDATORS` y no se envía por correo. Login o email repetido da 409 con mensaje único.
+  - La Provincia (bloqueada con `select_for_update`) es obligatoria solo para el Transportista y se rechaza para los demás roles (422). Provincia inexistente: 404; ocupada: 409.
+  - `registrar_transportista` y `POST /registro/transportista` (D-33) se conservan y delegan en el servicio nuevo.
+  - El Administrativo no crea Administrativos: se crean con el superusuario de Django o con `cargar_usuarios_prueba` en desarrollo.
+  - Frontend: `pages/admin/AltaUsuario.tsx` («Alta de usuario» en el menú). `/admin/transportistas/alta` redirige ahí. La pantalla advierte que el Módulo de cupones admite un solo gerente (P-70).
+  Detalle: `plans/features/usuarios/plan-alta-usuarios.md`.
+- **Recorrido completo para la demo (2026-12-08, instrucción del usuario):**
+  - **D-44, Facility:**
+    - Servicios del Administrativo en `logistica/services.py`: `marcar_lote_en_viaje` (exige un retiro programado y no consulta a FedEx; comparte `_pasar_lote_a_en_viaje` con el comando), `marcar_lote_en_secuenciacion` y `registrar_datos_recibidos`, que delega en `resultados.services.recibir_datos_crudos`.
+    - Transiciones nuevas: En viaje → Siendo procesado, y en la Muestra EN_VIAJE_FACILITY → PROCESANDO_FACILITY.
+    - Etapa de lote `en_secuenciacion` (filtro, schema y resumen).
+    - Endpoints bajo `/api/logistica/sample-sets/{id}/(en-viaje|en-secuenciacion|estudios)` y `/api/logistica/estudios/{id}/(datos-recibidos|muestra-inutilizable)`.
+    - No dependen del interruptor de simulaciones.
+  - **D-46, Muestra inutilizable:**
+    - Marca `Muestra.fecha_inutilizable` (migración `extracciones/0006`). La Muestra marcada no avanza con el lote.
+    - `remuestreo_habilitado` también vale para un Estudio en «Siendo procesado» cuya última Muestra está marcada. La reserva lo pasa a Turno sacado (borde nuevo Siendo procesado → Turno sacado).
+    - Aviso «Remuestreo» al Paciente y al Médico después del commit.
+  - **D-45, Centros:**
+    - `CentroDeExtraccion.nombre` (los existentes toman su ubicación) y `etiqueta` para las pantallas y documentos.
+    - Alta y edición del Administrativo en `/api/extracciones/admin/centros` y lista de Provincias en `/admin/provincias`. No hay baja.
+    - Comando `cargar_centros <archivo.json>`: todo o nada, idempotente, rechaza la plantilla `extracciones/datos/centros.plantilla.json`.
+    - `CentroOut` suma `nombre` e `id_provincia`.
+  - **Simulaciones de la demo:**
+    - `settings.SIMULACIONES_DEMO` (`DJANGO_SIMULACIONES_DEMO`, por defecto igual a `DEBUG`). Con el interruptor apagado, los endpoints responden 404 (`config/simulaciones.py`).
+    - Módulo `simulaciones` con `POST /api/simulaciones/(inasistencias|retiros-fedex|autorizaciones-ministerio|orden-del-dia|plazos-vencidos|feriados)`, que comparten servicio con los comandos (`avisar_plazos_vencidos`, `reintentar_autorizaciones_ministerio` y `_persistir_orden_del_dia`). El botón de FedEx usa `consultar_retiros_fedex`, que recorre los mismos lotes que el comando y llama a la misma `actualizar_retiro_fedex`.
+    - Aviso del Centro: `/api/extracciones/simulacion/turnos-sin-aviso` y `/turnos/{id}/aviso-centro`.
+    - Rol Administrativo. No resuelve P-02, P-10, P-16, P-26 ni P-68.
+  - **ESC-58:** `validar_cupon_para_canje` consulta `validar_para_canje` del Módulo de cupones. Si no es válido, 400 con el motivo del Módulo; si el Módulo no responde, 503 sin validar con los datos locales.
+
+  Detalle en `plans/features/logistica/plan-etapas-facility.md`, `plans/features/extracciones/plan-alta-centros.md`, `plans/features/simulaciones/plan-botones-demo.md` y `plans/features/gestion_economica/11-cupon-segun-modulo.md`.
 - **D-43 — Plazo de pago vencido (2026-12-08, instrucción del usuario):**
   - `Presupuesto.fecha_renovacion_plazo` y `fecha_desistimiento` (migración `gestion_economica/0012`). Desistir es una marca, no un estado: no cambia `Estudio.estado` ni borra nada.
   - `calcular_plazo_pago` suma la renovación a las fechas de referencia y devuelve `puede_renovar`, `renovado` y `desistido`. `validar_plazo_pago` también rechaza un Estudio desistido (tarjeta y preferencia de Mercado Pago). `crear_solicitud`, `cargar_reclamo`, `autorizar_solicitud` y `registrar_decision_autorizacion` (flujo viejo, P-57) rechazan un Estudio desistido; renovar, desistir y el aviso solo aplican en `ESTADOS_PAGABLES`; desistir bloquea el Estudio y después el Presupuesto, en el mismo orden que los pagos. `_aprobar_pago_mp` no crea Pago si el Paciente desistió y lo deja en el log para gestión manual.
@@ -183,7 +219,7 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
 - **Integraciones:** cada API externa tiene un cliente HTTP y un stub intercambiables, que se eligen con `INTEGRACION_<API>_MODO`. Las claves solo las usa el backend. Instrucción del usuario del 2026-11-07; el detalle está en `docs/guias/integraciones.md`.
 - **Base de datos:** no se ejecuta `migrate` contra la base PostgreSQL compartida sin aviso del equipo.
 - **Efectos externos en Logística (2026-12-02; precisiones Ministerio y FedEx 2026-12-03):** FedEx y Ministerio se invocan fuera de la transacción local, tras validar los datos. Al persistir se rechequean idempotencia y retiro único. Si el guardado local falla, se registra el identificador externo para revisión; no se presenta el rollback como si el recurso externo no existiera. En FedEx, `fecha_hora_retiro_fedex` se persiste antes de llamar al proveedor como marca técnica de solicitud iniciada: si no hay `id_retiro_fedex` pero sí esa marca, la solicitud queda pendiente de conciliación y no se vuelve a emitir; la UI no vuelve a mostrar el formulario. En Ministerio, el CSV persistido marca una solicitud iniciada: ante falla de registro local con respuesta ya obtenida, se conservan la marca y la respuesta en storage para conciliar sin reenviar; ante timeout, red, 5xx u otra excepción cuyo resultado sea incierto, se conserva la marca y no se reenvía automáticamente. Solo se libera la marca de Ministerio ante una falla que garantice que no hubo emisión (rechazo explícito del proveedor o error de validación local antes de enviar). Los contratos TypeScript de Logística se sincronizan con `logistica/schemas.py`.
-- **Seguimiento Facility del Administrativo (2026-12-03):** `Admin_Envios` muestra cuatro cantidades globales de Estudios, calculadas con el listado administrativo existente filtrado por los valores N-01 de `EstadoEstudio`, con `por_pagina=1` y `count` independiente de la página. Es presentación de solo lectura: no agrega actividades de bandeja, datos clínicos, acciones administrativas ni E13→E14 (P-03).
+- **Seguimiento Facility del Administrativo (2026-12-03):** `Admin_Envios` muestra cuatro cantidades globales de Estudios, calculadas con el listado administrativo existente filtrado por los valores N-01 de `EstadoEstudio`, con `por_pagina=1` y `count` independiente de la página. Es presentación de solo lectura: no agrega actividades de bandeja, datos clínicos, acciones administrativas ni E13→E14 (P-03). **Sustituido en parte por D-44 (2026-12-08):** la misma pantalla ahora registra «Muestra en viaje», «Secuenciación», «Datos recibidos» y «Muestra inutilizable».
 - **Framework de API:** Django Ninja (el usuario lo ratificó el 2026-11-11 al descartar Django REST Framework). Las convenciones de uso están en `.claude/skills/django-ninja-api/`.
 - **Autenticación de la API:** sesión de Django + CSRF con `django_auth` de Ninja, y helper `requiere_rol(...)` en `usuarios/services.py`, según `plans/fases/01-base-tecnica.md`. No es requisito del PO. Uso en `.claude/skills/django-ninja-api/SKILL.md` §6.
 - **Usuarios (2026-11-21, corrección post-review):**
@@ -339,6 +375,6 @@ Fase02 completada estructuralmente: O26 en RegistroFinanciero; fuente única pro
 
 Fase 03 (2026-11-17, CT): adaptadores en `integraciones/` con `obtener_cliente("<api>")`; errores de integración 503/502 con mensaje genérico (`config/errores.py`); stubs y simuladores marcan `simulado=True`; `INTEGRACION_<API>_TIMEOUT` opcional; SNOMED admite `SNOMED_API_KEY`. Proxy `GET /api/sintomas/` solo para el Médico tratante (ampliado al Gerente médico en v1.7, P-33). Detalle en `docs/guias/integraciones.md` §5 y `plans/fases/03-integraciones.md`.
 
-Fase 11 (2026-11-17, CT): archivos de salud (datos crudos, informes PDF) en `MEDIA_ROOT` (`DJANGO_MEDIA_ROOT` opcional), sin rutas públicas de media: se descargan por endpoints con control de acceso (D-26). PDF con `config/pdf.py` (sin dependencias). Recepción de datos crudos solo por el comando de simulación `simular_entrega_facility` (P-03). Detalle en `plans/fases/11-resultados.md`.
+Fase 11 (2026-11-17, CT): archivos de salud (datos crudos, informes PDF) en `MEDIA_ROOT` (`DJANGO_MEDIA_ROOT` opcional), sin rutas públicas de media: se descargan por endpoints con control de acceso (D-26). PDF con `config/pdf.py` (sin dependencias). Recepción de datos crudos solo por el comando de simulación `simular_entrega_facility` (P-03); desde D-44 (2026-12-08) también la registra el Administrativo. Detalle en `plans/fases/11-resultados.md`.
 
 Fase 09 (2026-11-18, CT): feriados para turnos en `settings.FERIADOS` (variable `DJANGO_FERIADOS`; no es fuente oficial) y `validar_bloque_turno` movido a `extracciones/calendario.py`; último bloque 17:45. Comandos de simulación `simular_aviso_bot` (P-02/P-16; crea la Muestra al recibir el aviso) y `registrar_inasistencias` (P-10; contador por Estudio, sin reinicio). Vista de avisos del Administrativo como CT (P-23). Aviso por correo compartido en `notificaciones.services.avisar`. D-28 habilita la reserva directa a Turno sacado. Detalle en `plans/fases/09-extracciones.md`.

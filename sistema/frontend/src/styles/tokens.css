@@ -698,7 +698,7 @@ code {
 }
 
 /* En grillas y filas la separación la da el gap del contenedor */
-:where(.grid-2, .grid-3, .grid-4, .grid-resumen, .cluster, .cluster-md, .stack, .stack-sm, .stack-lg,
+:where(.grid-2, .grid-3, .grid-4, .grid-resumen, .cluster, .cluster-md, .stack, .stack-sm, .stack-lg, .grid, .flex,
   [style*="display: grid"], [style*="display: flex"]) > .card + .card {
   margin-top: 0;
 }

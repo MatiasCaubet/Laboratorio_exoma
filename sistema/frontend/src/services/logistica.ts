@@ -1,6 +1,6 @@
 // Llamadas del módulo logística (fase 10). Contrato: sistema/app/logistica/controller.py.
 import { api } from './api';
-import type { EtapaLote, Llegada, MuestraRecibida, MuestraTransporte, OrdenDelDia, Pagina, RecorridoHistorial, ResumenSampleSets, SampleSetLote } from '@/types';
+import type { EstudioDeLote, EtapaLote, Llegada, MuestraRecibida, MuestraTransporte, OrdenDelDia, Pagina, RecorridoHistorial, ResumenSampleSets, SampleSetLote } from '@/types';
 
 const BASE = '/logistica';
 
@@ -23,6 +23,14 @@ export const logisticaService = {
   descargarCsv: (id: number) => api.descargar(`${BASE}/sample-sets/${id}/csv`, `${codigoLote(id)}.csv`),
   descargarAutorizacion: (id: number) =>
     api.descargar(`${BASE}/sample-sets/${id}/autorizacion.pdf`, `autorizacion-${codigoLote(id)}.pdf`),
+  // Facility de secuenciación: lo registra el Administrativo (la Facility no usa el sistema).
+  marcarEnViaje: (id: number) => api.post<SampleSetLote>(`${BASE}/sample-sets/${id}/en-viaje`, {}),
+  marcarEnSecuenciacion: (id: number) => api.post<SampleSetLote>(`${BASE}/sample-sets/${id}/en-secuenciacion`, {}),
+  estudiosDeLote: (id: number) => api.get<EstudioDeLote[]>(`${BASE}/sample-sets/${id}/estudios`),
+  registrarDatosRecibidos: (idEstudio: number) =>
+    api.post<EstudioDeLote>(`${BASE}/estudios/${idEstudio}/datos-recibidos`, {}),
+  registrarMuestraInutilizable: (idEstudio: number) =>
+    api.post<EstudioDeLote>(`${BASE}/estudios/${idEstudio}/muestra-inutilizable`, {}),
 };
 
 /** Solo se enlaza una URL de estado https (la valida también el backend, D-24). */
