@@ -161,3 +161,12 @@ Plan: `plans/features/pacientes/plan-catalogo-clinico.md`. Guía: `docs/guias/ca
 - **CDSS.** No se llama al CDSS. La carga solo exige que las Patologías sembradas sigan relacionándose por nombre con el código del CDSS (`pacientes.services._patologia_local`, alias `mps1`). Se asume que los códigos reales del CDSS son los mismos de Apigen (FABRY, POMPE, MPS1, GAUCHER, ASMD): lo respaldan el stub y el alias, pero GenLab P04/P17 sigue abierto.
 - **Apigen.** No se llama a Apigen: los Genes obligatorios los registra el alta del Paciente (D-30). Los códigos de Apigen se relacionan con las Patologías sembradas por `estudios.services._CODIGOS_APIGEN`.
 - **Test de contrato.** `ContratoConLosMapeosDeLaSemillaTests` (`estudios/tests_catalogo_clinico.py`) falla si se renombra una Patología sembrada (D-01) y deja de coincidir con alguno de los dos mapeos.
+## 10. Calendario oficial de feriados (D-42, 2026-12-07)
+
+Instrucción del usuario del 2026-12-07. Plan: `plans/features/extracciones/plan-feriados-y-mapa-centros.md`.
+
+- Fuente: el JSON-LD que usa https://www.argentina.gob.ar/feriados, uno por año: `<URL>/holidays-<año>-es.json` (`mainEntity.itemListElement[].item`: `startDate`, `name`, `additionalProperty.value` = tipo). Es un archivo público, sin clave.
+- `obtener_cliente("feriados").calendario(año)` → `CalendarioAnual(anio, publicado, feriados, simulado)`. Un 404 es «año todavía no publicado», no un error; 5xx, red o formato inválido son `IntegracionNoDisponible`.
+- Modo **http por defecto**, igual que SNOMED, con `INTEGRACION_FERIADOS_URL` por defecto `https://www.argentina.gob.ar/sites/default/files`. El stub (tests y sin red) no inventa feriados.
+- La copia local por año vive en `extracciones.CalendarioFeriados` (migración `extracciones/0005`). Se renueva cada 24 h y, tras una falla, se espera 1 h antes de reintentar. Qué tipos bloquean y qué pasa sin datos está en `extracciones/calendario.py` (D-42).
+- El comando `actualizar_feriados [--anio N ...]` fuerza la descarga. Prueba real del 2026-12-07: 2026 con 34 fechas (20 bloquean) y 2027 todavía no publicado (404).

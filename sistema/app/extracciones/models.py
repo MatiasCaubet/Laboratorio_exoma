@@ -142,3 +142,22 @@ class CambioEstadoMuestra(RegistroInmutable):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(estado__in=Muestra.EstadoLogistico.values), name='historial_muestra_estado_valido')]
+
+
+class CalendarioFeriados(Auditable):
+    """Copia local del calendario oficial de feriados por año (argentina.gob.ar; 2026-12-07, instrucción del
+    usuario). Conserva lo último descargado para seguir funcionando si el sitio no responde.
+    `feriados`: lista de {"fecha": aaaa-mm-dd, "nombre", "tipo"}; qué tipos bloquean turnos está en calendario.py.
+    `publicado=False`: el sitio todavía no publicó ese año."""
+    anio = models.PositiveSmallIntegerField(primary_key=True)
+    feriados = models.JSONField(default=list)
+    publicado = models.BooleanField(default=False)
+    simulado = models.BooleanField(default=False)
+    actualizado_en = models.DateTimeField(null=True, blank=True)   # última descarga exitosa
+    ultimo_intento = models.DateTimeField(null=True, blank=True)   # último intento, exitoso o no
+
+    class Meta:
+        db_table = 'calendario_feriados'
+
+    def __str__(self):
+        return f"Feriados {self.anio}"

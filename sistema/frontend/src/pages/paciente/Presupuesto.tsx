@@ -9,7 +9,8 @@ import {
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { useAuth } from '@/hooks/useAuth';
 import { extraccionesService } from '@/services/extracciones';
-import { obtenerSolicitudEstudio } from '@/services/gestionEconomica';
+import { desistirEstudio, obtenerSolicitudEstudio, renovarPlazoPago } from '@/services/gestionEconomica';
+import { avisarExito } from '@/lib/toast';
 import { ApiError } from '@/services/api';
 import { resultadosService } from '@/services/resultados';
 import { codigoEstudio, fecha, moneda } from '@/lib/formato';
@@ -57,6 +58,7 @@ export function Presupuesto() {
   const { user } = useAuth();
   const [filtroEstudios, setFiltroEstudios] = useState<'todos' | 'pendientes'>('pendientes');
   const [presupuesto, setPresupuesto] = useState<Presupuesto | null>(null);
+  const [accionPlazo, setAccionPlazo] = useState<'renovar' | 'desistir' | null>(null);
   const [cargandoPresupuesto, setCargandoPresupuesto] = useState(false);
   const [autorizacion, setAutorizacion] = useState<Autorizacion | null>(null);
   const [cuponAsignado, setCuponAsignado] = useState<CuponAsignadoOut | null>(null);
@@ -194,6 +196,7 @@ export function Presupuesto() {
       pago_de_otro_estudio: 'No pudimos asociar el cobro de Mercado Pago a este estudio. Comunicate con el laboratorio.',
       preferencia_no_encontrada: 'No pudimos asociar el cobro de Mercado Pago a este estudio. Comunicate con el laboratorio.',
       estado_no_permite_pago: 'El estudio no está en un estado que permita pagar. Comunicate con el laboratorio.',
+      estudio_desistido: 'Desististe de este estudio, así que el cobro de Mercado Pago no lo habilita. Comunicate con el laboratorio por ese cobro.',
     };
     const sinVerificar = 'No se pudo verificar el pago con Mercado Pago. Recargá la página en unos minutos.';
     const cuerpo = JSON.stringify({
@@ -441,7 +444,7 @@ export function Presupuesto() {
   const isPagoRegistrado = pagos && pagos.some(p => Number(p.id_estudio) === Number(estudio.id_estudio));
   const solicitudActual = solicitudesPorEstudio[estudio.id_estudio];
   const solicitudBloqueante = solicitudActual?.estado === 'pendiente' || solicitudActual?.estado === 'en_reclamo';
-  const bloqueaPago = isPagoRegistrado || presupuesto?.habilitacion_completa === true || presupuesto?.vencido === true || solicitudBloqueante;
+  const bloqueaPago = isPagoRegistrado || presupuesto?.habilitacion_completa === true || presupuesto?.vencido === true || presupuesto?.desistido === true || solicitudBloqueante;
 
   function armarPayloadQR(comp: ComprobanteARCAOut | undefined, fechaEmision: string): string {
     const cuitDigits = (comp?.emisor_cuit || CUIT_EMISOR).replace(/-/g, '');
@@ -481,6 +484,47 @@ export function Presupuesto() {
       document.title = tituloOriginal;
     }, { once: true });
   }
+
+  // D-43: con el plazo vencido, plazo nuevo (una vez) o desistir del estudio.
+  const handleRenovarPlazo = async () => {
+    const ok = await confirmar({
+      titulo: 'Pedir 2 días más para pagar',
+      descripcion: `Vas a tener 2 días más para pagar el estudio ${codigoEstudio(estudio.id_estudio)}. Solo podés pedirlo una vez.`,
+      confirmar: 'Pedir 2 días más',
+    });
+    if (!ok) return;
+    setErrorPago(null);
+    setAccionPlazo('renovar');
+    try {
+      const actualizado = await renovarPlazoPago(estudio.id_estudio);
+      setPresupuesto(actualizado);
+      avisarExito(actualizado.vence_en ? `Tenés tiempo para pagar hasta el ${formatearVencimiento(actualizado.vence_en)}.` : 'Listo, tenés 2 días más para pagar.');
+    } catch (err) {
+      setErrorPago(err instanceof Error ? err.message : 'No se pudo pedir el plazo nuevo.');
+    } finally {
+      setAccionPlazo(null);
+    }
+  };
+
+  const handleDesistir = async () => {
+    const ok = await confirmar({
+      titulo: 'Desistir del estudio',
+      descripcion: `El estudio ${codigoEstudio(estudio.id_estudio)} queda sin efecto: ya no vas a poder pagarlo ni pedir cobertura, y no se puede deshacer. Si más adelante querés hacerte el estudio, hablalo con tu médico: tiene que solicitar uno nuevo.`,
+      confirmar: 'Desistir del estudio',
+      peligro: true,
+    });
+    if (!ok) return;
+    setErrorPago(null);
+    setAccionPlazo('desistir');
+    try {
+      setPresupuesto(await desistirEstudio(estudio.id_estudio));
+      avisarExito('Desististe del estudio.');
+    } catch (err) {
+      setErrorPago(err instanceof Error ? err.message : 'No se pudo desistir del estudio.');
+    } finally {
+      setAccionPlazo(null);
+    }
+  };
 
   const handlePagarMP = async () => {
     if (bloqueaPago) return;
@@ -654,12 +698,34 @@ export function Presupuesto() {
         </Alert>
       )}
 
+      {presupuesto?.desistido === true && (
+        <Alert variant="warn" style={{ marginBottom: '16px' }}>
+          <strong>Desististe de este estudio</strong>
+          <br />
+          {presupuesto.fecha_desistimiento ? `Lo hiciste el ${formatearVencimiento(presupuesto.fecha_desistimiento)}. ` : ''}
+          Ya no se puede pagar ni pedir cobertura. Si más adelante querés hacerte el estudio, hablalo con tu médico: tiene que solicitar uno nuevo.
+        </Alert>
+      )}
       {presupuesto?.vencido === true && (
         <Alert variant="danger" style={{ marginBottom: '16px' }}>
           <strong>El plazo para pagar venció</strong>
           <br />
           {presupuesto?.vence_en != null ? `Venció el ${formatearVencimiento(presupuesto.vence_en)}. ` : ''}
-          Si el estudio se pierde por vencimiento no hay devolución.
+          {presupuesto.puede_renovar_plazo
+            ? 'Podés pedir 2 días más para pagar, una sola vez, o desistir del estudio.'
+            : 'Ya usaste el plazo adicional. Si no vas a pagar, podés desistir del estudio.'}
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
+            {presupuesto.puede_renovar_plazo && (
+              <Button variant="primary" onClick={() => void handleRenovarPlazo()} isLoading={accionPlazo === 'renovar'}
+                disabled={accionPlazo !== null}>
+                Pedir 2 días más
+              </Button>
+            )}
+            <Button variant="ghost" onClick={() => void handleDesistir()} isLoading={accionPlazo === 'desistir'}
+              disabled={accionPlazo !== null}>
+              Desistir del estudio
+            </Button>
+          </div>
         </Alert>
       )}
       {presupuesto?.vencido !== true && typeof presupuesto?.vence_en === 'string' && !bloqueaPago && (
@@ -780,6 +846,8 @@ export function Presupuesto() {
                             </Button>
                           );
                         case 'rechazada':
+                          // D-43: un estudio desistido no admite reclamo.
+                          if (presupuesto?.desistido === true) return null;
                           return (
                             <Button variant="primary" type="button" onClick={() => navigate(`/paciente/reclamo-obra-social/${solicitud.id_solicitud}?estudio=${idEstudio}`)}>
                               Reclamar
@@ -836,7 +904,7 @@ export function Presupuesto() {
                     variant="primary"
                     type="button"
                     onClick={() => navigate(`/paciente/solicitud-obra-social?estudio=${idEstudio}`)}
-                    disabled={cargandoPresupuesto || !presupuesto}
+                    disabled={cargandoPresupuesto || !presupuesto || presupuesto.desistido === true}
                   >
                     Solicitar cobertura
                   </Button>

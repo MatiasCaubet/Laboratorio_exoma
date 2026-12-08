@@ -52,6 +52,7 @@ Decisiones clave aplicadas (DECISIONES.md, decisión del usuario del 2026-12-03,
 | Feature 7 — Solicitud de obra social, reclamo con PDF y desistimiento (`D-20`, `D-25`, `D-31`, `D-33`, `D-34`) | `plans/features/gestion_economica/07-solicitud-obra-social-reclamo-desistimiento.md` | **NUEVA (por planificar)** |
 | Feature 8 — Validaciones transversales de habilitación económica (bloqueo pagos D-32, exclusividad Pago/Autorizada D-35, cálculo importe D-36) | `plans/features/gestion_economica/08-validaciones-habilitacion-economica.md` | **NUEVA (por planificar)** |
 | Feature 9 — Vencimiento de la habilitación económica (D-37) — **BLOQUEADA por P-54** | `plans/features/gestion_economica/09-vencimiento-habilitacion-economica.md` | **BLOQUEADA** |
+| Feature 10 — Plazo de pago vencido: aviso, plazo nuevo una vez o desistir del Estudio (D-43; P-64 a P-68) | `plans/features/gestion_economica/10-plazo-pago-vencido.md` | **implementada** |
 
 ---
 

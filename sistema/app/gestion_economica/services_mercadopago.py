@@ -298,6 +298,13 @@ def _aprobar_pago_mp(pref, payment_id: str, pago_info: dict, logger) -> dict:
         return {'ok': False, 'detail': 'monto_no_coincide'}
 
     pago_mp = Pago.objects.filter(id_estudio=estudio, origen='mercadopago').first()
+    if pago_mp is None and Presupuesto.objects.filter(id_estudio=estudio, fecha_desistimiento__isnull=False).exists():
+        # D-43: el Paciente desistió después de crear la preferencia. El cobro no habilita el Estudio y queda para
+        # gestión manual, igual que un cobro sobre un Estudio ya pagado.
+        logger.error('Pago MP %s aprobado para el estudio %s, del que el Paciente desistió', payment_id, estudio.pk)
+        pref.estado, pref.mp_payment_id = 'rechazado', payment_id
+        pref.save()
+        return {'ok': False, 'detail': 'estudio_desistido'}
     if pago_mp:
         pago_previo = (MPPreference.objects.filter(id_estudio=estudio, estado='aprobado')
                        .exclude(mp_payment_id__isnull=True).exclude(mp_payment_id='')

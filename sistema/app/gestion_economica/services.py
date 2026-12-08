@@ -1,4 +1,5 @@
 """Servicios de gestión económica: presupuestos, obras sociales, autorizaciones, cupones."""
+import logging
 import os
 from datetime import datetime, time, timedelta
 from decimal import Decimal
@@ -24,6 +25,8 @@ from . import schemas
 from .integridad import _registrar_cobertura
 from pacientes.models import Paciente
 from integraciones import obtener_cliente
+
+logger = logging.getLogger("gestion_economica")
 
 # Estados del Estudio en los que se permite pagar (tarjeta, cupón o Mercado Pago).
 # Fuente única para los tres chequeos de estado para pagar:
@@ -134,6 +137,12 @@ def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
     # D-40: el plazo lo calcula el backend; null = no corre plazo
     # (habilitado, solicitud en curso o sin presupuesto).
     plazo = calcular_plazo_pago(estudio)
+    # D-43: la primera lectura después del vencimiento avisa al Paciente (también lo hace avisar_plazos_vencidos).
+    # Un error inesperado del aviso no hace fallar la lectura.
+    try:
+        avisar_plazo_vencido(estudio, plazo)
+    except Exception:
+        logger.exception("No se pudo emitir el aviso de plazo vencido del estudio %s.", estudio.pk)
 
     data = {
         "id_presupuesto": presupuesto.id_presupuesto,
@@ -150,6 +159,10 @@ def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
         "saldo_a_pagar": saldo_a_pagar,
         "vence_en": plazo.vence_en,
         "vencido": plazo.vencido,
+        "puede_renovar_plazo": plazo.puede_renovar,
+        "plazo_renovado": plazo.renovado,
+        "desistido": plazo.desistido,
+        "fecha_desistimiento": plazo.fecha_desistimiento,
     }
     return types.SimpleNamespace(**data)
 
@@ -252,6 +265,9 @@ def registrar_decision_autorizacion(actor, payload):
     # Validar estado: Creado o Pendiente de autorización
     if estudio.estado not in [EstadoEstudio.CREADO, EstadoEstudio.PENDIENTE_AUTORIZACION]:
         raise ErrorDeDominio("El estudio no está en un estado que permita registrar autorización.")
+    # D-43: una Autorizada sobre un Estudio desistido lo reactivaría.
+    if estudio_desistido(estudio.id_estudio):
+        raise ConflictoDeDominio("El Paciente desistió de este estudio: no se puede registrar la autorización.")
 
     return _registrar_decision_autorizacion_interno(
         estudio.id_estudio,
@@ -711,41 +727,52 @@ def validar_bloqueo_por_solicitud(id_estudio: int) -> None:
         )
 
 
-# ==================== PLAZO DE PAGO (D-40) ====================
+# ==================== PLAZO DE PAGO (D-40, D-43) ====================
 
 PLAZO_PAGO_DIAS = 2  # D-40: 2 días calendario desde la referencia, hasta las
                      # 23:59:59 America/Argentina/Buenos_Aires del segundo día.
+EVENTO_PLAZO_VENCIDO = "Plazo de pago vencido"   # D-43
+
+
+def _sin_plazo(desistido: bool = False, fecha_desistimiento=None) -> types.SimpleNamespace:
+    return types.SimpleNamespace(vence_en=None, vencido=False, puede_renovar=False, renovado=False,
+                                 desistido=desistido, fecha_desistimiento=fecha_desistimiento)
 
 
 def calcular_plazo_pago(estudio, ahora=None) -> types.SimpleNamespace:
     """D-40: calcula el vencimiento del plazo para pagar el presupuesto.
 
-    Referencia = la más reciente entre Presupuesto.fecha_creacion y el último
+    Referencia = la más reciente entre Presupuesto.fecha_creacion, el último
     cierre de una Solicitud del estudio (rechazada/desistida/autorizada) medido
-    con Solicitud.fecha_actualizacion. Reemitir el presupuesto no reinicia el
-    plazo (fecha_creacion no se actualiza al hacer update_or_create).
+    con Solicitud.fecha_actualizacion y el plazo nuevo pedido por el Paciente
+    (D-43, Presupuesto.fecha_renovacion_plazo). Reemitir el presupuesto no
+    reinicia el plazo (fecha_creacion no se actualiza al hacer update_or_create).
 
     Devuelve un SimpleNamespace con:
       - vence_en: datetime aware (BA) con el límite (23:59:59.999999 del segundo
-        día), o None si no aplica (sin presupuesto, habilitación vigente, o
-        solicitud pendiente/en_reclamo).
+        día), o None si no aplica (sin presupuesto, habilitación vigente,
+        solicitud pendiente/en_reclamo o Estudio desistido).
       - vencido: bool, True si ahora > vence_en.
+      - puede_renovar: vencido y todavía sin el plazo nuevo de D-43.
+      - renovado: el Paciente ya usó el plazo nuevo.
+      - desistido / fecha_desistimiento: D-43, el Paciente desistió del Estudio.
     """
     if ahora is None:
         ahora = timezone.now()
 
     # Sin presupuesto -> no aplica.
-    try:
-        presupuesto = Presupuesto.objects.get(id_estudio=estudio)
-    except Presupuesto.DoesNotExist:
-        return types.SimpleNamespace(vence_en=None, vencido=False)
+    presupuesto = Presupuesto.objects.filter(id_estudio=estudio).first()
+    if presupuesto is None:
+        return _sin_plazo()
+    if presupuesto.fecha_desistimiento is not None:
+        return _sin_plazo(desistido=True, fecha_desistimiento=presupuesto.fecha_desistimiento)
 
     # Habilitación vigente -> no aplica.
     # Import local: extracciones/queries importa de gestion_economica.services,
     # por lo que un import de nivel módulo generaría un ciclo.
     from extracciones.queries import habilitacion_vigente
     if habilitacion_vigente(estudio):
-        return types.SimpleNamespace(vence_en=None, vencido=False)
+        return _sin_plazo()
 
     # Solicitud pendiente o en_reclamo (D-32) -> no aplica.
     bloqueada = Solicitud.objects.filter(
@@ -753,10 +780,10 @@ def calcular_plazo_pago(estudio, ahora=None) -> types.SimpleNamespace:
         estado__in=[SolicitudEstado.PENDIENTE, SolicitudEstado.EN_RECLAMO],
     ).exists()
     if bloqueada:
-        return types.SimpleNamespace(vence_en=None, vencido=False)
+        return _sin_plazo()
 
-    # Referencia = max(fecha_creacion del presupuesto,
-    # fecha_actualizacion de solicitudes rechazada/desistida/autorizada).
+    # Referencia = max(fecha_creacion del presupuesto, fecha_actualizacion de
+    # solicitudes rechazada/desistida/autorizada, plazo nuevo de D-43).
     referencia = presupuesto.fecha_creacion
     cierre_solicitudes = (
         Solicitud.objects
@@ -765,8 +792,9 @@ def calcular_plazo_pago(estudio, ahora=None) -> types.SimpleNamespace:
                             SolicitudEstado.AUTORIZADA])
         .aggregate(models.Max("fecha_actualizacion"))["fecha_actualizacion__max"]
     )
-    if cierre_solicitudes is not None and cierre_solicitudes > referencia:
-        referencia = cierre_solicitudes
+    for fecha in (cierre_solicitudes, presupuesto.fecha_renovacion_plazo):
+        if fecha is not None and fecha > referencia:
+            referencia = fecha
 
     # Hora local BA y solo la fecha local.
     fecha_local = timezone.localtime(referencia).date()
@@ -774,22 +802,117 @@ def calcular_plazo_pago(estudio, ahora=None) -> types.SimpleNamespace:
         fecha_local + timedelta(days=PLAZO_PAGO_DIAS), time(23, 59, 59, 999999))
     vence_en = timezone.make_aware(vence_en_naive, ZoneInfo(settings.TIME_ZONE))
 
-    return types.SimpleNamespace(vence_en=vence_en, vencido=ahora > vence_en)
+    vencido = ahora > vence_en
+    renovado = presupuesto.fecha_renovacion_plazo is not None
+    return types.SimpleNamespace(vence_en=vence_en, vencido=vencido, puede_renovar=vencido and not renovado,
+                                 renovado=renovado, desistido=False, fecha_desistimiento=None)
 
 
 def validar_plazo_pago(estudio, ahora=None) -> None:
     """D-40: si el plazo para pagar venció, levanta ConflictoDeDominio.
+    D-43: un Estudio desistido tampoco se paga.
 
-    No hay devolución una vez vencido el plazo. No se llama aún desde
-    registrar_pago_particular ni desde Mercado Pago.
+    No hay devolución una vez vencido el plazo. La llaman crear_preferencia_mp
+    (Mercado Pago, el canal de pago vigente) y registrar_pago_particular.
     """
     plazo = calcular_plazo_pago(estudio, ahora=ahora)
+    if plazo.desistido:
+        raise ConflictoDeDominio("Desististe de este estudio: ya no se puede pagar.")
     if plazo.vencido:
         raise ConflictoDeDominio(
             f"El plazo para pagar el presupuesto venció el "
             f"{plazo.vence_en:%d/%m/%Y %H:%M:%S} (hora de Buenos Aires). "
             "No hay devolución."
         )
+
+
+def _presupuesto_del_paciente(actor, id_estudio: int) -> Presupuesto:
+    """D-43: Presupuesto (y su Estudio) bloqueados, de un Estudio del Paciente autenticado. Un Estudio ajeno da 404,
+    igual que en Mercado Pago, para no revelar que existe."""
+    requiere_rol(actor, PACIENTE)
+    paciente = Paciente.objects.filter(id_usuario=actor).first()
+    # Mismo orden de bloqueo que los pagos y las Solicitudes: primero el Estudio, después el Presupuesto.
+    # Así un pago (o el webhook de Mercado Pago) y un desistimiento simultáneos se serializan.
+    estudio = Estudio.objects.select_for_update().filter(pk=id_estudio).first()
+    if paciente is None or estudio is None or estudio.id_paciente_id != paciente.id_paciente:
+        raise RecursoNoEncontrado("Presupuesto no emitido para este estudio.")
+    presupuesto = Presupuesto.objects.select_for_update().filter(id_estudio=estudio).first()
+    if presupuesto is None:
+        raise RecursoNoEncontrado("Presupuesto no emitido para este estudio.")
+    if estudio.estado not in ESTADOS_PAGABLES:
+        raise ConflictoDeDominio("El estudio no está en la etapa de pago.")
+    return presupuesto
+
+
+@transaction.atomic
+def renovar_plazo_pago(actor, id_estudio: int) -> types.SimpleNamespace:
+    """D-43: con el plazo vencido, el Paciente pide un plazo nuevo de PLAZO_PAGO_DIAS días, una sola vez."""
+    presupuesto = _presupuesto_del_paciente(actor, id_estudio)
+    plazo = calcular_plazo_pago(presupuesto.id_estudio)
+    if plazo.desistido:
+        raise ConflictoDeDominio("Desististe de este estudio.")
+    if not plazo.vencido:
+        raise ConflictoDeDominio("El plazo para pagar todavía no venció.")
+    if plazo.renovado:
+        raise ConflictoDeDominio("Ya usaste el plazo adicional. Si no vas a pagar, podés desistir del estudio.")
+    presupuesto.fecha_renovacion_plazo = timezone.now()
+    presupuesto.save(update_fields=["fecha_renovacion_plazo", "fecha_actualizacion"])
+    return obtener_presupuesto(actor, id_estudio)
+
+
+@transaction.atomic
+def desistir_estudio(actor, id_estudio: int) -> types.SimpleNamespace:
+    """D-43: con el plazo vencido, el Paciente desiste del Estudio. Es una marca, no un estado: no borra el
+    Presupuesto, los Pagos ni el Cupón asignado (P-66), y no se revierte (P-67)."""
+    presupuesto = _presupuesto_del_paciente(actor, id_estudio)
+    plazo = calcular_plazo_pago(presupuesto.id_estudio)
+    if plazo.desistido:
+        raise ConflictoDeDominio("Ya desististe de este estudio.")
+    if not plazo.vencido:
+        raise ConflictoDeDominio("Solo podés desistir cuando venció el plazo para pagar.")
+    presupuesto.fecha_desistimiento = timezone.now()
+    presupuesto.save(update_fields=["fecha_desistimiento", "fecha_actualizacion"])
+    return obtener_presupuesto(actor, id_estudio)
+
+
+def estudio_desistido(id_estudio: int) -> bool:
+    """D-43: el Paciente desistió del Estudio."""
+    return Presupuesto.objects.filter(id_estudio_id=id_estudio, fecha_desistimiento__isnull=False).exists()
+
+
+def avisar_plazo_vencido(estudio, plazo=None) -> bool:
+    """D-43: avisa al Paciente que venció el plazo para pagar y qué puede hacer. Un solo Aviso por Estudio y por
+    plazo: si ya hay uno enviado después del vencimiento actual, no se repite; un plazo nuevo genera otro.
+    Se envía después del commit; si el correo falla, no falla la operación y se reintenta en la próxima
+    consulta o corrida del comando. Devuelve si quedó pendiente de envío."""
+    from notificaciones.models import Aviso
+    from notificaciones.services import avisar
+
+    if estudio.estado not in ESTADOS_PAGABLES:   # mismo criterio que avisar_plazos_vencidos
+        return False
+    plazo = plazo or calcular_plazo_pago(estudio)
+    if not plazo.vencido:
+        return False
+    if Aviso.objects.filter(id_estudio=estudio, evento=EVENTO_PLAZO_VENCIDO,
+                            fecha_envio__gt=plazo.vence_en).exists():
+        return False
+    codigo = f"EST-{estudio.pk:04d}"
+    if plazo.puede_renovar:
+        opciones = (f"Podés pedir un plazo nuevo de {PLAZO_PAGO_DIAS} días, una sola vez, o desistir del estudio "
+                    "desde la pantalla del presupuesto.")
+    else:
+        opciones = ("Ya usaste el plazo adicional. Si no vas a pagar, podés desistir del estudio desde la pantalla "
+                    "del presupuesto.")
+    destinatario = estudio.id_paciente.id_usuario
+    vence = timezone.localtime(plazo.vence_en)
+    # robust: si el envío falla después de un commit, no rompe la operación que lo disparó.
+    transaction.on_commit(lambda: avisar(
+        evento=EVENTO_PLAZO_VENCIDO, usuarios=[destinatario], asunto=f"Venció el plazo para pagar el estudio {codigo}",
+        mensaje=(f"El plazo para pagar el estudio {codigo} venció el {vence:%d/%m/%Y} a las {vence:%H:%M}. "
+                 f"{opciones} {settings.FRONTEND_URL}/paciente/presupuesto"),
+        clave=f"plazo-vencido-{estudio.pk}-{int(plazo.vence_en.timestamp())}", estudio=estudio,
+    ), robust=True)
+    return True
 
 
 def validar_presupuesto_emitido(estudio) -> Presupuesto:
@@ -1342,6 +1465,9 @@ def crear_solicitud(actor, id_estudio: int, id_obra_social: str,
                 f"El estudio no está en un estado que permita crear una solicitud de obra social "
                 f"(estado actual: {estudio.estado})."
             )
+        # D-43: un Estudio desistido no admite una solicitud nueva.
+        if estudio_desistido(estudio.id_estudio):
+            raise ConflictoDeDominio("Desististe de este estudio: no se puede pedir cobertura.")
 
         # Validar que no exista otra solicitud pendiente o en_reclamo para este estudio
         solicitud_existente = Solicitud.objects.filter(
@@ -1517,6 +1643,9 @@ def autorizar_solicitud(actor, id_solicitud: int,
                 f"El estudio no está en un estado que permita autorizar la solicitud "
                 f"(estado actual: {estudio.estado})."
             )
+        # D-43: defensa; con una Solicitud abierta el plazo no vence y no se puede desistir.
+        if estudio_desistido(estudio.id_estudio):
+            raise ConflictoDeDominio("El Paciente desistió de este estudio: no se puede autorizar la cobertura.")
 
         # D-35: exclusividad Pago XOR Autorizada. No se autoriza si ya hay un Pago;
         # se comprueba antes de invocar el adaptador para no llamar a la API externa en vano.
@@ -1821,6 +1950,9 @@ def cargar_reclamo(actor, id_solicitud: int, pdf) -> Solicitud:
 
             if estudio.id_paciente_id != paciente.id_paciente:
                 raise PermisoDenegado("La solicitud no pertenece a este paciente.")
+            # D-43: un Estudio desistido no admite reclamo (lo reactivaría por la cobertura).
+            if estudio_desistido(estudio.id_estudio):
+                raise ConflictoDeDominio("Desististe de este estudio: no se puede reclamar a la obra social.")
 
             # Estado debe ser rechazada (dentro del lock).
             if solicitud.estado != SolicitudEstado.RECHAZADA:
