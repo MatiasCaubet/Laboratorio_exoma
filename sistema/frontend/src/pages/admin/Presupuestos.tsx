@@ -1,7 +1,7 @@
 // Presupuestos y decisiones de obra social (Administrativo).
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  Alert, Button, Card, Checkbox, Combobox, Input, Modal, PageHeader, SectionHeader, Skeleton, Table, Tag, useConfirmar,
+  Alert, Button, Card, Checkbox, Combobox, Input, Modal, PageHeader, Paginador, SectionHeader, Skeleton, Table, Tag, useConfirmar,
 } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { listarEstudiosAdministrativo } from '@/services/estudios';
@@ -10,6 +10,7 @@ import { ApiError } from '@/services/api';
 import { avisarExito } from '@/lib/toast';
 import { codigoEstudio, fecha, moneda } from '@/lib/formato';
 import { soloDigitos } from '@/lib/validaciones';
+import { TAMANIO_PAGINA } from '@/lib/paginacion';
 import type { Autorizacion, EstudioListOut, SolicitudOut } from '@/types';
 
 const BASE_USD = 500;
@@ -17,6 +18,54 @@ const GEN_EXTRA_USD = 30;
 const GENES_INCLUIDOS = 5;
 const MOTIVO_MIN = 3;
 const MOTIVO_MAX = 500;
+
+type PendientesSetters = {
+  setCargandoPagina: (v: boolean) => void;
+  setPendientes: (v: EstudioListOut[] | null) => void;
+  setTotalPendientes: (v: number) => void;
+  setPaginaPendientes: (v: number) => void;
+};
+
+type PendientesRefs = {
+  pendientesRequest: { current: number };
+  paginaPendientes: { current: number };
+};
+
+/** Carga una página de pendientes ignorando respuestas fuera de orden (último pedido gana). */
+function ejecutarCargarPendientes(
+  numero: number,
+  refs: PendientesRefs,
+  setters: PendientesSetters,
+): Promise<void> {
+  refs.pendientesRequest.current = refs.pendientesRequest.current + 1;
+  const miPedido = refs.pendientesRequest.current;
+  setters.setCargandoPagina(true);
+  return (async () => {
+    try {
+      const res = await listarEstudiosAdministrativo({
+        estado: 'Creado',
+        pagina: numero,
+        por_pagina: TAMANIO_PAGINA,
+      });
+      if (miPedido !== refs.pendientesRequest.current) return;
+      setters.setPendientes(res.items);
+      setters.setTotalPendientes(res.count);
+      setters.setPaginaPendientes(numero);
+      refs.paginaPendientes.current = numero;
+      if (res.items.length === 0 && numero > 1 && res.count > 0) {
+        const ultima = Math.max(1, Math.ceil(res.count / TAMANIO_PAGINA));
+        await ejecutarCargarPendientes(ultima, refs, setters);
+      }
+    } catch {
+      if (miPedido !== refs.pendientesRequest.current) return;
+      // Fallo: no se pisan pendientes ni totalPendientes. El Alert global de error de la pantalla (si lo hay) da cuenta del error.
+    } finally {
+      if (miPedido === refs.pendientesRequest.current) {
+        setters.setCargandoPagina(false);
+      }
+    }
+  })();
+}
 
 export function Presupuestos() {
   const { emitirPresupuesto, listarObrasSociales, registrarAutorizacion, listarAutorizaciones, loading, error } = useGestionEconomica();
@@ -31,6 +80,13 @@ export function Presupuestos() {
   const [estudioDecision, setEstudioDecision] = useState('');
   const [obraSocialDecision, setObraSocialDecision] = useState('');
   const [registrando, setRegistrando] = useState<'Autorizada' | 'Rechazada' | null>(null);
+
+  // ===== Paginación: Pendientes de presupuesto =====
+  const [paginaPendientes, setPaginaPendientes] = useState(1);
+  const [totalPendientes, setTotalPendientes] = useState(0);
+  const [cargandoPagina, setCargandoPagina] = useState(false);
+  const pendientesRequestRef = useRef(0);
+  const paginaPendientesRef = useRef(1);
 
   // ===== FLUJO NUEVO: Solicitudes pendientes =====
   const [solicitudesPendientes, setSolicitudesPendientes] = useState<SolicitudOut[]>([]);
@@ -187,27 +243,45 @@ export function Presupuestos() {
     }
   };
 
+  const cargarPendientes = useCallback(
+    (numero: number) =>
+      void ejecutarCargarPendientes(
+        numero,
+        { pendientesRequest: pendientesRequestRef, paginaPendientes: paginaPendientesRef },
+        { setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes },
+      ),
+    [pendientesRequestRef, paginaPendientesRef, setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes],
+  );
+
   const cargarDatos = useCallback(async () => {
+    const numero = paginaPendientesRef.current;
     const [res, auths, os] = await Promise.all([
-      listarEstudiosAdministrativo({ estado: 'Creado' }).catch(() => null),
+      listarEstudiosAdministrativo({ estado: 'Creado', pagina: numero, por_pagina: TAMANIO_PAGINA }).catch(() => null),
       listarAutorizaciones(),
       listarObrasSociales(),
     ]);
-    setPendientes(res ? res.items : []);
+    if (res) {
+      setPendientes(res.items);
+      setTotalPendientes(res.count);
+      setPaginaPendientes(res.page ?? numero);
+      paginaPendientesRef.current = res.page ?? numero;
+    }
     if (auths) setAutorizaciones(auths);
     if (os) setObrasSociales(os.items.map((o) => ({ id: o.id, nombre: o.nombre })));
   }, [listarAutorizaciones, listarObrasSociales]);
 
   useEffect(() => {
-    void Promise.all([
-      listarEstudiosAdministrativo({ estado: 'Creado' }).catch(() => null),
-      listarAutorizaciones(),
-      listarObrasSociales(),
-    ]).then(([res, auths, os]) => {
+    void (async () => {
+      const [res, auths, os] = await Promise.all([
+        listarEstudiosAdministrativo({ estado: 'Creado', pagina: 1, por_pagina: TAMANIO_PAGINA }),
+        listarAutorizaciones(),
+        listarObrasSociales(),
+      ]);
       setPendientes(res ? res.items : []);
+      setTotalPendientes(res ? res.count : 0);
       if (auths) setAutorizaciones(auths);
       if (os) setObrasSociales(os.items.map((o) => ({ id: o.id, nombre: o.nombre })));
-    });
+    })();
   }, [listarAutorizaciones, listarObrasSociales]);
 
   const nombreObraSocial = useMemo(() => {
@@ -547,9 +621,19 @@ export function Presupuestos() {
             emptyMessage="No hay estudios pendientes de presupuesto"
           />
         )}
+        {pendientes !== null && (
+          <Paginador
+            pagina={paginaPendientes}
+            total={totalPendientes}
+            tamanio={TAMANIO_PAGINA}
+            cargando={cargandoPagina}
+            unidad="estudios"
+            onCambiar={cargarPendientes}
+          />
+        )}
       </Card>
 
-      <Modal isOpen={elegido !== null} onClose={() => setElegido(null)} title={`Presupuesto de ${elegido ? codigoEstudio(elegido.id) : ''}`}
+      <Modal isOpen={elegido !== null} onClose={() => setElegido(null)} title={`Presupuesto de ${elegido ? codigoEstudio(elegido.id) : ''}`} 
         description={elegido ? `${elegido.paciente} · ${elegido.patologias || 'Sin patologías'} · ${elegido.genes} genes obligatorios` : undefined}>
         <form onSubmit={emitir} className="flex flex-col gap-4">
           <div className="flex items-center justify-between border-b border-[var(--color-divider)] pb-2 text-sm">
