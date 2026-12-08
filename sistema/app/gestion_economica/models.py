@@ -109,6 +109,12 @@ class Autorizacion(Auditable):
     id_autorizacion = models.AutoField(primary_key=True)
     resultado = models.CharField(max_length=50, choices=Resultado.choices)
     id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
+    # Vínculo opcional a la Solicitud de cobertura. Las decisiones registradas
+    # antes de este campo (flujo viejo) quedan en NULL.
+    id_solicitud = models.ForeignKey(
+        'gestion_economica.Solicitud', db_column='id_solicitud',
+        null=True, blank=True, on_delete=models.PROTECT,
+    )
 
     class Meta:
         db_table = 'autorizacion'

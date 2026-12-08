@@ -71,6 +71,23 @@ class AutorizacionIn(Schema):
     resultado: str
 
 
+class DecisionOut(Schema):
+    id_autorizacion: int
+    resultado: str
+    fecha_creacion: datetime
+    obra_social_nombre: Optional[str] = None
+    porcentaje_cobertura: Optional[Decimal] = None
+    motivo_rechazo: Optional[str] = None
+
+
+class EstudioConDecisionesOut(Schema):
+    id_estudio: int
+    ultima_decision: str
+    ultima_decision_fecha: datetime
+    obra_social_nombre: Optional[str] = None
+    decisiones: List[DecisionOut]
+
+
 class RegistroFinancieroOut(Schema):
     id: int
     tipo: str

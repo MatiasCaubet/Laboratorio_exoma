@@ -52,10 +52,13 @@ from .services import (
     calcular_plazo_pago,
     validar_plazo_pago,
     PLAZO_PAGO_DIAS,
+    listar_estudios_con_decisiones,
 )
+from . import services
 from .controller import (cargar_reclamo_endpoint, presentar_reclamo_endpoint,
                          descargar_reclamo_endpoint,
-                         obtener_solicitud_estudio_endpoint)
+                         obtener_solicitud_estudio_endpoint,
+                         TAMANIO_PAGINA)
 from integraciones.obras_sociales.cliente_http import _mensaje, _mapear_error
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
@@ -64,6 +67,8 @@ from integraciones.obras_sociales import stub as obras_sociales_stub
 from integraciones.obras_sociales.protocolo import SolicitudExterna, ResultadoAutorizacion
 from unittest.mock import patch, MagicMock, PropertyMock
 from extracciones.queries import habilitacion_vigente
+from django.test.utils import CaptureQueriesContext
+from django.db import connection
 
 
 class RegistroFinancieroTests(TestCase):
@@ -5741,3 +5746,212 @@ class PlazoPagoTests(TestCase):
         self.assertEqual(plazo.vence_en.hour, 23)
         self.assertEqual(plazo.vence_en.minute, 59)
         self.assertEqual(plazo.vence_en.second, 59)
+
+
+class EstudiosConDecisionesTests(TestCase):
+    """GET /gestion-economica/autorizaciones/estudios (paginado, servidor, solo ADMINISTRATIVO)."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        self.admin = usuario('admin_ecd', rol=ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente_ecd', rol=PACIENTE)
+        self.medico = usuario('medico_ecd', rol=MEDICO_TRATANTE)
+
+    def _crear_obra_social(self, nombre, porcentaje=Decimal('80'), id_externo=None):
+        kwargs = {'nombre': nombre, 'porcentaje_cobertura': porcentaje}
+        if id_externo:
+            kwargs['id_externo'] = id_externo
+        return ObraSocial.objects.create(**kwargs)
+
+    def _crear_estudio_con_decisiones(self, medico=None, paciente_usuario=None,
+                                      cantidad_decisiones=1, base_fecha=None,
+                                      id_solicitud=None):
+        e = estudio(estado=EstadoEstudio.CREADO, medico=medico or self.medico,
+                    paciente_usuario=paciente_usuario or self.paciente_user)
+        os_ = self._crear_obra_social('OS Test')
+        if id_solicitud is None:
+            solicitud = Solicitud.objects.create(
+                referencia_externa=e, id_obra_social=os_, numero_afiliado='12345678',
+                estado='pendiente')
+        else:
+            solicitud = id_solicitud
+        ahora = timezone.now()
+        fecha_base = base_fecha or ahora
+        auths = []
+        for i in range(cantidad_decisiones):
+            resultado = 'Autorizada' if i % 2 == 0 else 'Rechazada'
+            a = Autorizacion.objects.create(
+                id_estudio=e, resultado=resultado, id_solicitud=solicitud)
+            fecha = fecha_base - timedelta(minutes=i)
+            Autorizacion.objects.filter(pk=a.pk).update(fecha_creacion=fecha)
+            auths.append(a)
+        return e, os_, solicitud, auths
+
+    def test_estudio_con_tres_decisiones_aparece_una_vez(self):
+        """Un estudio con 3 decisiones aparece una fila con 3 decisiones, más nueva primero."""
+        e, os_, solicitud, _ = self._crear_estudio_con_decisiones(cantidad_decisiones=3)
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), 1)
+        self.assertEqual(resultado[0].id_estudio, e.id_estudio)
+        self.assertEqual(len(resultado[0].decisiones), 3)
+        fechas = [d.fecha_creacion for d in resultado[0].decisiones]
+        self.assertEqual(fechas, sorted(fechas, reverse=True))
+        for d in resultado[0].decisiones:
+            self.assertEqual(d.obra_social_nombre, os_.nombre)
+
+    def test_estudio_sin_decisiones_no_aparece(self):
+        """Estudio sin autorizaciones no aparece en el listado."""
+        estudio(estado=EstadoEstudio.CREADO, medico=self.medico)
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), 0)
+
+    def test_orden_estudios_por_ultima_decision_desempate_por_id(self):
+        """Estudios ordenados por última decisión (más reciente primero); desempate por id."""
+        e1, _, _, _ = self._crear_estudio_con_decisiones(
+            base_fecha=timezone.now() - timedelta(days=1))
+        e2, _, _, _ = self._crear_estudio_con_decisiones(
+            base_fecha=timezone.now())
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), 2)
+        self.assertEqual(resultado[0].id_estudio, e2.id_estudio)
+        self.assertEqual(resultado[1].id_estudio, e1.id_estudio)
+
+    def test_pagina_2_con_tamanio_pagina_mas_1(self):
+        """Con TAMANIO_PAGINA + 1 estudios, la página 2 trae 1 y count es TAMANIO_PAGINA + 1."""
+        from django.core.paginator import Paginator
+        for i in range(TAMANIO_PAGINA + 1):
+            self._crear_estudio_con_decisiones(
+                base_fecha=timezone.now() - timedelta(minutes=i))
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), TAMANIO_PAGINA + 1)
+        paginator = Paginator(resultado, TAMANIO_PAGINA)
+        pagina2 = paginator.page(2)
+        self.assertEqual(paginator.count, TAMANIO_PAGINA + 1)
+        self.assertEqual(len(pagina2.object_list), 1)
+
+    def test_sin_consultas_por_estudio(self):
+        """La cantidad de queries es igual para 1 estudio y para 5 estudios (sin consulta por estudio)."""
+        self._crear_estudio_con_decisiones()
+        with CaptureQueriesContext(connection) as ctx1:
+            services.listar_estudios_con_decisiones(self.admin)
+        queries_1 = len(ctx1.captured_queries)
+
+        for i in range(4):
+            self._crear_estudio_con_decisiones(
+                base_fecha=timezone.now() - timedelta(minutes=i + 1))
+        with CaptureQueriesContext(connection) as ctx5:
+            services.listar_estudios_con_decisiones(self.admin)
+        queries_5 = len(ctx5.captured_queries)
+
+        self.assertEqual(queries_1, queries_5)
+
+    def test_decision_devuelve_datos_de_su_solicitud(self):
+        """Cada decisión devuelve los datos de SU solicitud (misma solicitud para dos decisiones)."""
+        e, os_, solicitud, _ = self._crear_estudio_con_decisiones(cantidad_decisiones=2)
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), 1)
+        decisiones = resultado[0].decisiones
+        self.assertEqual(len(decisiones), 2)
+        for d in decisiones:
+            self.assertEqual(d.obra_social_nombre, os_.nombre)
+
+    def test_decision_con_solicitud_rechazada_y_autorizada(self):
+        """Una Rechazada trae motivo_rechazo; una Autorizada trae porcentaje_cobertura."""
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico,
+                    paciente_usuario=self.paciente_user)
+        os_ = self._crear_obra_social('OS Test')
+        s_rechazada = Solicitud.objects.create(
+            referencia_externa=e, id_obra_social=os_, numero_afiliado='11111111',
+            estado='rechazada', motivo_rechazo='No cubre el estudio')
+        s_autorizada = Solicitud.objects.create(
+            referencia_externa=e, id_obra_social=os_, numero_afiliado='22222222',
+            estado='autorizada', porcentaje_cobertura=Decimal('40'))
+        Autorizacion.objects.create(
+            id_estudio=e, resultado='Rechazada', id_solicitud=s_rechazada)
+        Autorizacion.objects.create(
+            id_estudio=e, resultado='Autorizada', id_solicitud=s_autorizada)
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), 1)
+        decisiones = resultado[0].decisiones
+        self.assertEqual(len(decisiones), 2)
+        rechazada = next(d for d in decisiones if d.resultado == 'Rechazada')
+        autorizada = next(d for d in decisiones if d.resultado == 'Autorizada')
+        self.assertEqual(rechazada.motivo_rechazo, 'No cubre el estudio')
+        self.assertEqual(autorizada.porcentaje_cobertura, Decimal('40'))
+        self.assertEqual(rechazada.obra_social_nombre, os_.nombre)
+        self.assertEqual(autorizada.obra_social_nombre, os_.nombre)
+
+    def test_decision_sin_solicitud_devuelve_none(self):
+        """Decisión creada sin solicitud (flujo viejo) devuelve None en los 3 campos."""
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico)
+        self._crear_obra_social('OS Vieja')
+        Autorizacion.objects.create(id_estudio=e, resultado='Rechazada', id_solicitud=None)
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), 1)
+        d = resultado[0].decisiones[0]
+        self.assertIsNone(d.obra_social_nombre)
+        self.assertIsNone(d.porcentaje_cobertura)
+        self.assertIsNone(d.motivo_rechazo)
+
+    def test_autorizar_solicitud_guarda_id_solicitud(self):
+        """autorizar_solicitud deja id_solicitud guardado en la Autorizacion."""
+        obras_sociales_stub.reiniciar()
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico,
+                    paciente_usuario=self.paciente_user)
+        e.id_paciente.id_persona_id = self.paciente_user.id_persona_id
+        e.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+        solicitud = crear_solicitud(
+            self.paciente_user, e.id_estudio, self.ID_EXTERNO_OS, '12345678')
+
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=40, estado='autorizada')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud)
+
+        auth = Autorizacion.objects.filter(
+            id_estudio=e, resultado='Autorizada').first()
+        self.assertIsNotNone(auth)
+        self.assertEqual(auth.id_solicitud_id, solicitud.id_solicitud)
+
+    def test_rechazar_solicitud_guarda_id_solicitud(self):
+        """rechazar_solicitud deja id_solicitud guardado en la Autorizacion."""
+        obras_sociales_stub.reiniciar()
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico,
+                    paciente_usuario=self.paciente_user)
+        e.id_paciente.id_persona_id = self.paciente_user.id_persona_id
+        e.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+        solicitud = crear_solicitud(
+            self.paciente_user, e.id_estudio, self.ID_EXTERNO_OS, '12345678')
+
+        from integraciones.obras_sociales.protocolo import ResultadoRechazo
+        mock_cliente = MagicMock()
+        mock_cliente.rechazar_solicitud.return_value = ResultadoRechazo(
+            motivo='No cubre', estado='rechazado')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            services.rechazar_solicitud(self.admin, solicitud.id_solicitud, 'No cubre')
+
+        auth = Autorizacion.objects.filter(
+            id_estudio=e, resultado='Rechazada').first()
+        self.assertIsNotNone(auth)
+        self.assertEqual(auth.id_solicitud_id, solicitud.id_solicitud)
+
+    def test_listar_estudios_con_decisiones_403_paciente(self):
+        """PACIENTE no puede listar: PermisoDenegado."""
+        with self.assertRaises(PermisoDenegado):
+            services.listar_estudios_con_decisiones(self.paciente_user)
+
+    def test_listar_estudios_con_decisiones_403_medico(self):
+        """MEDICO_TRATANTE no puede listar: PermisoDenegado."""
+        with self.assertRaises(PermisoDenegado):
+            services.listar_estudios_con_decisiones(self.medico)
