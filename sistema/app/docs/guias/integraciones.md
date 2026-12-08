@@ -161,3 +161,15 @@ Plan: `plans/features/pacientes/plan-catalogo-clinico.md`. Guía: `docs/guias/ca
 - **CDSS.** No se llama al CDSS. La carga solo exige que las Patologías sembradas sigan relacionándose por nombre con el código del CDSS (`pacientes.services._patologia_local`, alias `mps1`). Se asume que los códigos reales del CDSS son los mismos de Apigen (FABRY, POMPE, MPS1, GAUCHER, ASMD): lo respaldan el stub y el alias, pero GenLab P04/P17 sigue abierto.
 - **Apigen.** No se llama a Apigen: los Genes obligatorios los registra el alta del Paciente (D-30). Los códigos de Apigen se relacionan con las Patologías sembradas por `estudios.services._CODIGOS_APIGEN`.
 - **Test de contrato.** `ContratoConLosMapeosDeLaSemillaTests` (`estudios/tests_catalogo_clinico.py`) falla si se renombra una Patología sembrada (D-01) y deja de coincidir con alguno de los dos mapeos.
+
+## 10. Avisos: credenciales iniciales del Paciente (fase 06, feature 9, 2026-12-07)
+
+Plan: `plans/features/pacientes/plan-credenciales-iniciales.md`. Código: `pacientes/services.py` (`_enviar_credenciales_iniciales`) y `notificaciones/services.py` (`avisar`). El adaptador `integraciones/avisos/` no cambia.
+
+- **Operación usada:** `enviar_aviso` (Email 2.1.0, GenLab §13), siempre a través de `notificaciones.services.avisar`. Canal `email` (P-30). No se usa `consultar_aviso`.
+- **Cuándo se llama:** una vez por alta nueva de Paciente, después del commit (`transaction.on_commit`). Con el Paciente existente no se llama.
+- **Pedido:** asunto `ASUNTO_CREDENCIALES`; mensaje con el DNI (usuario) y la contraseña inicial; un destinatario (el correo del Paciente); referencia `PACIENTE-<id_usuario>`, sin DNI; `Idempotency-Key` `credenciales-paciente-<id_usuario>`.
+- **Datos sensibles:** el mensaje lleva la contraseña inicial. `avisar` registra en el log solo evento, referencia y error; nunca el mensaje. El `Aviso` local guarda evento, canal, fecha y usuario, con `id_estudio` nulo.
+- **Errores:** `IntegracionNoDisponible` (red, timeout, 5xx, 401/403, configuración faltante) e `IntegracionRechazada` (otro 4xx, incluido el 409 por clave reutilizada con otro contenido) hacen que `avisar` devuelva False. Un error inesperado lo captura `_enviar_credenciales_iniciales`. En ningún caso se revierte el alta ni cambia la respuesta (201); no se crea `Aviso`. No hay reintento automático: el reenvío espera la decisión del usuario.
+- **Estado real:** la credencial de Avisos fue rechazada el 2026-12-06 (§6). Con el `.env` en `http`, toda alta queda sin correo de credenciales hasta tener una clave vigente.
+- **Tests:** `config/test_settings.py` fuerza `stub`. `pacientes/tests_credenciales.py` usa `StubAvisos` (estado en memoria; `reiniciar()` en cada test) y simula fallas con un `Mock` de `enviar_aviso`.

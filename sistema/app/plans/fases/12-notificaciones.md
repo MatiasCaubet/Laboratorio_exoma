@@ -33,6 +33,9 @@ Avisos que ya existen:
 | `EVENTO_DATOS_CRUDOS` (a todos los Bioinformáticos) | `resultados/services.py`, en la recepción de datos crudos (fase 11) |
 | `EVENTO_INFORME` (al Médico tratante y al Paciente) | `resultados/services.py`, en la publicación del Informe (fase 11) |
 | `EVENTO_REMUESTREO` | `extracciones/services.py`, en el aviso del Bot (fase 09) |
+| `EVENTO_CREDENCIALES` (al Paciente, sin Estudio) | `pacientes/services.py`, después del commit del alta (fase 06, feature 9; `plans/features/pacientes/plan-credenciales-iniciales.md`) |
+
+`avisar` acepta `estudio=None` desde la feature 9 de la fase 06: el `Aviso` queda con `id_estudio` nulo (ajuste 13) y la referencia al módulo es `PACIENTE-<id_usuario>`. Los mensajes del log nombran la referencia, nunca el contenido.
 
 ## 1. Alcance
 | Operación | Actor | Regla | Referencias |
@@ -96,6 +99,8 @@ No agrega estados del Estudio. La bandeja cuenta Estudios y lotes según sus est
 - [ ] Decisiones del usuario sobre §3.
 - [x] Plan aprobado por `revisor-calidad` (iteración 3, 2026-11-21).
 - [ ] Verificar que estén los eventos que definen las fases 06 (credenciales) y 08 (Autorización favorable). Esta fase no los implementa.
+  - Fase 06: verificado el 2026-12-07 en el código (`EVENTO_CREDENCIALES`, feature 9). Sin estado de envío, una falla solo queda en el log; el reenvío espera la decisión del usuario (plan de la feature 9). Pendiente la salida de tests del repositorio.
+  - Fase 08: sin verificar.
 - [ ] CT del estado de envío de `Aviso`, si se aprueba: migración, idempotencia por clave y comando de reintento.
 - [ ] `queries.py` de la bandeja: conteos por grupo según P-23 y listado de los elementos.
 - [ ] Endpoints `GET /api/bandeja/` y `GET /api/bandeja/{grupo}/`, solo para el Administrativo.

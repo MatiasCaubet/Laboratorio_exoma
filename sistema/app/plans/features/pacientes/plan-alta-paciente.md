@@ -57,7 +57,7 @@ Decisiones del usuario (proyecto, no del PO):
 
 ## Notas
 - `DECISIONES.md` (v1.12): agregar la decisión de aprobación del 2026-11-29 como CT, sin reescribir el registro.
-- CT: `login` = DNI; la contraseña inicial es aleatoria y su envío por correo es la feature 9. Hasta entonces el Paciente no puede ingresar.
+- CT: `login` = DNI; la contraseña inicial es aleatoria y su envío por correo es la feature 9. Hasta entonces el Paciente no puede ingresar. **Actualización 2026-12-07:** implementado en la feature 9 (`plans/features/pacientes/plan-credenciales-iniciales.md`); un Paciente cuyo correo no salió sigue sin poder ingresar hasta que se decida el reenvío.
 - Pendiente: formato del DNI no documentado; hoy se exige solo dígitos y hasta 20 caracteres.
 - Pendiente: el resumen de historia clínica se exige no vacío (V01 p.8); confirmar con el análisis.
 - Pendiente: Tutor (P-29, feature 10).
