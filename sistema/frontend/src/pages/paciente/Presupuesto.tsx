@@ -688,6 +688,12 @@ export function Presupuesto() {
             </div>
             <div className="flex justify-between border-b border-[var(--color-divider)] py-2"><dt>Hallazgos secundarios</dt><dd className="m-0">{presupuesto.hallazgos_secundarios_registrados ? 'Incluidos' : 'No solicitados'}</dd></div>
             <div className="flex justify-between py-2 text-base font-semibold"><dt>Total</dt><dd className="m-0 tabular-nums">{moneda(presupuesto.total_usd, 'USD')}</dd></div>
+            {presupuesto.saldo_a_pagar != null && Number(presupuesto.saldo_a_pagar) < presupuesto.total_usd ? (
+              <>
+                <div className="flex justify-between border-b border-[var(--color-divider)] py-2"><dt>Cobertura obra social</dt><dd className="m-0 tabular-nums">{moneda(presupuesto.total_usd - Number(presupuesto.saldo_a_pagar), 'USD')}{presupuesto.porcentaje_cobertura != null ? ` · ${Number(presupuesto.porcentaje_cobertura)}%` : ''}</dd></div>
+                <div className="flex justify-between py-2 text-base font-semibold"><dt>Saldo a pagar</dt><dd className="m-0 tabular-nums">{moneda(Number(presupuesto.saldo_a_pagar), 'USD')}</dd></div>
+              </>
+            ) : null}
           </dl>
         ) : (
           <p className="m-0 text-sm text-muted-foreground">Todavía no hay presupuesto para este estudio. El laboratorio lo emite y te avisamos.</p>
