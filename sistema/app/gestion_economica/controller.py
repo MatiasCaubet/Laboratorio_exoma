@@ -128,6 +128,24 @@ def obtener_presupuesto(request: HttpRequest, id_estudio: int):
         raise e
 
 
+@router.post("/presupuestos/{id_estudio}/plazo/renovacion", response=schemas.PresupuestoOut)
+def renovar_plazo_pago(request: HttpRequest, id_estudio: int):
+    """D-43: con el plazo de pago vencido, el Paciente dueño pide un plazo nuevo (una sola vez). 409 si no
+    venció, si ya lo usó o si desistió; 404 si el Estudio no es suyo."""
+    result = services.renovar_plazo_pago(request.user, id_estudio)
+    result.habilitacion_completa = habilitacion_vigente(Estudio.objects.get(pk=id_estudio))
+    return result
+
+
+@router.post("/presupuestos/{id_estudio}/desistimiento", response=schemas.PresupuestoOut)
+def desistir_estudio(request: HttpRequest, id_estudio: int):
+    """D-43: con el plazo de pago vencido, el Paciente dueño desiste del Estudio. 409 si no venció o si ya
+    desistió; 404 si el Estudio no es suyo."""
+    result = services.desistir_estudio(request.user, id_estudio)
+    result.habilitacion_completa = habilitacion_vigente(Estudio.objects.get(pk=id_estudio))
+    return result
+
+
 @router.get("/obras-sociales", response=schemas.ObraSocialPageOut)
 def listar_obras_sociales(
     request: HttpRequest,

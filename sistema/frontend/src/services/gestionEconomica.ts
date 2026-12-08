@@ -31,6 +31,16 @@ export async function obtenerPresupuesto(estudioId: number): Promise<Presupuesto
   return api.get<Presupuesto>(`${BASE}/presupuestos/${estudioId}`);
 }
 
+/** D-43: plazo nuevo para pagar, una sola vez y con el plazo vencido. */
+export async function renovarPlazoPago(estudioId: number): Promise<Presupuesto> {
+  return api.post<Presupuesto>(`${BASE}/presupuestos/${estudioId}/plazo/renovacion`, {});
+}
+
+/** D-43: desistir del estudio con el plazo vencido. No se revierte. */
+export async function desistirEstudio(estudioId: number): Promise<Presupuesto> {
+  return api.post<Presupuesto>(`${BASE}/presupuestos/${estudioId}/desistimiento`, {});
+}
+
 export async function listarObrasSociales(params?: {
   buscar?: string;
   pagina?: number;

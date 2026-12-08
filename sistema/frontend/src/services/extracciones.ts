@@ -1,12 +1,35 @@
 // Llamadas del módulo extracciones (fase 09). Contrato: sistema/app/extracciones/controller.py.
 import { api } from './api';
-import type { AvisoMuestra, CentroExtraccion, EstudioTurno, Pagina, TurnoExtraccion } from '@/types';
+import type {
+  AvisoMuestra, CentroExtraccion, CentroIn, EstudioTurno, FeriadoTurno, Pagina, ProvinciaOut, TurnoExtraccion, TurnoSinAviso,
+} from '@/types';
 
 const BASE = '/extracciones';
+
+/** Nombre del Centro con su dirección (los Centros viejos pueden no tener nombre propio). */
+export const nombreCentro = (c: Pick<CentroExtraccion, 'nombre' | 'ubicacion'>) =>
+  c.nombre && c.nombre !== c.ubicacion ? `${c.nombre} · ${c.ubicacion}` : c.ubicacion;
+
+/** Centros de extracción del Administrativo (alta y edición). */
+export const centrosAdminService = {
+  listar: (pagina = 1) => api.get<Pagina<CentroExtraccion>>(`${BASE}/admin/centros?page=${pagina}`),
+  provincias: () => api.get<ProvinciaOut[]>(`${BASE}/admin/provincias`),
+  crear: (datos: CentroIn) => api.post<CentroExtraccion>(`${BASE}/admin/centros`, datos),
+  editar: (id: number, datos: CentroIn) => api.put<CentroExtraccion>(`${BASE}/admin/centros/${id}`, datos),
+};
+
+/** Simulación de la demo: aviso del centro de extracción registrado por el Administrativo. */
+export const avisoCentroService = {
+  turnosSinAviso: (pagina = 1) => api.get<Pagina<TurnoSinAviso>>(`${BASE}/simulacion/turnos-sin-aviso?page=${pagina}`),
+  registrar: (idTurno: number, volumenMl: string | null) =>
+    api.post<AvisoMuestra>(`${BASE}/simulacion/turnos/${idTurno}/aviso-centro`, { volumen_ml: volumenMl }),
+};
 
 export const extraccionesService = {
   misEstudios: () => api.get<EstudioTurno[]>(`${BASE}/mis-estudios`),
   centros: () => api.get<CentroExtraccion[]>(`${BASE}/centros`),
+  feriados: (desde: string, hasta: string) =>
+    api.get<FeriadoTurno[]>(`${BASE}/feriados?desde=${desde}&hasta=${hasta}`),
   disponibilidad: (idCentro: number, fecha: string) =>
     api.get<string[]>(`${BASE}/centros/${idCentro}/disponibilidad?fecha=${fecha}`),
   reservar: (idEstudio: number, idCentro: number, fechaHora: string) =>

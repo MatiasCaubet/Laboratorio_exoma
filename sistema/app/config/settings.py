@@ -73,6 +73,8 @@ INSTALLED_APPS = [
     "extracciones",
     "resultados",
     "notificaciones",
+    "metricas",
+    "almacen",
 ]
 
 MIDDLEWARE = [
@@ -128,6 +130,16 @@ else:
     }
 
 
+# Almacén de datos del tablero (D-41, CT 2026-12-06): base aparte opcional. Sin la variable, las tablas dw_* van a la
+# base por defecto. El ETL solo escribe en el almacén.
+_almacen_url = os.getenv("ALMACEN_DATABASE_URL", "").strip().strip("'\"")
+if _almacen_url:
+    DATABASES["almacen"] = dj_database_url.parse(_almacen_url)
+DATABASE_ROUTERS = ["almacen.router.RouterAlmacen"]
+# Minutos de vigencia de una carga: pasado ese tiempo el tablero avisa que los datos pueden estar desactualizados.
+ALMACEN_VIGENCIA_MINUTOS = int(os.getenv("ALMACEN_VIGENCIA_MINUTOS", "60"))
+
+
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
@@ -169,9 +181,13 @@ STATIC_URL = "static/"
 MEDIA_ROOT = Path(os.getenv("DJANGO_MEDIA_ROOT", str(BASE_DIR / "media")))
 MEDIA_URL = "media/"
 
-# Fase 09 (CT): feriados configurados por entorno (fechas ISO separadas por coma). No es una fuente
-# oficial: la fuente de feriados sigue pendiente. Por defecto, ninguno.
+# D-42: los feriados salen del calendario oficial de argentina.gob.ar (extracciones/calendario.py). Esta lista
+# (fechas ISO separadas por coma) suma fechas a mano, p. ej. un asueto no publicado. Por defecto, ninguna.
 FERIADOS = [d.strip() for d in os.getenv("DJANGO_FERIADOS", "").split(",") if d.strip()]
+
+# CT (instrucción del usuario del 2026-12-08): botones de simulación para la demo (aviso del centro, inasistencias,
+# FedEx, Ministerio, Orden del día, plazos vencidos y feriados). Apagados, sus endpoints responden 404.
+SIMULACIONES_DEMO = os.getenv("DJANGO_SIMULACIONES_DEMO", str(DEBUG)) == "True"
 
 
 # Email

@@ -189,3 +189,8 @@ class InformacionFamiliarOut(Schema):
     familiares: list[FamiliarOut]
     familiograma: FamiliogramaOut | None = None
     generacion: GeneracionFamiliogramaOut | None = None
+
+class ReenvioCredencialesOut(Schema):
+    """Resultado del reenvío de credenciales iniciales (plan-reenvio-credenciales.md). Nunca incluye la contraseña."""
+    enviado: bool
+    mensaje: str

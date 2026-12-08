@@ -64,7 +64,16 @@ def cantidad_inasistencias(estudio) -> int:
 
 
 def centros():
-    return CentroDeExtraccion.objects.select_related("id_provincia").order_by("id_provincia__nombre", "ubicacion")
+    return CentroDeExtraccion.objects.select_related("id_provincia").order_by("id_provincia__nombre", "nombre",
+                                                                              "ubicacion")
+
+
+def turnos_sin_aviso(hasta):
+    """Turnos activos hasta `hasta` (inclusive) todavía sin Muestra avisada, del más reciente al más antiguo."""
+    return (Turno.objects.select_related("id_estudio", "id_centro_de_extraccion__id_provincia")
+            .filter(fecha_hora__date__lte=hasta, cancelado=False, inasistencia=False, muestra__isnull=True,
+                    id_estudio__estado=EstadoEstudio.TURNO_SACADO)
+            .order_by("-fecha_hora", "-id_turno"))
 
 
 def ocupados(id_centro, fecha):
@@ -80,7 +89,8 @@ def turnos_vencidos_sin_muestra(ahora):
 
 def muestras_avisadas():
     """Avisos del Bot con `remuestreo` calculado en la consulta (sin N+1): el Estudio está en Listo para retirar
-    y su última Muestra es insuficiente (< 2 ml, E18)."""
+    y su última Muestra es insuficiente (< 2 ml, E18). Es la observación del aviso del Centro: la Muestra
+    inutilizable (D-46) la informa la Facility mucho después y se ve en Envíos, no acá."""
     ultimo_volumen = Subquery(Muestra.objects.filter(id_turno__id_estudio=OuterRef("id_turno__id_estudio"))
                               .order_by("-id_muestra").values("volumen_ml")[:1])
     return (Muestra.objects.select_related("id_turno__id_estudio", "id_turno__id_centro_de_extraccion__id_provincia")

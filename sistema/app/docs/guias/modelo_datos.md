@@ -33,7 +33,7 @@
 | 18 | `usuario.matrícula?` y especialidades | Son obligatorias para el Médico tratante, por validación de servicio según el rol. No se exigen al Gerente sin decisión. | O43, ESC-01, ESC-07, P-09 |
 | 19 | `se_caracteriza.tipo` | Exactamente un síntoma Cardinal por Patología (restricción). Los demás son Secundarios. | O11, O18, S08 I3 |
 | 20 | `se_registran.clasificación` | Texto libre, no lista cerrada: P-08. Restricción: el gen de la variante debe estar incluido en el estudio. | O09, V17, P-08 |
-| 21 | `provincia.id_usuario` | Nulo, porque el alta del Transportista es P-09. Un Transportista por provincia (S07). Que un Transportista cubra a lo sumo una provincia (UNIQUE) es CT, no dominio. | S07, P-09 |
+| 21 | `provincia.id_usuario` | Nulo hasta que el Administrativo asigna una Provincia libre en el alta del Transportista (D-33). Un Transportista por provincia (S07). Que un Transportista cubra a lo sumo una provincia (UNIQUE) es CT, no dominio. | S07, D-33 |
 | 22 | `orden_del_día` | UNIQUE (transportista, fecha). Solo de lunes a viernes, sin feriados. Los centros deben ser de la provincia del transportista. El orden queda fijo una vez establecido. Quién la arma: P-26. | O34, ESC-19 |
 | 23 | Centros de extracción | Alta, mantenimiento y dirección: P-27. | O30, P-27 |
 | 24 | Sample set | Estados derivados en dimensiones independientes: cantidad (incompleto/completo), `sellado` y `localización`. Pompe urgente se deriva: paciente menor de 4 meses (E19, D-08). El momento de evaluar la edad está pendiente (Análisis §2.7, zona 10). | O35, E10–E13, E19, D-08, P-18, P-24 |
@@ -126,7 +126,7 @@ Sin valor documentado: costo de hallazgos secundarios (P-04), reanálisis (P-05)
 - Armado de la Orden del día: P-26.
 - Mantenimiento de centros y provincias: P-27.
 - Configuración de la estrategia del CDSS: P-28.
-- Alta de Transportistas, Bioinformáticos y Gerentes, y seguridad del autorregistro: P-09.
+- Alta de Bioinformáticos y Gerentes, y seguridad del autoregistro administrativo: P-09. El alta de Transportista por Administrativo está resuelta por D-33.
 
 
 ## Actualización estructural 2026-11-15 — cierre fase 02
@@ -166,7 +166,7 @@ Estas ampliaciones completan los cinco entregables estructurales t-3-2, sin decl
 **Transiciones de D-24:**
 - Muestra: RECIBIDA → EN_VIAJE_FACILITY (`extracciones/integridad.py::_transicionar_muestra`).
 - Estudio: LISTO_PARA_RETIRAR → EN_VIAJE (`estudios/services.py::_TRANSICIONES`).
-- No se agrega EN_VIAJE → PROCESANDO (P-03).
+- ~~No se agrega EN_VIAJE → PROCESANDO (P-03).~~ **Actualización 2026-12-08 (D-44, P-03 provisorio):** EN_VIAJE → PROCESANDO (Estudio) y EN_VIAJE_FACILITY → PROCESANDO_FACILITY (Muestra), registrados por el Administrativo. D-46 agrega PROCESANDO → TURNO_SACADO al reservar el turno de remuestreo, y la marca `Muestra.fecha_inutilizable`. D-45 agrega `CentroDeExtraccion.nombre`.
 
 **Reglas y consultas:**
 - La URL de estado de FedEx se guarda solo si es https.

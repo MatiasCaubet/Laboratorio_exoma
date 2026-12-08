@@ -148,6 +148,23 @@ class ComandoOrdenTests(BaseLogistica):
                      "--centros", str(self.centro1.pk), "--feriado", "no", stdout=StringIO())
         self.assertTrue(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=lunes).exists())
 
+    def test_d42_sin_declaracion_consulta_el_calendario_oficial(self):
+        from integraciones.feriados.protocolo import CalendarioAnual, FeriadoOficial
+
+        lunes = date(2026, 11, 23)
+        OrdenDelDia.objects.filter(id_usuario=self.t1).delete()
+        oficial = CalendarioAnual(anio=2026, publicado=True,
+                                  feriados=[FeriadoOficial(lunes, "Día de la Soberanía Nacional", "trasladable")])
+        with mock.patch("integraciones.obtener_cliente") as obtener:
+            obtener.return_value.calendario.return_value = oficial
+            with self.assertRaisesMessage(CommandError, "feriados"):
+                call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
+                             "--centros", str(self.centro1.pk), stdout=StringIO())
+            martes = lunes + timedelta(days=1)
+            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", martes.isoformat(),
+                         "--centros", str(self.centro1.pk), stdout=StringIO())
+        self.assertTrue(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=martes).exists())
+
     def test_p26_comando_conserva_orden_y_no_reemplaza_la_orden(self):
         lunes = date(2026, 11, 23)
         OrdenDelDia.objects.filter(id_usuario=self.t1).delete()
@@ -179,9 +196,7 @@ class ComandoOrdenTests(BaseLogistica):
         with self.assertRaises(CommandError):
             call_command("cargar_orden_del_dia", "--transportista", "medico-l", "--fecha", lunes.isoformat(),
                          "--centros", str(self.centro1.pk), "--feriado", "no", stdout=StringIO())
-        with self.assertRaises(CommandError):
-            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
-                         "--centros", str(self.centro1.pk), stdout=StringIO())
+        # Sin --feriado ya no es un error: se consulta el calendario oficial (D-42, test_d42_*).
         self.assertFalse(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=lunes).exists())
 
 
@@ -845,8 +860,9 @@ class ApiLogisticaTests(BaseLogistica):
         segunda = a.get("/api/logistica/sample-sets?etapa=pendiente_autorizacion&page=2").json()
         self.assertEqual((segunda["count"], len(segunda["items"])), (TAMANIO_PAGINA + 5, 5))
         resumen = a.get("/api/logistica/sample-sets/resumen").json()
-        self.assertEqual(resumen, {"pendiente_autorizacion": TAMANIO_PAGINA + 5, "autorizados": 1, "autorizado": 1, "sellado": 0,
-                                   "retiro_programado": 0, "en_viaje": 0})
+        self.assertEqual(resumen, {"pendiente_autorizacion": 25, "autorizados": 1, "autorizado": 1, "sellado": 0,
+                                   "retiro_programado": 0, "en_viaje": 0,
+                                   "en_secuenciacion": 0})
         self.assertEqual(a.get("/api/logistica/sample-sets?etapa=otra").status_code, 422)
         self.assertEqual(self.pedir(self.t1, "get", "/api/logistica/sample-sets/resumen").status_code, 403)
         self.assertEqual(self.pedir(None, "get", "/api/logistica/sample-sets/resumen").status_code, 401)
@@ -1062,6 +1078,11 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
             "SampleSetOut": "SampleSetLote",
             "ParadaHistorialOut": "ParadaHistorial",
             "RecorridoHistorialOut": "RecorridoHistorial",
+            # D-44 / D-45 (2026-12-08)
+            "EstudioDeLoteOut": "EstudioDeLote",
+            "CentroOut": "CentroExtraccion",
+            "CentroIn": "CentroIn",
+            "TurnoSinAvisoOut": "TurnoSinAviso",
         }
         for schema, interfaz in contratos.items():
             with self.subTest(schema=schema):

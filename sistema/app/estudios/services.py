@@ -92,8 +92,12 @@ _TRANSICIONES = {
                                  EstadoEstudio.POR_PAGAR},            # D-16: más de 5 inasistencias
     EstadoEstudio.LISTO_PARA_RETIRAR: {EstadoEstudio.EN_VIAJE,       # D-24: retiro informado por FedEx
                                        EstadoEstudio.TURNO_SACADO},  # ESC-43: remuestreo sin nuevo cobro
+    # D-44 (P-03 provisorio, instrucción del usuario del 2026-12-08): el Administrativo registra que la Facility
+    # empezó a procesar el lote. La señal real de recepción o inicio sigue abierta.
+    EstadoEstudio.EN_VIAJE: {EstadoEstudio.PROCESANDO},
     # Fase 11 (resultados) - definidas aquí por infraestructura compartida _transicionar_estudio
-    EstadoEstudio.PROCESANDO: {EstadoEstudio.DATOS_RECIBIDOS},
+    EstadoEstudio.PROCESANDO: {EstadoEstudio.DATOS_RECIBIDOS,
+                               EstadoEstudio.TURNO_SACADO},          # ESC-50 / D-46: nuevo turno por Muestra inutilizable
     EstadoEstudio.DATOS_RECIBIDOS: {EstadoEstudio.EN_ANALISIS},
     EstadoEstudio.EN_ANALISIS: {EstadoEstudio.INFORMADO},
 }

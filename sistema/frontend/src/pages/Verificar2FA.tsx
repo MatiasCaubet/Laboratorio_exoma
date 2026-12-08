@@ -126,7 +126,7 @@ export function Verificar2FA() {
       <Card style={{ width: '100%', maxWidth: '500px' }}>
         <SectionHeader
           title="Verificación en dos pasos"
-          subtitle="GenomIT · Exoma clínico"
+          subtitle="GenomIT · Plataforma del laboratorio"
         />
         <p style={{
           marginBottom: '24px',

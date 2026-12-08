@@ -23,6 +23,7 @@ import type {
   AltaPacientePayload,
   AltaPacienteResultado,
   PatologiasSugeridasResultado,
+  ReenvioCredenciales,
   TipoSospecha,
 } from '@/types';
 
@@ -77,7 +78,10 @@ export function AltaPaciente() {
   const [errores, setErrores] = useState<ErroresCampo>({});
   const [intentoGuardar, setIntentoGuardar] = useState(false);
   const [creado, setCreado] = useState<AltaPacienteResultado | null>(null);
-
+  // Reenvío de credenciales iniciales (plan-reenvio-credenciales.md): solo para Pacientes dados de alta aquí.
+  const [reenviando, setReenviando] = useState(false);
+  const [reenvio, setReenvio] = useState<ReenvioCredenciales | null>(null);
+  const [errorReenvio, setErrorReenvio] = useState<string | null>(null);
   // Dictado por voz del resumen (t-3-12-4, Deseable): agrega al texto actual, que sigue editable.
   const [resumen, setResumen] = useState('');
   const agregarDictado = useCallback(
@@ -100,6 +104,9 @@ export function AltaPaciente() {
   const [errorCdss, setErrorCdss] = useState<string | null>(null);
   const [patologiasElegidas, setPatologiasElegidas] = useState<number[]>([]);
   const solicitud = useRef(0);
+  // Feature 6 (P-01 provisorio, ESC-37/ESC-38): la sospecha Clínica exige síntomas; la Familiar puede no tenerlos.
+  const [errorSintomas, setErrorSintomas] = useState<string | null>(null);
+  const seccionSintomas = useRef<HTMLDivElement>(null);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const consultarPatologias = (elegidos: SintomaElegido[]) => {
@@ -133,6 +140,7 @@ export function AltaPaciente() {
   const agregarSintoma = (s: SintomaElegido) => {
     if (sintomas.some((x) => x.sctid === s.sctid)) return;
     const nuevos = [...sintomas, s];
+    setErrorSintomas(null);
     setSintomas(nuevos);
     consultarPatologias(nuevos);
   };
@@ -143,6 +151,12 @@ export function AltaPaciente() {
     consultarPatologias(nuevos);
   };
 
+
+  const cambiarTipoSospecha = (valor: string) => {
+    setTipoSospecha(valor as TipoSospecha);
+    setErrorSintomas(null);
+    setCreado(null);
+  };
 
   const cambiarValor = (campo: keyof typeof FORMULARIO_VACIO, valor: string) => {
     setForm((actual) => ({ ...actual, [campo]: valor }));
@@ -162,11 +176,25 @@ export function AltaPaciente() {
   const guardar = async (): Promise<AltaPacienteResultado | null> => {
     setError(null);
     setCreado(null);
-    const faltan = validar(form, resumen);
+    setReenvio(null);
+    setErrorReenvio(null);
+    const faltan = validar(form, resumen);    // ESC-37: la sospecha Clínica sin síntomas no se puede registrar; la familiar asintomática sí (ESC-38, P-01
+    // provisorio). El backend vuelve a validarlo.
+    const faltaSintomas = tipoSospecha === 'Clínica' && sintomas.length === 0;
     setIntentoGuardar(true);
     setErrores(faltan);
+    setErrorSintomas(faltaSintomas
+      ? 'Elegí al menos un síntoma para evaluar la sospecha clínica. Si la persona no tiene síntomas, elegí «Sospecha familiar».'
+      : null);
     if (Object.keys(faltan).length) {
       enfocarPrimerError();
+      return null;
+    }
+    if (faltaSintomas) {
+      window.setTimeout(() => {
+        seccionSintomas.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        seccionSintomas.current?.focus();
+      }, 0);
       return null;
     }
     if (sintomas.length > 0) {
@@ -237,7 +265,10 @@ export function AltaPaciente() {
   const guardarYCrearEstudio = async () => {
     const paciente = await guardar();
     if (paciente) {
-      avisarExito('Paciente guardado', 'Ahora completá el estudio.');
+      // Feature 9 (ESC-03 ep. 13): al navegar no se ve el aviso de éxito, así que el toast menciona el correo.
+      avisarExito('Paciente guardado', paciente.existente
+        ? 'Ahora completá el estudio.'
+        : 'Las credenciales iniciales se envían a su correo. Ahora completá el estudio.');
       navigate('/medico/estudios/alta', {
         state: {
           idPaciente: paciente.id_paciente,
@@ -252,8 +283,23 @@ export function AltaPaciente() {
     }
   };
 
-  const familiograma = creado?.familiograma ?? null;
+  const reenviarCredenciales = async () => {
+    if (!creado || creado.existente) return;
+    setReenviando(true);
+    setReenvio(null);
+    setErrorReenvio(null);
+    try {
+      setReenvio(await pacientesService.reenviarCredenciales(creado.id_paciente));
+    } catch (e) {
+      // 409: el Paciente ya cambió su contraseña inicial; 404: no fue dado de alta por este médico.
+      setErrorReenvio(e instanceof ApiError ? e.detail : 'No se pudieron reenviar las credenciales.');
+    } finally {
+      setReenviando(false);
+    }
+  };
 
+  const familiograma = creado?.familiograma ?? null;
+  
   return (
     <form onSubmit={guardarPaciente} className="flex flex-col gap-4" noValidate>
       <PageHeader
@@ -270,8 +316,20 @@ export function AltaPaciente() {
         <Alert variant="success">
           {creado.existente
             ? `El paciente ya estaba registrado: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Se lo seleccionó sin crear uno nuevo y no se modificaron sus datos${familiaDescartada ? ': la información familiar cargada no se guardó' : ''}.`
-            : `Paciente dado de alta: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Su usuario es el DNI. El envío de las credenciales por correo todavía no está disponible.`}
+            : `Paciente dado de alta: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Su usuario es el DNI. El envío de las credenciales iniciales por correo quedó programado.`}
         </Alert>
+      )}
+
+      {creado && !creado.existente && (
+        <div className="flex flex-col gap-3">
+          <div>
+            <Button size="sm" type="button" isLoading={reenviando} disabled={reenviando} onClick={reenviarCredenciales}>
+              Reenviar credenciales
+            </Button>
+          </div>
+          {reenvio && <Alert variant={reenvio.enviado ? 'success' : 'warn'}>{reenvio.mensaje}</Alert>}
+          {errorReenvio && <Alert variant="danger">{errorReenvio}</Alert>}
+        </div>
       )}
 
       <Card>
@@ -316,16 +374,25 @@ export function AltaPaciente() {
           )}
           {dictado.error && <Alert variant="warn">{dictado.error}</Alert>}
         </div>
-        <div className="form-group">
+        <div className="form-group" ref={seccionSintomas} tabIndex={-1}>
           <BuscadorSintomas
             seleccionados={sintomas}
             onAgregar={agregarSintoma}
             onQuitar={quitarSintoma}
             mostrarAyuda={false}
           />
+          {errorSintomas && <Alert variant="danger">{errorSintomas}</Alert>}
         </div>
         <div aria-live="polite" aria-busy={consultandoCdss}>
-          {sintomas.length === 0 ? null : consultandoCdss ? (
+          {sintomas.length === 0 ? (
+            // ESC-38 (P-01 provisorio): sin síntomas no se consulta al CDSS ni se asigna una patología sospechada.
+            tipoSospecha === 'Familiar' && (
+              <p className="text-sm text-muted">
+                Sin síntomas, el paciente se registra con su sospecha familiar y la información familiar, sin
+                patología sospechada. Las patologías se podrán elegir al crear el estudio.
+              </p>
+            )
+          ) : consultandoCdss ? (
             <p className="text-sm text-muted">Buscando la patología sospechada según los síntomas…</p>
           ) : errorCdss ? (
             <Alert variant="warn">{errorCdss}</Alert>
@@ -358,7 +425,12 @@ export function AltaPaciente() {
         <div style={{ marginTop: '12px' }}>
           <Label>Tipo de sospecha</Label>
           <SegmentedControl ariaLabel="Tipo de sospecha" value={tipoSospecha} options={OPCIONES_SOSPECHA}
-            onChange={(valor) => setTipoSospecha(valor as TipoSospecha)} />
+            onChange={cambiarTipoSospecha} />
+          <p className="text-sm text-muted" style={{ marginTop: '6px' }}>
+            {tipoSospecha === 'Clínica'
+              ? 'La sospecha clínica requiere al menos un síntoma.'
+              : 'La sospecha familiar admite registrar al paciente sin síntomas. Cargá la información familiar en la sección 3.'}
+          </p>
         </div>
       </Card>
 

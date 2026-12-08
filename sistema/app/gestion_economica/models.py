@@ -30,6 +30,10 @@ class Presupuesto(Auditable):
     id_presupuesto = models.AutoField(primary_key=True)
     importe = models.DecimalField(max_digits=12, decimal_places=2)
     id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
+    # D-43: con el plazo de pago vencido (D-40) el Paciente puede pedir un plazo nuevo una sola vez o desistir
+    # del Estudio. Desistir es una marca, no un estado del Estudio; no borra Presupuesto, Pago ni Cupón.
+    fecha_renovacion_plazo = models.DateTimeField(null=True, blank=True)
+    fecha_desistimiento = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = 'presupuesto'

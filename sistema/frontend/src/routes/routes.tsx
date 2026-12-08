@@ -46,6 +46,9 @@ import { Variantes } from '@/pages/bioinformatico/Variantes';
 // Gerente pages
 import { Catalogo } from '@/pages/gerente/Catalogo';
 import { Cupones as GerenteCupones } from '@/pages/gerente/Cupones';
+import { AltaTransportista } from '@/pages/admin/AltaTransportista';
+import { Centros } from '@/pages/admin/Centros';
+import { TareasSistema } from '@/pages/admin/TareasSistema';
 
 export const router = createBrowserRouter([
   {
@@ -102,6 +105,9 @@ export const router = createBrowserRouter([
               { path: 'presupuestos', element: <Presupuestos /> },
               { path: 'muestras', element: <Muestras /> },
               { path: 'envios', element: <Envios /> },
+              { path: 'transportistas/alta', element: <AltaTransportista /> },
+              { path: 'centros', element: <Centros /> },
+              { path: 'tareas', element: <TareasSistema /> },
             ],
           },
           // Transportista
@@ -139,6 +145,16 @@ export const router = createBrowserRouter([
               { path: 'catalogo', element: <Catalogo /> },
               { path: 'cupones', element: <GerenteCupones /> },
             ],
+          },
+          // Director/a del laboratorio (D-41): solo el tablero de métricas. Carga diferida: los charts (Recharts) no
+          // entran en el paquete de los demás roles.
+          {
+            path: 'director',
+            element: <RequireAuth allowedRoles={['director']} />,
+            children: [{
+              path: 'tablero',
+              lazy: async () => ({ Component: (await import('@/pages/director/Tablero')).Tablero }),
+            }],
           },
           { path: '*', element: <NoEncontrada /> },
         ],

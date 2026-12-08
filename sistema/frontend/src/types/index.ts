@@ -27,6 +27,21 @@ export interface RegistroMedicoPayload {
   password: string;
 }
 
+export interface RegistroTransportistaPayload {
+  login: string;
+  password: string;
+  nombre: string;
+  apellido: string;
+  telefono: string;
+  email: string;
+  id_provincia: number;
+}
+
+export interface ProvinciaOut {
+  id_provincia: number;
+  nombre: string;
+}
+
 export interface PerfilPaciente {
   dni: string;
   nombre: string;
@@ -48,7 +63,8 @@ export type Rol =
   | 'administrativo'
   | 'transportista'
   | 'bioinformatico'
-  | 'gerente';
+  | 'gerente'
+  | 'director';
 
 export interface Estudio {
   id: number;
@@ -121,7 +137,17 @@ export type EtapaLote =
   | 'autorizado'
   | 'sellado'
   | 'retiro_programado'
-  | 'en_viaje';
+  | 'en_viaje'
+  | 'en_secuenciacion';
+
+/** Espejo de logistica/schemas.py EstudioDeLoteOut: Estudio de un lote, para registrar la entrega de la Facility. */
+export interface EstudioDeLote {
+  id_estudio: number;
+  estudio: string;
+  estado: string;
+  patologias: string[];
+  muestra_inutilizable: boolean;
+}
 
 /** Espejo de logistica/schemas.py ResumenSampleSetsOut. */
 export type ResumenSampleSets = Record<EtapaLote, number>;
@@ -198,6 +224,11 @@ export interface Presupuesto {
   /** D-40: lo calcula el backend; null = no corre plazo */
   vence_en?: string | null;
   vencido?: boolean;
+  /** D-43: con el plazo vencido, el Paciente pide un plazo nuevo (una vez) o desiste del estudio */
+  puede_renovar_plazo?: boolean;
+  plazo_renovado?: boolean;
+  desistido?: boolean;
+  fecha_desistimiento?: string | null;
 }
 
 export interface EmitirPresupuestoPayload {
@@ -441,9 +472,36 @@ export interface RegistroFinanciero {
 
 export interface CentroExtraccion {
   id_centro: number;
+  nombre: string;
   ubicacion: string;
+  id_provincia: number;
   provincia: string;
-  activo: boolean;
+  /** Coordenadas opcionales para el mapa; sin ellas el Centro solo aparece en la lista. */
+  lat: number | null;
+  lon: number | null;
+}
+
+/** Espejo de extracciones/schemas.py CentroIn (alta y edición del Administrativo). */
+export interface CentroIn {
+  nombre: string;
+  ubicacion: string;
+  id_provincia: number;
+  lat: number | null;
+  lon: number | null;
+}
+
+/** Simulación de la demo: turno todavía sin aviso del centro de extracción. */
+export interface TurnoSinAviso {
+  id_turno: number;
+  fecha_hora: string;
+  estudio: string;
+  centro: string;
+}
+
+/** Día sin turnos por feriado (calendario oficial de feriados nacionales). */
+export interface FeriadoTurno {
+  fecha: string;
+  nombre: string;
 }
 
 export interface EstudioTurno {
@@ -453,6 +511,8 @@ export interface EstudioTurno {
   medico_tratante: string | null;
   inasistencias: number;
   remuestreo: boolean;
+  /** Causa del remuestreo: menos de 2 ml o muestra que la Facility informó inutilizable. */
+  motivo_remuestreo?: 'insuficiente' | 'inutilizable' | null;
   turno_activo: {
     id_turno: number;
     fecha_hora: string;
@@ -975,4 +1035,10 @@ export interface SolicitudOutPaciente {
   demanda_presentada_en: string | null;
   fecha_creacion: string;
   fecha_actualizacion: string;
+}
+
+// Fase 06, feature 9 (reenvío de credenciales; espejo de pacientes/schemas.py)
+export interface ReenvioCredenciales {
+  enviado: boolean;
+  mensaje: string;
 }

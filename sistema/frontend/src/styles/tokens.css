@@ -698,7 +698,7 @@ code {
 }
 
 /* En grillas y filas la separación la da el gap del contenedor */
-:where(.grid-2, .grid-3, .grid-4, .grid-resumen, .cluster, .cluster-md, .stack, .stack-sm, .stack-lg,
+:where(.grid-2, .grid-3, .grid-4, .grid-resumen, .cluster, .cluster-md, .stack, .stack-sm, .stack-lg, .grid, .flex,
   [style*="display: grid"], [style*="display: flex"]) > .card + .card {
   margin-top: 0;
 }
@@ -1507,13 +1507,6 @@ tr.fila-seleccionada td {
 }
 
 /* Avatar/logo */
-.logo-icon {
-  width: 28px;
-  height: 28px;
-  stroke: var(--color-logo-stroke);
-  stroke-width: 1.8;
-}
-
 /* ---------------------------------------------------------------- Bottom nav for Transportista */
 .bottom-nav {
   display: flex;
@@ -1673,8 +1666,9 @@ tr.fila-seleccionada td {
 
 /* ---------------------------------------------------------------- Login
  * Panel dividido: a la izquierda el mundo del producto (secuencias A·C·G·T que suben muy lento, con una
- * variante marcada por columna, y una doble hélice que se traza una vez); a la derecha el formulario.
- * Todo el movimiento se apaga con movimiento reducido. En móvil queda solo el formulario. */
+ * variante marcada por columna, y una doble hélice que se traza al entrar, gira lento y tiene una línea de
+ * lectura); a la derecha el formulario. Todo el movimiento se apaga con movimiento reducido. En móvil queda
+ * solo el formulario. */
 .login {
   flex: 1;
   display: grid;
@@ -1728,42 +1722,57 @@ tr.fila-seleccionada td {
   to { transform: translateY(-50%); }
 }
 
+/* Hélice (components/login/HeliceAdn.tsx): la posición, el grosor y la opacidad de cada trazo los calcula el
+ * componente en cada cuadro según la profundidad; acá van solo los colores. */
 .login-helice {
   position: absolute;
-  right: 12%;
+  right: 10%;
   top: 50%;
-  height: 72%;
+  height: 76%;
   transform: translateY(-58%);
   overflow: visible;
 }
 
-.login-trazo {
+.helice-hebra line {
   stroke: #BCB2FF;
-  stroke-width: 1.5;
   stroke-linecap: round;
-  stroke-dasharray: 900;
-  stroke-dashoffset: 900;
-  animation: trazar 1800ms var(--ease) 150ms forwards;
 }
 
-.login-trazo-2 {
-  stroke: rgba(188, 178, 255, 0.55);
-  animation-delay: 300ms;
+.helice-hebra-2 line {
+  stroke: #9D93EE;
 }
 
-.login-peldano {
-  stroke: rgba(214, 209, 245, 0.35);
-  stroke-width: 1;
-  opacity: 0;
-  animation: aparecer 400ms var(--ease) forwards;
+.helice-purina {
+  stroke: #D6D1F5;
+  stroke-width: 1.1;
 }
 
-@keyframes trazar {
-  to { stroke-dashoffset: 0; }
+.helice-pirimidina {
+  stroke: #8178C9;
+  stroke-width: 1.1;
 }
 
-@keyframes aparecer {
-  to { opacity: 1; }
+.helice-nodo circle {
+  fill: #E4E0FF;
+}
+
+.helice-variante {
+  fill: none;
+  stroke: #F5F4FF;
+  stroke-width: 0.8;
+}
+
+.helice-lectura {
+  stroke-width: 0.8;
+}
+
+.helice-lectura-stop {
+  stop-color: #CBC3FF;
+}
+
+/* La máscara funciona por luminancia: el blanco deja ver, la opacidad del stop funde los extremos. */
+.helice-fundido-stop {
+  stop-color: #FFFFFF;
 }
 
 .login-texto {
@@ -1823,8 +1832,12 @@ tr.fila-seleccionada td {
   margin-bottom: var(--space-2xl);
 }
 
-.login-encabezado .logo-icon {
-  stroke: var(--color-primary);
+/* Símbolo de GenomIT (components/login/MarcaGenomit.tsx): trazos en currentColor. */
+.login-marca-icono {
+  display: block;
+  height: 44px;
+  width: auto;
+  color: var(--color-primary);
   margin-bottom: var(--space-lg);
 }
 
@@ -1864,30 +1877,11 @@ tr.fila-seleccionada td {
   animation: none;
 }
 
-:root[data-movimiento="reducido"] .login-trazo {
-  animation: none;
-  stroke-dashoffset: 0;
-}
-
-:root[data-movimiento="reducido"] .login-peldano {
-  animation: none;
-  opacity: 1;
-}
-
+/* La hélice resuelve el movimiento reducido en el propio componente (cuadro fijo). */
 @media (prefers-reduced-motion: reduce) {
   .login-columna,
   .login-form {
     animation: none;
-  }
-
-  .login-trazo {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
-
-  .login-peldano {
-    animation: none;
-    opacity: 1;
   }
 }
 

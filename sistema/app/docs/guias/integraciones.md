@@ -37,7 +37,7 @@ La columna «Modo» indica el modo **por defecto del código**. El modo configur
 | 4 | CDSS | `cdss` | S22; V01; ESC-03/35/51/52 | Lista de síntomas → patología, o «no compatible con patologías lisosomales»; estrategia configurable | stub | D-23: el core conserva V01 (cardinal o dos secundarios) y solo toma de acá la Patología sospechada. P-19, P-01, P-28 |
 | 5 | Apigen | `apigen` | S12; V02, V17; ESC-06 | Genes por patología, genes de hallazgos secundarios (ACMG SF), variantes por gen (ClinVar), `confirmaDiagnostico`, `hallazgosSecundarios` | stub | `confirmaDiagnostico` solo es apoyo: el core no infiere diagnóstico (O38). Uso de ambas: P-31. Catálogo de hallazgos: P-22. El PDF no menciona la clasificación de variantes que exigen S12 I3/I6: a confirmar con el grupo del módulo |
 | 6 | Obras sociales | `obras_sociales` | S21; ESC-14/39/49 | Lista con % de cobertura; alta de estudio; decisión en su web | stub | D-25: solo se usa el catálogo. La decisión la registra el Administrativo; el core no la lee de la web del módulo. El % no se aplica (P-06). El alta del estudio no se invoca hasta resolver P-32 |
-| 7 | Avisos | `avisos` | O41 | Envío por WhatsApp, Telegram o mail | stub | Solo correo mientras siga abierto P-30. Eventos: P-12 |
+| 7 | Avisos | `avisos` | O41 | Envío por WhatsApp, Telegram o mail | **http** | Solo correo mientras siga abierto P-30. Eventos: P-12. La credencial HTTP debe ser válida para el grupo; el servicio rechaza credenciales incorrectas. |
 | 8 | Chatbot | `chatbot` | S20; ESC-34 | Chatbot especializado en estudios genéticos | http (Grupo 5) | Proxy `POST /api/chatbot/` solo para el Paciente (desde 2026-11-25). 429: un reintento con `Retry-After` (máx. 10 s); 503: `detail` tal cual. Sin historial en el core (zona 23) ni derivación a una persona (zona 29) |
 | 9 | Optimización de recorrido | `recorridos` | O34; P-11 (deseable) | Direcciones → orden del recorrido | stub | Deseable. El orden queda fijo después (ESC-19). Faltan direcciones (P-27). P-26 |
 | 10 | FedEx | `fedex` | S17, V14; ESC-21/22 | Programar retiro (día, hora, lugar) → URL de estado; el estado cambia a la hora programada | stub | D-24: se adopta este contrato. Franja de 9 a 18 |
@@ -112,7 +112,7 @@ Instrucción del usuario del 2026-11-19: dejar de depender de los stubs y usar l
 | obras_sociales | http | `listar_obras_sociales` OK |
 | fedex | http | `GET /retiros` con Basic Auth 200 (sin retiros propios); `programar_retiro` no probado porque crea un retiro real |
 | chatbot | http | Token propio del Grupo 4 entregado por el Grupo 5 el 2026-11-25 (archivo de conexión en `.gitignore`); stub para tests y sin credenciales |
-| avisos | stub | Credencial pendiente (GenLab §17.8) |
+| avisos | http | La prueba real del 2026-12-06 rechazó la credencial configurada (401/403). Debe solicitarse una clave vigente al equipo de Avisos; no se sustituye por stub en ejecución normal. |
 | recorridos | stub | Autenticación no documentada (GenLab §17.9) |
 | vouchers | http | Contrato CUPONES-API.md v2 (§5, divergencia 7); stub para tests y sin credenciales |
 
@@ -161,3 +161,25 @@ Plan: `plans/features/pacientes/plan-catalogo-clinico.md`. Guía: `docs/guias/ca
 - **CDSS.** No se llama al CDSS. La carga solo exige que las Patologías sembradas sigan relacionándose por nombre con el código del CDSS (`pacientes.services._patologia_local`, alias `mps1`). Se asume que los códigos reales del CDSS son los mismos de Apigen (FABRY, POMPE, MPS1, GAUCHER, ASMD): lo respaldan el stub y el alias, pero GenLab P04/P17 sigue abierto.
 - **Apigen.** No se llama a Apigen: los Genes obligatorios los registra el alta del Paciente (D-30). Los códigos de Apigen se relacionan con las Patologías sembradas por `estudios.services._CODIGOS_APIGEN`.
 - **Test de contrato.** `ContratoConLosMapeosDeLaSemillaTests` (`estudios/tests_catalogo_clinico.py`) falla si se renombra una Patología sembrada (D-01) y deja de coincidir con alguno de los dos mapeos.
+
+## 10. Avisos: credenciales iniciales del Paciente (fase 06, feature 9, 2026-12-07)
+
+Plan: `plans/features/pacientes/plan-credenciales-iniciales.md`. Código: `pacientes/services.py` (`_enviar_credenciales_iniciales`) y `notificaciones/services.py` (`avisar`). El adaptador `integraciones/avisos/` no cambia.
+
+- **Operación usada:** `enviar_aviso` (Email 2.1.0, GenLab §13), siempre a través de `notificaciones.services.avisar`. Canal `email` (P-30). No se usa `consultar_aviso`.
+- **Cuándo se llama:** una vez por alta nueva de Paciente, después del commit (`transaction.on_commit`). Con el Paciente existente no se llama.
+- **Pedido:** asunto `ASUNTO_CREDENCIALES`; mensaje con el DNI (usuario) y la contraseña inicial; un destinatario (el correo del Paciente); referencia `PACIENTE-<id_usuario>`, sin DNI; `Idempotency-Key` `credenciales-paciente-<id_usuario>`.
+- **Datos sensibles:** el mensaje lleva la contraseña inicial. `avisar` registra en el log solo evento, referencia y error; nunca el mensaje. El `Aviso` local guarda evento, canal, fecha y usuario, con `id_estudio` nulo.
+- **Errores:** `IntegracionNoDisponible` (red, timeout, 5xx, 401/403, configuración faltante) e `IntegracionRechazada` (otro 4xx, incluido el 409 por clave reutilizada con otro contenido) hacen que `avisar` devuelva False. Un error inesperado lo captura `_enviar_credenciales_iniciales`. En ningún caso se revierte el alta ni cambia la respuesta (201); no se crea `Aviso`. No hay reintento automático: el reenvío espera la decisión del usuario.
+- **Estado real:** la credencial de Avisos fue rechazada el 2026-12-06 (§6). Con el `.env` en `http`, toda alta queda sin correo de credenciales hasta tener una clave vigente.
+- **Tests:** `config/test_settings.py` fuerza `stub`. `pacientes/tests_credenciales.py` usa `StubAvisos` (estado en memoria; `reiniciar()` en cada test) y simula fallas con un `Mock` de `enviar_aviso`.
+
+## 11. Calendario oficial de feriados (D-42, 2026-12-07)
+
+Instrucción del usuario del 2026-12-07. Plan: `plans/features/extracciones/plan-feriados-y-mapa-centros.md`.
+
+- Fuente: el JSON-LD que usa https://www.argentina.gob.ar/feriados, uno por año: `<URL>/holidays-<año>-es.json` (`mainEntity.itemListElement[].item`: `startDate`, `name`, `additionalProperty.value` = tipo). Es un archivo público, sin clave.
+- `obtener_cliente("feriados").calendario(año)` → `CalendarioAnual(anio, publicado, feriados, simulado)`. Un 404 es «año todavía no publicado», no un error; 5xx, red o formato inválido son `IntegracionNoDisponible`.
+- Modo **http por defecto**, igual que SNOMED, con `INTEGRACION_FERIADOS_URL` por defecto `https://www.argentina.gob.ar/sites/default/files`. El stub (tests y sin red) no inventa feriados.
+- La copia local por año vive en `extracciones.CalendarioFeriados` (migración `extracciones/0005`). Se renueva cada 24 h y, tras una falla, se espera 1 h antes de reintentar. Qué tipos bloquean y qué pasa sin datos está en `extracciones/calendario.py` (D-42).
+- El comando `actualizar_feriados [--anio N ...]` fuerza la descarga. Prueba real del 2026-12-07: 2026 con 34 fechas (20 bloquean) y 2027 todavía no publicado (404).

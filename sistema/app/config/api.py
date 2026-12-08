@@ -10,6 +10,8 @@ from extracciones.controller import router as extracciones_router
 from logistica.controller import router as logistica_router
 from resultados.controller import router as resultados_router
 from notificaciones.controller import router as notificaciones_router, chatbot_router
+from metricas.controller import router as metricas_router
+from simulaciones.controller import router as simulaciones_router
 from config.errores import PermisoDenegado, TransicionInvalida, ErrorDeDominio, ErrorDeIntegracion
 
 
@@ -54,3 +56,5 @@ api.add_router("/resultados/", resultados_router)
 api.add_router("/notificaciones/", notificaciones_router)
 api.add_router("/sintomas/", sintomas_router)
 api.add_router("/chatbot/", chatbot_router)
+api.add_router("/metricas/", metricas_router)
+api.add_router("/simulaciones/", simulaciones_router)

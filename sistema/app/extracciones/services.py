@@ -5,7 +5,7 @@ Reciben el actor, nunca el request. Decisiones y pendientes:
 - D-16: más de 5 inasistencias vuelven el Estudio a Por pagar y bloquean la habilitación anterior.
 - P-14 (CT): tras cancelación o inasistencia (5 o menos) el Estudio queda en Turno sacado sin turno activo.
 - P-10 (CT): contador por Estudio, registro por comando de simulación. P-02/P-16 (CT): el Bot se simula por comando.
-- Fuente de feriados (CT): `extracciones/calendario.py`. Tutor: P-29. Muestra inutilizable: P-17.
+- Feriados: calendario oficial de argentina.gob.ar con copia local (D-42), en `extracciones/calendario.py`. Tutor: P-29. Muestra inutilizable: D-46 (P-17 provisorio), registrada desde logística; acá solo habilita el remuestreo.
 """
 import logging
 from datetime import date, datetime, time, timedelta
@@ -59,10 +59,22 @@ def _turno_propio(actor, id_turno, *, bloquear=False):
 
 
 def remuestreo_habilitado(estudio) -> bool:
-    """ESC-43 / V19: la última Muestra del Estudio es insuficiente (< 2 ml): nuevo turno sin nuevo cobro."""
+    """V19: nuevo turno sin nuevo cobro cuando la última Muestra del Estudio es insuficiente (< 2 ml, ESC-43) o la
+    Facility la informó inutilizable (ESC-50, D-46). El Estudio conserva su estado hasta la reserva (P-14)."""
     muestra = queries.ultima_muestra(estudio)
-    return (estudio.estado == EstadoEstudio.LISTO_PARA_RETIRAR and muestra is not None
-            and muestra.es_insuficiente is True)
+    if muestra is None:
+        return False
+    if estudio.estado == EstadoEstudio.LISTO_PARA_RETIRAR:
+        return muestra.es_insuficiente is True
+    return estudio.estado == EstadoEstudio.PROCESANDO and muestra.fecha_inutilizable is not None
+
+
+def motivo_remuestreo(estudio) -> str | None:
+    """Por qué hay remuestreo, para que el Paciente lea la causa real: «insuficiente» (ESC-43) o «inutilizable»
+    (ESC-50, D-46). None si no hay remuestreo."""
+    if not remuestreo_habilitado(estudio):
+        return None
+    return "inutilizable" if estudio.estado == EstadoEstudio.PROCESANDO else "insuficiente"
 
 
 def situacion_reserva(estudio) -> tuple[bool, str]:
@@ -89,12 +101,14 @@ def mis_estudios(*, actor):
     resultado = []
     for estudio in queries.estudios_de_paciente(actor):
         habilitado, motivo = situacion_reserva(estudio)
+        causa = motivo_remuestreo(estudio)
         resultado.append({
             "id_estudio": estudio.id_estudio, "estado": estudio.estado,
             "patologias": [i.id_patologia.nombre for i in estudio.investiga_set.all()],
             "medico_tratante": estudio.id_usuario.nombre_completo,
             "habilitado": habilitado, "motivo": motivo, "inasistencias": estudio.inasistencias,
-            "remuestreo": remuestreo_habilitado(estudio), "turno_activo": queries.turno_activo(estudio),
+            "remuestreo": causa is not None, "motivo_remuestreo": causa,
+            "turno_activo": queries.turno_activo(estudio),
             "habilitacion_economica": queries.habilitacion_vigente(estudio),
         })
     return resultado
@@ -103,6 +117,19 @@ def mis_estudios(*, actor):
 def centros(*, actor):
     requiere_rol(actor, PACIENTE)
     return list(queries.centros())
+
+
+DIAS_MAXIMOS_FERIADOS = 400     # CT: el calendario del Paciente consulta a lo sumo un año y algo
+
+
+def feriados(*, actor, desde: date, hasta: date):
+    """O30 / V07 paso 3: feriados que bloquean turnos entre dos fechas (D-42), para el calendario del Paciente."""
+    requiere_rol(actor, PACIENTE)
+    if hasta < desde:
+        raise DatosInvalidos("La fecha final no puede ser anterior a la inicial.")
+    if (hasta - desde).days > DIAS_MAXIMOS_FERIADOS:
+        raise DatosInvalidos("El rango de fechas es demasiado largo.")
+    return calendario.feriados_entre(desde, hasta)
 
 
 def disponibilidad(*, actor, id_centro: int, fecha: date):
@@ -123,9 +150,17 @@ def disponibilidad(*, actor, id_centro: int, fecha: date):
     return franjas
 
 
-@transaction.atomic
 def reservar_turno(*, actor, id_estudio: int, id_centro: int, fecha_hora: datetime):
-    """ESC-15 / V07: reserva con habilitación vigente; ESC-42 nuevo turno; ESC-43 remuestreo."""
+    """ESC-15 / V07: reserva con habilitación vigente; ESC-42 nuevo turno; ESC-43 remuestreo. El calendario oficial
+    de feriados se consulta antes de abrir la transacción; adentro se usa la copia local."""
+    requiere_rol(actor, PACIENTE)
+    if timezone.is_aware(fecha_hora) and fecha_hora > timezone.now():
+        calendario.preparar(timezone.localtime(fecha_hora).date())
+    return _reservar_turno(actor=actor, id_estudio=id_estudio, id_centro=id_centro, fecha_hora=fecha_hora)
+
+
+@transaction.atomic
+def _reservar_turno(*, actor, id_estudio: int, id_centro: int, fecha_hora: datetime):
     estudio = _estudio_propio(actor, id_estudio, bloquear=True)
     habilitado, motivo = situacion_reserva(estudio)
     if not habilitado:
@@ -135,7 +170,7 @@ def reservar_turno(*, actor, id_estudio: int, id_centro: int, fecha_hora: dateti
     if not queries.centros().filter(pk=id_centro).exists():
         raise RecursoNoEncontrado("Centro de extracción inexistente.")
     turno = _persistir_turno(id_estudio=estudio.pk, id_centro=id_centro, fecha_hora=fecha_hora,
-                             es_feriado=calendario.es_feriado)
+                             es_feriado=lambda dia: calendario.es_feriado(dia, consultar=False))
     if estudio.estado != EstadoEstudio.TURNO_SACADO:
         estudios_services._transicionar_estudio(id_estudio=estudio.pk, estado_esperado=estudio.estado,
                                                 destino=EstadoEstudio.TURNO_SACADO)
@@ -164,7 +199,7 @@ def _documento(turno, titulo, lineas):
         "GENOMIT - LABORATORIO CENTRAL DE EXOMA CLINICO", titulo, "",
         f"Estudio: EST-{turno.id_estudio_id:04d}",
         f"Paciente: {persona.apellido}, {persona.nombre} - DNI {persona.dni or '-'}",
-        f"Centro de extraccion: {centro.ubicacion} ({centro.id_provincia.nombre})",
+        f"Centro de extraccion: {centro.etiqueta} ({centro.id_provincia.nombre})",
         f"Fecha y hora del turno: {local:%d/%m/%Y %H:%M}", "", *lineas,
     ])
 
@@ -250,3 +285,90 @@ def avisos_recibidos(*, actor):
     requiere_rol(actor, ADMINISTRATIVO)
     desde = timezone.now() - timedelta(days=DIAS_AVISOS)
     return queries.muestras_avisadas().filter(fecha_creacion__gte=desde)
+
+
+def turnos_sin_aviso(*, actor):
+    """Simulación de demo (CT, P-16): turnos de hoy o anteriores, activos y sin Muestra, para registrar el aviso
+    del Centro de extracción desde la pantalla. En el dominio el aviso llega del Bot, no del Administrativo."""
+    from config.simulaciones import requiere_simulaciones
+    requiere_simulaciones()
+    requiere_rol(actor, ADMINISTRATIVO)
+    return queries.turnos_sin_aviso(hasta=timezone.localdate())
+
+
+def simular_aviso_centro(*, actor, id_turno: int, volumen_ml=None):
+    """Simulación de demo (CT, P-16/P-02): lo mismo que el comando `simular_aviso_bot`."""
+    from config.simulaciones import requiere_simulaciones
+    requiere_simulaciones()
+    requiere_rol(actor, ADMINISTRATIVO)
+    return recibir_aviso_bot(id_turno=id_turno, volumen_ml=volumen_ml)
+
+
+def aviso_para_salida(id_muestra):
+    return queries.muestras_avisadas().get(pk=id_muestra)
+
+
+# ---------------------------------------------------------------- Centros de extracción (D-45, P-27 provisorio)
+def provincias(*, actor):
+    requiere_rol(actor, ADMINISTRATIVO)
+    from .models import Provincia
+    return Provincia.objects.order_by("nombre")
+
+
+def centros_admin(*, actor):
+    requiere_rol(actor, ADMINISTRATIVO)
+    return queries.centros()
+
+
+def _datos_de_centro(*, nombre, ubicacion, id_provincia, lat, lon):
+    from .models import Provincia
+    nombre, ubicacion = (nombre or "").strip(), (ubicacion or "").strip()
+    if not nombre:
+        raise DatosInvalidos("Indicá el nombre del centro.")
+    if not ubicacion:
+        raise DatosInvalidos("Indicá la dirección del centro.")
+    if (lat is None) != (lon is None):
+        raise DatosInvalidos("El punto del mapa necesita latitud y longitud.")
+    if lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise DatosInvalidos("El punto del mapa está fuera de rango.")
+    provincia = Provincia.objects.filter(pk=id_provincia).first()
+    if provincia is None:
+        raise DatosInvalidos("La provincia no existe.")
+    return {"nombre": nombre, "ubicacion": ubicacion, "id_provincia": provincia, "lat": lat, "lon": lon}
+
+
+def _validar_nombre_unico(datos, excluir=None):
+    from config.errores import ConflictoDeDominio
+    from .models import CentroDeExtraccion
+    repetidos = CentroDeExtraccion.objects.filter(nombre__iexact=datos["nombre"], id_provincia=datos["id_provincia"])
+    if excluir is not None:
+        repetidos = repetidos.exclude(pk=excluir)
+    if repetidos.exists():
+        raise ConflictoDeDominio("Ya hay un centro con ese nombre en la provincia.")
+
+
+@transaction.atomic
+def crear_centro(*, actor, nombre, ubicacion, id_provincia, lat=None, lon=None):
+    """D-45: alta de un Centro de extracción. Sin geocodificación: el punto del mapa es opcional y se elige a mano."""
+    from .models import CentroDeExtraccion
+    requiere_rol(actor, ADMINISTRATIVO)
+    datos = _datos_de_centro(nombre=nombre, ubicacion=ubicacion, id_provincia=id_provincia, lat=lat, lon=lon)
+    _validar_nombre_unico(datos)
+    centro = CentroDeExtraccion.objects.create(**datos)
+    return queries.centros().get(pk=centro.pk)
+
+
+@transaction.atomic
+def editar_centro(*, actor, id_centro: int, nombre, ubicacion, id_provincia, lat=None, lon=None):
+    """D-45: edición. Los Turnos ya reservados conservan el Centro; cambiar la provincia no los mueve."""
+    from .models import CentroDeExtraccion
+    requiere_rol(actor, ADMINISTRATIVO)
+    centro = CentroDeExtraccion.objects.select_for_update().filter(pk=id_centro).first()
+    if centro is None:
+        raise RecursoNoEncontrado("Centro de extracción inexistente.")
+    datos = _datos_de_centro(nombre=nombre, ubicacion=ubicacion, id_provincia=id_provincia, lat=lat, lon=lon)
+    _validar_nombre_unico(datos, excluir=centro.pk)
+    for campo, valor in datos.items():
+        setattr(centro, campo, valor)
+    centro.save()
+    return queries.centros().get(pk=centro.pk)
