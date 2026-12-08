@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
 
-  Alert, Button, Card, Checkbox, Input, Modal, PageHeader, Paginador, SectionHeader, Skeleton, Table, Tag, useConfirmar,
+  Alert, Button, Card, Input, Modal, PageHeader, Paginador, SectionHeader, Skeleton, Table, Tag, useConfirmar,
 
 } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
@@ -114,10 +114,6 @@ export function Presupuestos() {
   const [estudiosConDecisiones, setEstudiosConDecisiones] = useState<EstudioConDecisiones[] | null>(null);
   const [elegido, setElegido] = useState<EstudioListOut | null>(null);
   const [genesAdicionales, setGenesAdicionales] = useState(0);
-
-  const [estudioDecision, setEstudioDecision] = useState('');
-  const [obraSocialDecision, setObraSocialDecision] = useState('');
-  const [registrando, setRegistrando] = useState<'Autorizada' | 'Rechazada' | null>(null);
 
   const [hallazgos, setHallazgos] = useState(false);
 
