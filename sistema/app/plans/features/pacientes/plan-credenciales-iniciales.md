@@ -30,7 +30,7 @@ No se consultó a `analista-requerimientos` ni se pasó por `revisor-backend` y 
 1. **Momento del envío:** después del commit del alta (`transaction.on_commit`). Si la transacción se revierte (409, 422, falla de la base), el callback no se registra y no sale ningún correo.
 2. **Solo altas nuevas:** el Paciente existente (decisión del 2026-11-28) no recibe credenciales nuevas, no se regenera su contraseña y no se crea otro `Aviso`.
 3. **Todas las altas nuevas:** incluida la sospecha familiar asintomática (feature 6, P-01 provisorio), que también crea la cuenta del Paciente.
-4. **Destinatario:** el correo de la `Persona` del Paciente (`Usuario.email`), que el alta exige (aprobación del 2026-11-29). Si el Paciente es menor, el envío al Tutor depende de P-29 y es la feature 10: hoy el correo va al Paciente.
+4. **Destinatario:** el correo de la `Persona` del Paciente (`Usuario.email`), que el alta exige (aprobación del 2026-11-29). Si el Paciente es menor, el envío al Tutor depende de P-29 y es la feature 10. **Actualización 2026-12-08:** la feature 10 envía el mismo correo en copia al Tutor del menor (`plan-tutor.md`, CT 8, pendiente de confirmación del usuario).
 5. **Canal:** solo correo (P-30). `Aviso.canal = "correo"`; al módulo 7 se envía el canal `email`.
 
 **Qué se envía**
@@ -60,7 +60,7 @@ No se consultó a `analista-requerimientos` ni se pasó por `revisor-backend` y 
    - (d) no agregar nada hasta tener la credencial vigente de Avisos y el CT de estado de envío de la fase 12 (12 §3.7).
 
    Cualquiera de (a) a (c) agrega una acción que las fuentes no nombran: se registraría como criterio provisorio del proyecto, no como decisión del PO.
-2. **Tutor (P-29):** si el Paciente es menor, ¿las credenciales van al correo del Tutor? Se decide en la feature 10; esta feature no lo presupone.
+2. **Tutor (P-29):** si el Paciente es menor, ¿las credenciales van al correo del Tutor? Se decide en la feature 10; esta feature no lo presupone. **Resuelto provisoriamente el 2026-12-08:** van al Paciente y, en copia, al Tutor (`plan-tutor.md`, CT 8; pendiente de confirmación).
 
 ## Cambios de esta iteración (2026-12-07)
 
