@@ -197,6 +197,14 @@ def registrar_variante_informada(*, actor, id_estudio, gen: str, identificador: 
 
 
 # ---------------------------------------------------------------- V18 / ESC-26 / ESC-27
+def pdf_del_informe(estudio) -> bytes:
+    """O39: arma el PDF del informe con los Genes incluidos, las Variantes registradas y el resultado del Estudio.
+    `estudio` viene de `queries.estudio_completo` (Paciente, Médico y Patologías precargados)."""
+    genes = [i.id_gen.nombre for i in queries.genes_incluidos(estudio)]
+    variantes = [(r.id_variante.nombre, r.clasificacion) for r in queries.variantes_registradas(estudio)]
+    return generar_informe_pdf(estudio=estudio, genes=genes, variantes=variantes, resultado=estudio.resultado or "")
+
+
 @transaction.atomic
 def emitir_informe(*, actor, id_estudio, resultado: str):
     """S06 I13, O38, O39, V18. El Bioinformático consigna el resultado; El sistema genera el PDF,
@@ -214,9 +222,7 @@ def emitir_informe(*, actor, id_estudio, resultado: str):
     estudio.resultado = resultado
     estudio.save(update_fields=["resultado", "fecha_actualizacion"])
     completo = queries.estudio_completo(estudio.pk)
-    genes = [i.id_gen.nombre for i in queries.genes_incluidos(estudio)]
-    variantes = [(r.id_variante.nombre, r.clasificacion) for r in queries.variantes_registradas(estudio)]
-    pdf = generar_informe_pdf(estudio=completo, genes=genes, variantes=variantes, resultado=resultado)
+    pdf = pdf_del_informe(completo)
     informe = Informe(id_estudio=estudio)
     informe.archivo_pdf.save(f"informe-estudio-{estudio.pk}.pdf", ContentFile(pdf), save=False)
     try:
@@ -274,5 +280,11 @@ def obtener_informe_pdf(*, actor, id_estudio) -> tuple[bytes, Estudio]:
     informe = Informe.objects.filter(id_estudio=estudio).first() if autorizado else None
     if informe is None or estudio.estado != EstadoEstudio.INFORMADO:
         raise RecursoNoEncontrado("Informe inexistente.")
-    with informe.archivo_pdf.open("rb") as archivo:
-        return archivo.read(), estudio
+    try:
+        with informe.archivo_pdf.open("rb") as archivo:
+            return archivo.read(), estudio
+    except (FileNotFoundError, ValueError) as exc:
+        # El registro existe pero el archivo no (borrado, almacenamiento mal montado o datos de demostración): se
+        # informa sin romper la descarga con un 500 y queda en el log para revisión. El informe no se regenera solo.
+        logger.error("Falta el archivo del informe del estudio %s (%s).", estudio.pk, informe.archivo_pdf.name)
+        raise RecursoNoEncontrado("El archivo del informe no está disponible por el momento.") from exc

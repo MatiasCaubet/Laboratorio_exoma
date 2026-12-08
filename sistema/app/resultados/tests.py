@@ -232,6 +232,47 @@ class AccesoInformeTests(BaseResultados):
             with self.assertRaises(RecursoNoEncontrado):
                 services.obtener_informe_pdf(actor=actor, id_estudio=self.e.pk)
 
+    def test_archivo_faltante_da_404_claro_y_queda_en_el_log(self):
+        """Un Informe sin su archivo (borrado o datos de demostración) no rompe la descarga con un 500."""
+        from resultados.models import Informe
+        informe = Informe.objects.get(id_estudio=self.e)
+        informe.archivo_pdf.delete(save=False)
+        with self.assertLogs("resultados", level="ERROR"), \
+                self.assertRaisesMessage(RecursoNoEncontrado, "no está disponible"):
+            services.obtener_informe_pdf(actor=self.paciente, id_estudio=self.e.pk)
+        c = Client()
+        c.force_login(self.paciente)
+        with self.assertLogs("resultados", level="ERROR"):
+            r = c.get(f"/api/resultados/estudios/{self.e.pk}/informe.pdf")
+        self.assertEqual(r.status_code, 404)
+        self.assertIn("no está disponible", r.json()["detail"])
+
+    def test_demo_genera_solo_los_pdf_faltantes_de_la_demo(self):
+        """cargar_demo_metricas --solo-pdfs: genera el PDF de los informes de la demo sin archivo y no toca los reales."""
+        from django.core.management import call_command
+        from resultados.models import Informe
+        informe = Informe.objects.get(id_estudio=self.e)
+        real_sin_archivo = informe.archivo_pdf.name
+        informe.archivo_pdf.delete(save=False)
+        Informe.objects.filter(pk=informe.pk).update(archivo_pdf=f"informes/demo-{self.e.pk}.pdf")
+        salida = StringIO()
+        with self.settings(DEBUG=True):
+            call_command("cargar_demo_metricas", base_local=True, solo_pdfs=True, stdout=salida)
+        self.assertIn("generados: 1", salida.getvalue())
+        pdf, _ = services.obtener_informe_pdf(actor=self.paciente, id_estudio=self.e.pk)
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        # Un informe real (no demo) sin archivo no se regenera.
+        Informe.objects.filter(pk=informe.pk).update(archivo_pdf=real_sin_archivo)
+        segunda = StringIO()
+        with self.settings(DEBUG=True):
+            call_command("cargar_demo_metricas", base_local=True, solo_pdfs=True, stdout=segunda)
+        self.assertIn("generados: 0", segunda.getvalue())
+
+    def test_pdf_del_informe_reutiliza_el_armado_del_emitido(self):
+        from resultados import queries
+        pdf = services.pdf_del_informe(queries.estudio_completo(self.e.pk))
+        self.assertTrue(pdf.startswith(b"%PDF"))
+
     def test_historial_por_rol(self):
         self.assertEqual([e.pk for e in services.historial(actor=self.paciente)], [self.e.pk])
         self.assertEqual([e.pk for e in services.historial(actor=self.medico)], [self.e.pk])
