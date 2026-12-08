@@ -349,6 +349,48 @@ class DarAltaEstudioServiciosTests(TestCase):
         self.assertEqual(Investiga.objects.filter(id_estudio=e).count(), 2)
         self.assertTrue(CambioDeEstado.objects.filter(id_estudio=e, estado=EstadoEstudio.CREADO).exists())
 
+    def test_esc54_alta_incorpora_catalogo_completo_hallazgos(self):
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios',
+                   side_effect=StubApigen().genes_hallazgos_secundarios) as consulta:
+            estudio = services.dar_alta_estudio(
+                actor=self.medico, id_paciente=self.paciente.pk,
+                patologias=[self.pat1.pk, self.pat2.pk], solicita_hallazgos_secundarios=True,
+            )
+        consulta.assert_called_once()
+        self.assertEqual(
+            set(Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True)
+                .values_list('id_gen__nombre', flat=True)),
+            {'BRCA1', 'BRCA2'},
+        )
+        self.assertEqual(Incluye.objects.filter(id_estudio=estudio).count(), 4)
+        self.assertFalse(Incluye.objects.get(id_estudio=estudio, id_gen=self.gen1).es_hallazgo_secundario)
+        self.assertFalse(Incluye.objects.get(id_estudio=estudio, id_gen=self.gen2).es_hallazgo_secundario)
+
+    def test_esc55_gen_adicional_compartido_con_hallazgo_conserva_ambos_motivos(self):
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk, patologias=[self.pat1.pk],
+            genes_adicionales=[self.gen_ad.nombre], solicita_hallazgos_secundarios=True,
+        )
+        inclusion = Incluye.objects.get(id_estudio=estudio, id_gen=self.gen_ad)
+        self.assertTrue(inclusion.agregado_por_medico)
+        self.assertTrue(inclusion.es_hallazgo_secundario)
+        self.assertEqual(Incluye.objects.filter(id_estudio=estudio, id_gen=self.gen_ad).count(), 1)
+        self.assertTrue(Incluye.objects.filter(
+            id_estudio=estudio, id_gen__nombre='BRCA2', agregado_por_medico=False,
+            es_hallazgo_secundario=True,
+        ).exists())
+
+    def test_d13_falla_apigen_hallazgos_no_persiste_estudio(self):
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios',
+                   side_effect=IntegracionNoDisponible('caído', servicio='Apigen')):
+            with self.assertRaises(IntegracionNoDisponible):
+                services.dar_alta_estudio(
+                    actor=self.medico, id_paciente=self.paciente.pk,
+                    patologias=[self.pat1.pk], solicita_hallazgos_secundarios=True,
+                )
+        self.assertFalse(Estudio.objects.filter(id_paciente=self.paciente).exists())
+        self.assertFalse(Incluye.objects.exists())
+
     def test_d30_falla_historial_inicial_revierte_estudio(self):
         with patch('estudios.services.CambioDeEstado.objects.create', side_effect=RuntimeError('falla historial')):
             with self.assertRaises(RuntimeError):
@@ -610,7 +652,7 @@ class ServiciosOpcionalesEstudioTests(TestCase):
         services.agregar_genes_adicionales(actor=self.medico, id_estudio=self.estudio.pk, genes=[self.gen2.pk])
         services.asociar_patologias(actor=self.medico, id_estudio=self.estudio.pk, patologias=[self.pat2.pk])
         inclusion = Incluye.objects.get(id_estudio=self.estudio, id_gen=self.gen2)
-        self.assertFalse(inclusion.agregado_por_medico)
+        self.assertTrue(inclusion.agregado_por_medico)
         self.assertEqual(Incluye.objects.filter(id_estudio=self.estudio, id_gen=self.gen2).count(), 1)
         r = TestClient(router).get(f'/{self.estudio.pk}', user=self.medico)
         self.assertNotIn(self.gen2.pk, r.json()['genes_adicionales'])
@@ -1076,18 +1118,156 @@ class Esc67Tests(TestCase):
             Incluye.objects.filter(id_estudio=e, id_gen=self.gen1, agregado_por_medico=False).exists()
         )
 
-    def test_esc67_genes_adicionales_no_se_marcan_como_hallazgo_y_desactivar_limpia(self):
-        """Los Genes adicionales del médico no son hallazgos secundarios; desactivar quita la marca."""
+    def test_esc67_desactivar_retira_solo_exclusivos_y_conserva_compartidos(self):
+        adicional = Gen.objects.create(nombre='BRCA1')
+        from integraciones.apigen.protocolo import CatalogoHallazgosSecundarios, GenHallazgoSecundario
+        catalogo = CatalogoHallazgosSecundarios(
+            fuente='catálogo QA', genes=[
+                GenHallazgoSecundario(self.gen1.nombre),       # R + H
+                GenHallazgoSecundario(adicional.nombre),      # M + H
+                GenHallazgoSecundario('BRCA2'),               # solo H
+            ],
+        )
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios', return_value=catalogo):
+            estudio = services.dar_alta_estudio(
+                actor=self.medico, id_paciente=self.paciente.pk,
+                patologias=[self.pat1.pk], genes_adicionales=[adicional.nombre],
+                solicita_hallazgos_secundarios=True,
+            )
+        self.assertEqual(
+            set(Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True)
+                .values_list('id_gen__nombre', flat=True)),
+            {'GAA', 'BRCA1', 'BRCA2'},
+        )
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios') as consulta:
+            services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=False)
+        consulta.assert_not_called()
+        self.assertFalse(Incluye.objects.filter(id_estudio=estudio, id_gen__nombre='BRCA2').exists())
+        requerido = Incluye.objects.get(id_estudio=estudio, id_gen=self.gen1)
+        self.assertFalse(requerido.agregado_por_medico)
+        self.assertFalse(requerido.es_hallazgo_secundario)
+        manual = Incluye.objects.get(id_estudio=estudio, id_gen=adicional)
+        self.assertTrue(manual.agregado_por_medico)
+        self.assertFalse(manual.es_hallazgo_secundario)
+        estudio.refresh_from_db()
+        self.assertFalse(estudio.solicita_hallazgos_secundarios)
+
+    def test_esc67_hallazgo_luego_adicional_conserva_motivo_manual(self):
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk], solicita_hallazgos_secundarios=True,
+        )
+        gen = Gen.objects.get(nombre='BRCA1')
+        services.agregar_genes_adicionales(actor=self.medico, id_estudio=estudio.pk, genes=[gen.pk])
+        inclusion = Incluye.objects.get(id_estudio=estudio, id_gen=gen)
+        self.assertTrue(inclusion.agregado_por_medico)
+        self.assertTrue(inclusion.es_hallazgo_secundario)
+        services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=False)
+        inclusion.refresh_from_db()
+        self.assertTrue(inclusion.agregado_por_medico)
+        self.assertFalse(inclusion.es_hallazgo_secundario)
+
+    def test_esc67_asociar_patologia_conserva_motivos_previos(self):
+        adicional = Gen.objects.create(nombre='BRCA1')
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk], genes_adicionales=[adicional.nombre],
+            solicita_hallazgos_secundarios=True,
+        )
+        pat2 = Patologia.objects.create(nombre='Fabry')
+        SeAsocia.objects.create(id_patologia=pat2, id_gen=adicional)       # M+H → R+M+H
+        gen_exclusivo = Gen.objects.get(nombre='BRCA2')
+        SeAsocia.objects.create(id_patologia=pat2, id_gen=gen_exclusivo)   # H → R+H
+        from integraciones.apigen.protocolo import GenesDePatologia
+        with patch('integraciones.apigen.stub.StubApigen.genes_por_patologia',
+                   return_value=GenesDePatologia(patologia='FABRY', genes=['BRCA1', 'BRCA2'])):
+            services.asociar_patologias(actor=self.medico, id_estudio=estudio.pk, patologias=[pat2.pk])
+        manual = Incluye.objects.get(id_estudio=estudio, id_gen=adicional)
+        self.assertTrue(manual.agregado_por_medico)
+        self.assertTrue(manual.es_hallazgo_secundario)
+        self.assertTrue(Incluye.objects.get(id_estudio=estudio, id_gen=gen_exclusivo).es_hallazgo_secundario)
+        services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=False)
+        manual.refresh_from_db()
+        self.assertTrue(manual.agregado_por_medico)
+        self.assertFalse(manual.es_hallazgo_secundario)
+        requerido = Incluye.objects.get(id_estudio=estudio, id_gen=gen_exclusivo)
+        self.assertFalse(requerido.agregado_por_medico)
+        self.assertFalse(requerido.es_hallazgo_secundario)
+
+    def test_d13_estudio_ajeno_no_consulta_apigen(self):
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk, patologias=[self.pat1.pk],
+        )
+        ajeno = usuario('medico-ajeno-hallazgos')
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios') as consulta:
+            with self.assertRaises(RecursoNoEncontrado):
+                services.set_hallazgos_secundarios(actor=ajeno, id_estudio=estudio.pk, solicita=True)
+            with self.assertRaises(RecursoNoEncontrado):
+                services.set_hallazgos_secundarios(actor=ajeno, id_estudio=999999, solicita=True)
+        consulta.assert_not_called()
+
+    def test_d13_activacion_es_idempotente_y_repara_historico(self):
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk, patologias=[self.pat1.pk],
+        )
+        estudio.solicita_hallazgos_secundarios = True
+        estudio.save(update_fields=['solicita_hallazgos_secundarios'])
+        self.assertFalse(Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True).exists())
+        for _ in range(2):
+            services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=True)
+        self.assertEqual(
+            set(Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True)
+                .values_list('id_gen__nombre', flat=True)),
+            {'BRCA1', 'BRCA2'},
+        )
+        self.assertEqual(Incluye.objects.filter(id_estudio=estudio, id_gen__nombre='BRCA1').count(), 1)
+        self.assertEqual(Incluye.objects.filter(id_estudio=estudio, id_gen__nombre='BRCA2').count(), 1)
+
+    def test_d13_falla_activacion_existente_conserva_estado(self):
         adicional = Gen.objects.create(nombre='BRCA1')
         estudio = services.dar_alta_estudio(
             actor=self.medico, id_paciente=self.paciente.pk,
             patologias=[self.pat1.pk], genes_adicionales=[adicional.nombre],
         )
-        otro = Gen.objects.create(nombre='HS1')
-        Incluye.objects.create(id_estudio=estudio, id_gen=otro, agregado_por_medico=False)
-        services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=True)
-        self.assertFalse(Incluye.objects.get(id_estudio=estudio, id_gen=adicional).es_hallazgo_secundario)
-        self.assertFalse(Incluye.objects.get(id_estudio=estudio, id_gen=self.gen1).es_hallazgo_secundario)
-        self.assertTrue(Incluye.objects.get(id_estudio=estudio, id_gen=otro).es_hallazgo_secundario)
-        services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=False)
-        self.assertFalse(Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True).exists())
+        antes = set(Incluye.objects.filter(id_estudio=estudio).values_list(
+            'id_gen_id', 'agregado_por_medico', 'es_hallazgo_secundario',
+        ))
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios',
+                   side_effect=IntegracionNoDisponible('caído', servicio='Apigen')):
+            with self.assertRaises(IntegracionNoDisponible):
+                services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=True)
+        despues = set(Incluye.objects.filter(id_estudio=estudio).values_list(
+            'id_gen_id', 'agregado_por_medico', 'es_hallazgo_secundario',
+        ))
+        self.assertEqual(despues, antes)
+        estudio.refresh_from_db()
+        self.assertFalse(estudio.solicita_hallazgos_secundarios)
+
+    def test_d13_conteo_admin_solo_requeridos_y_compartidos_una_vez(self):
+        from usuarios.roles import ADMINISTRATIVO
+        from integraciones.apigen.protocolo import CatalogoHallazgosSecundarios, GenHallazgoSecundario
+        from .controller import _estudio_list_out
+        pat2 = Patologia.objects.create(nombre='Fabry')
+        gen_a = Gen.objects.create(nombre='GLA')
+        gen_c = Gen.objects.create(nombre='IDUA')
+        gen_d = Gen.objects.create(nombre='BRCA1')
+        SeAsocia.objects.create(id_patologia=self.pat1, id_gen=gen_a)       # A + B
+        SeAsocia.objects.create(id_patologia=pat2, id_gen=self.gen1)       # B + C
+        SeAsocia.objects.create(id_patologia=pat2, id_gen=gen_c)
+        catalogo = CatalogoHallazgosSecundarios(
+            fuente='catálogo QA', genes=[
+                GenHallazgoSecundario(self.gen1.nombre),                   # R + H
+                GenHallazgoSecundario(gen_d.nombre),                       # solo H
+            ],
+        )
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios', return_value=catalogo):
+            estudio = services.dar_alta_estudio(
+                actor=self.medico, id_paciente=self.paciente.pk,
+                patologias=[self.pat1.pk, pat2.pk], solicita_hallazgos_secundarios=True,
+            )
+        self.assertEqual(_estudio_list_out(estudio).genes, 3)
+        admin = usuario('admin-conteo-hallazgos', ADMINISTRATIVO)
+        resultado = services.listar_estudios(actor=admin, estado='Creado')
+        item = next(i for i in resultado['items'] if i['id'] == estudio.pk)
+        self.assertEqual(item['genes'], 3)
+        self.assertEqual(item['hallazgos'], 'Sí')

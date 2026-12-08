@@ -53,7 +53,6 @@ class PresupuestoOut(Schema):
 class EmitirPresupuestoIn(Schema):
     id_estudio: int
     cantidad_genes_adicionales: int
-    hallazgos_secundarios: bool
 
 
 class AutorizacionOut(Schema):

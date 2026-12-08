@@ -63,12 +63,9 @@ def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
         },
     )
 
-    # Actualizar modalidad económica del estudio y hallazgos secundarios
+    # V03/D-13: el Administrativo emite el Presupuesto pero no cambia la solicitud del Médico.
     estudio.modalidad_economica = "particular"
-    # Registrar hallazgos secundarios si viene en payload
-    if hasattr(payload, 'hallazgos_secundarios'):
-        estudio.solicita_hallazgos_secundarios = bool(payload.hallazgos_secundarios)
-    estudio.save(update_fields=["modalidad_economica", "fecha_actualizacion", "solicita_hallazgos_secundarios"])
+    estudio.save(update_fields=["modalidad_economica", "fecha_actualizacion"])
 
     # Construir respuesta que coincide con PresupuestoOut.
     # Los campos de habilitación van en None en la emisión; se completan en el endpoint de lectura.
@@ -78,7 +75,7 @@ def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
         "estudio_base_usd": 500,
         "genes_adicionales_usd": 30,
         "cantidad_genes_adicionales": cantidad_adicionales,
-        "hallazgos_secundarios_registrados": bool(getattr(payload, 'hallazgos_secundarios', estudio.solicita_hallazgos_secundarios)),
+        "hallazgos_secundarios_registrados": estudio.solicita_hallazgos_secundarios,
         "total_usd": total,
         "id_estudio": estudio.id_estudio,
         "fecha_creacion": presupuesto.fecha_creacion,

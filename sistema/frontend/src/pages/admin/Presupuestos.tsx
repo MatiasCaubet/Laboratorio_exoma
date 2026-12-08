@@ -1,7 +1,7 @@
 // Presupuestos y decisiones de obra social (Administrativo).
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
-  Alert, Button, Card, Checkbox, Combobox, Input, Modal, PageHeader, SectionHeader, Skeleton, Table, Tag, useConfirmar,
+  Alert, Button, Card, Combobox, Input, Modal, PageHeader, SectionHeader, Skeleton, Table, Tag, useConfirmar,
 } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { listarEstudiosAdministrativo } from '@/services/estudios';
@@ -27,7 +27,6 @@ export function Presupuestos() {
   const [obrasSociales, setObrasSociales] = useState<Array<{ id: string; nombre: string }>>([]);
   const [elegido, setElegido] = useState<EstudioListOut | null>(null);
   const [genesAdicionales, setGenesAdicionales] = useState(0);
-  const [hallazgos, setHallazgos] = useState(false);
   const [estudioDecision, setEstudioDecision] = useState('');
   const [obraSocialDecision, setObraSocialDecision] = useState('');
   const [registrando, setRegistrando] = useState<'Autorizada' | 'Rechazada' | null>(null);
@@ -220,7 +219,6 @@ export function Presupuestos() {
     // ESC-57: USD 500 hasta 5 genes y USD 30 por cada gen que exceda los 5. El listado solo cuenta los genes
     // obligatorios (no los adicionales que agregó el médico), así que el valor es un punto de partida a revisar.
     setGenesAdicionales(Math.max(0, (estudio.genes ?? 0) - GENES_INCLUIDOS));
-    setHallazgos(estudio.hallazgos?.toLowerCase().startsWith('s') ?? false);
   };
 
   const total = BASE_USD + genesAdicionales * GEN_EXTRA_USD;
@@ -237,7 +235,6 @@ export function Presupuestos() {
     const resultado = await emitirPresupuesto({
       id_estudio: elegido.id,
       cantidad_genes_adicionales: genesAdicionales,
-      hallazgos_secundarios: hallazgos,
     });
     if (resultado) {
       avisarExito('Presupuesto emitido', `${codigoEstudio(elegido.id)} · ${moneda(total, 'USD')}`);
@@ -563,7 +560,6 @@ export function Presupuestos() {
             </div>
             <span className="tabular-nums">{moneda(genesAdicionales * GEN_EXTRA_USD, 'USD')}</span>
           </div>
-          <Checkbox checked={hallazgos} onChange={setHallazgos} label="Incluye hallazgos secundarios" />
           <div className="flex items-center justify-between text-base font-semibold">
             <span>Total</span><span className="tabular-nums">{moneda(total, 'USD')}</span>
           </div>
