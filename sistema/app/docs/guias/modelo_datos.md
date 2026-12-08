@@ -24,7 +24,7 @@
 | 9 | `traslada` (N:M muestra–transportista) | FK `muestra.transportista`, obligatoria al registrar la recogida. El centro de origen se deriva por turno → centro (CT). | D-18, ESC-72 |
 | 10 | `muestra.estado_logístico` | El dominio es exactamente O33 (ver §2). «Insuficiente» es una condición derivada de `volumen_ml < 2`. `volumen_ml` es nulo hasta que se carga (P-02). Falta una marca de muestra inutilizable; quién la comunica es P-17. | O33, E07–E09, E13, E14, E18, V19, ESC-50 |
 | 11 | Inasistencias | No se persiste un contador: se cuenta `turno.inasistencia`. `cancelado` e `inasistencia` son excluyentes; la cancelación no cuenta. El alcance (paciente o estudio) y el actor son P-10. | D-16, P-10, ESC-69 |
-| 12 | Tutor | No se modela la entidad (D-22), pero el modelo no debe impedir asociar un correo de tutor al paciente menor. Umbral de edad: P-29. | S04, D-22, P-29 |
+| 12 | Tutor | No se modela la entidad (D-22), pero el modelo no debe impedir asociar un correo de tutor al paciente menor. Umbral de edad: P-29. **2026-12-08 (fase 06, feature 10):** `paciente.correo_tutor` (nulo, no único), obligatorio para el menor de 18 años (criterio provisorio sobre P-29). | S04, D-22, P-29 |
 | 13 | `toma`, `queda_asociado`, `relacionado` (N:M) | FK nulas en estudio (`bioinformatico`, `obra_social`) y en aviso (`estudio`). La cardinalidad es 0..1. | Modelo v1.1 R23, R33, R39; V16; O41 |
 | 14 | `paciente.id_persona` | Se quita: repite `paciente.usuario → usuario.persona` (dependencia transitiva, 3FN, D-22). | D-22 |
 | 15 | `familiar.nombre` | Se usa `persona.nombre` del familiar. DNI y correo admiten nulo para familiares, porque O46 no los pide (CT). La política de privacidad familiar sigue pendiente (zona 25). | O46, Análisis zona 25 |
@@ -197,3 +197,11 @@ Sin migraciones: el Diagnóstico presuntivo usa `estudios.DiagnosticoPresuntivo`
 - **Los nombres sembrados son parte del contrato.** `Patologia.nombre` se relaciona por nombre con el código del CDSS (`pacientes.services._patologia_local`, alias `mps1`) y con el de Apigen (`estudios.services._CODIGOS_APIGEN`). Renombrar una de las cinco Patologías de D-01 rompe ambos mapeos; `estudios/tests_catalogo_clinico.py` lo comprueba con la semilla real. Agregar una columna de código a `Patologia` (migración) lo reemplazaría por una búsqueda exacta y requiere una decisión del equipo.
 - **P-33.** Los Síntomas cargados usan el SCTID de SNOMED como clave (`Sintoma.sctid`). Por defecto se confirman en SNOMED y se guardan el término y la publicación que devuelve; la equivalencia con el catálogo del CDSS sigue abierta (GenLab P04).
 - Guía de uso y formato del archivo: `docs/guias/catalogo_clinico.md`.
+
+## Nota fase 06, feature 10 (2026-12-08)
+
+- `paciente.correo_tutor`: EmailField de 254, nulo, no único (migración `pacientes/0004_paciente_correo_tutor`). Cumple el ajuste 12.
+- Es obligatorio si el Paciente es menor de 18 años en la fecha del alta y se rechaza para el mayor. La regla vive en el servicio (`pacientes/tutor.py`), no en la base, porque depende de la fecha actual.
+- No hay entidad Tutor, `Persona` ni Rol (D-22). Dos hermanos pueden compartir el mismo correo.
+- `aviso` no cambia: la copia de las credenciales al Tutor no tiene fila propia, porque `aviso.id_usuario` es obligatorio.
+- Criterio provisorio del proyecto, no del PO; P-29 sigue abierto. Detalle: `plans/features/pacientes/plan-tutor.md`.

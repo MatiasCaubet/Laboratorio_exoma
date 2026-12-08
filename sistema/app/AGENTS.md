@@ -1,5 +1,7 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.38 · **Fecha:** 2026-12-08 · v1.37 agrega el criterio técnico del Tutor del Paciente menor (fase 06, feature 10; P-29 provisorio). No cambia reglas de dominio. Se conserva v1.36.
+
 **Versión:** 1.37 · **Fecha:** 2026-12-08 · v1.37 registra la corrección de la descarga del informe sin archivo (404 con log, fase 11) y la generación de los PDF en `cargar_demo_metricas` (`--solo-pdfs`). No cambia reglas de dominio. Se conserva v1.36.
 
 **Versión:** 1.36 · **Fecha:** 2026-12-08 · v1.36 agrega el criterio técnico de D-47 (alta de usuarios internos por el Administrativo). No cambia reglas de dominio. Se conserva v1.35.
@@ -138,6 +140,18 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
+- **Tutor del Paciente menor (fase 06, feature 10, 2026-12-08; P-29 provisorio, decisión del usuario del 2026-11-28):**
+  - `Paciente.correo_tutor` (migración `pacientes/0004`), sin cuenta, `Persona` ni Rol (D-22). Reglas en `pacientes/tutor.py`:
+    - `EDAD_MAYORIA = 18`, espejo en `frontend/src/lib/validaciones.ts`;
+    - `es_menor` usa la fecha local del servidor; el día del cumpleaños ya es mayor;
+    - `correo_tutor_validado`: obligatorio para el menor, 422 para el mayor;
+    - `correos_en_copia` devuelve el correo del Tutor solo mientras el Paciente sea menor.
+  - Se valida solo en el alta nueva, después de los 409; con el Paciente existente se ignora. No es único ni choca con `Persona.correo` (no da 409).
+  - Las credenciales iniciales y su reenvío van en copia al Tutor del menor. Esto está pendiente de confirmación del usuario.
+  - `notificaciones.services.avisar(..., correos_adicionales=())` suma correos sin cuenta sin repetir. Exige al menos un Usuario con correo y registra `Aviso` solo para los Usuarios.
+  - El correo del Tutor no sale en `AltaPacienteOut` ni en el log.
+  - Frontend: el campo aparece en `AltaPaciente.tsx` cuando la fecha de nacimiento es de un menor.
+  Detalle: `plans/features/pacientes/plan-tutor.md`.
 - **D-47 — Alta de usuarios internos (2026-12-08, instrucción del usuario):**
   - `POST /api/usuarios/registro/usuario` (`AltaUsuarioIn`), solo para el Administrativo. Roles: Gerente médico, Transportista, Bioinformático y Director/a; cualquier otro rol da 422 en el schema y `DatosInvalidos` en el servicio (`usuarios.services.registrar_usuario_interno`).
   - Para todos: `debe_cambiar_contrasena=True`, la contraseña se valida con `AUTH_PASSWORD_VALIDATORS` y no se envía por correo. Login o email repetido da 409 con mensaje único.
