@@ -4,6 +4,8 @@ import type {
   EmitirPresupuestoPayload,
   ObraSocialPage,
   Autorizacion,
+  Decision,
+  EstudioConDecisiones,
   CuponLotePayload,
   CuponLoteResponse,
   CuponAsignarMedicoPayload,
@@ -52,6 +54,18 @@ export async function registrarAutorizacion(payload: {
 export async function listarAutorizaciones(estudioId?: number): Promise<Autorizacion[]> {
   const query = estudioId ? `?estudio_id=${estudioId}` : '';
   return api.get<Autorizacion[]>(`${BASE}/autorizaciones${query}`);
+}
+
+/** GET /autorizaciones/estudios - Estudios con sus decisiones de autorización (paginado, servidor). */
+export async function listarEstudiosConDecisiones(pagina: number = 1): Promise<{
+  items: EstudioConDecisiones[];
+  count: number;
+}> {
+  const query = new URLSearchParams();
+  query.append('pagina', pagina.toString());
+  return api.get<{ items: EstudioConDecisiones[]; count: number }>(
+    `${BASE}/autorizaciones/estudios?${query.toString()}`
+  );
 }
 
 // ============================================================

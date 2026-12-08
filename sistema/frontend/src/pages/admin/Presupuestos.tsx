@@ -1,17 +1,17 @@
 // Presupuestos y decisiones de obra social (Administrativo).
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Alert, Button, Card, Checkbox, Input, Modal, PageHeader, Paginador, SectionHeader, Skeleton, Table, Tag, useConfirmar,
 } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { listarEstudiosAdministrativo } from '@/services/estudios';
-import { listarSolicitudes, autorizarSolicitud, rechazarSolicitud, presentarReclamo, descargarReclamoArchivo } from '@/services/gestionEconomica';
+import { listarSolicitudes, autorizarSolicitud, rechazarSolicitud, presentarReclamo, descargarReclamoArchivo, listarEstudiosConDecisiones } from '@/services/gestionEconomica';
 import { ApiError } from '@/services/api';
 import { avisarExito } from '@/lib/toast';
-import { codigoEstudio, fecha, moneda } from '@/lib/formato';
+import { codigoEstudio, moneda } from '@/lib/formato';
 import { soloDigitos } from '@/lib/validaciones';
 import { TAMANIO_PAGINA } from '@/lib/paginacion';
-import type { Autorizacion, EstudioListOut, SolicitudOut } from '@/types';
+import type { EstudioConDecisiones, EstudioListOut, SolicitudOut } from '@/types';
 
 const BASE_USD = 500;
 const GEN_EXTRA_USD = 30;
@@ -67,13 +67,48 @@ function ejecutarCargarPendientes(
   })();
 }
 
+/** Carga una página de estudios con decisiones ignorando respuestas fuera de orden (último pedido gana). */
+function ejecutarCargarDecisiones(
+  numero: number,
+  refs: { decisionesRequest: { current: number }; paginaDecisiones: { current: number } },
+  setters: {
+    setCargandoDecisiones: (v: boolean) => void;
+    setEstudiosConDecisiones: (v: EstudioConDecisiones[] | null) => void;
+    setTotalDecisiones: (v: number) => void;
+    setPaginaDecisiones: (v: number) => void;
+  },
+): Promise<void> {
+  refs.decisionesRequest.current = refs.decisionesRequest.current + 1;
+  const miPedido = refs.decisionesRequest.current;
+  setters.setCargandoDecisiones(true);
+  return (async () => {
+    try {
+      const res = await listarEstudiosConDecisiones(numero);
+      if (miPedido !== refs.decisionesRequest.current) return;
+      setters.setEstudiosConDecisiones(res.items);
+      setters.setTotalDecisiones(res.count);
+      setters.setPaginaDecisiones(numero);
+      refs.paginaDecisiones.current = numero;
+      if (res.items.length === 0 && numero > 1 && res.count > 0) {
+        const ultima = Math.max(1, Math.ceil(res.count / TAMANIO_PAGINA));
+        await ejecutarCargarDecisiones(ultima, refs, setters);
+      }
+    } catch {
+      if (miPedido !== refs.decisionesRequest.current) return;
+    } finally {
+      if (miPedido === refs.decisionesRequest.current) {
+        setters.setCargandoDecisiones(false);
+      }
+    }
+  })();
+}
+
 export function Presupuestos() {
-  const { emitirPresupuesto, listarObrasSociales, listarAutorizaciones, loading, error } = useGestionEconomica();
+  const { emitirPresupuesto, loading, error } = useGestionEconomica();
   const confirmar = useConfirmar();
 
   const [pendientes, setPendientes] = useState<EstudioListOut[] | null>(null);
-  const [autorizaciones, setAutorizaciones] = useState<Autorizacion[]>([]);
-  const [obrasSociales, setObrasSociales] = useState<Array<{ id: string; nombre: string }>>([]);
+  const [estudiosConDecisiones, setEstudiosConDecisiones] = useState<EstudioConDecisiones[] | null>(null);
   const [elegido, setElegido] = useState<EstudioListOut | null>(null);
   const [genesAdicionales, setGenesAdicionales] = useState(0);
   const [hallazgos, setHallazgos] = useState(false);
@@ -84,6 +119,13 @@ export function Presupuestos() {
   const [cargandoPagina, setCargandoPagina] = useState(false);
   const pendientesRequestRef = useRef(0);
   const paginaPendientesRef = useRef(1);
+
+  // ===== Paginación: Decisiones de autorización por estudio =====
+  const [paginaDecisiones, setPaginaDecisiones] = useState(1);
+  const [totalDecisiones, setTotalDecisiones] = useState(0);
+  const [cargandoDecisiones, setCargandoDecisiones] = useState(false);
+  const decisionesRequestRef = useRef(0);
+  const paginaDecisionesRef = useRef(1);
 
   // ===== FLUJO NUEVO: Solicitudes pendientes =====
   const [solicitudesPendientes, setSolicitudesPendientes] = useState<SolicitudOut[]>([]);
@@ -148,6 +190,7 @@ export function Presupuestos() {
       await autorizarSolicitud(idSolicitud);
       // Sacar la fila de la lista
       setSolicitudesPendientes(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
+      await cargarDecisiones(paginaDecisionesRef.current);
     } catch (e) {
       setErrorSolicitudes(e instanceof ApiError ? e.detail : 'No se pudo autorizar la solicitud.');
       cargarSolicitudesPendientes(); // recargar para sincronizar estado
@@ -178,6 +221,7 @@ export function Presupuestos() {
       setSolicitudesPendientes(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
       setSolicitudesEnReclamo(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
       cerrarRechazar();
+      await cargarDecisiones(paginaDecisionesRef.current);
     } catch (e) {
       setErrorRechazo(e instanceof ApiError ? e.detail : 'No se pudo rechazar la solicitud.');
     } finally {
@@ -232,6 +276,7 @@ export function Presupuestos() {
       await autorizarSolicitud(idSolicitud);
       setSolicitudesEnReclamo(prev => prev.filter(s => s.id_solicitud !== idSolicitud));
       cerrarAutorizar();
+      await cargarDecisiones(paginaDecisionesRef.current);
     } catch (e) {
       setErrorAutorizar(e instanceof ApiError ? e.detail : 'No se pudo autorizar la solicitud.');
       cargarSolicitudesEnReclamo();
@@ -250,40 +295,47 @@ export function Presupuestos() {
     [pendientesRequestRef, paginaPendientesRef, setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes],
   );
 
+  const cargarDecisiones = useCallback(
+    (numero: number) =>
+      void ejecutarCargarDecisiones(
+        numero,
+        { decisionesRequest: decisionesRequestRef, paginaDecisiones: paginaDecisionesRef },
+        { setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones },
+      ),
+    [decisionesRequestRef, paginaDecisionesRef, setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones],
+  );
+
   const cargarDatos = useCallback(async () => {
-    // Los pendientes pasan por la misma función que el paginador: si la página actual quedó vacía
-    // (por ejemplo, al sacar el último estudio de la última página), vuelve a la última que existe.
-    const [auths, os] = await Promise.all([
-      listarAutorizaciones(),
-      listarObrasSociales(),
+    await Promise.all([
       ejecutarCargarPendientes(
         paginaPendientesRef.current,
         { pendientesRequest: pendientesRequestRef, paginaPendientes: paginaPendientesRef },
         { setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes },
       ),
+      ejecutarCargarDecisiones(
+        paginaDecisionesRef.current,
+        { decisionesRequest: decisionesRequestRef, paginaDecisiones: paginaDecisionesRef },
+        { setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones },
+      ),
     ]);
-    if (auths) setAutorizaciones(auths);
-    if (os) setObrasSociales(os.items.map((o) => ({ id: o.id, nombre: o.nombre })));
-  }, [listarAutorizaciones, listarObrasSociales]);
+  }, [pendientesRequestRef, paginaPendientesRef, paginaDecisionesRef, decisionesRequestRef, setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes, setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones]);
 
   useEffect(() => {
     void (async () => {
-      const [res, auths, os] = await Promise.all([
-        listarEstudiosAdministrativo({ estado: 'Creado', pagina: 1, por_pagina: TAMANIO_PAGINA }).catch(() => null),
-        listarAutorizaciones(),
-        listarObrasSociales(),
+      await Promise.all([
+        ejecutarCargarPendientes(
+          paginaPendientesRef.current,
+          { pendientesRequest: pendientesRequestRef, paginaPendientes: paginaPendientesRef },
+          { setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes },
+        ),
+        ejecutarCargarDecisiones(
+          paginaDecisionesRef.current,
+          { decisionesRequest: decisionesRequestRef, paginaDecisiones: paginaDecisionesRef },
+          { setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones },
+        ),
       ]);
-      setPendientes(res ? res.items : []);
-      setTotalPendientes(res ? res.count : 0);
-      if (auths) setAutorizaciones(auths);
-      if (os) setObrasSociales(os.items.map((o) => ({ id: o.id, nombre: o.nombre })));
     })();
-  }, [listarAutorizaciones, listarObrasSociales]);
-
-  const nombreObraSocial = useMemo(() => {
-    const porId = new Map(obrasSociales.map((o) => [String(o.id), o.nombre]));
-    return (id: number | null) => (id === null ? '—' : porId.get(String(id)) ?? 'Obra social registrada');
-  }, [obrasSociales]);
+  }, [pendientesRequestRef, paginaPendientesRef, paginaDecisionesRef, decisionesRequestRef, setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes, setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones]);
 
   const abrirEmitir = (estudio: EstudioListOut) => {
     setElegido(estudio);
@@ -627,21 +679,63 @@ export function Presupuestos() {
       </Modal>
 
       <Card className="p-0">
-        <div className="px-4 pt-4"><SectionHeader title="Decisiones registradas" /></div>
-        <Table<Autorizacion>
-          columns={[
-            { key: 'estudio', header: 'Estudio', render: (a) => <span className="font-mono">{codigoEstudio(a.id_estudio)}</span> },
-            { key: 'obra', header: 'Obra social', render: (a) => nombreObraSocial(a.id_obra_social) },
-            {
-              key: 'decision', header: 'Decisión', render: (a) =>
-                a.resultado === 'Autorizada' ? <Tag variant="default">Autorizada</Tag> : <Tag variant="out">Rechazada</Tag>,
-            },
-            { key: 'fecha', header: 'Fecha', render: (a) => fecha(a.fecha_creacion) },
-          ]}
-          data={autorizaciones}
-          keyExtractor={(a) => String(a.id_autorizacion)}
-          emptyMessage="Todavía no hay decisiones registradas"
-        />
+        <div className="px-4 pt-4"><SectionHeader title="Decisiones de autorización por estudio" /></div>
+        {estudiosConDecisiones === null ? (
+          <div className="p-4"><Skeleton etiqueta="Cargando decisiones" /></div>
+        ) : estudiosConDecisiones.length === 0 ? (
+          <p style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: '24px' }}>
+            No hay estudios con decisiones de autorización registradas.
+          </p>
+        ) : (
+          <>
+            {estudiosConDecisiones.map((estudio) => (
+              <details key={estudio.id_estudio} className="border border-[var(--color-divider)] rounded-md overflow-hidden">
+                <summary className="px-4 py-3 bg-[var(--color-muted)] cursor-pointer list-item flex justify-between items-center">
+                  <div>
+                    <span className="font-mono">#{String(estudio.id_estudio).padStart(4, '0')}</span>{' · '}
+                    <span>{estudio.ultima_decision}</span>{' · '}
+                    <span>{estudio.ultima_decision_fecha ? new Date(estudio.ultima_decision_fecha).toLocaleDateString('es-AR') : '—'}</span>{' · '}
+                    <span>{estudio.obra_social_nombre ?? '—'}</span>
+                  </div>
+                </summary>
+                <div className="px-4 py-3 border-t border-[var(--color-divider)]">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr>
+                        <th className="font-semibold text-muted-foreground">Fecha</th>
+                        <th className="font-semibold text-muted-foreground">Decisión</th>
+                        <th className="font-semibold text-muted-foreground">Obra social</th>
+                        <th className="font-semibold text-muted-foreground">Cobertura</th>
+                        <th className="font-semibold text-muted-foreground">Motivo de rechazo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {estudio.decisiones.map((d) => (
+                        <tr key={d.id_autorizacion} className="border-b border-[var(--color-divider)]">
+                          <td>{d.fecha_creacion ? new Date(d.fecha_creacion).toLocaleDateString('es-AR') : '—'}</td>
+                          <td>
+                            {d.resultado === 'Autorizada' ? <Tag variant="default">Autorizada</Tag> : <Tag variant="out">Rechazada</Tag>}
+                          </td>
+                          <td>{d.obra_social_nombre ?? '—'}</td>
+                          <td>{d.porcentaje_cobertura == null ? '—' : `${Number(d.porcentaje_cobertura)}%`}</td>
+                          <td>{d.motivo_rechazo ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            ))}
+            <Paginador
+              pagina={paginaDecisiones}
+              total={totalDecisiones}
+              tamanio={TAMANIO_PAGINA}
+              cargando={cargandoDecisiones}
+              unidad="estudios"
+              onCambiar={cargarDecisiones}
+            />
+          </>
+        )}
       </Card>
     </div>
   );

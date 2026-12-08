@@ -237,6 +237,23 @@ export interface AutorizacionIn {
   resultado: 'Autorizada' | 'Rechazada';
 }
 
+export interface Decision {
+  id_autorizacion: number;
+  resultado: 'Autorizada' | 'Rechazada';
+  fecha_creacion: string;
+  obra_social_nombre: string | null;
+  porcentaje_cobertura: number | string | null;
+  motivo_rechazo: string | null;
+}
+
+export interface EstudioConDecisiones {
+  id_estudio: number;
+  ultima_decision: string;
+  ultima_decision_fecha: string;
+  obra_social_nombre: string | null;
+  decisiones: Decision[];
+}
+
 export interface RegistroFinancieroOut {
   id: number;
   tipo: string;
