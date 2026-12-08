@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Alert } from '@/components/ui';
+import { nombreCentro } from '@/services/extracciones';
 import type { CentroExtraccion } from '@/types';
 
 type CentroConUbicacion = CentroExtraccion & { lat: number; lon: number };
@@ -51,7 +52,7 @@ export function MapaCentros({ centros, seleccionado, onElegir }: MapaCentrosProp
     tiles.addTo(mapa);
     const registro = marcadores.current;
     for (const centro of conUbicacion) {
-      const nombre = `${centro.ubicacion} (${centro.provincia})`;
+      const nombre = `${nombreCentro(centro)} (${centro.provincia})`;
       const marcador = L.marker([centro.lat, centro.lon], { icon: icono(false), title: nombre, alt: nombre, keyboard: true })
         .addTo(mapa);
       const tooltip = document.createElement('span');

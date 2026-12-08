@@ -85,3 +85,33 @@ def programar_retiro(request, id_lote: int, payload: schemas.ProgramarRetiroIn):
     # ESC-21, V14, D-24
     return 201, services.programar_retiro(actor=request.auth, id_lote=id_lote, fecha_hora=payload.fecha_hora,
                                           lugar=payload.lugar)
+
+
+# ---------------------------------------------------------------- Facility (D-44, P-03 provisorio)
+@router.post("/sample-sets/{id_lote}/en-viaje", response=schemas.SampleSetOut)
+def marcar_en_viaje(request, id_lote: int):
+    # E13, ESC-22; D-44: lo registra el Administrativo sin consultar a FedEx
+    return services.marcar_lote_en_viaje(actor=request.auth, id_lote=id_lote)
+
+
+@router.post("/sample-sets/{id_lote}/en-secuenciacion", response=schemas.SampleSetOut)
+def marcar_en_secuenciacion(request, id_lote: int):
+    # E14, ESC-23; D-44 (P-03 provisorio)
+    return services.marcar_lote_en_secuenciacion(actor=request.auth, id_lote=id_lote)
+
+
+@router.get("/sample-sets/{id_lote}/estudios", response=list[schemas.EstudioDeLoteOut])
+def estudios_de_lote(request, id_lote: int):
+    return services.estudios_de_lote(actor=request.auth, id_lote=id_lote)
+
+
+@router.post("/estudios/{id_estudio}/datos-recibidos", response=schemas.EstudioDeLoteOut)
+def registrar_datos_recibidos(request, id_estudio: int):
+    # E15, ESC-24; D-44
+    return services.registrar_datos_recibidos(actor=request.auth, id_estudio=id_estudio)
+
+
+@router.post("/estudios/{id_estudio}/muestra-inutilizable", response=schemas.EstudioDeLoteOut)
+def registrar_muestra_inutilizable(request, id_estudio: int):
+    # ESC-50, V19; D-46 (P-17 provisorio)
+    return services.registrar_muestra_inutilizable(actor=request.auth, id_estudio=id_estudio)
