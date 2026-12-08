@@ -132,8 +132,8 @@ def obtener_presupuesto(request: HttpRequest, id_estudio: int):
 def listar_obras_sociales(
     request: HttpRequest,
     buscar: Optional[str] = None,
-    pagina: int = 1,
-    por_pagina: int = 20,
+    pagina: int = Query(1, ge=1),
+    por_pagina: int = Query(20, ge=1, le=100),
 ):
     """Lista el catálogo de obras sociales (proxy a integración). PACIENTE o ADMINISTRATIVO."""
     try:
