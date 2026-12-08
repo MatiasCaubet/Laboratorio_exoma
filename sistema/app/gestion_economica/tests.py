@@ -116,6 +116,36 @@ class PresupuestoTests(TestCase):
         e.refresh_from_db()
         self.assertEqual(e.modalidad_economica, "particular")
 
+    def test_d13_emitir_presupuesto_conserva_eleccion_y_no_consulta_apigen(self):
+        from estudios.models import Gen, Incluye
+        for solicitado in (False, True):
+            with self.subTest(solicitado=solicitado):
+                e = estudio(
+                    estado=EstadoEstudio.CREADO, medico=self.medico,
+                    paciente_usuario=usuario(f'paciente-hallazgos-{solicitado}', PACIENTE),
+                )
+                e.solicita_hallazgos_secundarios = solicitado
+                e.save(update_fields=['solicita_hallazgos_secundarios'])
+                gen = Gen.objects.create(nombre=f'HS-{e.pk}')
+                Incluye.objects.create(
+                    id_estudio=e, id_gen=gen, agregado_por_medico=False,
+                    es_hallazgo_secundario=solicitado,
+                )
+                with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios') as consulta:
+                    resultado = emitir_presupuesto(self.admin, type('obj', (object,), {
+                        'id_estudio': e.id_estudio,
+                        'cantidad_genes_adicionales': 0,
+                        'hallazgos_secundarios': not solicitado,
+                    })())
+                consulta.assert_not_called()
+                e.refresh_from_db()
+                self.assertEqual(e.solicita_hallazgos_secundarios, solicitado)
+                self.assertEqual(
+                    Incluye.objects.get(id_estudio=e, id_gen=gen).es_hallazgo_secundario,
+                    solicitado,
+                )
+                self.assertEqual(resultado.hallazgos_secundarios_registrados, solicitado)
+
     def test_emitir_presupuesto_estado_invalido(self):
         """No se puede emitir si estudio no está en Creado/Por pagar/Pendiente autorización."""
         e = estudio(estado=EstadoEstudio.INFORMADO, medico=self.medico)

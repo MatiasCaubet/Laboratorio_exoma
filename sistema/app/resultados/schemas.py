@@ -40,7 +40,8 @@ class GenIncluidoOut(Schema):
 
     @staticmethod
     def resolve_obligatorio(obj):
-        return not obj.agregado_por_medico
+        from estudios.services import _ids_genes_requeridos_por_patologias
+        return obj.id_gen_id in _ids_genes_requeridos_por_patologias(obj.id_estudio)
 
 
 class VarianteRegistradaOut(Schema):

@@ -234,7 +234,6 @@ export interface Presupuesto {
 export interface EmitirPresupuestoPayload {
   id_estudio: number;
   cantidad_genes_adicionales: number;
-  hallazgos_secundarios: boolean;
 }
 
 export interface ObraSocialCatalogo {

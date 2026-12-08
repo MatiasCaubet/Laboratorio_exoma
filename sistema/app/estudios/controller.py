@@ -36,8 +36,10 @@ def _estudio_a_out(estudio) -> schemas.EstudioOut:
     patologias = [
         inv.id_patologia.nombre for inv in estudio.investiga_set.all()
     ]
+    requeridos = services._ids_genes_requeridos_por_patologias(estudio)
     genes_adicionales = [
         inc.id_gen_id for inc in estudio.incluye_set.filter(agregado_por_medico=True)
+        if inc.id_gen_id not in requeridos
     ]
     return schemas.EstudioOut(
         id_estudio=estudio.id_estudio,
@@ -59,7 +61,7 @@ def _estudio_list_out(estudio) -> schemas.EstudioListOut:
     patologias = ", ".join([
         inv.id_patologia.nombre for inv in estudio.investiga_set.all()
     ])
-    genes_obligatorios = estudio.incluye_set.filter(agregado_por_medico=False).count()
+    genes_obligatorios = len(services._ids_genes_requeridos_por_patologias(estudio))
     hallazgos = "Sí" if estudio.solicita_hallazgos_secundarios else "No"
     return schemas.EstudioListOut(
         id=estudio.id_estudio,
