@@ -9,7 +9,7 @@ import {
   Alert, Button, Card, DatePicker, EmptyState, PageHeader, SectionHeader, Select, Skeleton, StatePill, useConfirmar,
 } from '@/components/ui';
 import { MapaCentros } from '@/components/extracciones/MapaCentros';
-import { extraccionesService, horaLocal } from '@/services/extracciones';
+import { extraccionesService, horaLocal, nombreCentro } from '@/services/extracciones';
 import { avisarExito } from '@/lib/toast';
 import { aIsoDia, codigoEstudio, esFinDeSemana, fechaHora, fechaLarga } from '@/lib/formato';
 import { cn } from '@/lib/utils';
@@ -65,7 +65,7 @@ function ReservaForm({ estudio, centros, feriados, alReservar }: {
   const reservar = async () => {
     const ok = await confirmar({
       titulo: '¿Confirmás el turno?',
-      descripcion: `${fechaLarga(fecha)} a las ${horaLocal(franja)} en ${centro?.ubicacion ?? 'el centro elegido'}. Si después no podés ir, podés cancelarlo sin penalidad.`,
+      descripcion: `${fechaLarga(fecha)} a las ${horaLocal(franja)} en ${centro ? nombreCentro(centro) : 'el centro elegido'}. Si después no podés ir, podés cancelarlo sin penalidad.`,
       confirmar: 'Reservar turno',
     });
     if (!ok) return;
@@ -95,7 +95,7 @@ function ReservaForm({ estudio, centros, feriados, alReservar }: {
         <Select
           label="Centro de extracción"
           value={String(idCentro)}
-          options={centros.map((c) => ({ value: String(c.id_centro), label: `${c.ubicacion} · ${c.provincia}` }))}
+          options={centros.map((c) => ({ value: String(c.id_centro), label: `${nombreCentro(c)} · ${c.provincia}` }))}
           onValueChange={(v) => elegirCentro(Number(v))}
         />
         <DatePicker
@@ -216,7 +216,11 @@ export function Turno() {
               </Alert>
             )}
             {estudio.remuestreo && (
-              <Alert variant="warn">La muestra no alcanzó el volumen necesario: reservá un nuevo turno, sin costo adicional.</Alert>
+              <Alert variant="warn">
+                {estudio.motivo_remuestreo === 'inutilizable'
+                  ? 'El laboratorio que hace la secuenciación informó que la muestra no se pudo usar para el análisis: reservá un nuevo turno, sin costo adicional.'
+                  : 'La muestra no alcanzó el volumen necesario: reservá un nuevo turno, sin costo adicional.'}
+              </Alert>
             )}
 
             {turno ? (

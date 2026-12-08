@@ -200,6 +200,7 @@ def _registrar_decision_autorizacion_interno(
     *,
     motivo: str = None,
     porcentaje_cobertura: Decimal = None,
+    solicitud: Optional[Solicitud] = None,
 ):
     """Escribe SOLO Autorizacion, estudio.id_obra_social / modalidad_economica
     y RegistroFinanciero (_registrar_cobertura). No recibe actor ni toca
@@ -208,6 +209,8 @@ def _registrar_decision_autorizacion_interno(
 
     Se usa tanto por el flujo viejo (registrar_decision_autorizacion) como por
     el flujo nuevo (autorizar_solicitud / rechazar_solicitud de Solicitud).
+    `solicitud` es opcional: el flujo viejo no la pasa y la Autorizacion
+    queda con id_solicitud NULL.
     """
     try:
         obra_social = ObraSocial.objects.get(pk=id_obra_social)
@@ -226,6 +229,11 @@ def _registrar_decision_autorizacion_interno(
     autorizacion = Autorizacion.objects.create(
         id_estudio_id=id_estudio,
         resultado=resultado,
+        id_solicitud=solicitud,
+        # Congelar al momento de decidir: la Solicitud vinculada puede cambiar
+        # después (al autorizar se borra el motivo y se pone el porcentaje).
+        porcentaje_cobertura=porcentaje_cobertura if resultado == "Autorizada" else None,
+        motivo_rechazo=motivo if resultado == "Rechazada" else None,
     )
 
     estudio = Estudio.objects.get(pk=id_estudio)
@@ -337,6 +345,67 @@ def porcentaje_cobertura_estudio(id_estudio: int) -> Optional[Decimal]:
         return Decimal("100")
     # Flujo viejo: Autorizada sin Solicitud -> cobertura total por compatibilidad.
     return Decimal("100")
+
+
+def listar_estudios_con_decisiones(actor):
+    """Lista estudios con decisiones de autorización, para paginación en servidor.
+
+    Solo ADMINISTRATIVO. Devuelve una fila por estudio con su decisión más
+    reciente y el recorrido completo de decisiones.
+
+    El vínculo Autorizacion.id_solicitud es opcional: decisiones anteriores a
+    este cambio (flujo viejo) tienen id_solicitud NULL y su obra_social_nombre
+    devuelve None. El porcentaje y el motivo de rechazo se leen de la propia
+    Autorizacion (congelados al momento de decidir), no de la Solicitud
+    vinculada, porque ésta cambia con el tiempo (al autorizar se borra el
+    motivo y se pone el porcentaje).
+    """
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    queryset = (
+        Estudio.objects
+        .annotate(ultima=models.Max('autorizacion__fecha_creacion'))
+        .filter(ultima__isnull=False)
+        .order_by('-ultima', '-id_estudio')
+        .prefetch_related(
+            models.Prefetch(
+                'autorizacion_set',
+                queryset=(
+                    Autorizacion.objects
+                    .select_related('id_solicitud__id_obra_social')
+                    .order_by('-fecha_creacion', '-id_autorizacion')
+                ),
+                to_attr='decisiones',
+            )
+        )
+    )
+
+    resultado = []
+    for estudio in queryset:
+        decisiones = []
+        for autorizacion in estudio.decisiones:
+            solicitud = autorizacion.id_solicitud  # Solicitud o None
+            decisiones.append(schemas.DecisionOut(
+                id_autorizacion=autorizacion.id_autorizacion,
+                resultado=autorizacion.resultado,
+                fecha_creacion=autorizacion.fecha_creacion,
+                obra_social_nombre=(
+                    solicitud.id_obra_social.nombre
+                    if solicitud and solicitud.id_obra_social_id
+                    else None
+                ),
+                porcentaje_cobertura=autorizacion.porcentaje_cobertura,
+                motivo_rechazo=autorizacion.motivo_rechazo,
+            ))
+        primera = decisiones[0]
+        resultado.append(schemas.EstudioConDecisionesOut(
+            id_estudio=estudio.id_estudio,
+            ultima_decision=primera.resultado,
+            ultima_decision_fecha=primera.fecha_creacion,
+            obra_social_nombre=primera.obra_social_nombre,
+            decisiones=decisiones,
+        ))
+    return resultado
 
 
 # ==================== CUPONES ====================
@@ -500,6 +569,15 @@ def validar_cupon_para_canje(actor, codigo: str, paciente_id: int = None) -> dic
     from django.utils import timezone
     if cupon.fecha_vencimiento < timezone.now():
         raise ErrorDeDominio("El cupón ha vencido.")
+
+    # ESC-58 ep. 2–4: además del reflejo local, El sistema consulta la vigencia al Módulo de cupones (fuente del
+    # estado del cupón) e informa su resultado. Si el Módulo no responde, el error de integración (503) se propaga:
+    # no se da por válido solo con los datos locales.
+    from integraciones import obtener_cliente
+    resultado = obtener_cliente("vouchers").validar_para_canje(str(paciente_id), codigo)
+    if not resultado.valido:
+        raise ErrorDeDominio(f"El Módulo de cupones informa que el cupón no es válido: {resultado.motivo}."
+                             if resultado.motivo else "El Módulo de cupones informa que el cupón no es válido.")
 
     return {
         "codigo": codigo,
@@ -910,6 +988,32 @@ def avisar_plazo_vencido(estudio, plazo=None) -> bool:
         clave=f"plazo-vencido-{estudio.pk}-{int(plazo.vence_en.timestamp())}", estudio=estudio,
     ), robust=True)
     return True
+
+
+def avisar_plazos_vencidos(*, al_fallar=None) -> dict:
+    """D-43 / P-68: recorre los Presupuestos no desistidos en etapa de pago y avisa los plazos vencidos que todavía
+    no se avisaron. Un Estudio que falla se informa (`al_fallar`) y queda en el log; se sigue con los demás.
+    La usan el comando `avisar_plazos_vencidos` y el botón de la demo."""
+    presupuestos = (Presupuesto.objects.select_related("id_estudio__id_paciente__id_usuario")
+                    .filter(fecha_desistimiento__isnull=True, id_estudio__estado__in=ESTADOS_PAGABLES)
+                    .order_by("id_estudio_id"))
+    vencidos = avisados = errores = 0
+    for presupuesto in presupuestos.iterator():
+        estudio = presupuesto.id_estudio
+        try:
+            plazo = calcular_plazo_pago(estudio)
+            if not plazo.vencido:
+                continue
+            vencidos += 1
+            if avisar_plazo_vencido(estudio, plazo):
+                avisados += 1
+        except Exception:
+            # Como consultar_retiros_fedex: se informa por Estudio y se sigue con los demás; el detalle va al log.
+            errores += 1
+            logger.exception("No se pudo procesar el plazo de pago del estudio %s.", estudio.pk)
+            if al_fallar is not None:
+                al_fallar(estudio)
+    return {"vencidos": vencidos, "avisados": avisados, "errores": errores}
 
 
 def validar_presupuesto_emitido(estudio) -> Presupuesto:
@@ -1615,6 +1719,9 @@ def autorizar_solicitud(actor, id_solicitud: int,
                 )
             if isinstance(porcentaje, bool):
                 raise DatosInvalidos("El porcentaje no puede ser un booleano.")
+            if porcentaje is not None:
+                if porcentaje < 1 or porcentaje > 100:
+                    raise DatosInvalidos("El porcentaje debe estar entre 1 y 100.")
             if porcentaje is None:
                 porcentaje = solicitud.id_obra_social.porcentaje_cobertura
                 if porcentaje is None:
@@ -1677,6 +1784,7 @@ def autorizar_solicitud(actor, id_solicitud: int,
                 if resultado_api.porcentaje_cobertura is not None
                 else None
             ),
+            solicitud=solicitud,
         )
 
         solicitud.estado = SolicitudEstado.AUTORIZADA
@@ -1762,6 +1870,7 @@ def rechazar_solicitud(actor, id_solicitud: int, motivo: str) -> Solicitud:
             solicitud.id_obra_social_id,
             "Rechazada",
             motivo=motivo.strip(),
+            solicitud=solicitud,
         )
 
         solicitud.estado = SolicitudEstado.RECHAZADA

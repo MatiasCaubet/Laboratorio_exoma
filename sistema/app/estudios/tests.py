@@ -10,7 +10,7 @@ from config.errores import DatosInvalidos, ErrorDeDominio, TransicionInvalida, P
 from usuarios.roles import BIOINFORMATICO, GERENTE_MEDICO, MEDICO_TRATANTE, PACIENTE
 from .models import *
 from .estados import EstadoEstudio
-from .controller import router
+from .controller import router, TAMANIO_PAGINA
 from . import services
 from .services import (
     _transicionar_estudio, tomar_estudio, registrar_variante,
@@ -296,6 +296,22 @@ class ListarEstudiosApiTests(TestCase):
         cuerpo = r.json()
         self.assertEqual(len(cuerpo['items']), 1)
         self.assertEqual(cuerpo['page_size'], 1)
+
+    def test_listar_administrativo_sin_por_pagina_usa_tamanio_pagina(self):
+        # Crea TAMANIO_PAGINA + 1 estudios adicionales: el total supera una página.
+        for i in range(TAMANIO_PAGINA + 1):
+            m = usuario(f'med-admin-pag-{i}', MEDICO_TRATANTE)
+            p = usuario(f'pac-admin-pag-{i}', PACIENTE)
+            estudio(estado=EstadoEstudio.CREADO, medico=m, paciente_usuario=p)
+        r = self.get(self.admin)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertEqual(cuerpo['page_size'], TAMANIO_PAGINA)
+        self.assertEqual(len(cuerpo['items']), TAMANIO_PAGINA)
+
+    def test_listar_administrativo_por_pagina_excede_tamanio_422(self):
+        r = self.get(self.admin, por_pagina=TAMANIO_PAGINA + 1)
+        self.assertEqual(r.status_code, 422)
 
 # ---------------------------------------------------------------- Fase 07: tests de alta de estudio
 class DarAltaEstudioServiciosTests(TestCase):

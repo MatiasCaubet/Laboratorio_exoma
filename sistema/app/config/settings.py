@@ -185,6 +185,10 @@ MEDIA_URL = "media/"
 # (fechas ISO separadas por coma) suma fechas a mano, p. ej. un asueto no publicado. Por defecto, ninguna.
 FERIADOS = [d.strip() for d in os.getenv("DJANGO_FERIADOS", "").split(",") if d.strip()]
 
+# CT (instrucción del usuario del 2026-12-08): botones de simulación para la demo (aviso del centro, inasistencias,
+# FedEx, Ministerio, Orden del día, plazos vencidos y feriados). Apagados, sus endpoints responden 404.
+SIMULACIONES_DEMO = os.getenv("DJANGO_SIMULACIONES_DEMO", str(DEBUG)) == "True"
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
@@ -210,6 +214,15 @@ ARCA_ENV = os.getenv('ARCA_ENV', 'homologacion')
 ARCA_CUIT = os.getenv('ARCA_CUIT', '')
 ARCA_CERT_PATH = os.getenv('ARCA_CERT_PATH', '')
 ARCA_KEY_PATH = os.getenv('ARCA_KEY_PATH', '')
+
+# -----------------------------------------------------------------------------
+# Django Ninja paginación: 25 ítems por página en todos los endpoints propios.
+# NINJA_PAGINATION_PER_PAGE es el default global; NINJA_MAX_PER_PAGE_SIZE el tope del cliente
+# cuando el paginador acepta page_size (PageNumberPagination lo permite).
+# Endpoints propios con @paginate(..., page_size=TAMANIO_PAGINA) sobrescriben el default por endpoint.
+# -----------------------------------------------------------------------------
+NINJA_PAGINATION_PER_PAGE = 25
+NINJA_MAX_PER_PAGE_SIZE = 25
 
 # -----------------------------------------------------------------------------
 # Segundo Factor (2FA) — t-3-12-5

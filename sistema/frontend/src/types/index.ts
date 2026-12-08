@@ -137,7 +137,17 @@ export type EtapaLote =
   | 'autorizado'
   | 'sellado'
   | 'retiro_programado'
-  | 'en_viaje';
+  | 'en_viaje'
+  | 'en_secuenciacion';
+
+/** Espejo de logistica/schemas.py EstudioDeLoteOut: Estudio de un lote, para registrar la entrega de la Facility. */
+export interface EstudioDeLote {
+  id_estudio: number;
+  estudio: string;
+  estado: string;
+  patologias: string[];
+  muestra_inutilizable: boolean;
+}
 
 /** Espejo de logistica/schemas.py ResumenSampleSetsOut. */
 export type ResumenSampleSets = Record<EtapaLote, number>;
@@ -255,6 +265,23 @@ export interface AutorizacionIn {
   id_estudio: number;
   id_obra_social: number;
   resultado: 'Autorizada' | 'Rechazada';
+}
+
+export interface Decision {
+  id_autorizacion: number;
+  resultado: 'Autorizada' | 'Rechazada';
+  fecha_creacion: string;
+  obra_social_nombre: string | null;
+  porcentaje_cobertura: number | string | null;
+  motivo_rechazo: string | null;
+}
+
+export interface EstudioConDecisiones {
+  id_estudio: number;
+  ultima_decision: string;
+  ultima_decision_fecha: string;
+  obra_social_nombre: string | null;
+  decisiones: Decision[];
 }
 
 export interface RegistroFinancieroOut {
@@ -444,11 +471,30 @@ export interface RegistroFinanciero {
 
 export interface CentroExtraccion {
   id_centro: number;
+  nombre: string;
   ubicacion: string;
+  id_provincia: number;
   provincia: string;
   /** Coordenadas opcionales para el mapa; sin ellas el Centro solo aparece en la lista. */
   lat: number | null;
   lon: number | null;
+}
+
+/** Espejo de extracciones/schemas.py CentroIn (alta y edición del Administrativo). */
+export interface CentroIn {
+  nombre: string;
+  ubicacion: string;
+  id_provincia: number;
+  lat: number | null;
+  lon: number | null;
+}
+
+/** Simulación de la demo: turno todavía sin aviso del centro de extracción. */
+export interface TurnoSinAviso {
+  id_turno: number;
+  fecha_hora: string;
+  estudio: string;
+  centro: string;
 }
 
 /** Día sin turnos por feriado (calendario oficial de feriados nacionales). */
@@ -461,8 +507,11 @@ export interface EstudioTurno {
   id_estudio: number;
   patologias: string[];
   estado: string;
+  medico_tratante: string | null;
   inasistencias: number;
   remuestreo: boolean;
+  /** Causa del remuestreo: menos de 2 ml o muestra que la Facility informó inutilizable. */
+  motivo_remuestreo?: 'insuficiente' | 'inutilizable' | null;
   turno_activo: {
     id_turno: number;
     fecha_hora: string;

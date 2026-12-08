@@ -1,9 +1,12 @@
 // Muestras y sample sets (Administrativo): tres vistas en pestañas en lugar de tres tablas apiladas, con esqueletos de
 // carga y filtros con nombres claros (Nielsen N1, N8). Solo lectura: los lotes se arman solos con la llegada (D-18).
+// Con las simulaciones de la demo activas, una pestaña más permite registrar el aviso del centro (CT, P-16).
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert, Card, PageHeader, Paginador, Select, StatePill, Table, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger,
 } from '@/components/ui';
+import { AvisoCentroDemo } from '@/components/simulaciones/AvisoCentroDemo';
+import { useSimulacionesActivas } from '@/hooks/useSimulaciones';
 import { extraccionesService } from '@/services/extracciones';
 import { TAMANIO_PAGINA } from '@/services/resultados';
 import { codigoLote, codigoMuestra, formatearFechaHora, logisticaService } from '@/services/logistica';
@@ -45,6 +48,7 @@ export function Muestras() {
   const [cargandoAvisos, setCargandoAvisos] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const simulaciones = useSimulacionesActivas();
 
   useEffect(() => {
     const id = ++solicitudLotes.current;
@@ -135,7 +139,14 @@ export function Muestras() {
           <TabsTrigger value="recibidas" className="h-9 cursor-pointer px-3">Muestras recibidas ({totalMuestras})</TabsTrigger>
           <TabsTrigger value="lotes" className="h-9 cursor-pointer px-3">Sample sets ({totalLotes})</TabsTrigger>
           <TabsTrigger value="avisos" className="h-9 cursor-pointer px-3">Avisos de centros ({totalAvisos})</TabsTrigger>
+          {simulaciones && <TabsTrigger value="turnos" className="h-9 cursor-pointer px-3">Turnos sin aviso</TabsTrigger>}
         </TabsList>
+
+      {simulaciones && (
+        <TabsContent value="turnos">
+          <AvisoCentroDemo alRegistrar={() => irAPaginaAvisos(1)} />
+        </TabsContent>
+      )}
 
       <TabsContent value="avisos">
       <Card className="p-0">
@@ -199,13 +210,14 @@ export function Muestras() {
       <Card className="p-0">
         <div className="flex flex-col gap-3 p-4">
           {resumen && (
-            <dl className="m-0 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <dl className="m-0 grid grid-cols-2 gap-3 sm:grid-cols-6">
               {[
                 ['Esperan autorización', resumen.pendiente_autorizacion],
                 ['Autorizados', resumen.autorizados],
                 ['Sellados', resumen.sellado],
                 ['Con retiro programado', resumen.retiro_programado],
                 ['En viaje', resumen.en_viaje],
+                ['Siendo procesados', resumen.en_secuenciacion],
               ].map(([etiqueta, valor]) => (
                 <div key={etiqueta as string} className="rounded-lg border border-border px-3 py-2">
                   <dt className="text-xs text-muted-foreground">{etiqueta}</dt>
@@ -227,6 +239,7 @@ export function Muestras() {
                 { value: 'sellado', label: 'Sellados' },
                 { value: 'retiro_programado', label: 'Con retiro programado' },
                 { value: 'en_viaje', label: 'En viaje a la Facility de secuenciación' },
+                { value: 'en_secuenciacion', label: 'Siendo procesado en la Facility de secuenciación' },
               ]}
             />
           </div>

@@ -20,7 +20,7 @@ def obtener_estudio(estudio_id: int):
     return Estudio.objects.filter(pk=estudio_id).first()
 
 
-def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int = 20):
+def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int = 25):
     """
     Lista estudios con filtro opcional por estado.
     Solo ADMINISTRATIVO puede listar todos los estudios.
@@ -31,7 +31,7 @@ def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int 
 
     queryset = Estudio.objects.select_related(
         'id_paciente__id_usuario__id_persona'
-    ).order_by('-fecha_creacion')
+    ).order_by('-fecha_creacion', '-id_estudio')
 
     if estado:
         queryset = queryset.filter(estado=estado)
@@ -91,8 +91,12 @@ _TRANSICIONES = {
                                  EstadoEstudio.POR_PAGAR},            # D-16: más de 5 inasistencias
     EstadoEstudio.LISTO_PARA_RETIRAR: {EstadoEstudio.EN_VIAJE,       # D-24: retiro informado por FedEx
                                        EstadoEstudio.TURNO_SACADO},  # ESC-43: remuestreo sin nuevo cobro
+    # D-44 (P-03 provisorio, instrucción del usuario del 2026-12-08): el Administrativo registra que la Facility
+    # empezó a procesar el lote. La señal real de recepción o inicio sigue abierta.
+    EstadoEstudio.EN_VIAJE: {EstadoEstudio.PROCESANDO},
     # Fase 11 (resultados) - definidas aquí por infraestructura compartida _transicionar_estudio
-    EstadoEstudio.PROCESANDO: {EstadoEstudio.DATOS_RECIBIDOS},
+    EstadoEstudio.PROCESANDO: {EstadoEstudio.DATOS_RECIBIDOS,
+                               EstadoEstudio.TURNO_SACADO},          # ESC-50 / D-46: nuevo turno por Muestra inutilizable
     EstadoEstudio.DATOS_RECIBIDOS: {EstadoEstudio.EN_ANALISIS},
     EstadoEstudio.EN_ANALISIS: {EstadoEstudio.INFORMADO},
 }

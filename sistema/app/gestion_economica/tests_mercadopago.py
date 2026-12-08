@@ -85,6 +85,12 @@ class MercadoPagoPreferenciaTests(TestCase):
             id_usuario=self.usuario, estado='paciente',
             id_paciente=self.paciente, fecha_vencimiento=timezone.now() + timedelta(days=30)
         )
+        # ESC-58: la vigencia se consulta al Módulo de cupones (stub), que tiene que conocer el cupón.
+        vouchers_stub._cupones['DESC20'] = {
+            'codigo': 'DESC20', 'porcentaje': Decimal('20'), 'estado': 'paciente',
+            'paciente_id': str(self.paciente.id_paciente), 'fecha_vencimiento': datetime.now() + timedelta(days=30),
+        }
+        self.addCleanup(vouchers_stub._cupones.pop, 'DESC20', None)
         payload = type('Payload', (), {'id_estudio': self.estudio.id_estudio, 'cupon_codigo': 'DESC20', 'cuotas': 3})()
         result = crear_preferencia_mp(self.usuario, payload)
 

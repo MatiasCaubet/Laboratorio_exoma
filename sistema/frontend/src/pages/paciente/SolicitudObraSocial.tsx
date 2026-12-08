@@ -46,19 +46,31 @@ export function SolicitudObraSocial() {
   // Validación de estudioId
   const estudioIdValido = Number.isInteger(estudioId) && estudioId > 0;
 
-  // Cargar catálogo de obras sociales
+  // Cargar catálogo de obras sociales (paginado hasta completar todas las páginas).
   useEffect(() => {
     let vigente = true;
-    listarObrasSociales()
-      .then((data) => {
-        if (vigente) setObrasSociales(data.items);
-      })
-      .catch((e) => {
+    const cargarTodas = async () => {
+      setCargandoOS(true);
+      setError(null);
+      let pagina = 1;
+      const porPagina = 100; // máximo aceptado por el endpoint (Query le=100)
+      const acumulado: ObraSocialCatalogo[] = [];
+      try {
+        for (;;) {
+          const data = await listarObrasSociales({ pagina, por_pagina: porPagina });
+          if (!vigente) return;
+          acumulado.push(...data.items);
+          if (data.count <= acumulado.length || data.items.length === 0) break;
+          pagina += 1;
+        }
+        if (vigente) setObrasSociales(acumulado);
+      } catch (e) {
         if (vigente) setError(e instanceof ApiError ? e.detail : 'No se pudo cargar el catálogo de obras sociales.');
-      })
-      .finally(() => {
+      } finally {
         if (vigente) setCargandoOS(false);
-      });
+      }
+    };
+    void cargarTodas();
     return () => { vigente = false; };
   }, []);
 

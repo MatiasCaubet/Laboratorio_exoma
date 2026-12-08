@@ -14,6 +14,7 @@ from logistica.models import SampleSet
 from usuarios.roles import ADMINISTRATIVO, BIOINFORMATICO, MEDICO_TRATANTE, PACIENTE
 
 from .models import Aviso
+from .controller import TAMANIO_PAGINA
 
 
 class BaseNotificaciones(TestCase):
@@ -83,13 +84,13 @@ class BandejaTests(BaseNotificaciones):
         self.assertEqual(self.cliente(self.admin).get("/api/notificaciones/bandeja/otro").status_code, 404)
 
     def test_paginacion(self):
-        for _ in range(21):
+        for _ in range(TAMANIO_PAGINA):
             self.nuevo_estudio(EstadoEstudio.CREADO)
         c = self.cliente(self.admin)
         primera = c.get("/api/notificaciones/bandeja/presupuesto").json()
         segunda = c.get("/api/notificaciones/bandeja/presupuesto?page=2").json()
-        self.assertEqual(primera["count"], 22)
-        self.assertEqual((len(primera["items"]), len(segunda["items"])), (20, 2))
+        self.assertEqual(primera["count"], TAMANIO_PAGINA + 1)
+        self.assertEqual((len(primera["items"]), len(segunda["items"])), (TAMANIO_PAGINA, 1))
 
     def test_permisos(self):
         for ruta in ("/api/notificaciones/bandeja", "/api/notificaciones/bandeja/presupuesto"):
