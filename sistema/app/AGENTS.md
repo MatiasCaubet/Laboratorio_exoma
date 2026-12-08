@@ -1,5 +1,7 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.35 · **Fecha:** 2026-12-08 · v1.35 agrega el criterio técnico de D-47 (alta de usuarios internos por el Administrativo). No cambia reglas de dominio. Se conserva v1.34.
+
 **Versión:** 1.34 · **Fecha:** 2026-12-08 · v1.34 agrega el criterio técnico de D-44 (etapas de la Facility por el Administrativo), D-45 (Centros de extracción), D-46 (Muestra inutilizable), ESC-58 y los botones de simulación de la demo. Corrige las notas viejas de «Seguimiento Facility» y de la fase 11. No cambia reglas de dominio. Se conserva v1.33.
 
 **Versión:** 1.33 · **Fecha:** 2026-12-08 · v1.33 agrega el criterio técnico de D-43 (plazo de pago vencido: aviso, plazo nuevo una vez o desistir). No cambia reglas de dominio. Se conserva v1.32.
@@ -129,6 +131,14 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
+- **D-47 — Alta de usuarios internos (2026-12-08, instrucción del usuario):**
+  - `POST /api/usuarios/registro/usuario` (`AltaUsuarioIn`), solo para el Administrativo. Roles: Gerente médico, Transportista, Bioinformático y Director/a; cualquier otro rol da 422 en el schema y `DatosInvalidos` en el servicio (`usuarios.services.registrar_usuario_interno`).
+  - Para todos: `debe_cambiar_contrasena=True`, la contraseña se valida con `AUTH_PASSWORD_VALIDATORS` y no se envía por correo. Login o email repetido da 409 con mensaje único.
+  - La Provincia (bloqueada con `select_for_update`) es obligatoria solo para el Transportista y se rechaza para los demás roles (422). Provincia inexistente: 404; ocupada: 409.
+  - `registrar_transportista` y `POST /registro/transportista` (D-33) se conservan y delegan en el servicio nuevo.
+  - El Administrativo no crea Administrativos: se crean con el superusuario de Django o con `cargar_usuarios_prueba` en desarrollo.
+  - Frontend: `pages/admin/AltaUsuario.tsx` («Alta de usuario» en el menú). `/admin/transportistas/alta` redirige ahí. La pantalla advierte que el Módulo de cupones admite un solo gerente (P-70).
+  Detalle: `plans/features/usuarios/plan-alta-usuarios.md`.
 - **Recorrido completo para la demo (2026-12-08, instrucción del usuario):**
   - **D-44, Facility:**
     - Servicios del Administrativo en `logistica/services.py`: `marcar_lote_en_viaje` (exige un retiro programado y no consulta a FedEx; comparte `_pasar_lote_a_en_viaje` con el comando), `marcar_lote_en_secuenciacion` y `registrar_datos_recibidos`, que delega en `resultados.services.recibir_datos_crudos`.

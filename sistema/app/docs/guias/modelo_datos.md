@@ -126,7 +126,7 @@ Sin valor documentado: costo de hallazgos secundarios (P-04), reanálisis (P-05)
 - Armado de la Orden del día: P-26.
 - Mantenimiento de centros y provincias: P-27.
 - Configuración de la estrategia del CDSS: P-28.
-- Alta de Bioinformáticos y Gerentes, y seguridad del autoregistro administrativo: P-09. El alta de Transportista por Administrativo está resuelta por D-33.
+- Alta de Bioinformáticos y Gerentes, y seguridad del autoregistro administrativo: P-09. El alta de Transportista por Administrativo está resuelta por D-33. **2026-12-08:** D-47 extiende el alta del Administrativo a Gerentes médicos, Bioinformáticos y Directores/as (sin tablas nuevas; criterio provisorio sobre P-09). Los Administrativos los crea el superusuario. Baja y edición: P-69.
 
 
 ## Actualización estructural 2026-11-15 — cierre fase 02
