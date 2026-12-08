@@ -181,8 +181,8 @@ STATIC_URL = "static/"
 MEDIA_ROOT = Path(os.getenv("DJANGO_MEDIA_ROOT", str(BASE_DIR / "media")))
 MEDIA_URL = "media/"
 
-# Fase 09 (CT): feriados configurados por entorno (fechas ISO separadas por coma). No es una fuente
-# oficial: la fuente de feriados sigue pendiente. Por defecto, ninguno.
+# D-42: los feriados salen del calendario oficial de argentina.gob.ar (extracciones/calendario.py). Esta lista
+# (fechas ISO separadas por coma) suma fechas a mano, p. ej. un asueto no publicado. Por defecto, ninguna.
 FERIADOS = [d.strip() for d in os.getenv("DJANGO_FERIADOS", "").split(",") if d.strip()]
 
 

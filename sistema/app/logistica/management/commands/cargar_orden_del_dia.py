@@ -5,6 +5,7 @@ from datetime import date
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from extracciones import calendario
 from extracciones.models import CentroDeExtraccion
 from integraciones.recorridos.protocolo import Coordenada
 from logistica import services
@@ -15,14 +16,16 @@ from usuarios.roles import TRANSPORTISTA
 
 class Command(BaseCommand):
     help = ("SIMULACIÓN (P-26 abierto): carga la Orden del día de un Transportista con Centros de su provincia, "
-            "en el orden indicado, para un día de lunes a viernes. Exige declarar --feriado si|no: no hay fuente de feriados.")
+            "en el orden indicado, para un día de lunes a viernes que no sea feriado. Los feriados salen del calendario "
+            "oficial (D-42); --feriado si|no lo declara a mano, p. ej. sin conexión.")
 
     def add_arguments(self, parser):
         parser.add_argument("--transportista", required=True, help="Login del Transportista.")
         parser.add_argument("--fecha", required=True, type=date.fromisoformat, help="aaaa-mm-dd")
         parser.add_argument("--centros", required=True, help="Ids de Centros separados por coma, en orden.")
-        parser.add_argument("--feriado", required=True, choices=["si", "no"],
-                            help="Declaración explícita: no hay fuente de feriados configurada (ESC-19, O34).")
+        parser.add_argument("--feriado", choices=["si", "no"],
+                            help="Opcional: declara a mano si es feriado en lugar de consultar el calendario oficial "
+                                 "(ESC-19, O34, D-42).")
         parser.add_argument("--optimizar", action="store_true",
                             help="CT P-11/P-26: optimiza antes de crear; exige coordenadas de origen y destino.")
         for extremo in ("origen", "destino"):
@@ -37,7 +40,8 @@ class Command(BaseCommand):
         fecha = opciones["fecha"]
         if fecha.weekday() >= 5:
             raise CommandError("La Orden del día se emite de lunes a viernes (ESC-19).")
-        if opciones["feriado"] == "si":
+        feriado = (opciones["feriado"] == "si") if opciones["feriado"] else calendario.es_feriado(fecha)
+        if feriado:
             raise CommandError("La Orden del día no se emite en feriados (ESC-19).")
         extremos = [opciones[f"{extremo}_{eje}"] for extremo in ("origen", "destino") for eje in ("lat", "lon")]
         if not opciones["optimizar"] and any(valor is not None for valor in extremos):

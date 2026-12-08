@@ -5,7 +5,7 @@ Reciben el actor, nunca el request. Decisiones y pendientes:
 - D-16: más de 5 inasistencias vuelven el Estudio a Por pagar y bloquean la habilitación anterior.
 - P-14 (CT): tras cancelación o inasistencia (5 o menos) el Estudio queda en Turno sacado sin turno activo.
 - P-10 (CT): contador por Estudio, registro por comando de simulación. P-02/P-16 (CT): el Bot se simula por comando.
-- Fuente de feriados (CT): `extracciones/calendario.py`. Tutor: P-29. Muestra inutilizable: P-17.
+- Feriados: calendario oficial de argentina.gob.ar con copia local (D-42), en `extracciones/calendario.py`. Tutor: P-29. Muestra inutilizable: P-17.
 """
 import logging
 from datetime import date, datetime, time, timedelta
@@ -104,6 +104,19 @@ def centros(*, actor):
     return list(queries.centros())
 
 
+DIAS_MAXIMOS_FERIADOS = 400     # CT: el calendario del Paciente consulta a lo sumo un año y algo
+
+
+def feriados(*, actor, desde: date, hasta: date):
+    """O30 / V07 paso 3: feriados que bloquean turnos entre dos fechas (D-42), para el calendario del Paciente."""
+    requiere_rol(actor, PACIENTE)
+    if hasta < desde:
+        raise DatosInvalidos("La fecha final no puede ser anterior a la inicial.")
+    if (hasta - desde).days > DIAS_MAXIMOS_FERIADOS:
+        raise DatosInvalidos("El rango de fechas es demasiado largo.")
+    return calendario.feriados_entre(desde, hasta)
+
+
 def disponibilidad(*, actor, id_centro: int, fecha: date):
     """V07 pasos 2–3 / O30: franjas libres de 15 min, lunes a viernes de 9:00 a 17:45, sin feriados (CT)."""
     requiere_rol(actor, PACIENTE)
@@ -122,9 +135,17 @@ def disponibilidad(*, actor, id_centro: int, fecha: date):
     return franjas
 
 
-@transaction.atomic
 def reservar_turno(*, actor, id_estudio: int, id_centro: int, fecha_hora: datetime):
-    """ESC-15 / V07: reserva con habilitación vigente; ESC-42 nuevo turno; ESC-43 remuestreo."""
+    """ESC-15 / V07: reserva con habilitación vigente; ESC-42 nuevo turno; ESC-43 remuestreo. El calendario oficial
+    de feriados se consulta antes de abrir la transacción; adentro se usa la copia local."""
+    requiere_rol(actor, PACIENTE)
+    if timezone.is_aware(fecha_hora) and fecha_hora > timezone.now():
+        calendario.preparar(timezone.localtime(fecha_hora).date())
+    return _reservar_turno(actor=actor, id_estudio=id_estudio, id_centro=id_centro, fecha_hora=fecha_hora)
+
+
+@transaction.atomic
+def _reservar_turno(*, actor, id_estudio: int, id_centro: int, fecha_hora: datetime):
     estudio = _estudio_propio(actor, id_estudio, bloquear=True)
     habilitado, motivo = situacion_reserva(estudio)
     if not habilitado:
@@ -134,7 +155,7 @@ def reservar_turno(*, actor, id_estudio: int, id_centro: int, fecha_hora: dateti
     if not queries.centros().filter(pk=id_centro).exists():
         raise RecursoNoEncontrado("Centro de extracción inexistente.")
     turno = _persistir_turno(id_estudio=estudio.pk, id_centro=id_centro, fecha_hora=fecha_hora,
-                             es_feriado=calendario.es_feriado)
+                             es_feriado=lambda dia: calendario.es_feriado(dia, consultar=False))
     if estudio.estado != EstadoEstudio.TURNO_SACADO:
         estudios_services._transicionar_estudio(id_estudio=estudio.pk, estado_esperado=estudio.estado,
                                                 destino=EstadoEstudio.TURNO_SACADO)

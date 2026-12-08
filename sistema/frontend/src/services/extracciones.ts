@@ -1,12 +1,14 @@
 // Llamadas del módulo extracciones (fase 09). Contrato: sistema/app/extracciones/controller.py.
 import { api } from './api';
-import type { AvisoMuestra, CentroExtraccion, EstudioTurno, Pagina, TurnoExtraccion } from '@/types';
+import type { AvisoMuestra, CentroExtraccion, EstudioTurno, FeriadoTurno, Pagina, TurnoExtraccion } from '@/types';
 
 const BASE = '/extracciones';
 
 export const extraccionesService = {
   misEstudios: () => api.get<EstudioTurno[]>(`${BASE}/mis-estudios`),
   centros: () => api.get<CentroExtraccion[]>(`${BASE}/centros`),
+  feriados: (desde: string, hasta: string) =>
+    api.get<FeriadoTurno[]>(`${BASE}/feriados?desde=${desde}&hasta=${hasta}`),
   disponibilidad: (idCentro: number, fecha: string) =>
     api.get<string[]>(`${BASE}/centros/${idCentro}/disponibilidad?fecha=${fecha}`),
   reservar: (idEstudio: number, idCentro: number, fechaHora: string) =>

@@ -214,6 +214,11 @@ export interface Presupuesto {
   /** D-40: lo calcula el backend; null = no corre plazo */
   vence_en?: string | null;
   vencido?: boolean;
+  /** D-43: con el plazo vencido, el Paciente pide un plazo nuevo (una vez) o desiste del estudio */
+  puede_renovar_plazo?: boolean;
+  plazo_renovado?: boolean;
+  desistido?: boolean;
+  fecha_desistimiento?: string | null;
 }
 
 export interface EmitirPresupuestoPayload {
@@ -441,7 +446,15 @@ export interface CentroExtraccion {
   id_centro: number;
   ubicacion: string;
   provincia: string;
-  activo: boolean;
+  /** Coordenadas opcionales para el mapa; sin ellas el Centro solo aparece en la lista. */
+  lat: number | null;
+  lon: number | null;
+}
+
+/** Día sin turnos por feriado (calendario oficial de feriados nacionales). */
+export interface FeriadoTurno {
+  fecha: string;
+  nombre: string;
 }
 
 export interface EstudioTurno {
