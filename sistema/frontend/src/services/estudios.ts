@@ -23,6 +23,7 @@ export async function listarEstudios(params?: {
 
 export async function listarEstudiosAdministrativo(params?: {
   estado?: string;
+  con_presupuesto?: boolean;
   pagina?: number;
   por_pagina?: number;
 }): Promise<{
@@ -33,6 +34,9 @@ export async function listarEstudiosAdministrativo(params?: {
 }> {
   const query = new URLSearchParams();
   if (params?.estado) query.append('estado', params.estado);
+  // con_presupuesto=false es un valor válido: viaja como "false" en la URL.
+  // Usamos !== undefined (no truthy check) para no descartar false.
+  if (params?.con_presupuesto !== undefined) query.append('con_presupuesto', String(params.con_presupuesto));
   if (params?.pagina) query.append('pagina', params.pagina.toString());
   if (params?.por_pagina) query.append('por_pagina', params.por_pagina.toString());
   return api.get<{

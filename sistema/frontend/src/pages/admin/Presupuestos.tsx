@@ -46,6 +46,7 @@ function ejecutarCargarPendientes(
     try {
       const res = await listarEstudiosAdministrativo({
         estado: 'Creado',
+        con_presupuesto: false,
         pagina: numero,
         por_pagina: TAMANIO_PAGINA,
       });
