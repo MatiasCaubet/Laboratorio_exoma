@@ -102,12 +102,20 @@ export async function canjearCupon(payload: CuponCanjearPayload): Promise<CuponV
   return api.post<CuponValidarResponse>(`${BASE}/cupones/${payload.codigo}/canjear`, { paciente_id: payload.paciente_id });
 }
 
-export async function listarCuponesGerente(pagina: number = 1, por_pagina: number = 20): Promise<CuponPage> {
-  return api.get<CuponPage>(`${BASE}/cupones/gerente?pagina=${pagina}&por_pagina=${por_pagina}`);
+export async function listarCuponesGerente(pagina: number = 1, por_pagina: number = 20, estado?: string): Promise<CuponPage> {
+  const query = new URLSearchParams();
+  query.append('pagina', pagina.toString());
+  query.append('por_pagina', por_pagina.toString());
+  if (estado) query.append('estado', estado);
+  return api.get<CuponPage>(`${BASE}/cupones/gerente?${query.toString()}`);
 }
 
-export async function listarCuponesMedico(pagina: number = 1, por_pagina: number = 20): Promise<CuponPage> {
-  return api.get<CuponPage>(`${BASE}/cupones/medico?pagina=${pagina}&por_pagina=${por_pagina}`);
+export async function listarCuponesMedico(pagina: number = 1, por_pagina: number = 20, estado?: string): Promise<CuponPage> {
+  const query = new URLSearchParams();
+  query.append('pagina', pagina.toString());
+  query.append('por_pagina', por_pagina.toString());
+  if (estado) query.append('estado', estado);
+  return api.get<CuponPage>(`${BASE}/cupones/medico?${query.toString()}`);
 }
 
 export async function obtenerCuponPaciente(): Promise<CuponAsignadoOut | null> {

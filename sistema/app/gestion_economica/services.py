@@ -630,23 +630,23 @@ def canjear_cupon(actor, paciente_id: int, codigo: str) -> dict:
     return {"codigo": codigo, "valido": True, "estado_nuevo": "usado"}
 
 
-def listar_cupones_medico(actor, pagina: int = 1, por_pagina: int = 20):
+def listar_cupones_medico(actor, pagina: int = 1, por_pagina: int = 20, estado: Optional[str] = None):
     """Lista cupones asignados al médico. Solo MEDICO_TRATANTE."""
     requiere_rol(actor, MEDICO_TRATANTE)
 
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
-    page = cliente.listar_por_medico(str(actor.id_usuario), pagina, por_pagina)
+    page = cliente.listar_por_medico(str(actor.id_usuario), pagina, por_pagina, estado=estado)
     return _sincronizar_y_paginar_cupones(page, pagina, por_pagina, actor)
 
 
-def listar_cupones_gerente(actor, pagina: int = 1, por_pagina: int = 20):
+def listar_cupones_gerente(actor, pagina: int = 1, por_pagina: int = 20, estado: Optional[str] = None):
     """Lista cupones creados por el gerente. Solo GERENTE_MEDICO."""
     requiere_rol(actor, GERENTE_MEDICO)
 
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
-    page = cliente.listar_por_gerente(str(actor.id_usuario), pagina, por_pagina)
+    page = cliente.listar_por_gerente(str(actor.id_usuario), pagina, por_pagina, estado=estado)
     return _sincronizar_y_paginar_cupones(page, pagina, por_pagina, actor)
 
 
@@ -715,12 +715,18 @@ def _sincronizar_cupon(ce, *, gerente_por_defecto=None) -> Optional[Cupon]:
 
     existente = Cupon.objects.select_for_update().filter(codigo=ce.codigo).first()
     gerente_pk = _id_numerico(ce.gerente_id)
+    if ce.gerente_id and gerente_pk is None:
+        logger.warning("ID de gerente no numérico para cupón %s: gerente_id=%r", ce.codigo, ce.gerente_id)
     gerente = Usuario.objects.filter(pk=gerente_pk).first() if gerente_pk else None
     gerente = gerente or gerente_por_defecto
     if existente is None and gerente is None:
         return None
     medico_pk = _id_numerico(ce.medico_id)
+    if ce.medico_id and medico_pk is None:
+        logger.warning("ID de médico no numérico para cupón %s: medico_id=%r", ce.codigo, ce.medico_id)
     paciente_pk = _id_numerico(ce.paciente_id)
+    if ce.paciente_id and paciente_pk is None:
+        logger.warning("ID de paciente no numérico para cupón %s: paciente_id=%r", ce.codigo, ce.paciente_id)
     valores = {
         "porcentaje_descuento": ce.porcentaje if ce.porcentaje is not None else Decimal("0"),
         "estado": ce.estado if ce.estado in dict(Cupon.ESTADO_CHOICES) else (existente.estado if existente else "disponible"),

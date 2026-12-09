@@ -16,6 +16,8 @@ router = Router(tags=["gestion_economica"], auth=django_auth)
 webhook_router = Router(tags=["gestion_economica"], auth=None)
 TAMANIO_PAGINA = 25  # CT: tamaño de página
 
+ESTADOS_CUPON_VALIDOS = {"disponible", "medico", "paciente", "usado"}
+
 
 # ==================== CUPONES ====================
 
@@ -80,19 +82,27 @@ def canjear_cupon(request: HttpRequest, codigo: str, payload: schemas.CuponCanje
 
 
 @router.get("/cupones/medico", response=schemas.CuponPageOut)
-def listar_cupones_medico(request: HttpRequest, pagina: int = Query(1, ge=1), por_pagina: int = Query(20, ge=1, le=100)):
+def listar_cupones_medico(request: HttpRequest, pagina: int = Query(1, ge=1), por_pagina: int = Query(20, ge=1, le=100), estado: Optional[str] = Query(None)):
     """Lista cupones asignados al médico. Solo MEDICO_TRATANTE."""
+    if estado is not None and estado not in ESTADOS_CUPON_VALIDOS:
+        raise ErrorDeDominio(
+            f"Estado inválido '{estado}'. Valores permitidos: {', '.join(sorted(ESTADOS_CUPON_VALIDOS))}."
+        )
     try:
-        return services.listar_cupones_medico(request.user, pagina, por_pagina)
+        return services.listar_cupones_medico(request.user, pagina, por_pagina, estado=estado)
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
 
 
 @router.get("/cupones/gerente", response=schemas.CuponPageOut)
-def listar_cupones_gerente(request: HttpRequest, pagina: int = Query(1, ge=1), por_pagina: int = Query(20, ge=1, le=100)):
+def listar_cupones_gerente(request: HttpRequest, pagina: int = Query(1, ge=1), por_pagina: int = Query(20, ge=1, le=100), estado: Optional[str] = Query(None)):
     """Lista cupones creados por el gerente. Solo GERENTE_MEDICO."""
+    if estado is not None and estado not in ESTADOS_CUPON_VALIDOS:
+        raise ErrorDeDominio(
+            f"Estado inválido '{estado}'. Valores permitidos: {', '.join(sorted(ESTADOS_CUPON_VALIDOS))}."
+        )
     try:
-        return services.listar_cupones_gerente(request.user, pagina, por_pagina)
+        return services.listar_cupones_gerente(request.user, pagina, por_pagina, estado=estado)
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
 
