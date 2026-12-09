@@ -304,6 +304,20 @@ class ListarEstudiosApiTests(TestCase):
         self.assertEqual(item['cantidad_genes_considerados'], 5)
         self.assertEqual(item['cantidad_genes_adicionales_sugerida'], 0)
 
+    def test_esc57_precalculo_excluye_asociacion_global_no_incluida_en_el_estudio(self):
+        self.configurar_genes_precalculo(
+            requeridos=['GLA', 'SMPD1'],
+            manuales=['BRCA1'],
+        )
+        patologia = Investiga.objects.get(id_estudio=self.estudio_creado).id_patologia
+        for simbolo in ['HEXA', 'HEXB', 'NPA1', 'NPA2', 'SGSH']:
+            SeAsocia.objects.create(id_patologia=patologia, id_gen=Gen.objects.create(nombre=simbolo))
+        item = self.item_creado()
+        self.assertEqual(item['genes_requeridos'], ['GLA', 'SMPD1'])
+        self.assertEqual(item['genes_adicionales'], ['BRCA1'])
+        self.assertEqual(item['cantidad_genes_considerados'], 3)
+        self.assertEqual(item['cantidad_genes_adicionales_sugerida'], 0)
+
     def test_filtro_por_estado_creado(self):
         r = self.get(self.admin, estado='Creado', pagina=1, por_pagina=10)
         self.assertEqual(r.status_code, 200)
@@ -1338,6 +1352,8 @@ class Esc67Tests(TestCase):
                 actor=self.medico, id_paciente=self.paciente.pk,
                 patologias=[self.pat1.pk, pat2.pk], solicita_hallazgos_secundarios=True,
             )
+        # El precálculo considera R efectivamente incluido; completar el fixture íntegro con el tercer requerido.
+        Incluye.objects.get_or_create(id_estudio=estudio, id_gen=gen_c)
         self.assertEqual(_estudio_list_out(estudio).genes, 3)
         admin = usuario('admin-conteo-hallazgos', ADMINISTRATIVO)
         resultado = services.listar_estudios(actor=admin, estado='Creado')

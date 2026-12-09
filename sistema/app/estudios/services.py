@@ -403,11 +403,16 @@ def _ids_genes_requeridos_por_patologias(estudio) -> set[int]:
 
 
 def _detalle_genes_precalculo_administrativo(estudio) -> dict:
-    """ESC-57: sugiere el exceso de R∪M sobre cinco; H exclusivo queda fuera mientras P-04 esté abierto."""
-    requeridos = _ids_genes_requeridos_por_patologias(estudio)
-    inclusiones = Incluye.objects.filter(id_estudio=estudio).values(
+    """ESC-57: sugiere el exceso de R∪M sobre cinco; H exclusivo queda fuera mientras P-04 esté abierto.
+
+    Proyección económica, no certificado de integridad: R debe estar efectivamente incluido en el Estudio para
+    evitar que una asociación global ajena a sus filas Incluye influe en el precio. No repara el catálogo.
+    """
+    inclusiones = list(Incluye.objects.filter(id_estudio=estudio).values(
         "id_gen_id", "agregado_por_medico", "es_hallazgo_secundario",
-    )
+    ))
+    incluidos = {i["id_gen_id"] for i in inclusiones}
+    requeridos = _ids_genes_requeridos_por_patologias(estudio) & incluidos
     manuales = {i["id_gen_id"] for i in inclusiones if i["agregado_por_medico"]}
     hallazgos = {i["id_gen_id"] for i in inclusiones if i["es_hallazgo_secundario"]}
     considerados = requeridos | manuales
