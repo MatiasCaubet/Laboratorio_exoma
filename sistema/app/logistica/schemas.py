@@ -34,6 +34,21 @@ class OrdenDelDiaOut(Schema):
     en_transporte: int
     # null = no se aplicó optimización previa; bool = marca de la integración utilizada.
     optimizacion_simulada: bool | None = None
+    # CT (P-26 provisorio): orden estimado en el core por cercanía desde el laboratorio central.
+    orden_por_cercania: bool = False
+    # CT (P-26 provisorio): laboratorio central, inicio y fin del recorrido por cercanía en el mapa.
+    laboratorio_lat: float
+    laboratorio_lon: float
+
+    @staticmethod
+    def resolve_laboratorio_lat(obj):
+        from django.conf import settings
+        return settings.LABORATORIO_CENTRAL[0]
+
+    @staticmethod
+    def resolve_laboratorio_lon(obj):
+        from django.conf import settings
+        return settings.LABORATORIO_CENTRAL[1]
 
 
 class ParadaHistorialOut(Schema):

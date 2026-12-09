@@ -1,7 +1,7 @@
 // Llamadas del módulo extracciones (fase 09). Contrato: sistema/app/extracciones/controller.py.
 import { api } from './api';
 import type {
-  AvisoMuestra, CentroExtraccion, CentroIn, EstudioTurno, FeriadoTurno, Pagina, ProvinciaOut, TurnoExtraccion, TurnoSinAviso,
+  AvisoMuestra, CentroAdmin, CentroExtraccion, CentroIn, EstudioTurno, FeriadoTurno, Pagina, ProvinciaOut, TurnoExtraccion, TurnoSinAviso,
 } from '@/types';
 
 const BASE = '/extracciones';
@@ -10,12 +10,14 @@ const BASE = '/extracciones';
 export const nombreCentro = (c: Pick<CentroExtraccion, 'nombre' | 'ubicacion'>) =>
   c.nombre && c.nombre !== c.ubicacion ? `${c.nombre} · ${c.ubicacion}` : c.ubicacion;
 
-/** Centros de extracción del Administrativo (alta y edición). */
+/** Centros de extracción del Administrativo (alta, edición, desactivación y reactivación). */
 export const centrosAdminService = {
-  listar: (pagina = 1) => api.get<Pagina<CentroExtraccion>>(`${BASE}/admin/centros?page=${pagina}`),
+  listar: (pagina = 1) => api.get<Pagina<CentroAdmin>>(`${BASE}/admin/centros?page=${pagina}`),
   provincias: () => api.get<ProvinciaOut[]>(`${BASE}/admin/provincias`),
-  crear: (datos: CentroIn) => api.post<CentroExtraccion>(`${BASE}/admin/centros`, datos),
-  editar: (id: number, datos: CentroIn) => api.put<CentroExtraccion>(`${BASE}/admin/centros/${id}`, datos),
+  crear: (datos: CentroIn) => api.post<CentroAdmin>(`${BASE}/admin/centros`, datos),
+  editar: (id: number, datos: CentroIn) => api.put<CentroAdmin>(`${BASE}/admin/centros/${id}`, datos),
+  desactivar: (id: number) => api.post<CentroAdmin>(`${BASE}/admin/centros/${id}/desactivar`, {}),
+  reactivar: (id: number) => api.post<CentroAdmin>(`${BASE}/admin/centros/${id}/reactivar`, {}),
 };
 
 /** Simulación de la demo: aviso del centro de extracción registrado por el Administrativo. */

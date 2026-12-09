@@ -20,7 +20,8 @@ class Provincia(Auditable):
 
 
 class CentroDeExtraccion(Auditable):
-    """D-45 (P-27 provisorio): el Administrativo los da de alta y los edita; no hay baja (los Turnos los referencian).
+    """D-45 (P-27 provisorio): el Administrativo los da de alta y los edita. D-48: no se borran (los Turnos los
+    referencian); se desactivan con una marca con fecha, no un estado (el LEL, S10, no define estados del Centro).
     El nombre es CT para distinguirlos en las pantallas; el LEL (S10) no define atributos."""
     id_centro = models.AutoField(primary_key=True)
     nombre = models.CharField(max_length=150, default="")
@@ -29,6 +30,8 @@ class CentroDeExtraccion(Auditable):
     lat = models.FloatField(null=True, blank=True)
     lon = models.FloatField(null=True, blank=True)
     id_provincia = models.ForeignKey('extracciones.Provincia', db_column='id_provincia', on_delete=models.PROTECT)
+    # D-48 (P-72 provisorio): con fecha, el Centro no se ofrece para Turnos nuevos; se conserva con su historial.
+    fecha_desactivacion = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = 'centro_de_extraccion'

@@ -63,6 +63,13 @@ class SimulacionesTests(TestCase):
         self.assertIn("Inasistencias registradas: 1", r.json()["mensaje"])
 
     def test_orden_del_dia(self):
+        # P-26 provisorio: la Orden se arma solo con Centros que tienen Muestras Listo para retirar.
+        from config.factories import estudio
+        from extracciones.models import Muestra, Turno
+        from django.utils import timezone
+        turno = Turno.objects.create(id_estudio=estudio(medico=self.medico), id_centro_de_extraccion=self.centro,
+                                     fecha_hora=timezone.now() - timedelta(hours=1))
+        Muestra.objects.create(id_turno=turno, volumen_ml=3, estado_logistico=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
         fecha = proximo_dia_habil()
         with mock.patch("extracciones.calendario.preparar"), \
                 mock.patch("extracciones.calendario.es_feriado", return_value=False):

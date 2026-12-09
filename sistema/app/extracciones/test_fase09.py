@@ -438,3 +438,37 @@ class HabilitacionEconomicaTests(BaseExtracciones):
         item = self._item(e, datos)
         self.assertFalse(item["habilitacion_economica"])
         self.assertFalse(item["habilitado"])
+
+
+class CentroDesactivadoTests(BaseExtracciones):
+    """D-48 (P-72 provisorio): reserva rechazada, aviso del Centro aceptado y Orden del día sin el Centro."""
+
+    def setUp(self):
+        super().setUp()
+        self.centro.fecha_desactivacion = timezone.now()
+        self.centro.save()
+
+    def test_reserva_en_centro_desactivado_se_rechaza_sin_cambiar_el_estudio(self):
+        e = self.estudio()
+        with mock.patch("extracciones.calendario.preparar"), self.assertRaises(ErrorDeDominio):
+            self.reservar(e)
+        e.refresh_from_db()
+        self.assertEqual(e.estado, EstadoEstudio.POR_PAGAR)
+        self.assertFalse(Turno.objects.filter(id_estudio=e).exists())
+
+    def test_aviso_del_centro_de_un_turno_existente_se_acepta(self):
+        e = self.estudio(EstadoEstudio.TURNO_SACADO)
+        turno = Turno.objects.create(id_estudio=e, id_centro_de_extraccion=self.centro,
+                                     fecha_hora=timezone.now() - timedelta(hours=1))
+        muestra = services.recibir_aviso_bot(id_turno=turno.pk, volumen_ml=Decimal("3"))
+        self.assertEqual(muestra.estado_logistico, Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+
+    def test_comando_de_orden_del_dia_rechaza_centro_desactivado_sin_muestras(self):
+        from django.core.management import CommandError
+        from usuarios.roles import TRANSPORTISTA
+        transportista = usuario("trans-x", TRANSPORTISTA)
+        Provincia.objects.filter(pk=self.centro.id_provincia_id).update(id_usuario=transportista)
+        fecha = proximo_habil(dias=3).date()
+        with self.assertRaisesMessage(CommandError, "desactivados"):
+            call_command("cargar_orden_del_dia", transportista="trans-x", fecha=fecha,
+                         centros=str(self.centro.pk), feriado="no", stdout=StringIO())

@@ -20,7 +20,7 @@ Decisión del usuario del 2026-12-08: el Administrativo los mantiene desde una p
 ### Modelo y presentación
 - `CentroDeExtraccion.nombre` (migración `extracciones/0006`): los existentes toman su `ubicacion`. Es un criterio técnico para distinguirlos en las pantallas.
 - `etiqueta` muestra «nombre - dirección». La usan el Turno, el PDF, la Orden del día, el historial del Transportista y las Muestras.
-- No hay baja: la relación es PROTECT y los Turnos referencian el Centro.
+- No hay borrado: la relación es PROTECT y los Turnos referencian el Centro. Desde D-48 (2026-12-09) hay desactivación y reactivación: ver `plan-baja-centros.md`.
 
 ### Servicios (`extracciones/services.py`, rol Administrativo)
 - `crear_centro` y `editar_centro`:

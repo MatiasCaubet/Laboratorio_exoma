@@ -141,8 +141,10 @@ class Cargador:
         self.guardar(m.DimPatologia, (m.DimPatologia(id_patologia=p, nombre=n)
                                       for p, n in Patologia.objects.values_list("id_patologia", "nombre")))
         self.guardar(m.DimCentro, (
-            m.DimCentro(id_centro=c, nombre=nombre_centro(u), provincia=p or "Sin provincia")
-            for c, u, p in CentroDeExtraccion.objects.values_list("id_centro", "ubicacion", "id_provincia__nombre")))
+            # D-45: el Centro tiene nombre propio; los cargados antes solo tienen la ubicación.
+            m.DimCentro(id_centro=c, nombre=nombre_centro(n or u), provincia=p or "Sin provincia")
+            for c, n, u, p in CentroDeExtraccion.objects.values_list("id_centro", "nombre", "ubicacion",
+                                                                     "id_provincia__nombre")))
         self.guardar(m.DimEstado, (m.DimEstado(estado=e.value, etapa=ETAPAS[e][0], orden=ETAPAS[e][1]) for e in E))
         especialidades = defaultdict(list)
         for id_u, esp in Declara.objects.order_by("id_especialidad__nombre").values_list(

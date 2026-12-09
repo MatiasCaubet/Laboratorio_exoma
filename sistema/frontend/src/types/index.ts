@@ -495,6 +495,17 @@ export interface CentroExtraccion {
   lon: number | null;
 }
 
+/** Espejo de extracciones/schemas.py CentroAdminOut: vista del Administrativo (D-45/D-48). */
+export interface CentroAdmin extends CentroExtraccion {
+  /** Falso si el centro está desactivado: no da turnos nuevos, pero conserva los reservados. */
+  activo: boolean;
+  fecha_desactivacion: string | null;
+  /** Transportista de la provincia del centro; null si la provincia todavía no tiene. */
+  transportista: string | null;
+  /** Turnos futuros reservados y no cancelados. */
+  turnos_futuros: number;
+}
+
 /** Espejo de extracciones/schemas.py CentroIn (alta y edición del Administrativo). */
 export interface CentroIn {
   nombre: string;
@@ -578,6 +589,11 @@ export interface OrdenDelDia {
   en_transporte: number;
   /** null = no aplicada; true = stub; false = respuesta HTTP de optimización previa. */
   optimizacion_simulada: boolean | null;
+  /** Orden estimado en el sistema por cercanía desde el laboratorio central. */
+  orden_por_cercania: boolean;
+  /** Laboratorio central: inicio y fin del recorrido en el mapa. */
+  laboratorio_lat: number;
+  laboratorio_lon: number;
 }
 
 export interface LoteResumen {
@@ -873,7 +889,11 @@ export interface AltaPacientePayload {
   /** Features 7 y 8: Información familiar opcional (O46). Se ignora si el DNI ya existe. */
   familiares?: FamiliarPayload[];
 
-  /** Feature 10 (S04, P-29 provisorio): obligatorio para menores; recibe copia de las credenciales iniciales. */
+  /**
+   * Feature 10 (S04, P-29 provisorio): correo del padre, madre o tutor. Obligatorio si el paciente es menor de
+   * `EDAD_MAYORIA` años (`lib/validaciones.ts`); enviarlo para un mayor da 422. Recibe copia de las credenciales
+   * iniciales. Se ignora si el DNI ya existe. La respuesta no lo devuelve.
+   */
   correo_tutor?: string;
 }
 
@@ -1070,3 +1090,4 @@ export interface ReenvioCredenciales {
   enviado: boolean;
   mensaje: string;
 }
+
