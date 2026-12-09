@@ -399,7 +399,9 @@ class Cargador:
     def sistema(self):
         self.guardar(m.HechoAviso, (
             m.HechoAviso(fecha_id=id_fecha(f), evento=ev, canal=can, rol_destinatario=rol or "Sin rol")
-            for f, ev, can, rol in Aviso.objects.values_list("fecha_envio", "evento", "canal", "id_usuario__id_rol__nombre")))
+            # Solo los aceptados por el módulo de avisos (CT 2026-12-09): un fallido se reintenta y no se cuenta dos veces.
+            for f, ev, can, rol in Aviso.objects.filter(estado=Aviso.Estado.ENVIADO)
+            .values_list("fecha_envio", "evento", "canal", "id_usuario__id_rol__nombre")))
         self.guardar(m.HechoUsuario, (
             m.HechoUsuario(rol=rol, fecha_alta_id=id_fecha(alta), dias_desde_ultimo_acceso=q.dias_entre(ultimo, self.ahora),
                            sin_primer_acceso=debe)

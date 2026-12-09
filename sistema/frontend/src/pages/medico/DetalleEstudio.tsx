@@ -1,10 +1,11 @@
 // Detalle de un Estudio del Médico tratante: nombre del Paciente en lugar de su número interno, fechas en es-AR,
 // migas y vuelta al listado arriba (Nielsen N2, N3, N6; Mandel 2). Con el Estudio informado, el médico que lo
-// solicitó descarga el informe en PDF (D-26); el resultado de la descarga se avisa con un toast (N1, N9).
+// solicitó descarga el informe en PDF (D-26); el resultado de la descarga se avisa con un toast (N1, N9). El médico
+// que dio de alta al paciente puede reenviarle las credenciales iniciales mientras no haya ingresado.
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Download, Users } from 'lucide-react';
-import { Alert, Button, Card, Chip, PageHeader, SectionHeader, Skeleton, StatePill, Tag } from '@/components/ui';
+import { Download, KeyRound, Users } from 'lucide-react';
+import { Alert, Button, Card, Chip, PageHeader, SectionHeader, Skeleton, StatePill, Tag, useConfirmar } from '@/components/ui';
 import { useEstudios } from '@/hooks/useEstudios';
 import { useAuth } from '@/hooks/useAuth';
 import { pacientesService } from '@/services/pacientes';
@@ -34,6 +35,8 @@ export function DetalleEstudio() {
   const [paciente, setPaciente] = useState<PacienteResumen | null>(null);
   const [consultado, setConsultado] = useState(false);
   const [descargando, setDescargando] = useState(false);
+  const [reenviando, setReenviando] = useState(false);
+  const confirmar = useConfirmar();
 
   useEffect(() => {
     if (!idEstudio) return;
@@ -73,6 +76,28 @@ export function DetalleEstudio() {
   const esSolicitante = estudio.id_usuario === user?.id_usuario;
   const medico = esSolicitante ? user.nombre_completo : 'Otro médico tratante';
   const informado = estudio.estado === 'Informado';
+
+  // Reenvío de las credenciales iniciales (plan-reenvio-credenciales.md): solo el Médico que dio de alta al Paciente
+  // y antes de su primer acceso. Genera una contraseña nueva; la anterior deja de servir.
+  const reenviarCredenciales = async () => {
+    if (!paciente) return;
+    const ok = await confirmar({
+      titulo: '¿Reenviar las credenciales iniciales?',
+      descripcion: `Se genera una contraseña nueva para ${nombrePaciente(paciente)} y se envía a su correo (y al del padre, madre o tutor si es menor). La contraseña anterior deja de servir.`,
+      confirmar: 'Reenviar credenciales',
+    });
+    if (!ok) return;
+    setReenviando(true);
+    try {
+      const r = await pacientesService.reenviarCredenciales(paciente.id_paciente);
+      if (r.enviado) avisarExito(r.mensaje);
+      else avisarError(r.mensaje);
+    } catch (e) {
+      avisarError('No se pudieron reenviar las credenciales.', e instanceof Error ? e.message : undefined);
+    } finally {
+      setReenviando(false);
+    }
+  };
 
   const descargarInforme = async () => {
     setDescargando(true);
@@ -121,6 +146,13 @@ export function DetalleEstudio() {
             <Link to={`/medico/pacientes/${estudio.id_paciente}/familia`} className="mt-1 inline-flex items-center gap-1 text-sm">
               <Users className="size-3.5" aria-hidden="true" /> Información familiar y familiograma
             </Link>
+            {paciente?.alta_propia && paciente.credenciales_reenviables && (
+              <Button size="sm" variant="ghost" className="mt-1 self-start" isLoading={reenviando}
+                onClick={() => void reenviarCredenciales()}
+                title="El paciente todavía no ingresó por primera vez.">
+                <KeyRound aria-hidden="true" /> Reenviar credenciales
+              </Button>
+            )}
           </Dato>
           <Dato etiqueta="Médico solicitante">{medico}</Dato>
           <Dato etiqueta="Modalidad económica">{estudio.modalidad_economica || 'Sin elegir todavía'}</Dato>

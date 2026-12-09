@@ -35,7 +35,7 @@ logger = logging.getLogger("extracciones")
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
 PRIMER_BLOQUE, ULTIMO_BLOQUE = time(9), time(17, 45)        # CT: último bloque, igual que validar_bloque_turno
 LIMITE_INASISTENCIAS = 5                                    # D-16: más de 5 (la sexta) vuelve a Por pagar
-EVENTO_REMUESTREO = "Remuestreo"
+from notificaciones.catalogo import REMUESTREO as EVENTO_REMUESTREO  # noqa: E402
 DIAS_AVISOS = 90          # instrucción del usuario (2026-11-18): la vista de avisos muestra los últimos 90 días
 
 
@@ -279,13 +279,14 @@ def recibir_aviso_bot(*, id_turno: int, volumen_ml=None, cliente=None):
     estudios_services._transicionar_estudio(id_estudio=estudio.pk, estado_esperado=EstadoEstudio.TURNO_SACADO,
                                             destino=EstadoEstudio.LISTO_PARA_RETIRAR)
     if muestra.es_insuficiente:
-        destinatarios = [estudio.id_paciente.id_usuario, estudio.id_usuario]
-        transaction.on_commit(lambda: avisar(
-            evento=EVENTO_REMUESTREO, usuarios=destinatarios, asunto="Remuestreo del estudio",
-            mensaje=(f"La muestra del estudio EST-{estudio.pk:04d} no alcanzó el volumen requerido. "
-                     "Se habilitó un nuevo turno de extracción sin costo adicional."),
-            clave=f"remuestreo-{muestra.pk}", estudio=estudio,
-        ))
+        from notificaciones import catalogo
+        from notificaciones.services import avisar_paciente_y_medico
+        asunto, mensaje = catalogo.remuestreo_insuficiente(estudio)
+        # D-50: Paciente (con copia al Tutor) y Médico en pedidos separados. robust: el envío no rompe la operación.
+        transaction.on_commit(lambda: avisar_paciente_y_medico(
+            evento=EVENTO_REMUESTREO, estudio=estudio, asunto=asunto, mensaje=mensaje,
+            clave=f"remuestreo-{muestra.pk}",
+        ), robust=True)
     return muestra
 
 

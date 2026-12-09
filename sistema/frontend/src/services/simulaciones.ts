@@ -5,7 +5,7 @@ const BASE = '/simulaciones';
 
 interface Resultado { mensaje: string }
 
-export type TareaSimulada = 'inasistencias' | 'retiros-fedex' | 'autorizaciones-ministerio' | 'plazos-vencidos' | 'feriados';
+export type TareaSimulada = 'inasistencias' | 'retiros-fedex' | 'autorizaciones-ministerio' | 'plazos-vencidos' | 'avisos' | 'feriados';
 
 export const simulacionesService = {
   estado: () => api.get<{ activas: boolean }>(`${BASE}/estado`),

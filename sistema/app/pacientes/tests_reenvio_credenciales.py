@@ -125,7 +125,8 @@ class FallasDelReenvioTests(ReenvioBase):
         self.assertFalse(r.json()["enviado"])
         self.assertIn("reintentar", r.json()["mensaje"])
         self.assertFalse(Usuario.objects.get(pk=paciente.id_usuario_id).check_password(anterior))
-        self.assertEqual(Aviso.objects.count(), 0)
+        aviso = Aviso.objects.get()                       # CT 2026-12-09: fallido y sin la contraseña guardada
+        self.assertEqual((aviso.estado, aviso.mensaje), (Aviso.Estado.FALLIDO, ""))
 
     def test_la_contrasena_no_aparece_en_el_log_ni_en_la_respuesta_ante_falla(self):
         paciente, _ = self._alta()
@@ -148,4 +149,4 @@ class FallasDelReenvioTests(ReenvioBase):
                 self.assertFalse(cliente.post(self._url(paciente)).json()["enviado"])
         r = cliente.post(self._url(paciente))
         self.assertTrue(r.json()["enviado"])
-        self.assertEqual(Aviso.objects.filter(id_usuario=paciente.id_usuario).count(), 1)
+        self.assertEqual(Aviso.objects.filter(id_usuario=paciente.id_usuario, estado=Aviso.Estado.ENVIADO).count(), 1)

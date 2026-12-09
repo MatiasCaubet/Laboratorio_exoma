@@ -12,7 +12,7 @@ from extracciones.models import CentroDeExtraccion, Muestra, Provincia, Turno
 from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE, TRANSPORTISTA
 
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
-BOTONES = ["inasistencias", "retiros-fedex", "autorizaciones-ministerio", "plazos-vencidos", "feriados"]
+BOTONES = ["inasistencias", "retiros-fedex", "autorizaciones-ministerio", "plazos-vencidos", "avisos", "feriados"]
 
 
 @override_settings(SIMULACIONES_DEMO=True)

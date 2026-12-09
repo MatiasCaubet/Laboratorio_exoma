@@ -68,6 +68,7 @@ def _enviar(cuenta: Usuario, password: str, correos_en_copia=()) -> bool:
             clave=_clave_reenvio(cuenta.pk),
             estudio=None,
             correos_adicionales=correos_en_copia,
+            guardar_contenido=False,            # lleva la contraseña: no se guarda ni se reintenta
         )
     except Exception as exc:  # noqa: BLE001 — la contraseña nueva ya rige; el error no debe llegar al cliente.
         logger.error("Falló el reenvío de las credenciales de la cuenta %s (error=%s).",
@@ -75,4 +76,4 @@ def _enviar(cuenta: Usuario, password: str, correos_en_copia=()) -> bool:
         return False
     if not enviado:
         logger.warning("El reenvío de credenciales de la cuenta %s no fue aceptado por el módulo de avisos.", cuenta.pk)
-    return enviado
+    return enviado

@@ -78,7 +78,10 @@ def listar_pacientes(request, buscar: str = None):
 
 @router.get("/{paciente_id}", response=schemas.PacienteOut)
 def obtener_paciente_detalle(request, paciente_id: int):
-    return _resumen(services.obtener_paciente(request.user, paciente_id))
+    paciente = services.obtener_paciente(request.user, paciente_id)
+    # Reenvío de credenciales desde el detalle (2026-12-09): solo el Médico del alta y antes del primer acceso.
+    return {**_resumen(paciente), "alta_propia": paciente.id_medico_alta_id == request.user.pk,
+            "credenciales_reenviables": bool(paciente.id_usuario_id and paciente.id_usuario.debe_cambiar_contrasena)}
 
 
 @router.get("/{paciente_id}/preconfiguracion-estudio", response=schemas.PreconfiguracionEstudioOut)
@@ -143,4 +146,4 @@ def reenviar_credenciales(request, paciente_id: int):
     enviado = credenciales.reenviar_credenciales_iniciales(actor=request.user, paciente_id=paciente_id)
     mensaje = ("Las credenciales se reenviaron al correo del Paciente." if enviado else
                "Se generó una contraseña nueva, pero el módulo de avisos no aceptó el envío. Podés reintentar.")
-    return {"enviado": enviado, "mensaje": mensaje}
+    return {"enviado": enviado, "mensaje": mensaje}

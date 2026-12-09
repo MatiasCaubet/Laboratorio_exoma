@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Card, PageHeader, Paginador, Table, Skeleton } from '@/components/ui';
+import { Alert, Card, PageHeader, Paginador, Table, Skeleton, Tag } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { notificacionesService } from '@/services/notificaciones';
 import { formatearFechaHora } from '@/services/logistica';
@@ -56,7 +56,13 @@ export function Avisos() {
               { key: 'fecha', header: 'Fecha', render: (a) => formatearFechaHora(a.fecha_envio) },
               { key: 'evento', header: 'Aviso', render: (a) => a.evento },
               { key: 'estudio', header: 'Estudio', render: (a) => enlaceEstudio(a.codigo_estudio ?? null) },
-              { key: 'canal', header: 'Canal', render: (a) => CANAL[a.canal?.toLowerCase()] ?? a.canal },
+              {
+                key: 'canal', header: 'Canal', render: (a) => (a.correo_enviado
+                  ? CANAL[a.canal?.toLowerCase()] ?? a.canal
+                  : <Tag variant="pend" title={a.reenviable
+                    ? 'El correo no se pudo enviar. El laboratorio puede volver a enviarlo.'
+                    : 'El correo no se pudo enviar y no se vuelve a enviar automáticamente.'}>Correo no enviado</Tag>),
+              },
             ]}
             data={avisos}
             keyExtractor={(a) => String(a.id)}

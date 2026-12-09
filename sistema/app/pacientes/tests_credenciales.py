@@ -141,7 +141,9 @@ class FallasDelEnvioTests(CredencialesBase):
                 resultado = self._alta()
         self.assertTrue(resultado.creado)
         self.assertTrue(Paciente.objects.filter(pk=resultado.paciente.pk).exists())
-        self.assertEqual(Aviso.objects.count(), 0)
+        # CT 2026-12-09: queda un Aviso fallido sin contenido (lleva la contraseña: no se guarda ni se reintenta).
+        aviso = Aviso.objects.get()
+        self.assertEqual((aviso.estado, aviso.mensaje, aviso.asunto), (Aviso.Estado.FALLIDO, "", ""))
         self.assertEqual(_avisos, {})
         salida = "\n".join(registro.output)
         self.assertIn(f"PACIENTE-{resultado.paciente.id_usuario_id}", salida)
@@ -212,4 +214,4 @@ class AvisarSinEstudioTests(CredencialesBase):
         self.assertTrue(self._avisar())
         with self.assertLogs("notificaciones", level="WARNING"):
             self.assertFalse(self._avisar(mensaje="Otro contenido"))       # misma clave, otro contenido: 409
-        self.assertEqual(Aviso.objects.count(), 1)
+        self.assertEqual(Aviso.objects.filter(estado=Aviso.Estado.ENVIADO).count(), 1)

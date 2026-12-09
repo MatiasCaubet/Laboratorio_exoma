@@ -788,13 +788,13 @@ def registrar_muestra_inutilizable(*, actor, id_estudio: int):
         raise TransicionInvalida("La muestra del estudio fue informada como inutilizable.")
     muestra.fecha_inutilizable = timezone.now()
     muestra.save(update_fields=["fecha_inutilizable", "fecha_actualizacion"])
-    destinatarios = [estudio.id_paciente.id_usuario, estudio.id_usuario]
-    transaction.on_commit(lambda: avisar(
-        evento=EVENTO_REMUESTREO, usuarios=destinatarios, asunto="Remuestreo del estudio",
-        mensaje=(f"La muestra del estudio EST-{estudio.pk:04d} no se pudo usar para el análisis. "
-                 "Se habilitó un nuevo turno de extracción sin costo adicional."),
-        clave=f"inutilizable-{muestra.pk}", estudio=estudio,
-    ))
+    from notificaciones import catalogo
+    from notificaciones.services import avisar_paciente_y_medico
+    asunto, mensaje = catalogo.remuestreo_inutilizable(estudio)
+    # D-50: Paciente (con copia al Tutor) y Médico en pedidos separados. robust: el envío no rompe la operación.
+    transaction.on_commit(lambda: avisar_paciente_y_medico(
+        evento=EVENTO_REMUESTREO, estudio=estudio, asunto=asunto, mensaje=mensaje, clave=f"inutilizable-{muestra.pk}",
+    ), robust=True)
     return _muestra_para_salida(muestra.pk)
 
 

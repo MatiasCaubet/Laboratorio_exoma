@@ -34,6 +34,11 @@ Avisos que ya existen:
 | `EVENTO_INFORME` (al Médico tratante y al Paciente) | `resultados/services.py`, en la publicación del Informe (fase 11) |
 | `EVENTO_REMUESTREO` | `extracciones/services.py`, en el aviso del Bot (fase 09) |
 | `EVENTO_CREDENCIALES` (al Paciente, sin Estudio) | `pacientes/services.py`, después del commit del alta (fase 06, feature 9; `plans/features/pacientes/plan-credenciales-iniciales.md`) |
+| Remuestreo por Muestra inutilizable (D-46) | `logistica/services.py`, al registrar la muestra inutilizable (2026-12-08) |
+| Plazo de pago vencido (D-43) | `gestion_economica/services.py` (`avisar_plazo_vencido`) |
+| Autorización de obra social favorable (ESC-14 ep. 8) | `gestion_economica/services.py` (`_avisar_autorizacion`), **agregado el 2026-12-09** |
+
+**Actualización 2026-12-09** (`plans/features/notificaciones/plan-avisos-completos.md`): los textos están en `notificaciones/catalogo.py`; cada `Aviso` registra si el envío fue aceptado o falló, y los fallidos se reintentan (comando `reintentar_avisos` y botón de la demo); el Tutor del menor recibe copia de todos los avisos al Paciente (D-50). Las preguntas de §3 sobre P-17 (resuelta por D-46), P-23 (criterio provisorio), P-30 (solo correo) y el estado de envío (criterio técnico aprobado por el usuario el 2026-12-09) quedaron respondidas. El aviso de autorización favorable no es un aviso nuevo: es uno documentado y Firme (ESC-14 ep. 8) que faltaba.
 
 `avisar` acepta `estudio=None` desde la feature 9 de la fase 06: el `Aviso` queda con `id_estudio` nulo (ajuste 13) y la referencia al módulo es `PACIENTE-<id_usuario>`. Los mensajes del log nombran la referencia, nunca el contenido.
 
@@ -100,12 +105,12 @@ No agrega estados del Estudio. La bandeja cuenta Estudios y lotes según sus est
 - [x] Plan aprobado por `revisor-calidad` (iteración 3, 2026-11-21).
 - [ ] Verificar que estén los eventos que definen las fases 06 (credenciales) y 08 (Autorización favorable). Esta fase no los implementa.
   - Fase 06: verificado el 2026-12-07 en el código (`EVENTO_CREDENCIALES`, feature 9). Sin estado de envío, una falla solo queda en el log; el reenvío espera la decisión del usuario (plan de la feature 9). Pendiente la salida de tests del repositorio.
-  - Fase 08: sin verificar.
-- [ ] CT del estado de envío de `Aviso`, si se aprueba: migración, idempotencia por clave y comando de reintento.
-- [ ] `queries.py` de la bandeja: conteos por grupo según P-23 y listado de los elementos.
-- [ ] Endpoints `GET /api/bandeja/` y `GET /api/bandeja/{grupo}/`, solo para el Administrativo.
-- [ ] Pantalla Admin_Bandeja conectada.
-- [ ] Tests:
+  - Fase 08: el aviso de Autorización favorable faltaba; se agregó el 2026-12-09 (plan-avisos-completos.md).
+- [x] CT del estado de envío de `Aviso`: migración `notificaciones/0002`, clave y comando de reintento (2026-12-09).
+- [x] `queries.py` de la bandeja: conteos por grupo según P-23 y listado de los elementos (2026-11-24).
+- [x] Endpoints `GET /api/notificaciones/bandeja` y `/bandeja/{grupo}`, solo para el Administrativo (2026-11-24).
+- [x] Pantalla Admin_Bandeja conectada (2026-11-24).
+- [x] Tests (2026-12-09, `notificaciones/tests_avisos.py` y `tests.py`):
   - conteos;
   - 403 por rol;
   - el aviso no se duplica;

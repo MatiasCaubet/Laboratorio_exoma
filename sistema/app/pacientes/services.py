@@ -393,10 +393,7 @@ def _clave_credenciales(usuario) -> str:
     return f"credenciales-paciente-{usuario.pk}"
 
 
-MENSAJE_COPIA_TUTOR = (
-    f"Este correo también se envió al padre, madre o tutor registrado, porque el paciente es menor de "
-    f"{tutor.EDAD_MAYORIA} años."
-)
+from notificaciones.catalogo import NOTA_TUTOR as MENSAJE_COPIA_TUTOR  # noqa: E402  (un solo texto, D-50)
 
 
 def _mensaje_credenciales(usuario, password: str, con_tutor: bool = False) -> str:
@@ -437,6 +434,7 @@ def _enviar_credenciales_iniciales(usuario, password: str, correos_en_copia=()) 
             clave=_clave_credenciales(usuario),
             estudio=None,
             correos_adicionales=correos_en_copia,
+            guardar_contenido=False,            # lleva la contraseña inicial: no se guarda ni se reintenta
         )
     except Exception as exc:  # noqa: BLE001 — el alta ya se confirmó; ningún error del envío debe revertirla.
         logger.error("Falló el envío de las credenciales iniciales de la cuenta %s (error=%s).",
@@ -468,7 +466,7 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     - Feature 9 (plans/features/pacientes/plan-credenciales-iniciales.md; V01 p.11–12, ESC-03 ep. 13, P-30): después
       del commit, `_enviar_credenciales_iniciales` manda el login (DNI) y la contraseña inicial al correo del Paciente,
       sin Estudio (`avisar(estudio=None)`). Si el envío falla, el alta no se revierte (CT): queda en el log, sin la
-      contraseña, y sin registro `Aviso`. El Paciente existente no recibe credenciales nuevas. `contrasena_inicial`
+      contraseña, y como `Aviso` fallido sin contenido (CT 2026-12-09); un reenvío exitoso lo marca reemplazado. El Paciente existente no recibe credenciales nuevas. `contrasena_inicial`
       se devuelve en `ResultadoAlta` solo para los tests del servicio: el controller no la expone.
     - Feature 2: los Síntomas (opcionales) se guardan como `Presentar`; los que faltan en el catálogo local se
       confirman en SNOMED antes de la transacción (`_asegurar_sintomas_en_catalogo`). SNOMED caído: 503, sin alta.
@@ -592,4 +590,4 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     transaction.on_commit(lambda: _enviar_credenciales_iniciales(usuario, password, copia))
 
     generacion = familia.generar_familiograma(paciente.pk, cliente=cliente_familiograma) if familiares else None
-    return ResultadoAlta(paciente, password, True, generacion)
+    return ResultadoAlta(paciente, password, True, generacion)

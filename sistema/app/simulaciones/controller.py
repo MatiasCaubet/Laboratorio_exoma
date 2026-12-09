@@ -35,6 +35,11 @@ def plazos_vencidos(request):
     return {"mensaje": services.avisar_plazos_vencidos(actor=request.auth)}
 
 
+@router.post("/avisos", response=schemas.ResultadoOut)
+def avisos(request):
+    return {"mensaje": services.reintentar_avisos(actor=request.auth)}
+
+
 @router.post("/feriados", response=schemas.ResultadoOut)
 def feriados(request):
     return {"mensaje": services.actualizar_feriados(actor=request.auth)}

@@ -244,12 +244,37 @@ def _registrar_decision_autorizacion_interno(
         estudio.save(update_fields=["id_obra_social", "modalidad_economica", "fecha_actualizacion"])
 
         _registrar_cobertura(autorizacion.id_autorizacion)
+        _avisar_autorizacion(estudio, autorizacion)
     else:  # Rechazada
         if estudio.estado == EstadoEstudio.CREADO:
             estudio.estado = EstadoEstudio.PENDIENTE_AUTORIZACION
             estudio.save(update_fields=["estado", "fecha_actualizacion"])
 
     return autorizacion
+
+
+def _avisar_autorizacion(estudio, autorizacion):
+    """O27 I7 / O41 I6 / ESC-14 ep. 8: avisa al Paciente (y en copia al Tutor del menor, D-50) que la obra social
+    autorizó el estudio, después del commit. El próximo paso sale de D-36/D-38: con saldo, pagarlo; con cobertura
+    total, reservar el turno. Sin porcentaje (flujo viejo, P-57) cuenta como cobertura total (D-38); sin
+    Presupuesto remite a esa pantalla. El rechazo no se avisa: no está documentado (O27, O41, D-25, D-34)."""
+    from notificaciones import catalogo
+    from notificaciones.services import avisar
+    # Sin porcentaje (flujo viejo) la autorización cuenta como cobertura total (D-38).
+    porcentaje = autorizacion.porcentaje_cobertura if autorizacion.porcentaje_cobertura is not None else Decimal("100")
+    saldo = None
+    presupuesto = Presupuesto.objects.filter(id_estudio=estudio).first()
+    if presupuesto is not None:
+        saldo = max(Decimal("0"), presupuesto.importe * (Decimal("100") - Decimal(porcentaje)) / Decimal("100"))
+        saldo = saldo.quantize(Decimal("0.01"))
+    paciente = estudio.id_paciente
+    copias = catalogo.copias_tutor(paciente)
+    asunto, mensaje = catalogo.autorizacion_os(estudio, porcentaje=porcentaje, saldo=saldo)
+    transaction.on_commit(lambda: avisar(
+        evento=catalogo.AUTORIZACION_OS, usuarios=[paciente.id_usuario], asunto=asunto,
+        mensaje=catalogo.con_nota_tutor(mensaje, copias), clave=f"autorizacion-{autorizacion.id_autorizacion}",
+        estudio=estudio, correos_adicionales=copias,
+    ), robust=True)
 
 
 @transaction.atomic
@@ -806,7 +831,7 @@ def validar_bloqueo_por_solicitud(id_estudio: int) -> None:
 
 PLAZO_PAGO_DIAS = 2  # D-40: 2 días calendario desde la referencia, hasta las
                      # 23:59:59 America/Argentina/Buenos_Aires del segundo día.
-EVENTO_PLAZO_VENCIDO = "Plazo de pago vencido"   # D-43
+from notificaciones.catalogo import PLAZO_VENCIDO as EVENTO_PLAZO_VENCIDO  # noqa: E402  (D-43)
 
 
 def _sin_plazo(desistido: bool = False, fecha_desistimiento=None) -> types.SimpleNamespace:
@@ -968,24 +993,26 @@ def avisar_plazo_vencido(estudio, plazo=None) -> bool:
     plazo = plazo or calcular_plazo_pago(estudio)
     if not plazo.vencido:
         return False
-    if Aviso.objects.filter(id_estudio=estudio, evento=EVENTO_PLAZO_VENCIDO,
+    # Solo cuenta un aviso aceptado: uno fallido se reintenta acá (misma clave) o con `reintentar_avisos`.
+    if Aviso.objects.filter(id_estudio=estudio, evento=EVENTO_PLAZO_VENCIDO, estado=Aviso.Estado.ENVIADO,
                             fecha_envio__gt=plazo.vence_en).exists():
         return False
-    codigo = f"EST-{estudio.pk:04d}"
     if plazo.puede_renovar:
         opciones = (f"Podés pedir un plazo nuevo de {PLAZO_PAGO_DIAS} días, una sola vez, o desistir del estudio "
                     "desde la pantalla del presupuesto.")
     else:
         opciones = ("Ya usaste el plazo adicional. Si no vas a pagar, podés desistir del estudio desde la pantalla "
                     "del presupuesto.")
+    from notificaciones import catalogo
     destinatario = estudio.id_paciente.id_usuario
-    vence = timezone.localtime(plazo.vence_en)
+    copias = catalogo.copias_tutor(estudio.id_paciente)              # D-50
+    asunto, mensaje = catalogo.plazo_vencido(estudio, vence=timezone.localtime(plazo.vence_en), opciones=opciones)
     # robust: si el envío falla después de un commit, no rompe la operación que lo disparó.
     transaction.on_commit(lambda: avisar(
-        evento=EVENTO_PLAZO_VENCIDO, usuarios=[destinatario], asunto=f"Venció el plazo para pagar el estudio {codigo}",
-        mensaje=(f"El plazo para pagar el estudio {codigo} venció el {vence:%d/%m/%Y} a las {vence:%H:%M}. "
-                 f"{opciones} {settings.FRONTEND_URL}/paciente/presupuesto"),
+        evento=EVENTO_PLAZO_VENCIDO, usuarios=[destinatario], asunto=asunto,
+        mensaje=catalogo.con_nota_tutor(mensaje, copias),
         clave=f"plazo-vencido-{estudio.pk}-{int(plazo.vence_en.timestamp())}", estudio=estudio,
+        correos_adicionales=copias,
     ), robust=True)
     return True
 
