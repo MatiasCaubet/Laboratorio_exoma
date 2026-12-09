@@ -611,15 +611,15 @@ export function Presupuesto() {
       <Modal isOpen={mostrarModalTarjeta} onClose={() => setMostrarModalTarjeta(false)} title="Pago con tarjeta"
         description={`Estudio ${codigoEstudio(estudio.id_estudio)} · ${moneda(importeTotal, 'USD')}. Es un pago simulado: la tarjeta no se envía a ningún banco.`}>
         <form className="flex flex-col gap-4" noValidate onSubmit={(e) => { e.preventDefault(); void handlePagarTarjeta(); }}>
-          <Input label="Número de tarjeta" inputMode="numeric" autoComplete="off" placeholder="4532 0151 1234 5678" maxLength={19}
+          <Input label="Número de tarjeta" inputMode="numeric" autoComplete="cc-number" placeholder="4532 0151 1234 5678" maxLength={19}
             value={tarjetaNumero} error={erroresTarjeta.numero}
             onChange={(e) => { setTarjetaNumero(soloDigitos(e.target.value, 16).replace(/(\d{4})(?=\d)/g, '$1 ')); setErroresTarjeta((p) => ({ ...p, numero: undefined as unknown as string })); }} />
-          <Input label="Titular" autoComplete="off" placeholder="Como figura en la tarjeta" value={tarjetaTitular} error={erroresTarjeta.titular}
+          <Input label="Titular" autoComplete="cc-name" placeholder="Como figura en la tarjeta" value={tarjetaTitular} error={erroresTarjeta.titular}
             maxLength={LARGO.nombre} onChange={(e) => { setTarjetaTitular(soloNombre(e.target.value).toUpperCase()); setErroresTarjeta((p) => ({ ...p, titular: undefined as unknown as string })); }} />
           <div className="grid grid-cols-2 gap-3">
-            <Input label="Vencimiento (MM/AA)" autoComplete="off" placeholder="12/30" maxLength={5} value={tarjetaVencimiento} error={erroresTarjeta.vencimiento}
+            <Input label="Vencimiento (MM/AA)" autoComplete="cc-exp" placeholder="12/30" maxLength={5} value={tarjetaVencimiento} error={erroresTarjeta.vencimiento}
               onChange={(e) => { const d = soloDigitos(e.target.value, 4); setTarjetaVencimiento(d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d); setErroresTarjeta((p) => ({ ...p, vencimiento: undefined as unknown as string })); }} />
-            <Input label="Código de seguridad" autoComplete="off" inputMode="numeric" placeholder="123" maxLength={4} value={tarjetaCVV} error={erroresTarjeta.cvv}
+            <Input label="Código de seguridad" autoComplete="cc-csc" inputMode="numeric" placeholder="123" maxLength={4} value={tarjetaCVV} error={erroresTarjeta.cvv}
               onChange={(e) => { setTarjetaCVV(soloDigitos(e.target.value, 4)); setErroresTarjeta((p) => ({ ...p, cvv: undefined as unknown as string })); }} />
           </div>
           <Button variant="ghost" size="sm" onClick={autocompletarTarjetaPrueba} className="self-start">Usar una tarjeta de prueba</Button>
