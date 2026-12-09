@@ -1,13 +1,16 @@
 """Avisos por correo compartidos entre módulos (O41). Canales distintos del correo: P-30; eventos: P-12.
 
-Se invoca después del commit (`transaction.on_commit`). Si el envío falla solo queda en el log: el modelo
-`Aviso` no tiene estado (fase 11). Extraído de `resultados/services.py` en la fase 09.
+Se invoca después del commit (`transaction.on_commit`). Desde 2026-12-09 (CT, plan-avisos-completos.md) cada pedido
+queda registrado en `Aviso` como `enviado` o `fallido`; los fallidos se reintentan con `reintentar_avisos_fallidos`
+(comando `reintentar_avisos` y botón de la demo). Los textos están en `catalogo.py`. Extraído de
+`resultados/services.py` en la fase 09.
 """
 from __future__ import annotations
 
 import logging
 
 from django.conf import settings
+from django.db import models
 from django.utils import timezone
 
 from config.errores import ErrorDeDominio, ErrorDeIntegracion, IntegracionNoDisponible, PermisoDenegado, RecursoNoEncontrado
@@ -21,7 +24,8 @@ from .models import Aviso
 
 logger = logging.getLogger("notificaciones")
 CANAL_CORREO = "correo"
-EVENTO_CREDENCIALES = "credenciales iniciales"
+from .catalogo import CREDENCIALES as EVENTO_CREDENCIALES  # noqa: E402  (nombre histórico)
+MAX_INTENTOS_AVISO = 5          # CT: después de 5 intentos el aviso fallido queda para revisión manual
 
 
 def enviar_codigo_2fa(*, destinatario_email: str, codigo: str, intento_id: int, n_envio: int, huella: str) -> bool:
@@ -118,7 +122,8 @@ def _correos(destinatarios, correos_adicionales) -> list[str]:
     return correos
 
 
-def avisar(*, evento, usuarios, asunto, mensaje, clave, estudio=None, correos_adicionales=()):
+def avisar(*, evento, usuarios, asunto, mensaje, clave, estudio=None, correos_adicionales=(),
+           guardar_contenido=True):
     """Envía un aviso y devuelve si el proveedor lo aceptó; no afirma entrega efectiva.
 
     `estudio=None` se usa para credenciales iniciales del Paciente (ESC-03 ep. 13, ESC-05; fase 06, feature 9). La
@@ -126,16 +131,25 @@ def avisar(*, evento, usuarios, asunto, mensaje, clave, estudio=None, correos_ad
     referencia (`EST-<id>` o `PACIENTE-<id_usuario>`), nunca el contenido ni los correos: un mensaje puede llevar una
     contraseña inicial.
 
-    `correos_adicionales` (fase 06, feature 10): correos sin cuenta que reciben el mismo aviso en copia, como el del
-    Tutor de un Paciente menor (`pacientes/tutor.py`). Se suman a los de `usuarios` sin repetir. Hace falta al menos un
-    Usuario con correo: sin él no se envía nada. Solo los `usuarios` quedan registrados como `Aviso`, porque `Aviso`
-    exige un `Usuario`.
+    `correos_adicionales` (fase 06, feature 10; D-50): correos sin cuenta que reciben el mismo aviso en copia, como
+    el del Tutor de un Paciente menor. Se suman a los de `usuarios` sin repetir. Hace falta al menos un Usuario con
+    correo: sin él no se envía nada. Solo los `usuarios` quedan registrados como `Aviso`.
+
+    Registro (CT 2026-12-09): siempre queda un `Aviso` por Usuario, `enviado` o `fallido` (con la clase del error,
+    sin datos personales). Un nuevo intento con una clave que había fallado actualiza ese mismo registro; la
+    idempotencia frente a reenvíos la resuelve el módulo de avisos con la clave (una clave con otro contenido: 409).
+    Con `guardar_contenido=False` (credenciales) no se guardan asunto, mensaje ni copias, y no se reintenta.
     """
     destinatarios = [u for u in usuarios if u.email]
     if not destinatarios:
         logger.warning("Aviso %s sin destinatarios con correo (estudio %s).", evento, estudio.pk if estudio else None)
+        if clave:          # un reintento sin correo suma el intento: así llega al tope y no se reintenta siempre
+            Aviso.objects.filter(clave=clave, estado=Aviso.Estado.FALLIDO).update(
+                intentos=models.F("intentos") + 1, fecha_ultimo_intento=timezone.now())
         return False
     referencia = f"EST-{estudio.pk}" if estudio else f"PACIENTE-{destinatarios[0].id_usuario}"
+    copias = [c for c in _correos(destinatarios, correos_adicionales) if c not in {u.email for u in destinatarios}]
+    error = ""
     try:
         obtener_cliente("avisos").enviar_aviso(
             asunto=asunto, mensaje=mensaje, destinatarios=_correos(destinatarios, correos_adicionales),
@@ -143,13 +157,84 @@ def avisar(*, evento, usuarios, asunto, mensaje, clave, estudio=None, correos_ad
         )
     except (ErrorDeIntegracion, ErrorDeDominio) as exc:
         logger.warning("No se pudo enviar el aviso %s (%s): %s", evento, referencia, exc)
-        return False
+        error = exc.__class__.__name__
+    estado = Aviso.Estado.FALLIDO if error else Aviso.Estado.ENVIADO
     ahora = timezone.now()
-    Aviso.objects.bulk_create([
-        Aviso(evento=evento, canal=CANAL_CORREO, fecha_envio=ahora, id_usuario=u, id_estudio=estudio)
-        for u in destinatarios
-    ])
-    return True
+    previos = list(Aviso.objects.filter(clave=clave, estado=Aviso.Estado.FALLIDO)) if clave else []
+    if not error and not previos and clave and Aviso.objects.filter(clave=clave, estado=Aviso.Estado.ENVIADO).exists():
+        return True                     # el módulo lo aceptó de nuevo (misma clave y contenido): sin filas duplicadas
+    if not error and not guardar_contenido:
+        # Un envío sin contenido guardado (credenciales) que sale bien reemplaza a los fallidos anteriores del mismo
+        # evento y usuario, que se mandaron con otra clave y ya no están pendientes.
+        Aviso.objects.filter(evento=evento, estado=Aviso.Estado.FALLIDO, id_usuario__in=destinatarios) \
+            .exclude(clave=clave).update(estado=Aviso.Estado.REEMPLAZADO, fecha_actualizacion=ahora)
+    if previos:
+        for aviso in previos:
+            aviso.estado, aviso.error, aviso.fecha_envio = estado, error, ahora
+            aviso.intentos += 1
+            aviso.fecha_ultimo_intento = ahora
+            aviso.save(update_fields=["estado", "error", "fecha_envio", "intentos", "fecha_ultimo_intento",
+                                      "fecha_actualizacion"])
+    else:
+        contenido = ({"asunto": asunto[:200], "mensaje": mensaje, "correos_copia": copias}
+                     if guardar_contenido else {})
+        Aviso.objects.bulk_create([
+            Aviso(evento=evento, canal=CANAL_CORREO, fecha_envio=ahora, id_usuario=u, id_estudio=estudio,
+                  estado=estado, clave=clave or "", error=error, fecha_ultimo_intento=ahora, **contenido)
+            for u in destinatarios
+        ])
+    return not error
+
+
+def avisar_paciente_y_medico(*, evento, estudio, asunto, mensaje, clave):
+    """D-50: dos pedidos separados. Al Paciente, con copia al Tutor del menor y la nota que lo aclara (clave
+    `<clave>-paciente`); al Médico tratante, sin copia ni nota (`<clave>-medico`), para que el aviso al Médico no
+    cambie ni se compartan direcciones entre el Médico y el Tutor. Devuelve si los dos fueron aceptados."""
+    from . import catalogo
+    paciente = estudio.id_paciente
+    copias = catalogo.copias_tutor(paciente)
+    pedidos = (
+        dict(usuarios=[paciente.id_usuario], mensaje=catalogo.con_nota_tutor(mensaje, copias),
+             clave=f"{clave}-paciente", correos_adicionales=copias),
+        dict(usuarios=[estudio.id_usuario], mensaje=mensaje, clave=f"{clave}-medico"),
+    )
+    aceptados = []
+    for pedido in pedidos:                       # una falla inesperada en uno no impide el otro
+        try:
+            aceptados.append(avisar(evento=evento, asunto=asunto, estudio=estudio, **pedido))
+        except Exception:                        # noqa: BLE001 — ya hubo commit; queda en el log
+            logger.exception("Falló el aviso %s (%s).", evento, pedido["clave"])
+            aceptados.append(False)
+    return all(aceptados)
+
+
+def reintentable(aviso) -> bool:
+    """Un fallido se reintenta si guardó su contenido y no llegó al tope de intentos."""
+    return (aviso.estado == Aviso.Estado.FALLIDO and bool(aviso.clave) and bool(aviso.mensaje)
+            and aviso.intentos < MAX_INTENTOS_AVISO)
+
+
+def reintentar_avisos_fallidos(*, max_intentos: int = MAX_INTENTOS_AVISO) -> dict:
+    """CT (2026-12-09): reenvía los avisos `fallido` con su misma clave, asunto, mensaje y copias, agrupados por
+    clave (un pedido por aviso, como el original). No toca los que no guardaron contenido (credenciales: se usa el
+    reenvío de credenciales) ni los que llegaron al tope de intentos. Lo usan el comando `reintentar_avisos` y el
+    botón de la demo; sin cron (P-68)."""
+    pendientes = (Aviso.objects.filter(estado=Aviso.Estado.FALLIDO, intentos__lt=max_intentos)
+                  .exclude(clave="").exclude(mensaje="").select_related("id_usuario__id_persona", "id_estudio")
+                  .order_by("id_aviso"))
+    grupos: dict[str, list[Aviso]] = {}
+    for aviso in pendientes:
+        grupos.setdefault(aviso.clave, []).append(aviso)
+    enviados = fallidos = 0
+    for clave, avisos in grupos.items():
+        primero = avisos[0]
+        ok = avisar(evento=primero.evento, usuarios=[a.id_usuario for a in avisos], asunto=primero.asunto,
+                    mensaje=primero.mensaje, clave=clave, estudio=primero.id_estudio,
+                    correos_adicionales=primero.correos_copia)
+        enviados, fallidos = (enviados + 1, fallidos) if ok else (enviados, fallidos + 1)
+    agotados = Aviso.objects.filter(estado=Aviso.Estado.FALLIDO, intentos__gte=max_intentos).values("clave")         .distinct().count()
+    sin_contenido = Aviso.objects.filter(estado=Aviso.Estado.FALLIDO, mensaje="").values("clave").distinct().count()
+    return {"enviados": enviados, "fallidos": fallidos, "agotados": agotados, "sin_contenido": sin_contenido}
 
 
 # ---------------------------------------------------------------- Bandeja del Administrativo (t-3-12-1)

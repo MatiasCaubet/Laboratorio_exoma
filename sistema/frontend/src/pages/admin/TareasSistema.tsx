@@ -2,7 +2,7 @@
 // Administrativo las ejecuta con un botón y ve el resultado. Cada botón se confirma (Nielsen N1, N3, N5; Mandel 1).
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, ClipboardList, Landmark, Play, Receipt, Route, Truck } from 'lucide-react';
+import { CalendarDays, ClipboardList, Landmark, Mail, Play, Receipt, Route, Truck } from 'lucide-react';
 import { Alert, Button, Card, PageHeader, useConfirmar } from '@/components/ui';
 import { useSimulacionesActivas } from '@/hooks/useSimulaciones';
 import { avisarExito } from '@/lib/toast';
@@ -18,6 +18,8 @@ const TAREAS: { tarea: TareaSimulada; titulo: string; detalle: string; icono: ty
     detalle: 'Vuelve a pedir la autorización de los lotes listos para enviar que todavía no la tienen.' },
   { tarea: 'plazos-vencidos', titulo: 'Avisar plazos de pago vencidos', icono: Receipt,
     detalle: 'Avisa por correo a los pacientes cuyo plazo para pagar venció y todavía no recibieron el aviso.' },
+  { tarea: 'avisos', titulo: 'Reintentar avisos fallidos', icono: Mail,
+    detalle: 'Vuelve a enviar los avisos por correo que no se pudieron enviar. Las credenciales iniciales que fallaron las reenvía el médico desde el detalle del estudio del paciente.' },
   { tarea: 'feriados', titulo: 'Actualizar feriados', icono: CalendarDays,
     detalle: 'Descarga el calendario oficial de feriados de este año y el próximo.' },
 ];

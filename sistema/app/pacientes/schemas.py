@@ -4,11 +4,17 @@ from ninja import Schema
 
 
 class PacienteOut(Schema):
-    """Detalle mínimo del Paciente (el campo anterior, id_persona_id, no existe en Paciente y daba 500)."""
+    """Detalle mínimo del Paciente (el campo anterior, id_persona_id, no existe en Paciente y daba 500).
+
+    `credenciales_reenviables` (2026-12-09, plan-avisos-completos.md): el Paciente todavía no hizo su primer acceso,
+    así que el Médico que lo dio de alta puede reenviarle las credenciales (plan-reenvio-credenciales.md).
+    `alta_propia`: lo dio de alta el Médico que consulta (se resuelve en el controller con el actor)."""
     id_paciente: int
     dni: str | None = None
     nombre: str | None = None
     apellido: str | None = None
+    credenciales_reenviables: bool = False
+    alta_propia: bool = False
 
 
 class PacienteListOut(Schema):
@@ -197,4 +203,4 @@ class InformacionFamiliarOut(Schema):
 class ReenvioCredencialesOut(Schema):
     """Resultado del reenvío de credenciales iniciales (plan-reenvio-credenciales.md). Nunca incluye la contraseña."""
     enviado: bool
-    mensaje: str
+    mensaje: str

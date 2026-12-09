@@ -891,6 +891,10 @@ export interface AvisoInterno {
   fecha_envio: string;
   id_estudio: number | null;
   codigo_estudio: string | null;
+  /** El módulo de correo aceptó el aviso. */
+  correo_enviado: boolean;
+  /** Si no se envió, si el laboratorio puede volver a enviarlo (guardó el contenido y quedan intentos). */
+  reenviable: boolean;
 }
 
 // ============================================================
@@ -988,6 +992,10 @@ export interface PacienteResumen {
   dni: string | null;
   nombre: string | null;
   apellido: string | null;
+  /** Solo en el detalle: el Paciente todavía no hizo su primer acceso (se pueden reenviar las credenciales). */
+  credenciales_reenviables?: boolean;
+  /** Solo en el detalle: lo dio de alta el Médico que consulta. */
+  alta_propia?: boolean;
 }
 
 export interface PreconfiguracionEstudio {

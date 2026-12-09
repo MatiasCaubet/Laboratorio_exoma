@@ -208,7 +208,10 @@ class InformeTests(BaseResultados):
             self.emitir(e)
         e.refresh_from_db()
         self.assertEqual(e.estado, EstadoEstudio.INFORMADO)
-        self.assertFalse(Aviso.objects.filter(id_estudio=e, evento=services.EVENTO_INFORME).exists())
+        # CT 2026-12-09: la falla queda registrada como fallida (para reintentar), sin revertir el informe.
+        avisos = Aviso.objects.filter(id_estudio=e, evento=services.EVENTO_INFORME)
+        self.assertTrue(avisos.exists())
+        self.assertEqual(set(avisos.values_list("estado", flat=True)), {Aviso.Estado.FALLIDO})
 
 
 class AccesoInformeTests(BaseResultados):

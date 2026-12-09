@@ -140,8 +140,10 @@ class MuestraInutilizableTests(BaseFacility):
         with mock.patch("notificaciones.services.avisar") as avisar, self.captureOnCommitCallbacks(execute=True):
             salida = services.registrar_muestra_inutilizable(actor=self.admin, id_estudio=estudio.pk)
         self.assertTrue(salida.fecha_inutilizable)
-        destinatarios = avisar.call_args.kwargs["usuarios"]
-        self.assertEqual(set(destinatarios), {estudio.id_paciente.id_usuario, estudio.id_usuario})
+        # D-50: dos pedidos, uno al Paciente (con la copia al Tutor si es menor) y otro al Médico.
+        destinatarios = {u for llamada in avisar.call_args_list for u in llamada.kwargs["usuarios"]}
+        self.assertEqual(destinatarios, {estudio.id_paciente.id_usuario, estudio.id_usuario})
+        self.assertEqual(avisar.call_count, 2)
         estudio.refresh_from_db()
         self.assertEqual(estudio.estado, EstadoEstudio.PROCESANDO)
         self.assertTrue(extracciones_services.remuestreo_habilitado(estudio))

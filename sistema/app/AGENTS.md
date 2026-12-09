@@ -1,5 +1,7 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.43 · **Fecha:** 2026-12-09 · v1.43 agrega el criterio técnico de los avisos completos (catálogo, estado de envío, reintento, aviso de autorización favorable y copia al Tutor, D-50). No cambia reglas de dominio. Se conserva v1.42.
+
 **Versión:** 1.42 · **Fecha:** 2026-12-09 · v1.42 agrega el criterio técnico de D-49 (Órdenes del próximo día hábil revisables por el Administrativo). No cambia reglas de dominio. Se conserva v1.41.
 
 **Versión:** 1.41 · **Fecha:** 2026-12-09 · v1.41 integra el precálculo R efectivo y los contratos R/M/H con Tutor, D-47, Informe PDF, seed de demo, D-48 y Orden del día por cercanía. Conserva completas las ramas históricas sin renumerar decisiones.
@@ -156,6 +158,15 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
+- **Avisos completos (2026-12-09, instrucción del usuario; D-50):**
+  - Textos en `notificaciones/catalogo.py` (eventos y una función por aviso, sin identificadores internos); los emisores lo usan sin cambiar a quién ni cuándo avisan.
+  - `Aviso` (migración `notificaciones/0002`) registra `estado` (`enviado`/`fallido`), `clave`, `asunto`, `mensaje`, `correos_copia`, `error` (clase), `intentos` y `fecha_ultimo_intento`. `avisar` siempre registra el resultado y un nuevo intento con una clave fallida actualiza el mismo registro; con `guardar_contenido=False` (credenciales: llevan la contraseña) no guarda el contenido ni se reintenta (se usa el reenvío de credenciales).
+  - `reintentar_avisos_fallidos` (tope 5 intentos), comando `reintentar_avisos` y botón `POST /api/simulaciones/avisos` (sin cron, P-68).
+  - Aviso de autorización de obra social favorable: `gestion_economica.services._avisar_autorizacion` desde `_registrar_decision_autorizacion_interno` (Solicitud, demanda y flujo viejo), después del commit; próximo paso según D-36/D-38; el rechazo no se avisa.
+  - Copia al Tutor del menor (D-50, minoridad al enviar, P-74) en autorización, remuestreos, informe y plazo vencido; excluye el 2FA.
+  - Avisos a Paciente y Médico en pedidos separados (`avisar_paciente_y_medico`): el Médico no recibe la copia ni la nota del Tutor. Un reenvío de credenciales exitoso marca `reemplazado` los fallidos anteriores. Envíos después del commit con `robust=True`; sin filas duplicadas si el módulo acepta otra vez una clave ya enviada.
+  - «Mis avisos» muestra los avisos del usuario salvo los reemplazados; `AvisoOut.correo_enviado` y `reenviable` marcan «Correo no enviado» sin prometer reintento automático. El almacén del tablero cuenta solo los enviados. La deduplicación del plazo vencido mira solo los enviados.
+  Detalle: `plans/features/notificaciones/plan-avisos-completos.md`.
 - **D-49 — Órdenes del próximo día hábil (2026-12-09, decisión del usuario):**
   - `logistica.services.proximo_dia_habil` (lunes a viernes, sin feriados de D-42) y `armar_ordenes_del_proximo_dia_habil`, que reutiliza `generar_orden_del_dia_de_provincia` por Provincia con Transportista. Es idempotente: no pisa una Orden existente y una Provincia sin Muestras se informa. Comando `armar_ordenes_del_dia [--desde]` (sin cron, P-68).
   - Administrativo: `GET /api/logistica/admin/ordenes-del-dia`, `POST .../armar` y `PUT .../{id_orden}` (`EdicionOrdenIn`: centros en orden y motivo de al menos 10 caracteres). Editable solo si `fecha > hoy` (si no, 409); 422 si el motivo es corto, no hay cambios, hay repetidos o queda vacía; 400 si hay Centros ajenos a la Provincia o desactivados sin Muestras (`centros_para_orden_del_dia`, regla de dominio, CT-O1). Una Orden ya armada se informa como «ya estaba armada». El registro usa `PROTECT`: una Orden con cambios no se borra. Reemplaza las filas `Recorre` y crea `CambioOrdenDelDia` (`RegistroInmutable`, migración `logistica/0007`) con motivo, usuario y paradas antes y después.

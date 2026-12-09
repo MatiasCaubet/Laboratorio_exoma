@@ -34,8 +34,8 @@ from .pdf import generar_informe_pdf
 logger = logging.getLogger("resultados")
 
 CANAL_CORREO = "correo"
-EVENTO_DATOS_CRUDOS = "Datos crudos recibidos"
-EVENTO_INFORME = "Informe disponible"
+from notificaciones.catalogo import DATOS_CRUDOS as EVENTO_DATOS_CRUDOS  # noqa: E402
+from notificaciones.catalogo import INFORME_DISPONIBLE as EVENTO_INFORME  # noqa: E402
 
 
 def _obtener_estudio(id_estudio, *, bloquear=False):
@@ -86,13 +86,13 @@ def recibir_datos_crudos(*, id_estudio, cliente_facility=None):
     except Exception:
         estudio.archivo_datos_crudos.delete(save=False)     # sin archivo huérfano si la transacción falla
         raise
+    from notificaciones import catalogo
     bioinformaticos = list(Usuario.objects.select_related("id_persona").filter(id_rol__nombre=BIOINFORMATICO))
+    asunto, mensaje = catalogo.datos_crudos(estudio)
     transaction.on_commit(lambda: _avisar(
-        evento=EVENTO_DATOS_CRUDOS, usuarios=bioinformaticos,
-        asunto="Datos crudos disponibles para análisis",
-        mensaje=f"Se recibieron los datos crudos del estudio EST-{estudio.pk:04d}. Está disponible en la bandeja.",
+        evento=EVENTO_DATOS_CRUDOS, usuarios=bioinformaticos, asunto=asunto, mensaje=mensaje,
         clave=f"datos-crudos-{estudio.pk}", estudio=estudio,
-    ))
+    ), robust=True)
     return estudio
 
 
@@ -232,14 +232,13 @@ def emitir_informe(*, actor, id_estudio, resultado: str):
     except Exception:
         informe.archivo_pdf.delete(save=False)              # sin PDF huérfano si la transacción falla
         raise
-    destinatarios = [completo.id_usuario, completo.id_paciente.id_usuario]
-    transaction.on_commit(lambda: _avisar(
-        evento=EVENTO_INFORME, usuarios=destinatarios,
-        asunto="Informe del estudio disponible",
-        mensaje=(f"El informe del estudio EST-{estudio.pk:04d} está disponible. "
-                 "Puede consultarlo ingresando al sistema."),
-        clave=f"informe-{estudio.pk}", estudio=estudio,
-    ))
+    from notificaciones import catalogo
+    from notificaciones.services import avisar_paciente_y_medico
+    asunto, mensaje = catalogo.informe_disponible(estudio)
+    # D-50: Paciente (con copia al Tutor) y Médico en pedidos separados. robust: el envío no rompe la operación.
+    transaction.on_commit(lambda: avisar_paciente_y_medico(
+        evento=EVENTO_INFORME, estudio=completo, asunto=asunto, mensaje=mensaje, clave=f"informe-{estudio.pk}",
+    ), robust=True)
     return informe
 
 

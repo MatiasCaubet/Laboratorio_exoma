@@ -1,8 +1,6 @@
 """Tareas del sistema que en la demo se disparan con un botón del Administrativo (CT, instrucción del usuario del
 2026-12-08). Solo existen con `settings.SIMULACIONES_DEMO`. No agregan reglas: llaman a los mismos servicios que
 los comandos de simulación (P-10, D-24, D-17, P-26, D-43/P-68, D-42). No hay cron ni Celery."""
-from datetime import date
-
 from django.utils import timezone
 
 from config.simulaciones import requiere_simulaciones
@@ -49,6 +47,19 @@ def avisar_plazos_vencidos(*, actor) -> str:
              f"Avisos nuevos: {resultado['avisados']}.")
     if resultado["errores"]:
         texto += f" No se pudieron procesar {resultado['errores']} estudio(s)."
+    return texto
+
+
+def reintentar_avisos(*, actor) -> str:
+    """CT (2026-12-09): vuelve a pedir al módulo de avisos los correos que fallaron (misma clave; P-68 sin cron)."""
+    from notificaciones.services import reintentar_avisos_fallidos
+    _habilitar(actor)
+    r = reintentar_avisos_fallidos()
+    texto = f"Avisos reenviados: {r['enviados']}. Siguen fallando: {r['fallidos']}."
+    if r["agotados"]:
+        texto += f" Sin más reintentos automáticos: {r['agotados']}."
+    if r["sin_contenido"]:
+        texto += f" Credenciales sin enviar (las reenvía el médico desde el detalle del estudio): {r['sin_contenido']}."
     return texto
 
 
