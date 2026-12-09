@@ -1,14 +1,10 @@
 # DECISIONES.md — Registro de decisiones y cuestiones abiertas
 
-<<<<<<< HEAD
 **Versión 1.36 · 2026-12-09.** Anota en P-26 el criterio provisorio de la Orden del día: solo Centros con Muestras para retirar, por cercanía desde el laboratorio central. Se conserva v1.35.
 
 **Versión 1.35 · 2026-12-09.** Registra D-48: la baja de un Centro de extracción es una desactivación reversible (modifica D-45, que decía «No hay baja»), y el Centro muestra el Transportista de su Provincia. Abre P-72 y anota D-45 y P-27. Se conserva v1.34.
 
 **Versión 1.34 · 2026-12-08.** Agrega «Datos de demostración»: el catálogo clínico de la demo es ficticio y no validado (no resuelve P-28/P-33); personas, Centros y obras sociales de la demo. Se conserva v1.33.
-=======
-**Versión 1.34 · 2026-12-08.** Anota en P-29 el criterio provisorio del Tutor del Paciente menor, implementado en la fase 06, feature 10: solo el correo del Tutor, sin cuenta (decisión del usuario del 2026-11-28), y umbral de 18 años según el Análisis v1.1 §2.2. Registra el criterio técnico de las credenciales del menor, enviadas en copia al Tutor, pendiente de confirmación del usuario. Son del proyecto, no del PO: no resuelven P-29 ni P-45. No agrega decisiones D-xx. Se conserva v1.33.
->>>>>>> e8e45b1759c0e71db52bc2a873305cdadbdfc487
 
 **Versión 1.33 · 2026-12-08.** Registra D-47: el Administrativo da de alta Gerentes médicos, Transportistas, Bioinformáticos y Directores/as (criterio provisorio sobre P-09; no da de alta Administrativos). Anota D-33, D-41 y P-09, y abre P-69 a P-71. Se conserva v1.32.
 
