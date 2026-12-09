@@ -7,11 +7,15 @@ import type { ParadaOrden } from '@/types';
 interface MapaRecorridoProps {
   paradas: ParadaOrden[];
   optimizacionSimulada: boolean | null;
+  /** Orden estimado por cercanía desde el laboratorio central. */
+  ordenPorCercania?: boolean;
+  /** Laboratorio central: con el orden por cercanía, el recorrido sale de ahí y vuelve ahí. */
+  laboratorio?: { lat: number; lon: number };
 }
 
 type PuntoMapa = ParadaOrden & { lat: number; lon: number };
 
-export function MapaRecorrido({ paradas, optimizacionSimulada }: MapaRecorridoProps) {
+export function MapaRecorrido({ paradas, optimizacionSimulada, ordenPorCercania = false, laboratorio }: MapaRecorridoProps) {
   const contenedor = useRef<HTMLDivElement>(null);
   const [errorTiles, setErrorTiles] = useState(false);
   const puntos = useMemo(
@@ -19,6 +23,9 @@ export function MapaRecorrido({ paradas, optimizacionSimulada }: MapaRecorridoPr
     [paradas],
   );
   const faltantes = paradas.length - puntos.length;
+  // El laboratorio se dibuja solo con el orden por cercanía, que es el que parte de ahí.
+  const labLat = ordenPorCercania ? laboratorio?.lat : undefined;
+  const labLon = ordenPorCercania ? laboratorio?.lon : undefined;
 
   useEffect(() => {
     if (!contenedor.current || puntos.length === 0) return;
@@ -32,6 +39,21 @@ export function MapaRecorrido({ paradas, optimizacionSimulada }: MapaRecorridoPr
     tiles.addTo(mapa);
 
     const coordenadas = puntos.map((parada) => [parada.lat, parada.lon] as L.LatLngTuple);
+    const lab = labLat !== undefined && labLon !== undefined ? ([labLat, labLon] as L.LatLngTuple) : null;
+    if (lab) {
+      const iconoLab = L.divIcon({
+        className: 'mapa-marcador',
+        html: '<span style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:6px;background:var(--color-card-bg);color:var(--color-primary);border:2px solid var(--color-primary);box-shadow:var(--shadow-card);font:700 0.75rem var(--font-mono)">LAB</span>',
+        iconSize: [30, 30],
+        iconAnchor: [15, 15],
+      });
+      const marcadorLab = L.marker(lab, {
+        icon: iconoLab, title: 'Laboratorio central (inicio y fin)', alt: 'Laboratorio central (inicio y fin)',
+      }).addTo(mapa);
+      const tooltipLab = document.createElement('span');
+      tooltipLab.textContent = 'Laboratorio central (inicio y fin)';
+      marcadorLab.bindTooltip(tooltipLab);
+    }
     for (const parada of puntos) {
       const icono = L.divIcon({
         className: 'mapa-marcador',
@@ -48,15 +70,16 @@ export function MapaRecorrido({ paradas, optimizacionSimulada }: MapaRecorridoPr
       tooltip.textContent = `${parada.posicion}. ${parada.centro}`;
       marcador.bindTooltip(tooltip);
     }
-    if (coordenadas.length > 1) {
+    const trazado = lab ? [lab, ...coordenadas, lab] : coordenadas;
+    if (trazado.length > 1) {
       // La línea solo representa secuencia: no es geometría vial ni distancia del recorrido.
-      L.polyline(coordenadas, { color: 'var(--color-primary)', weight: 3, dashArray: '6 6' }).addTo(mapa);
+      L.polyline(trazado, { color: 'var(--color-primary)', weight: 3, dashArray: '6 6' }).addTo(mapa);
     }
-    mapa.fitBounds(L.latLngBounds(coordenadas).pad(0.2), { animate: false });
+    mapa.fitBounds(L.latLngBounds(trazado).pad(0.2), { animate: false });
     return () => {
       mapa.remove();
     };
-  }, [puntos]);
+  }, [puntos, labLat, labLon]);
 
   if (puntos.length === 0) {
     return (
@@ -73,7 +96,8 @@ export function MapaRecorrido({ paradas, optimizacionSimulada }: MapaRecorridoPr
     <Card>
       <SectionHeader title="Mapa de paradas" subtitle="El orden de las paradas está fijado y no puede modificarse." />
       <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap', marginBottom: 'var(--space-md)' }}>
-        {optimizacionSimulada === null && <Tag variant="muted">Orden de paradas sin optimización automática</Tag>}
+        {ordenPorCercania && <Tag variant="api">Orden estimado por cercanía al laboratorio</Tag>}
+        {!ordenPorCercania && optimizacionSimulada === null && <Tag variant="muted">Orden de paradas sin optimización automática</Tag>}
         {optimizacionSimulada === true && <Tag variant="api">Orden de paradas optimizado (simulación)</Tag>}
         {optimizacionSimulada === false && <Tag variant="api">Orden de paradas optimizado por el servicio de recorridos</Tag>}
       </div>
@@ -89,7 +113,9 @@ export function MapaRecorrido({ paradas, optimizacionSimulada }: MapaRecorridoPr
         </Alert>
       )}
       <p className="text-muted" style={{ marginBottom: 0 }}>
-        La línea une las paradas en orden; no representa el camino por calles.
+        {ordenPorCercania
+          ? 'La línea sale del laboratorio, une las paradas en orden y vuelve al laboratorio; no representa el camino por calles.'
+          : 'La línea une las paradas en orden; no representa el camino por calles.'}
       </p>
       {faltantes > 0 && (
         <p className="text-muted" style={{ marginBottom: 0 }}>

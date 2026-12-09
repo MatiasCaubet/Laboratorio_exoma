@@ -1,15 +1,16 @@
-// Centros de extracción (Administrativo): alta y edición en un diálogo, con el punto del mapa opcional. No hay baja
-// porque los turnos ya reservados los referencian. Validación al salir de cada campo y resultado con toast
-// (Nielsen N3, N5, N9; Mandel 1 y 3).
+// Centros de extracción (Administrativo): alta y edición en un diálogo, con el punto del mapa opcional. La baja es una
+// desactivación reversible: el centro deja de dar turnos nuevos y conserva los reservados y su historial. El
+// transportista es el de la provincia, solo lectura. Confirmación antes de desactivar y resultado con toast
+// (Nielsen N1, N3, N5, N9; Mandel 1 y 3).
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { MapPin, Pencil, Plus } from 'lucide-react';
-import { Alert, Button, Card, Input, Modal, PageHeader, Paginador, Select, Skeleton, Table, Tag } from '@/components/ui';
+import { MapPin, Pencil, Plus, Power, PowerOff } from 'lucide-react';
+import { Alert, Button, Card, Input, Modal, PageHeader, Paginador, Select, Skeleton, Table, Tag, useConfirmar } from '@/components/ui';
 import { MapaElegirPunto } from '@/components/extracciones/MapaElegirPunto';
 import { avisarExito } from '@/lib/toast';
 import { ApiError } from '@/services/api';
 import { centrosAdminService } from '@/services/extracciones';
 import { TAMANIO_PAGINA } from '@/services/resultados';
-import type { CentroExtraccion, ProvinciaOut } from '@/types';
+import type { CentroAdmin, ProvinciaOut } from '@/types';
 
 interface Formulario {
   nombre: string;
@@ -31,7 +32,7 @@ function validar(f: Formulario): Errores {
 }
 
 export function Centros() {
-  const [centros, setCentros] = useState<CentroExtraccion[]>([]);
+  const [centros, setCentros] = useState<CentroAdmin[]>([]);
   const [total, setTotal] = useState(0);
   const [pagina, setPagina] = useState(1);
   const [provincias, setProvincias] = useState<ProvinciaOut[]>([]);
@@ -41,6 +42,8 @@ export function Centros() {
   const [errores, setErrores] = useState<Errores>({});
   const [errorDialogo, setErrorDialogo] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [cambiando, setCambiando] = useState<number | null>(null);
+  const confirmar = useConfirmar();
 
   const cargar = useCallback((numero: number) => {
     return centrosAdminService.listar(numero)
@@ -60,7 +63,7 @@ export function Centros() {
       .catch((e) => setError(e instanceof ApiError ? e.detail : 'No se pudieron cargar las provincias.'));
   }, [cargar]);
 
-  const abrir = (centro?: CentroExtraccion) => {
+  const abrir = (centro?: CentroAdmin) => {
     setErrores({});
     setErrorDialogo(null);
     if (!centro) {
@@ -114,6 +117,35 @@ export function Centros() {
     }
   };
 
+  const etiqueta = (c: CentroAdmin) => c.nombre || c.ubicacion;
+
+  const cambiarEstado = async (c: CentroAdmin) => {
+    if (c.activo) {
+      const reservados = c.turnos_futuros === 1 ? 'Tiene 1 turno reservado, que se conserva.'
+        : c.turnos_futuros > 1 ? `Tiene ${c.turnos_futuros} turnos reservados, que se conservan.`
+          : 'No tiene turnos reservados.';
+      const ok = await confirmar({
+        titulo: `¿Desactivar «${etiqueta(c)}»?`,
+        descripcion: `Deja de aparecer para sacar turnos nuevos. ${reservados} ${c.transportista ? 'Si tiene muestras por retirar, el transportista de la provincia las sigue recogiendo. ' : ''}Podés reactivarlo cuando quieras.`,
+        confirmar: 'Desactivar centro',
+        peligro: true,
+      });
+      if (!ok) return;
+    }
+    setCambiando(c.id_centro);
+    setError(null);
+    try {
+      if (c.activo) await centrosAdminService.desactivar(c.id_centro);
+      else await centrosAdminService.reactivar(c.id_centro);
+      avisarExito(c.activo ? `Centro «${etiqueta(c)}» desactivado.` : `Centro «${etiqueta(c)}» reactivado: vuelve a dar turnos.`);
+      await cargar(pagina);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.detail : 'No se pudo cambiar el estado del centro.');
+    } finally {
+      setCambiando(null);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -126,11 +158,23 @@ export function Centros() {
 
       <Card className="p-0">
         {cargando ? <div className="p-4"><Skeleton etiqueta="Cargando centros" /></div> : (
-          <Table<CentroExtraccion>
+          <Table<CentroAdmin>
             columns={[
-              { key: 'nombre', header: 'Nombre', render: (c) => c.nombre || c.ubicacion },
+              {
+                key: 'nombre', header: 'Nombre', render: (c) => (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className={c.activo ? undefined : 'text-muted-foreground'}>{etiqueta(c)}</span>
+                    {!c.activo && <Tag variant="muted">Desactivado</Tag>}
+                  </span>
+                ),
+              },
               { key: 'ubicacion', header: 'Dirección', render: (c) => c.ubicacion },
               { key: 'provincia', header: 'Provincia', render: (c) => c.provincia },
+              {
+                key: 'transportista', header: 'Transportista', render: (c) => (c.transportista
+                  ? c.transportista
+                  : <Tag variant="pend" title="Da de alta un transportista para esta provincia desde «Alta de usuario».">Sin transportista</Tag>),
+              },
               {
                 key: 'mapa', header: 'Mapa', render: (c) => (c.lat !== null
                   ? <Tag variant="bd"><MapPin aria-hidden="true" className="size-3" /> Con punto</Tag>
@@ -138,9 +182,18 @@ export function Centros() {
               },
               {
                 key: 'accion', header: 'Acción', render: (c) => (
-                  <Button size="sm" onClick={() => abrir(c)} aria-label={`Editar ${c.nombre || c.ubicacion}`}>
-                    <Pencil aria-hidden="true" /> Editar
-                  </Button>
+                  <span className="flex flex-wrap gap-2">
+                    <Button size="sm" onClick={() => abrir(c)} aria-label={`Editar ${etiqueta(c)}`}
+                      disabled={cambiando === c.id_centro}>
+                      <Pencil aria-hidden="true" /> Editar
+                    </Button>
+                    <Button size="sm" variant={c.activo ? 'ghost' : 'secondary'} onClick={() => void cambiarEstado(c)}
+                      isLoading={cambiando === c.id_centro}
+                      aria-label={`${c.activo ? 'Desactivar' : 'Reactivar'} ${etiqueta(c)}`}>
+                      {c.activo ? <PowerOff aria-hidden="true" /> : <Power aria-hidden="true" />}
+                      {c.activo ? 'Desactivar' : 'Reactivar'}
+                    </Button>
+                  </span>
                 ),
               },
             ]}

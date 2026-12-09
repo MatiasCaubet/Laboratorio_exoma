@@ -97,17 +97,28 @@ def provincias(request):
     return services.provincias(actor=request.auth)
 
 
-@router.get("/admin/centros", response=list[schemas.CentroOut])
+@router.get("/admin/centros", response=list[schemas.CentroAdminOut])
 @paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)
 def centros_admin(request):
     return services.centros_admin(actor=request.auth)
 
 
-@router.post("/admin/centros", response={201: schemas.CentroOut})
+@router.post("/admin/centros", response={201: schemas.CentroAdminOut})
 def crear_centro(request, payload: schemas.CentroIn):
     return 201, services.crear_centro(actor=request.auth, **payload.dict())
 
 
-@router.put("/admin/centros/{id_centro}", response=schemas.CentroOut)
+@router.put("/admin/centros/{id_centro}", response=schemas.CentroAdminOut)
 def editar_centro(request, id_centro: int, payload: schemas.CentroIn):
     return services.editar_centro(actor=request.auth, id_centro=id_centro, **payload.dict())
+
+
+@router.post("/admin/centros/{id_centro}/desactivar", response=schemas.CentroAdminOut)
+def desactivar_centro(request, id_centro: int):
+    """D-48: deja de dar Turnos nuevos; conserva Turnos reservados e historial."""
+    return services.desactivar_centro(actor=request.auth, id_centro=id_centro)
+
+
+@router.post("/admin/centros/{id_centro}/reactivar", response=schemas.CentroAdminOut)
+def reactivar_centro(request, id_centro: int):
+    return services.reactivar_centro(actor=request.auth, id_centro=id_centro)

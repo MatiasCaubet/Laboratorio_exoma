@@ -27,6 +27,29 @@ class CentroOut(Schema):
         return obj.id_provincia.nombre
 
 
+class CentroAdminOut(CentroOut):
+    """D-45/D-48: vista del Administrativo. El Transportista es el de la Provincia (S07, D-33), solo lectura."""
+    activo: bool
+    fecha_desactivacion: datetime | None = None
+    transportista: str | None = None
+    turnos_futuros: int = 0
+
+    @staticmethod
+    def resolve_activo(obj):
+        return obj.fecha_desactivacion is None
+
+    @staticmethod
+    def resolve_transportista(obj):
+        usuario = obj.id_provincia.id_usuario
+        if usuario is None:
+            return None
+        return f"{usuario.id_persona.nombre} {usuario.id_persona.apellido}".strip()
+
+    @staticmethod
+    def resolve_turnos_futuros(obj):
+        return getattr(obj, "turnos_futuros", 0)
+
+
 class TurnoOut(Schema):
     id_turno: int
     id_estudio: int

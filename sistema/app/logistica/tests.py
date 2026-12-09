@@ -303,6 +303,7 @@ class RecorridosOrdenTests(BaseLogistica):
                          "--optimizar", *self.argumentos_optimizacion(), stdout=salida)
         orden = OrdenDelDia.objects.get(id_usuario=self.t1, fecha=fecha)
         self.assertTrue(orden.optimizacion_simulada)
+        self.assertFalse(orden.orden_por_cercania)       # P-26 (2026-12-09): no se rotula como orden por cercanía
         self.assertEqual(list(orden.recorre_set.order_by("posicion").values_list(
             "id_centro_de_extraccion_id", flat=True)), [centro_a.pk, centro_b.pk, centro_c.pk])
         self.assertIn("Optimización previa simulada=True", salida.getvalue())

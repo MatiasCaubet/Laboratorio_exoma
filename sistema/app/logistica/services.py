@@ -91,7 +91,7 @@ def orden_del_dia(*, actor, fecha: date):
         })
     return {"id_orden": orden.id_orden, "fecha": orden.fecha, "paradas": paradas,
             "en_transporte": queries.muestras_en_transporte_de(actor).count(),
-            "optimizacion_simulada": orden.optimizacion_simulada}
+            "optimizacion_simulada": orden.optimizacion_simulada, "orden_por_cercania": orden.orden_por_cercania}
 
 
 def historial_recorridos(*, actor):
@@ -487,7 +487,7 @@ def actualizar_retiro_fedex(*, id_lote: int, cliente=None) -> str:
 
 
 @transaction.atomic
-def _persistir_orden_del_dia(*, transportista, fecha, centros, optimizacion_simulada=None):
+def _persistir_orden_del_dia(*, transportista, fecha, centros, optimizacion_simulada=None, orden_por_cercania=False):
     """O34 / ESC-19: crea la Orden con los Centros en el orden dado. Una vez creada queda fija. La validan sus
     llamadores (comando de simulación P-26 y botón de la demo)."""
     from django.db import IntegrityError
@@ -498,7 +498,8 @@ def _persistir_orden_del_dia(*, transportista, fecha, centros, optimizacion_simu
     try:
         with transaction.atomic():      # dos pedidos simultáneos: la restricción única decide (409, no 500)
             orden = OrdenDelDia.objects.create(id_usuario=transportista, fecha=fecha,
-                                               optimizacion_simulada=optimizacion_simulada)
+                                               optimizacion_simulada=optimizacion_simulada,
+                                               orden_por_cercania=orden_por_cercania)
     except IntegrityError as exc:
         raise repetida from exc
     Recorre.objects.bulk_create([
@@ -509,10 +510,11 @@ def _persistir_orden_del_dia(*, transportista, fecha, centros, optimizacion_simu
 
 
 def generar_orden_del_dia_de_provincia(*, id_provincia: int, fecha: date):
-    """Simulación de demo (P-26 abierto): la Orden del día del Transportista de la provincia con todos sus Centros,
-    por nombre. Mismas reglas que el comando: lunes a viernes, sin feriados, una sola Orden por día."""
+    """Simulación de demo (P-26 abierto): la Orden del día del Transportista de la provincia con los Centros que
+    tienen Muestras para retirar, por cercanía desde el laboratorio central. Mismas reglas que el comando: lunes a viernes, sin feriados, una sola Orden por día."""
     from extracciones import calendario
-    from extracciones.models import CentroDeExtraccion, Provincia
+    from extracciones import queries as extracciones_queries
+    from extracciones.models import Provincia
     provincia = Provincia.objects.select_related("id_usuario").filter(pk=id_provincia).first()
     if provincia is None:
         raise RecursoNoEncontrado("Provincia inexistente.")
@@ -525,10 +527,14 @@ def generar_orden_del_dia_de_provincia(*, id_provincia: int, fecha: date):
     calendario.preparar(fecha)
     if calendario.es_feriado(fecha, consultar=False):
         raise TransicionInvalida("La Orden del día no se emite en feriados.")
-    centros = list(CentroDeExtraccion.objects.filter(id_provincia=provincia).order_by("nombre", "ubicacion"))
+    # P-26 provisorio (2026-12-09): solo los Centros con Muestras Listo para retirar (incluye desactivados, D-48),
+    # ordenados por cercanía desde el laboratorio central. Es una estimación local, no el servicio de recorridos.
+    from .recorrido import ordenar_por_cercania
+    centros = ordenar_por_cercania(list(extracciones_queries.centros_con_muestras_por_retirar(provincia.pk)))
     if not centros:
-        raise TransicionInvalida("La provincia no tiene centros de extracción.")
-    orden = _persistir_orden_del_dia(transportista=provincia.id_usuario, fecha=fecha, centros=centros)
+        raise TransicionInvalida("No hay muestras listas para retirar en la provincia.")
+    orden = _persistir_orden_del_dia(transportista=provincia.id_usuario, fecha=fecha, centros=centros,
+                                     orden_por_cercania=True)
     return {"orden": orden, "paradas": len(centros), "transportista": provincia.id_usuario.nombre_completo}
 
 

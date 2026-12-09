@@ -1,5 +1,11 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.40 · **Fecha:** 2026-12-09 · v1.40 agrega el criterio técnico de la Orden del día por cercanía (P-26 provisorio). No cambia reglas de dominio. Se conserva v1.39.
+
+**Versión:** 1.39 · **Fecha:** 2026-12-09 · v1.39 agrega el criterio técnico de D-48 (desactivación de Centros y Transportista de la Provincia en la pantalla del Administrativo). No cambia reglas de dominio. Se conserva v1.38.
+
+**Versión:** 1.38 · **Fecha:** 2026-12-08 · v1.38 agrega el seed funcional de la demo (`cargar_demo`, app `demo`), el generador de historia compartido `metricas/demo_historia.py` y el catálogo clínico de DEMOSTRACIÓN. No cambia reglas de dominio. Se conserva v1.37.
+
 **Versión:** 1.37 · **Fecha:** 2026-12-08 · v1.37 registra la corrección de la descarga del informe sin archivo (404 con log, fase 11) y la generación de los PDF en `cargar_demo_metricas` (`--solo-pdfs`). No cambia reglas de dominio. Se conserva v1.36.
 
 **Versión:** 1.36 · **Fecha:** 2026-12-08 · v1.36 agrega el criterio técnico de D-47 (alta de usuarios internos por el Administrativo). No cambia reglas de dominio. Se conserva v1.35.
@@ -138,6 +144,31 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
+- **Orden del día por cercanía (P-26 provisorio, 2026-12-09, decisión del usuario):**
+  - `extracciones.queries.centros_con_muestras_por_retirar`: solo Centros con Muestras Listo para retirar (activos o desactivados, D-48).
+  - `logistica/recorrido.py::ordenar_por_cercania`: vecino más cercano en línea recta (haversine) desde `settings.LABORATORIO_CENTRAL` (`DJANGO_LABORATORIO_LAT/LON`, por defecto La Plata); los Centros sin punto van al final por nombre. Es una estimación local, no el servicio de recorridos.
+  - Lo usan el botón «Orden del día» (`generar_orden_del_dia_de_provincia`, 409 si no hay Muestras) y el seed. Marcan `OrdenDelDia.orden_por_cercania=True` (migración `logistica/0006`); `optimizacion_simulada` queda en null porque no se llama al servicio de recorridos y conserva su significado (true con stub, false con HTTP). El comando `cargar_orden_del_dia` conserva el orden explícito y `--optimizar`.
+  - `OrdenDelDiaOut` suma `orden_por_cercania` y `laboratorio_lat/lon`. `MapaRecorrido`, solo con el orden por cercanía, dibuja el laboratorio como inicio y fin y rotula «Orden estimado por cercanía al laboratorio».
+  Detalle: `plans/features/logistica/plan-orden-por-cercania.md`.
+- **D-48 — Desactivación de Centros (2026-12-09, instrucción del usuario):**
+  - `CentroDeExtraccion.fecha_desactivacion` (migración `extracciones/0007`): marca con fecha, no estado. No hay borrado.
+  - `POST /api/extracciones/admin/centros/{id}/desactivar` y `/reactivar`, solo Administrativo; repetir la misma acción da 409. Devuelven `CentroAdminOut`.
+  - `CentroAdminOut` (listado, alta, edición) suma `activo`, `fecha_desactivacion`, `transportista` (nombre del Transportista de la Provincia, S07/D-33, o null) y `turnos_futuros`. El Paciente sigue recibiendo `CentroOut`, sin el Transportista.
+  - Paciente: `queries.centros_activos()` en el listado; disponibilidad y reserva rechazan un Centro desactivado con 400 (`_validar_centro_para_turno`).
+  - Orden del día: `queries.centros_para_orden_del_dia` (botón de simulación y comando `cargar_orden_del_dia`) excluye los desactivados salvo los que tienen Muestras Listo para retirar. Una Orden ya emitida no cambia.
+  - No se cancelan Turnos ni se avisa a nadie; el aviso del Centro se sigue aceptando (P-72 provisorio).
+  - Frontend: `pages/admin/Centros.tsx` con columna Transportista («Sin transportista» si falta), marca «Desactivado» y acción Desactivar/Reactivar con `useConfirmar` (indica los turnos reservados que se conservan).
+  Detalle: `plans/features/extracciones/plan-baja-centros.md`.
+- **Seed funcional de la demo (2026-12-08, instrucción del usuario):**
+  - Comando `cargar_demo --base-local` (app `demo`, sin modelos), solo sobre una base local vacía (DEBUG, bandera, base local y sin Pacientes).
+  - **Qué carga:** catálogos, personal con cuentas, los escenarios del circuito con nombres propios y, por defecto, 900 Estudios de historia para el tablero.
+  - **Integraciones:** fuerza stubs durante la carga (sin correos ni red); solo lee el calendario oficial de feriados.
+  - **Cómo escribe:** directo, con fechas pasadas coherentes y en días hábiles. Reutiliza las piezas del core para RegistroFinanciero, CSV y Autorización del Ministerio, datos crudos, PDF del informe e Información familiar.
+  - **No precarga** cupones asignados ni reclamos para presentar: los módulos externos guardan su propio estado.
+  - **Generador compartido:** `metricas/demo_historia.py`, que también usa `cargar_demo_metricas`.
+  - **Catálogo clínico:** `docs/catalogo_clinico/catalogo_clinico.demo.json` es de **demostración**, con SCTID verificados en SNOMED pero asociaciones inventadas. Es una excepción explícita al criterio de la feature 4 (DECISIONES, «Datos de demostración»).
+  - **Contraseña:** la de las cuentas de la demo está en `demo/datos.py` (valor de prueba) y no se imprime.
+  Guía: `docs/demo/GUIA_DEMO.md`. Plan: `plans/features/demo/plan-seed-demo.md`.
 - **D-47 — Alta de usuarios internos (2026-12-08, instrucción del usuario):**
   - `POST /api/usuarios/registro/usuario` (`AltaUsuarioIn`), solo para el Administrativo. Roles: Gerente médico, Transportista, Bioinformático y Director/a; cualquier otro rol da 422 en el schema y `DatosInvalidos` en el servicio (`usuarios.services.registrar_usuario_interno`).
   - Para todos: `debe_cambiar_contrasena=True`, la contraseña se valida con `AUTH_PASSWORD_VALIDATORS` y no se envía por correo. Login o email repetido da 409 con mensaje único.
@@ -160,7 +191,7 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
     - Aviso «Remuestreo» al Paciente y al Médico después del commit.
   - **D-45, Centros:**
     - `CentroDeExtraccion.nombre` (los existentes toman su ubicación) y `etiqueta` para las pantallas y documentos.
-    - Alta y edición del Administrativo en `/api/extracciones/admin/centros` y lista de Provincias en `/admin/provincias`. No hay baja.
+    - Alta y edición del Administrativo en `/api/extracciones/admin/centros` y lista de Provincias en `/admin/provincias`. No hay borrado; desde D-48 hay desactivación (ver abajo).
     - Comando `cargar_centros <archivo.json>`: todo o nada, idempotente, rechaza la plantilla `extracciones/datos/centros.plantilla.json`.
     - `CentroOut` suma `nombre` e `id_provincia`.
   - **Simulaciones de la demo:**
