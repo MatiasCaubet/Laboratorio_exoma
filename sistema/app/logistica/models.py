@@ -9,6 +9,9 @@ class OrdenDelDia(Auditable):
     fecha = models.DateField()
     # CT de optimización previa (P-11/P-26): null=no aplicada; true=stub; false=respuesta HTTP.
     optimizacion_simulada = models.BooleanField(null=True, blank=True)
+    # CT (P-26 provisorio, 2026-12-09): orden estimado en el core por cercanía desde el laboratorio central. Es
+    # independiente de la optimización del servicio de recorridos (que queda en optimizacion_simulada).
+    orden_por_cercania = models.BooleanField(default=False)
     # 'recibe': el Transportista.
     id_usuario = models.ForeignKey(
         'usuarios.Usuario', db_column='id_usuario', on_delete=models.PROTECT,

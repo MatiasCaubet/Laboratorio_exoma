@@ -12,7 +12,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/shadcn/table';
 import type { FilaMetrica, GraficoMetrica as Grafico } from '@/types/metricas';
-import { formatearEje, formatearValor, textoCelda } from './formato';
+import { formatearEje, formatearValor, textoCelda, vacioDe } from './formato';
 
 /** Sin animación con «reducir movimiento» (preferencia del sistema o de GenomIT, data-movimiento en <html>). */
 const animar = () => document.documentElement.dataset.movimiento !== 'reducido'
@@ -39,7 +39,9 @@ function TablaAccesible({ grafico }: { grafico: Grafico }) {
         {grafico.datos.map((fila, i) => (
           <tr key={i}>
             <th scope="row">{String(fila[grafico.eje] ?? '')}</th>
-            {grafico.series.map((s) => <td key={s.clave}>{textoCelda(fila[s.clave], grafico.formato)}</td>)}
+            {grafico.series.map((s) => (
+              <td key={s.clave}>{textoCelda(fila[s.clave], grafico.formato, vacioDe(grafico.tipo))}</td>
+            ))}
           </tr>
         ))}
       </tbody>
@@ -312,7 +314,8 @@ function TablaMetrica({ grafico }: { grafico: Grafico }) {
               <TableCell className="font-medium whitespace-normal">{String(fila[grafico.eje] ?? '')}</TableCell>
               {grafico.series.map((s) => (
                 <TableCell key={s.clave} className="text-right tabular-nums">
-                  {typeof fila[s.clave] === 'string' ? fila[s.clave] as string : textoCelda(fila[s.clave], grafico.formato)}
+                  {typeof fila[s.clave] === 'string' ? fila[s.clave] as string
+                    : textoCelda(fila[s.clave], grafico.formato, vacioDe(grafico.tipo))}
                 </TableCell>
               ))}
             </TableRow>

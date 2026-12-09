@@ -106,3 +106,76 @@ class CargarCentrosTests(TestCase):
         ruta = self.archivo([{"nombre": "Uno", "ubicacion": "Dir", "provincia": "Buenos Aires", "lat": -34.9}])
         with self.assertRaises(CommandError):
             call_command("cargar_centros", ruta, stdout=StringIO())
+
+
+class DesactivarCentrosTests(TestCase):
+    """D-48 (P-72 provisorio): baja como desactivación; Transportista de la Provincia en solo lectura."""
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from config.factories import estudio
+        from usuarios.roles import TRANSPORTISTA
+        from .models import Turno
+        self.admin = usuario("admin-d", ADMINISTRATIVO)
+        self.pac = usuario("pac-d", PACIENTE)
+        self.transportista = usuario("trans-d", TRANSPORTISTA)
+        self.ba = Provincia.objects.create(nombre="Buenos Aires", id_usuario=self.transportista)
+        self.cba = Provincia.objects.create(nombre="Córdoba")
+        self.norte = CentroDeExtraccion.objects.create(nombre="Norte", ubicacion="Calle 1", id_provincia=self.ba)
+        self.sur = CentroDeExtraccion.objects.create(nombre="Sur", ubicacion="Calle 2", id_provincia=self.ba)
+        self.serrano = CentroDeExtraccion.objects.create(nombre="Serrano", ubicacion="Calle 3", id_provincia=self.cba)
+        self.estudio = estudio(paciente_usuario=self.pac)
+        self.turno = Turno.objects.create(id_estudio=self.estudio, id_centro_de_extraccion=self.norte,
+                                          fecha_hora=timezone.now() + timedelta(days=3))
+        self.a, self.p = Client(), Client()
+        self.a.force_login(self.admin)
+        self.p.force_login(self.pac)
+
+    def post(self, centro, accion, cliente=None):
+        return (cliente or self.a).post(f"{URL}/{centro.pk}/{accion}")
+
+    def test_desactivar_conserva_turnos_y_sale_de_la_reserva(self):
+        r = self.post(self.norte, "desactivar")
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertEqual((cuerpo["activo"], cuerpo["turnos_futuros"]), (False, 1))
+        self.assertIsNotNone(cuerpo["fecha_desactivacion"])
+        self.turno.refresh_from_db()
+        self.assertFalse(self.turno.cancelado)                          # solo el Paciente cancela (V08)
+        nombres = [c["nombre"] for c in self.p.get("/api/extracciones/centros").json()]
+        self.assertNotIn("Norte", nombres)
+        self.assertIn("Sur", nombres)
+        r = self.p.get(f"/api/extracciones/centros/{self.norte.pk}/disponibilidad?fecha=2030-01-07")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.post(self.norte, "desactivar").status_code, 409)
+        # el listado del Administrativo lo sigue mostrando
+        self.assertIn("Norte", [c["nombre"] for c in self.a.get(URL).json()["items"]])
+
+    def test_reactivar(self):
+        self.post(self.norte, "desactivar")
+        r = self.post(self.norte, "reactivar")
+        self.assertEqual((r.status_code, r.json()["activo"]), (200, True))
+        self.assertIsNone(r.json()["fecha_desactivacion"])
+        self.assertEqual(self.post(self.norte, "reactivar").status_code, 409)
+        self.assertIn("Norte", [c["nombre"] for c in self.p.get("/api/extracciones/centros").json()])
+
+    def test_solo_el_administrativo_y_centro_inexistente(self):
+        self.assertEqual(self.post(self.norte, "desactivar", self.p).status_code, 403)
+        self.assertEqual(self.a.post(f"{URL}/99999/desactivar").status_code, 404)
+
+    def test_transportista_de_la_provincia_en_solo_lectura(self):
+        items = {c["nombre"]: c for c in self.a.get(URL).json()["items"]}
+        self.assertEqual(items["Norte"]["transportista"], "trans-d Prueba")
+        self.assertIsNone(items["Serrano"]["transportista"])
+        self.assertNotIn("transportista", self.p.get("/api/extracciones/centros").json()[0])
+
+    def test_orden_del_dia_sin_desactivados_salvo_con_muestras_por_recoger(self):
+        from .models import Muestra
+        from . import queries
+        self.post(self.sur, "desactivar")
+        self.post(self.norte, "desactivar")
+        Muestra.objects.create(id_turno=self.turno, volumen_ml=3,
+                               estado_logistico=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+        nombres = [c.nombre for c in queries.centros_para_orden_del_dia(self.ba.pk)]
+        self.assertEqual(nombres, ["Norte"])                          # desactivado, pero con una Muestra lista

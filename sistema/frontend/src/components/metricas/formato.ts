@@ -24,13 +24,18 @@ export function formatearEje(valor: number, formato: FormatoMetrica): string {
   return DECIMAL.format(valor);
 }
 
-/** Valor de una celda para tablas y exportación: los rangos [mín, máx] se muestran como «mín – máx». */
-export function textoCelda(valor: FilaMetrica[string], formato: FormatoMetrica): string {
+/** Valor de una celda para tablas y exportación: los rangos [mín, máx] se muestran como «mín – máx». Un valor nulo
+ *  es un valor oculto por privacidad, salvo donde no corresponde (`vacio`: p. ej. un período sin estimación). */
+export function textoCelda(valor: FilaMetrica[string], formato: FormatoMetrica, vacio = '< 5 u oculto'): string {
   if (Array.isArray(valor)) return valor.map((v) => formatearValor(v, formato)).join(' – ');
   if (typeof valor === 'number') return formatearValor(valor, formato);
-  if (valor === null || valor === undefined) return '< 5 u oculto';
+  if (valor === null || valor === undefined) return vacio;
   return valor;
 }
+
+/** Texto para el nulo según el tipo de gráfico: en una proyección un período pasado no tiene estimación y uno futuro
+ *  no tiene valor real; no es un dato oculto por privacidad. */
+export const vacioDe = (tipo: string) => (tipo === 'proyeccion' ? 'sin dato' : '< 5 u oculto');
 
 /** CSV del dato agregado (ya con la supresión aplicada en el servidor), con BOM para que Excel respete los acentos. */
 export function descargarCsv(grafico: GraficoMetrica) {

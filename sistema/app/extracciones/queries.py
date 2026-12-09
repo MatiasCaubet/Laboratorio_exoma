@@ -1,5 +1,5 @@
 """Consultas reutilizables del módulo extracciones (fase 09). Sin mutaciones."""
-from django.db.models import BooleanField, Case, Count, OuterRef, Q, Subquery, Value, When
+from django.db.models import BooleanField, Case, Count, Exists, OuterRef, Q, Subquery, Value, When
 from django.utils import timezone
 
 from estudios.models import CambioDeEstado, Estudio
@@ -66,6 +66,39 @@ def cantidad_inasistencias(estudio) -> int:
 def centros():
     return CentroDeExtraccion.objects.select_related("id_provincia").order_by("id_provincia__nombre", "nombre",
                                                                               "ubicacion")
+
+
+def centros_activos():
+    """D-48: los que se ofrecen para Turnos nuevos (mapa, disponibilidad y reserva)."""
+    return centros().filter(fecha_desactivacion__isnull=True)
+
+
+def centros_admin():
+    """D-45/D-48: todos, con el Transportista de la Provincia (S07, D-33) y los Turnos futuros reservados."""
+    futuros = Q(turno__fecha_hora__gt=timezone.now(), turno__cancelado=False)
+    return (centros().select_related("id_provincia__id_usuario__id_persona")
+            .annotate(turnos_futuros=Count("turno", filter=futuros)))
+
+
+def _muestras_por_retirar_en(centro_ref):
+    return Muestra.objects.filter(id_turno__id_centro_de_extraccion=centro_ref,
+                                  estado_logistico=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+
+
+def centros_con_muestras_por_retirar(id_provincia):
+    """P-26 provisorio (decisión del usuario del 2026-12-09): la Orden del día armada por el sistema incluye solo los
+    Centros de la Provincia con Muestras Listo para retirar; activos o no (D-48)."""
+    return CentroDeExtraccion.objects.filter(id_provincia_id=id_provincia).filter(
+        Exists(_muestras_por_retirar_en(OuterRef("pk"))))
+
+
+def centros_para_orden_del_dia(id_provincia):
+    """D-48 (P-72 provisorio), para la Orden armada a mano con el comando: activos de la Provincia y, si están
+    desactivados, los que todavía tienen Muestras Listo para retirar (ESC-19). La Orden ya emitida no cambia (O34)."""
+    pendientes = Muestra.objects.filter(id_turno__id_centro_de_extraccion=OuterRef("pk"),
+                                        estado_logistico=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+    return (CentroDeExtraccion.objects.filter(id_provincia_id=id_provincia)
+            .filter(Q(fecha_desactivacion__isnull=True) | Exists(pendientes)).order_by("nombre", "ubicacion"))
 
 
 def turnos_sin_aviso(hasta):
