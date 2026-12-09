@@ -1,16 +1,26 @@
 # AGENTS.md — Backend Django sistema/app/
 
-**Versión:** 1.41 · **Fecha:** 2026-12-09 · v1.41 agrega el criterio técnico de D-49 (Órdenes del próximo día hábil revisables por el Administrativo). No cambia reglas de dominio. Se conserva v1.40.
+**Versión:** 1.42 · **Fecha:** 2026-12-09 · v1.42 agrega el criterio técnico de D-49 (Órdenes del próximo día hábil revisables por el Administrativo). No cambia reglas de dominio. Se conserva v1.41.
+
+**Versión:** 1.41 · **Fecha:** 2026-12-09 · v1.41 integra el precálculo R efectivo y los contratos R/M/H con Tutor, D-47, Informe PDF, seed de demo, D-48 y Orden del día por cercanía. Conserva completas las ramas históricas sin renumerar decisiones.
 
 **Versión:** 1.40 · **Fecha:** 2026-12-09 · v1.40 agrega el criterio técnico de la Orden del día por cercanía (P-26 provisorio). No cambia reglas de dominio. Se conserva v1.39.
+
+**Versión:** 1.39 · **Fecha:** 2026-12-09 · v1.39 integra Tutor, D-47, Informe PDF y el precálculo R efectivo con el filtro de Presupuestos, emitidos y contratos TypeScript completos. Conserva las ramas históricas de v1.36 a v1.38 sin renumerar decisiones.
 
 **Versión:** 1.39 · **Fecha:** 2026-12-09 · v1.39 agrega el criterio técnico de D-48 (desactivación de Centros y Transportista de la Provincia en la pantalla del Administrativo). No cambia reglas de dominio. Se conserva v1.38.
 
 **Versión:** 1.38 · **Fecha:** 2026-12-08 · v1.38 agrega el seed funcional de la demo (`cargar_demo`, app `demo`), el generador de historia compartido `metricas/demo_historia.py` y el catálogo clínico de DEMOSTRACIÓN. No cambia reglas de dominio. Se conserva v1.37.
 
+**Versión:** 1.38 · **Fecha:** 2026-12-08 · v1.37 agrega el criterio técnico del Tutor del Paciente menor (fase 06, feature 10; P-29 provisorio). No cambia reglas de dominio. Se conserva v1.36.
+
 **Versión:** 1.37 · **Fecha:** 2026-12-08 · v1.37 registra la corrección de la descarga del informe sin archivo (404 con log, fase 11) y la generación de los PDF en `cargar_demo_metricas` (`--solo-pdfs`). No cambia reglas de dominio. Se conserva v1.36.
 
 **Versión:** 1.36 · **Fecha:** 2026-12-08 · v1.36 agrega el criterio técnico de D-47 (alta de usuarios internos por el Administrativo). No cambia reglas de dominio. Se conserva v1.35.
+
+**Versión:** 1.37 · **Fecha:** 2026-12-08 · v1.37 limita el R del precálculo a los requeridos efectivamente incluidos en el Estudio, para que asociaciones globales ajenas a `Incluye` no inflen el precio. No repara el catálogo ni certifica integridad. Se conserva v1.36.
+
+**Versión:** 1.36 · **Fecha:** 2026-12-08 · v1.36 registra el precálculo administrativo con R∪M, la presentación sin duplicados de R, M exclusivo y H exclusivo, y la unión de las dos ramas de migraciones de Gestión económica. No cambia la tarifa ni resuelve P-04/P-22. Se conserva v1.35.
 
 **Versión:** 1.35 · **Fecha:** 2026-12-08 · v1.35 integra D-13/O23 y ESC-54/55/67 con D-42 y D-43 sin perder funcionalidad ni documentación. Se conservan v1.34 y las dos ramas de v1.32.
 
@@ -153,6 +163,26 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - Frontend: `pages/admin/OrdenesDelDia.tsx` («Órdenes del día» en el menú), con una tarjeta por Provincia (mapa, subir/bajar/quitar, agregar Centro, diálogo con motivo obligatorio y aviso de registro, historial de cambios). `MapaRecorrido` suma `ajustada` («Orden ajustado por el laboratorio»). Se quitó el botón de simulación de la Orden del día por Provincia y fecha (`/api/simulaciones/orden-del-dia`); su test pasó a `logistica/tests_ordenes.py`.
   - Criterios provisorios de P-73 en DECISIONES.
   Detalle: `plans/features/logistica/plan-revision-ordenes-del-dia.md`.
+
+- **D-13 — Conjunto de Hallazgos secundarios (2026-12-07):** al activar, `_simbolos_hallazgos_secundarios_apigen` consulta el catálogo global antes de la transacción y `_incorporar_hallazgos_secundarios` agrega o marca todo el conjunto sin duplicar ni cambiar `agregado_por_medico`. Al desactivar, `_retirar_hallazgos_secundarios` elimina solo H exclusivo y limpia H en R/M, conservando obligatorios y adicionales. La activación es idempotente y repara Estudios históricos; una falla de Apigen impide cambios parciales. La pertenencia se valida antes de consultar Apigen y se vuelve a bloquear el Estudio al escribir. `agregar_genes_adicionales` suma M a H sin duplicar y `asociar_patologias` no sobrescribe M/H existentes; R se deriva de `SeAsocia`. Las proyecciones de obligatorio usan R, mientras que los adicionales visibles son solo M exclusivo. Desactivar no consulta Apigen y eliminar H exclusivo es CT de ESC-67, no P-21. `emitir_presupuesto` conserva la elección del Médico y `EmitirPresupuestoIn` ya no la admite como dato editable. El primer conteo administrativo incluía solo R con R+H una vez; el criterio vigente de precálculo con R∪M se detalla en la entrada siguiente. P-04/P-22 siguen abiertos. Detalle: `plans/features/estudios/plan-hallazgos-secundarios-conjunto.md`.
+
+- **ESC-57 — Precálculo administrativo con adicionales (2026-12-08, instrucción del usuario):** `GET /api/estudios/administrativo` usa `_detalle_genes_precalculo_administrativo` para derivar el R global de `Investiga` + `SeAsocia` y conservar solo su intersección con los Genes presentes en `Incluye`; M sale de `Incluye.agregado_por_medico` y H de `Incluye.es_hallazgo_secundario`, sin consultar Apigen. Esa intersección evita que una asociación global ajena al Estudio infle el precio, pero no repara el catálogo, no certifica integridad y no resuelve cambios históricos o contaminantes que también estén incluidos. Expone una partición sin duplicados: R efectivo, M\R y H\(R∪M), con nombres y cantidades. `cantidad_genes_considerados=|R∪M|` y `cantidad_genes_adicionales_sugerida=max(0, |R∪M|-5)`; `genes` conserva la cantidad R efectivo por compatibilidad. El Administrativo revisa la sugerencia antes de emitir; no cambia la tarifa, la composición clínica ni Presupuestos históricos. H exclusivo no agrega recargo mientras P-04 siga abierto, sin declararlo gratuito; P-22 permanece abierto. Detalle: `plans/features/gestion_economica/12-precalculo-genes-adicionales.md`.
+- **Migraciones de Gestión económica (2026-12-08):** `0014_merge_0012_plazo_0013_autorizacion` une las hojas `0012_plazo_renovacion_desistimiento` y `0013_autorizacion_motivo_rechazo_and_more`, originadas en dos ramas `0012` paralelas. No agrega operaciones ni cambia modelos; permite crear la base de tests y deja `makemigrations --check` sin cambios.
+- **Listado administrativo con Presupuesto (2026-12-08):** `GET /api/estudios/administrativo?con_presupuesto=true|false` filtra por existencia del Presupuesto con `Exists`/`OuterRef`, sin duplicar Estudios reemitidos. La SPA consulta pendientes con `estado=Creado&con_presupuesto=false` y emitidos a la espera del Paciente con `con_presupuesto=true`, ambos paginados y en tarjetas plegables. Esta selección se combina con la salida R/M/H y no cambia el precálculo.
+- **Contratos TypeScript integrados (2026-12-09):** se conservan los contratos previos de Estudios, Logística, Centros, Turnos y decisiones, se suman `EstudioAdministrativoOut`, `RolAltaUsuario`, `AltaUsuarioPayload` y `correo_tutor`. `EmitirPresupuestoPayload` no admite editar Hallazgos secundarios.
+
+- **Tutor del Paciente menor (fase 06, feature 10, 2026-12-08; P-29 provisorio, decisión del usuario del 2026-11-28):**
+  - `Paciente.correo_tutor` (migración `pacientes/0004`), sin cuenta, `Persona` ni Rol (D-22). Reglas en `pacientes/tutor.py`:
+    - `EDAD_MAYORIA = 18`, espejo en `frontend/src/lib/validaciones.ts`;
+    - `es_menor` usa la fecha local del servidor; el día del cumpleaños ya es mayor;
+    - `correo_tutor_validado`: obligatorio para el menor, 422 para el mayor;
+    - `correos_en_copia` devuelve el correo del Tutor solo mientras el Paciente sea menor.
+  - Se valida solo en el alta nueva, después de los 409; con el Paciente existente se ignora. No es único ni choca con `Persona.correo` (no da 409).
+  - Las credenciales iniciales y su reenvío van en copia al Tutor del menor. Esto está pendiente de confirmación del usuario.
+  - `notificaciones.services.avisar(..., correos_adicionales=())` suma correos sin cuenta sin repetir. Exige al menos un Usuario con correo y registra `Aviso` solo para los Usuarios.
+  - El correo del Tutor no sale en `AltaPacienteOut` ni en el log.
+  - Frontend: el campo aparece en `AltaPaciente.tsx` cuando la fecha de nacimiento es de un menor.
+  Detalle: `plans/features/pacientes/plan-tutor.md`.
 - **Orden del día por cercanía (P-26 provisorio, 2026-12-09, decisión del usuario):**
   - `extracciones.queries.centros_con_muestras_por_retirar`: solo Centros con Muestras Listo para retirar (activos o desactivados, D-48).
   - `logistica/recorrido.py::ordenar_por_cercania`: vecino más cercano en línea recta (haversine) desde `settings.LABORATORIO_CENTRAL` (`DJANGO_LABORATORIO_LAT/LON`, por defecto La Plata); los Centros sin punto van al final por nombre. Es una estimación local, no el servicio de recorridos.
@@ -186,7 +216,6 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - El Administrativo no crea Administrativos: se crean con el superusuario de Django o con `cargar_usuarios_prueba` en desarrollo.
   - Frontend: `pages/admin/AltaUsuario.tsx` («Alta de usuario» en el menú). `/admin/transportistas/alta` redirige ahí. La pantalla advierte que el Módulo de cupones admite un solo gerente (P-70).
   Detalle: `plans/features/usuarios/plan-alta-usuarios.md`.
-- **D-13 — Conjunto de Hallazgos secundarios (2026-12-07):** al activar, `_simbolos_hallazgos_secundarios_apigen` consulta el catálogo global antes de la transacción y `_incorporar_hallazgos_secundarios` agrega o marca todo el conjunto sin duplicar ni cambiar `agregado_por_medico`. Al desactivar, `_retirar_hallazgos_secundarios` elimina solo H exclusivo y limpia H en R/M, conservando obligatorios y adicionales. La activación es idempotente y repara Estudios históricos; una falla de Apigen impide cambios parciales. La pertenencia se valida antes de consultar Apigen y se vuelve a bloquear el Estudio al escribir. `agregar_genes_adicionales` suma M a H sin duplicar y `asociar_patologias` no sobrescribe M/H existentes; R se deriva de `SeAsocia`. Las proyecciones de obligatorio usan R, mientras que los adicionales visibles son solo M exclusivo. Desactivar no consulta Apigen y eliminar H exclusivo es CT de ESC-67, no P-21. `emitir_presupuesto` conserva la elección del Médico y `EmitirPresupuestoIn` ya no la admite como dato editable. El conteo administrativo incluye solo R con R+H una vez, para no inflar el precálculo; P-04/P-22 siguen abiertos. Detalle: `plans/features/estudios/plan-hallazgos-secundarios-conjunto.md`.
 - **Recorrido completo para la demo (2026-12-08, instrucción del usuario):**
   - **D-44, Facility:**
     - Servicios del Administrativo en `logistica/services.py`: `marcar_lote_en_viaje` (exige un retiro programado y no consulta a FedEx; comparte `_pasar_lote_a_en_viaje` con el comando), `marcar_lote_en_secuenciacion` y `registrar_datos_recibidos`, que delega en `resultados.services.recibir_datos_crudos`.

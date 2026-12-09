@@ -39,8 +39,20 @@ class EstudioListOut(Schema):
     estado: str
 
 
+class EstudioAdministrativoOut(EstudioListOut):
+    """Detalle para revisar el precálculo: R, M exclusivo y H exclusivo, sin duplicados."""
+    genes_requeridos: list[str]
+    genes_adicionales: list[str]
+    genes_hallazgos_exclusivos: list[str]
+    cantidad_genes_requeridos: int
+    cantidad_genes_manuales: int
+    cantidad_genes_hallazgos_exclusivos: int
+    cantidad_genes_considerados: int
+    cantidad_genes_adicionales_sugerida: int
+
+
 class EstudioPageOut(Schema):
-    items: list[EstudioListOut]
+    items: list[EstudioAdministrativoOut]
     count: int
     page: int
     page_size: int

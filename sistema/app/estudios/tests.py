@@ -229,6 +229,29 @@ class ListarEstudiosApiTests(TestCase):
             cliente.force_login(user)
         return cliente.get('/api/estudios/administrativo', params)
 
+    def configurar_genes_precalculo(self, requeridos, manuales=(), hallazgos=()):
+        patologia = Patologia.objects.create(nombre='Pompe')
+        Investiga.objects.create(id_estudio=self.estudio_creado, id_patologia=patologia)
+        genes = {}
+        for simbolo in dict.fromkeys([*requeridos, *manuales, *hallazgos]):
+            genes[simbolo] = Gen.objects.create(nombre=simbolo)
+        for simbolo in requeridos:
+            SeAsocia.objects.create(id_patologia=patologia, id_gen=genes[simbolo])
+        for simbolo, gen in genes.items():
+            Incluye.objects.create(
+                id_estudio=self.estudio_creado,
+                id_gen=gen,
+                agregado_por_medico=simbolo in manuales,
+                es_hallazgo_secundario=simbolo in hallazgos,
+            )
+        self.estudio_creado.solicita_hallazgos_secundarios = bool(hallazgos)
+        self.estudio_creado.save(update_fields=['solicita_hallazgos_secundarios'])
+
+    def item_creado(self):
+        respuesta = self.get(self.admin, estado='Creado', pagina=1, por_pagina=25)
+        self.assertEqual(respuesta.status_code, 200)
+        return next(i for i in respuesta.json()['items'] if i['id'] == self.estudio_creado.pk)
+
     def test_admin_lista_estudios_paginado(self):
         r = self.get(self.admin, pagina=1, por_pagina=10)
         self.assertEqual(r.status_code, 200)
@@ -248,6 +271,54 @@ class ListarEstudiosApiTests(TestCase):
         self.assertIn('genes', item)
         self.assertIn('hallazgos', item)
         self.assertIn('estado', item)
+        self.assertIn('genes_requeridos', item)
+        self.assertIn('genes_adicionales', item)
+        self.assertIn('genes_hallazgos_exclusivos', item)
+        self.assertIn('cantidad_genes_considerados', item)
+        self.assertIn('cantidad_genes_adicionales_sugerida', item)
+
+    def test_esc57_precalculo_r_union_m_sin_duplicar_ni_sumar_h_exclusivo(self):
+        self.configurar_genes_precalculo(
+            requeridos=['GAA', 'GLA', 'IDUA', 'GBA1', 'SMPD1', 'BRCA1'],
+            manuales=['BRCA1', 'BRCA2'],
+            hallazgos=['BRCA1', 'BRCA2', 'TP53'],
+        )
+        item = self.item_creado()
+        self.assertEqual(item['genes'], 6)
+        self.assertEqual(item['genes_requeridos'], ['BRCA1', 'GAA', 'GBA1', 'GLA', 'IDUA', 'SMPD1'])
+        self.assertEqual(item['genes_adicionales'], ['BRCA2'])
+        self.assertEqual(item['genes_hallazgos_exclusivos'], ['TP53'])
+        self.assertEqual(item['cantidad_genes_requeridos'], 6)
+        self.assertEqual(item['cantidad_genes_manuales'], 1)
+        self.assertEqual(item['cantidad_genes_hallazgos_exclusivos'], 1)
+        self.assertEqual(item['cantidad_genes_considerados'], 7)
+        self.assertEqual(item['cantidad_genes_adicionales_sugerida'], 2)
+
+    def test_esc10_precalculo_hasta_cinco_genes_no_suma_h_exclusivo(self):
+        self.configurar_genes_precalculo(
+            requeridos=['GAA', 'GLA', 'IDUA', 'GBA1'],
+            manuales=['BRCA1'],
+            hallazgos=['BRCA1', 'BRCA2', 'TP53'],
+        )
+        item = self.item_creado()
+        self.assertEqual(item['genes_adicionales'], ['BRCA1'])
+        self.assertEqual(item['genes_hallazgos_exclusivos'], ['BRCA2', 'TP53'])
+        self.assertEqual(item['cantidad_genes_considerados'], 5)
+        self.assertEqual(item['cantidad_genes_adicionales_sugerida'], 0)
+
+    def test_esc57_precalculo_excluye_asociacion_global_no_incluida_en_el_estudio(self):
+        self.configurar_genes_precalculo(
+            requeridos=['GLA', 'SMPD1'],
+            manuales=['BRCA1'],
+        )
+        patologia = Investiga.objects.get(id_estudio=self.estudio_creado).id_patologia
+        for simbolo in ['HEXA', 'HEXB', 'NPA1', 'NPA2', 'SGSH']:
+            SeAsocia.objects.create(id_patologia=patologia, id_gen=Gen.objects.create(nombre=simbolo))
+        item = self.item_creado()
+        self.assertEqual(item['genes_requeridos'], ['GLA', 'SMPD1'])
+        self.assertEqual(item['genes_adicionales'], ['BRCA1'])
+        self.assertEqual(item['cantidad_genes_considerados'], 3)
+        self.assertEqual(item['cantidad_genes_adicionales_sugerida'], 0)
 
     def test_filtro_por_estado_creado(self):
         r = self.get(self.admin, estado='Creado', pagina=1, por_pagina=10)
@@ -1283,6 +1354,8 @@ class Esc67Tests(TestCase):
                 actor=self.medico, id_paciente=self.paciente.pk,
                 patologias=[self.pat1.pk, pat2.pk], solicita_hallazgos_secundarios=True,
             )
+        # El precálculo considera R efectivamente incluido; completar el fixture íntegro con el tercer requerido.
+        Incluye.objects.get_or_create(id_estudio=estudio, id_gen=gen_c)
         self.assertEqual(_estudio_list_out(estudio).genes, 3)
         admin = usuario('admin-conteo-hallazgos', ADMINISTRATIVO)
         resultado = services.listar_estudios(actor=admin, estado='Creado')
@@ -1316,6 +1389,21 @@ class ListarEstudiosConPresupuestoTests(TestCase):
         ids = [i['id'] for i in resultado['items']]
         self.assertIn(sin_presupuesto.id_estudio, ids)
         self.assertNotIn(con_presupuesto.id_estudio, ids)
+
+    def test_con_presupuesto_true_sin_estado_incluye_circuito_economico(self):
+        """Emitidos no excluye Por pagar ni Pendiente de autorización por un filtro de estado indebido."""
+        estudios = []
+        for estado in [EstadoEstudio.CREADO, EstadoEstudio.POR_PAGAR, EstadoEstudio.PENDIENTE_AUTORIZACION]:
+            e = self._crear_estudio_creado()
+            e.estado = estado
+            e.save(update_fields=['estado'])
+            Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+            estudios.append(e)
+
+        resultado = services.listar_estudios(actor=self.admin, con_presupuesto=True)
+
+        ids = {i['id'] for i in resultado['items']}
+        self.assertTrue({e.id_estudio for e in estudios}.issubset(ids))
 
     def test_con_presupuesto_true_solo_devuelve_con_presupuesto(self):
         """con_presupuesto=True devuelve solo estudios con presupuesto."""
