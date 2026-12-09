@@ -27,6 +27,21 @@ export interface RegistroMedicoPayload {
   password: string;
 }
 
+/** D-47: roles que el Administrativo puede dar de alta (espejo de usuarios/schemas.py AltaUsuarioIn.rol). */
+export type RolAltaUsuario = 'Gerente médico' | 'Transportista' | 'Bioinformático' | 'Director/a del laboratorio';
+
+/** Espejo de usuarios/schemas.py AltaUsuarioIn. La provincia solo corresponde al Transportista. */
+export interface AltaUsuarioPayload {
+  rol: RolAltaUsuario;
+  login: string;
+  password: string;
+  nombre: string;
+  apellido: string;
+  telefono: string;
+  email: string;
+  id_provincia: number | null;
+}
+
 export interface RegistroTransportistaPayload {
   login: string;
   password: string;
@@ -857,6 +872,9 @@ export interface AltaPacientePayload {
 
   /** Features 7 y 8: Información familiar opcional (O46). Se ignora si el DNI ya existe. */
   familiares?: FamiliarPayload[];
+
+  /** Feature 10 (S04, P-29 provisorio): obligatorio para menores; recibe copia de las credenciales iniciales. */
+  correo_tutor?: string;
 }
 
 /** Estado de la sugerencia del CDSS (P-19 provisorio): con `una` o `varias` el alta es posible. */

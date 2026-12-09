@@ -13,7 +13,8 @@ import { avisarExito } from '@/lib/toast';
 import { codigoEstudio, moneda } from '@/lib/formato';
 import { soloDigitos } from '@/lib/validaciones';
 import { TAMANIO_PAGINA } from '@/lib/paginacion';
-import type { EstudioConDecisiones, EstudioAdministrativoOut, SolicitudOut } from '@/types';
+import { parametrosPresupuestosEmitidos } from './presupuestosUtils';
+import type { EstudioConDecisiones, EstudioAdministrativoOut, EstudioListOut, SolicitudOut } from '@/types';
 
 const BASE_USD = 500;
 const GEN_EXTRA_USD = 30;
@@ -66,6 +67,7 @@ function ejecutarCargarPendientes(
     try {
       const res = await listarEstudiosAdministrativo({
         estado: 'Creado',
+        con_presupuesto: false,
         pagina: numero,
         por_pagina: TAMANIO_PAGINA,
       });
@@ -84,6 +86,45 @@ function ejecutarCargarPendientes(
     } finally {
       if (miPedido === refs.pendientesRequest.current) {
         setters.setCargandoPagina(false);
+      }
+    }
+  })();
+}
+
+/** Carga una página de presupuestos emitidos ignorando respuestas fuera de orden (último pedido gana). */
+function ejecutarCargarPresupuestosEmitidos(
+  numero: number,
+  refs: { presupuestosEmitidosRequest: { current: number }; paginaPresupuestosEmitidos: { current: number } },
+  setters: {
+    setCargandoPresupuestosEmitidos: (v: boolean) => void;
+    setPresupuestosEmitidos: (v: EstudioListOut[] | null) => void;
+    setTotalPresupuestosEmitidos: (v: number) => void;
+    setPaginaPresupuestosEmitidos: (v: number) => void;
+  },
+): Promise<void> {
+  refs.presupuestosEmitidosRequest.current = refs.presupuestosEmitidosRequest.current + 1;
+  const miPedido = refs.presupuestosEmitidosRequest.current;
+  setters.setCargandoPresupuestosEmitidos(true);
+  return (async () => {
+    try {
+      const res = await listarEstudiosAdministrativo(
+        parametrosPresupuestosEmitidos(numero, TAMANIO_PAGINA),
+      );
+      if (miPedido !== refs.presupuestosEmitidosRequest.current) return;
+      setters.setPresupuestosEmitidos(res.items);
+      setters.setTotalPresupuestosEmitidos(res.count);
+      setters.setPaginaPresupuestosEmitidos(numero);
+      refs.paginaPresupuestosEmitidos.current = numero;
+      if (res.items.length === 0 && numero > 1 && res.count > 0) {
+        const ultima = Math.max(1, Math.ceil(res.count / TAMANIO_PAGINA));
+        await ejecutarCargarPresupuestosEmitidos(ultima, refs, setters);
+      }
+    } catch {
+      if (miPedido !== refs.presupuestosEmitidosRequest.current) return;
+      // Fallo: no se pisan presupuestosEmitidos ni totalPresupuestosEmitidos.
+    } finally {
+      if (miPedido === refs.presupuestosEmitidosRequest.current) {
+        setters.setCargandoPresupuestosEmitidos(false);
       }
     }
   })();
@@ -141,6 +182,14 @@ export function Presupuestos() {
   const pendientesRequestRef = useRef(0);
   const paginaPendientesRef = useRef(1);
 
+  // ===== Paginación: Presupuesto emitido, a la espera del paciente =====
+  const [presupuestosEmitidos, setPresupuestosEmitidos] = useState<EstudioListOut[] | null>(null);
+  const [paginaPresupuestosEmitidos, setPaginaPresupuestosEmitidos] = useState(1);
+  const [totalPresupuestosEmitidos, setTotalPresupuestosEmitidos] = useState(0);
+  const [cargandoPresupuestosEmitidos, setCargandoPresupuestosEmitidos] = useState(false);
+  const presupuestosEmitidosRequestRef = useRef(0);
+  const paginaPresupuestosEmitidosRef = useRef(1);
+
   // ===== Paginación: Decisiones de autorización por estudio =====
   const [paginaDecisiones, setPaginaDecisiones] = useState(1);
   const [totalDecisiones, setTotalDecisiones] = useState(0);
@@ -148,6 +197,24 @@ export function Presupuestos() {
   const decisionesRequestRef = useRef(0);
   const paginaDecisionesRef = useRef(1);
   const abrirAutorizarRef = useRef(0);
+
+  // Estados de apertura de tarjetas plegables
+  const [abierto, setAbierto] = useState<{ pendientes: boolean; emitidos: boolean; decisiones: boolean }>({
+    pendientes: true,
+    emitidos: false,
+    decisiones: false,
+  });
+  const [estudiosAbiertos, setEstudiosAbiertos] = useState<Set<number>>(new Set());
+
+  const toggleEstudioAbierto = (id: number, abierto: boolean) => {
+    setEstudiosAbiertos(prev => {
+      if (prev.has(id) === abierto) return prev;
+      const s = new Set(prev);
+      if (abierto) s.add(id);
+      else s.delete(id);
+      return s;
+    });
+  };
 
 
   // ===== FLUJO NUEVO: Solicitudes pendientes =====
@@ -354,6 +421,16 @@ export function Presupuestos() {
     [decisionesRequestRef, paginaDecisionesRef, setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones],
   );
 
+  const cargarPresupuestosEmitidos = useCallback(
+    (numero: number) =>
+      void ejecutarCargarPresupuestosEmitidos(
+        numero,
+        { presupuestosEmitidosRequest: presupuestosEmitidosRequestRef, paginaPresupuestosEmitidos: paginaPresupuestosEmitidosRef },
+        { setCargandoPresupuestosEmitidos, setPresupuestosEmitidos, setTotalPresupuestosEmitidos, setPaginaPresupuestosEmitidos },
+      ),
+    [presupuestosEmitidosRequestRef, paginaPresupuestosEmitidosRef, setCargandoPresupuestosEmitidos, setPresupuestosEmitidos, setTotalPresupuestosEmitidos, setPaginaPresupuestosEmitidos],
+  );
+
   const cargarDatos = useCallback(async () => {
     await Promise.all([
       ejecutarCargarPendientes(
@@ -366,8 +443,13 @@ export function Presupuestos() {
         { decisionesRequest: decisionesRequestRef, paginaDecisiones: paginaDecisionesRef },
         { setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones },
       ),
+      ejecutarCargarPresupuestosEmitidos(
+        paginaPresupuestosEmitidosRef.current,
+        { presupuestosEmitidosRequest: presupuestosEmitidosRequestRef, paginaPresupuestosEmitidos: paginaPresupuestosEmitidosRef },
+        { setCargandoPresupuestosEmitidos, setPresupuestosEmitidos, setTotalPresupuestosEmitidos, setPaginaPresupuestosEmitidos },
+      ),
     ]);
-  }, [pendientesRequestRef, paginaPendientesRef, paginaDecisionesRef, decisionesRequestRef, setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes, setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones]);
+  }, [pendientesRequestRef, paginaPendientesRef, paginaDecisionesRef, decisionesRequestRef, presupuestosEmitidosRequestRef, paginaPresupuestosEmitidosRef, setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes, setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones, setCargandoPresupuestosEmitidos, setPresupuestosEmitidos, setTotalPresupuestosEmitidos, setPaginaPresupuestosEmitidos]);
 
   useEffect(() => {
     void (async () => {
@@ -382,9 +464,14 @@ export function Presupuestos() {
           { decisionesRequest: decisionesRequestRef, paginaDecisiones: paginaDecisionesRef },
           { setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones },
         ),
+        ejecutarCargarPresupuestosEmitidos(
+          paginaPresupuestosEmitidosRef.current,
+          { presupuestosEmitidosRequest: presupuestosEmitidosRequestRef, paginaPresupuestosEmitidos: paginaPresupuestosEmitidosRef },
+          { setCargandoPresupuestosEmitidos, setPresupuestosEmitidos, setTotalPresupuestosEmitidos, setPaginaPresupuestosEmitidos },
+        ),
       ]);
     })();
-  }, [pendientesRequestRef, paginaPendientesRef, paginaDecisionesRef, decisionesRequestRef, setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes, setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones]);
+  }, [pendientesRequestRef, paginaPendientesRef, paginaDecisionesRef, decisionesRequestRef, presupuestosEmitidosRequestRef, paginaPresupuestosEmitidosRef, setCargandoPagina, setPendientes, setTotalPendientes, setPaginaPendientes, setCargandoDecisiones, setEstudiosConDecisiones, setTotalDecisiones, setPaginaDecisiones, setCargandoPresupuestosEmitidos, setPresupuestosEmitidos, setTotalPresupuestosEmitidos, setPaginaPresupuestosEmitidos]);
 
   const abrirEmitir = (estudio: EstudioAdministrativoOut) => {
     setElegido(estudio);
@@ -675,8 +762,13 @@ export function Presupuestos() {
       {error && <Alert variant="danger">{error}</Alert>}
 
       <Card className="p-0">
-        <div className="px-4 pt-4"><SectionHeader title="Pendientes de presupuesto" subtitle="Estudios creados que todavía no tienen presupuesto." /></div>
-        {pendientes === null ? <div className="p-4"><Skeleton etiqueta="Cargando estudios" /></div> : (
+        <details open={abierto.pendientes} onToggle={(e) => { const open = e.currentTarget.open; if (abierto.pendientes === open) return; setAbierto(a => ({ ...a, pendientes: open })) }}>
+          <summary className="flex items-center gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden px-4 py-3 bg-[var(--color-muted)]">
+            <span>{abierto.pendientes ? '▾' : '▸'}</span>
+            Pendientes de presupuesto ({totalPendientes})
+          </summary>
+          <div className="px-4 pt-4">
+            {pendientes === null ? <div className="p-4"><Skeleton etiqueta="Cargando estudios" /></div> : (
           <Table<EstudioAdministrativoOut>
             columns={[
               { key: 'id', header: 'Estudio', render: (e) => <span className="font-mono">{codigoEstudio(e.id)}</span> },
@@ -711,6 +803,47 @@ export function Presupuestos() {
             onCambiar={cargarPendientes}
           />
         )}
+          </div>
+        </details>
+      </Card>
+
+      {/* ===== Presupuesto emitido, a la espera del paciente ===== */}
+      <Card className="p-0">
+        <details open={abierto.emitidos} onToggle={(e) => { const open = e.currentTarget.open; if (abierto.emitidos === open) return; setAbierto(a => ({ ...a, emitidos: open })) }}>
+          <summary className="flex items-center gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden px-4 py-3 bg-[var(--color-muted)]">
+            <span>{abierto.emitidos ? '▾' : '▸'}</span>
+            Presupuesto emitido, a la espera del paciente ({totalPresupuestosEmitidos})
+          </summary>
+          <div className="px-4 pt-4">
+            {presupuestosEmitidos === null ? (
+              <div className="p-4"><Skeleton etiqueta="Cargando presupuestos emitidos" /></div>
+            ) : presupuestosEmitidos.length === 0 ? (
+              <p style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: '24px' }}>
+                No hay estudios con presupuesto emitido.
+              </p>
+            ) : (
+              <>
+                <Table<EstudioListOut>
+                  columns={[
+                    { key: 'id', header: 'Estudio', render: (e) => <span className="font-mono">{codigoEstudio(e.id)}</span> },
+                    { key: 'paciente', header: 'Paciente', render: (e) => e.paciente },
+                  ]}
+                  data={presupuestosEmitidos}
+                  keyExtractor={(e) => String(e.id)}
+                  emptyMessage="No hay estudios con presupuesto emitido."
+                />
+                <Paginador
+                  pagina={paginaPresupuestosEmitidos}
+                  total={totalPresupuestosEmitidos}
+                  tamanio={TAMANIO_PAGINA}
+                  cargando={cargandoPresupuestosEmitidos}
+                  unidad="estudios"
+                  onCambiar={cargarPresupuestosEmitidos}
+                />
+              </>
+            )}
+          </div>
+        </details>
       </Card>
 
       <Modal isOpen={elegido !== null} onClose={() => setElegido(null)} title={`Presupuesto de ${elegido ? codigoEstudio(elegido.id) : ''}`}
@@ -754,63 +887,71 @@ export function Presupuestos() {
       </Modal>
 
       <Card className="p-0">
-        <div className="px-4 pt-4"><SectionHeader title="Decisiones de autorización por estudio" /></div>
-        {estudiosConDecisiones === null ? (
-          <div className="p-4"><Skeleton etiqueta="Cargando decisiones" /></div>
-        ) : estudiosConDecisiones.length === 0 ? (
-          <p style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: '24px' }}>
-            No hay estudios con decisiones de autorización registradas.
-          </p>
-        ) : (
-          <>
-            {estudiosConDecisiones.map((estudio) => (
-              <details key={estudio.id_estudio} className="border border-[var(--color-divider)] rounded-md overflow-hidden">
-                <summary className="px-4 py-3 bg-[var(--color-muted)] cursor-pointer list-item flex justify-between items-center">
-                  <div>
-                    <span className="font-mono">#{String(estudio.id_estudio).padStart(4, '0')}</span>{' · '}
-                    <span>{estudio.ultima_decision}</span>{' · '}
-                    <span>{estudio.ultima_decision_fecha ? new Date(estudio.ultima_decision_fecha).toLocaleDateString('es-AR') : '—'}</span>{' · '}
-                    <span>{estudio.obra_social_nombre ?? '—'}</span>
-                  </div>
-                </summary>
-                <div className="px-4 py-3 border-t border-[var(--color-divider)]">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr>
-                        <th className="font-semibold text-muted-foreground">Fecha</th>
-                        <th className="font-semibold text-muted-foreground">Decisión</th>
-                        <th className="font-semibold text-muted-foreground">Obra social</th>
-                        <th className="font-semibold text-muted-foreground">Cobertura</th>
-                        <th className="font-semibold text-muted-foreground">Motivo de rechazo</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {estudio.decisiones.map((d) => (
-                        <tr key={d.id_autorizacion} className="border-b border-[var(--color-divider)]">
-                          <td>{d.fecha_creacion ? new Date(d.fecha_creacion).toLocaleDateString('es-AR') : '—'}</td>
-                          <td>
-                            {d.resultado === 'Autorizada' ? <Tag variant="default">Autorizada</Tag> : <Tag variant="out">Rechazada</Tag>}
-                          </td>
-                          <td>{d.obra_social_nombre ?? '—'}</td>
-                          <td>{d.porcentaje_cobertura == null ? '—' : `${Number(d.porcentaje_cobertura)}%`}</td>
-                          <td>{d.motivo_rechazo ?? '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </details>
-            ))}
-            <Paginador
-              pagina={paginaDecisiones}
-              total={totalDecisiones}
-              tamanio={TAMANIO_PAGINA}
-              cargando={cargandoDecisiones}
-              unidad="estudios"
-              onCambiar={cargarDecisiones}
-            />
-          </>
-        )}
+        <details open={abierto.decisiones} onToggle={(e) => { const open = e.currentTarget.open; if (abierto.decisiones === open) return; setAbierto(a => ({ ...a, decisiones: open })) }}>
+          <summary className="flex items-center gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden px-4 py-3 bg-[var(--color-muted)]">
+            <span>{abierto.decisiones ? '▾' : '▸'}</span>
+            Decisiones de autorización por estudio ({totalDecisiones})
+          </summary>
+          <div className="px-4 pt-4">
+            {estudiosConDecisiones === null ? (
+              <div className="p-4"><Skeleton etiqueta="Cargando decisiones" /></div>
+            ) : estudiosConDecisiones.length === 0 ? (
+              <p style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: '24px' }}>
+                No hay estudios con decisiones de autorización registradas.
+              </p>
+            ) : (
+              <>
+                {estudiosConDecisiones.map((estudio) => (
+                  <details key={estudio.id_estudio} open={estudiosAbiertos.has(estudio.id_estudio)} onToggle={(e) => toggleEstudioAbierto(estudio.id_estudio, e.currentTarget.open)} className="border border-[var(--color-divider)] rounded-md overflow-hidden">
+                    <summary className="flex items-center gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden px-4 py-3 bg-[var(--color-muted)] list-item">
+                      <span>{estudiosAbiertos.has(estudio.id_estudio) ? '▾' : '▸'}</span>
+                      <div>
+                        <span className="font-mono">#{String(estudio.id_estudio).padStart(4, '0')}</span>{' · '}
+                        <span>{estudio.ultima_decision}</span>{' · '}
+                        <span>{estudio.ultima_decision_fecha ? new Date(estudio.ultima_decision_fecha).toLocaleDateString('es-AR') : '—'}</span>{' · '}
+                        <span>{estudio.obra_social_nombre ?? '—'}</span>
+                      </div>
+                    </summary>
+                    <div className="px-4 py-3 border-t border-[var(--color-divider)]">
+                      <table className="w-full text-left text-sm">
+                        <thead>
+                          <tr>
+                            <th className="font-semibold text-muted-foreground">Fecha</th>
+                            <th className="font-semibold text-muted-foreground">Decisión</th>
+                            <th className="font-semibold text-muted-foreground">Obra social</th>
+                            <th className="font-semibold text-muted-foreground">Cobertura</th>
+                            <th className="font-semibold text-muted-foreground">Motivo de rechazo</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {estudio.decisiones.map((d) => (
+                            <tr key={d.id_autorizacion} className="border-b border-[var(--color-divider)]">
+                              <td>{d.fecha_creacion ? new Date(d.fecha_creacion).toLocaleDateString('es-AR') : '—'}</td>
+                              <td>
+                                {d.resultado === 'Autorizada' ? <Tag variant="default">Autorizada</Tag> : <Tag variant="out">Rechazada</Tag>}
+                              </td>
+                              <td>{d.obra_social_nombre ?? '—'}</td>
+                              <td>{d.porcentaje_cobertura == null ? '—' : `${Number(d.porcentaje_cobertura)}%`}</td>
+                              <td>{d.motivo_rechazo ?? '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                ))}
+                <Paginador
+                  pagina={paginaDecisiones}
+                  total={totalDecisiones}
+                  tamanio={TAMANIO_PAGINA}
+                  cargando={cargandoDecisiones}
+                  unidad="estudios"
+                  onCambiar={cargarDecisiones}
+                />
+              </>
+            )}
+          </div>
+        </details>
       </Card>
     </div>
   );

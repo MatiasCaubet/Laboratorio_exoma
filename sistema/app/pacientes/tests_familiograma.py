@@ -88,6 +88,8 @@ class FamiliogramaBase(TestCase):
             "dni": "40111222", "nombre": "Tomás", "apellido": "Ruiz", "fecha_nacimiento": "2017-03-01",
             "telefono": "221-5550000", "email": "tomas.ruiz@ejemplo.com",
             "resumen_historia_clinica": "Acroparestesias.", "tipo_sospecha": "Familiar",
+            # Feature 10 (P-29): Tomás tiene 9 años, así que el alta exige el correo del tutor.
+            "correo_tutor": "madre.ruiz@ejemplo.com",
         }
         datos.update(cambios)
         return datos
@@ -215,6 +217,14 @@ class AltaConInformacionFamiliarTests(FamiliogramaBase):
         self.assertEqual(r.status_code, 422)
         self.assertIn(str(familia.MAX_FAMILIARES), r.json()["detail"])
 
+    def test_paciente_menor_sin_correo_de_tutor_422(self):
+        r = self.alta(self.datos_alta(correo_tutor=None))
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("tutor", r.json()["detail"])
+
+    def test_paciente_mayor_con_correo_de_tutor_422(self):
+        r = self.alta(self.datos_alta(fecha_nacimiento="1990-03-01"))
+        self.assertEqual(r.status_code, 422, r.content)
 
 class InformacionFamiliarTests(FamiliogramaBase):
     def setUp(self):

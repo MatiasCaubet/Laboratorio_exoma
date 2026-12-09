@@ -30,7 +30,7 @@ const MENU_ITEMS: Record<string, ItemMenu[]> = {
     { label: 'Muestras y sample sets', path: '/admin/muestras', icono: Package },
     { label: 'Ministerio, FedEx y Facility', path: '/admin/envios', icono: Truck },
     { label: 'Centros de extracción', path: '/admin/centros', icono: MapPin },
-    { label: 'Alta de transportista', path: '/admin/transportistas/alta', icono: UserPlus },
+    { label: 'Alta de usuario', path: '/admin/usuarios/alta', icono: UserPlus },
   ],
   transportista: [
     { label: 'Recorrido', path: '/transportista/recorrido', icono: MapPinned },

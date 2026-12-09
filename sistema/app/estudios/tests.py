@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 from django.test import TestCase
@@ -7,7 +8,8 @@ from ninja.testing import TestClient
 from integraciones.apigen.stub import StubApigen
 from config.factories import estudio, usuario
 from config.errores import DatosInvalidos, ErrorDeDominio, TransicionInvalida, PermisoDenegado, RecursoNoEncontrado, IntegracionNoDisponible
-from usuarios.roles import BIOINFORMATICO, GERENTE_MEDICO, MEDICO_TRATANTE, PACIENTE
+from usuarios.roles import ADMINISTRATIVO, BIOINFORMATICO, GERENTE_MEDICO, MEDICO_TRATANTE, PACIENTE
+from gestion_economica.models import Presupuesto
 from .models import *
 from .estados import EstadoEstudio
 from .controller import router, TAMANIO_PAGINA
@@ -1360,3 +1362,126 @@ class Esc67Tests(TestCase):
         item = next(i for i in resultado['items'] if i['id'] == estudio.pk)
         self.assertEqual(item['genes'], 3)
         self.assertEqual(item['hallazgos'], 'Sí')
+
+
+class ListarEstudiosConPresupuestoTests(TestCase):
+    """Filtro con_presupuesto en listar_estudios / GET /estudios/administrativo."""
+
+    def setUp(self):
+        self.admin = usuario('admin-cp', ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente-cp', PACIENTE)
+        self.medico = usuario('medico-cp', MEDICO_TRATANTE)
+
+    def _crear_estudio_creado(self, medico=None, paciente_usuario=None):
+        return estudio(estado=EstadoEstudio.CREADO,
+                       medico=medico or self.medico,
+                       paciente_usuario=paciente_usuario or self.paciente_user)
+
+    def test_con_presupuesto_false_no_devuelve_con_presupuesto(self):
+        """con_presupuesto=False excluye estudios Creado que ya tienen presupuesto."""
+        sin_presupuesto = self._crear_estudio_creado()
+        con_presupuesto = self._crear_estudio_creado()
+        Presupuesto.objects.create(id_estudio=con_presupuesto, importe=Decimal('500'))
+
+        resultado = services.listar_estudios(actor=self.admin, estado='Creado',
+                                             con_presupuesto=False)
+
+        ids = [i['id'] for i in resultado['items']]
+        self.assertIn(sin_presupuesto.id_estudio, ids)
+        self.assertNotIn(con_presupuesto.id_estudio, ids)
+
+    def test_con_presupuesto_true_sin_estado_incluye_circuito_economico(self):
+        """Emitidos no excluye Por pagar ni Pendiente de autorización por un filtro de estado indebido."""
+        estudios = []
+        for estado in [EstadoEstudio.CREADO, EstadoEstudio.POR_PAGAR, EstadoEstudio.PENDIENTE_AUTORIZACION]:
+            e = self._crear_estudio_creado()
+            e.estado = estado
+            e.save(update_fields=['estado'])
+            Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+            estudios.append(e)
+
+        resultado = services.listar_estudios(actor=self.admin, con_presupuesto=True)
+
+        ids = {i['id'] for i in resultado['items']}
+        self.assertTrue({e.id_estudio for e in estudios}.issubset(ids))
+
+    def test_con_presupuesto_true_solo_devuelve_con_presupuesto(self):
+        """con_presupuesto=True devuelve solo estudios con presupuesto."""
+        sin_presupuesto = self._crear_estudio_creado()
+        con_presupuesto = self._crear_estudio_creado()
+        Presupuesto.objects.create(id_estudio=con_presupuesto, importe=Decimal('500'))
+
+        resultado = services.listar_estudios(actor=self.admin, estado='Creado',
+                                             con_presupuesto=True)
+
+        ids = [i['id'] for i in resultado['items']]
+        self.assertNotIn(sin_presupuesto.id_estudio, ids)
+        self.assertIn(con_presupuesto.id_estudio, ids)
+
+    def test_sin_parametro_devuelve_ambos(self):
+        """Sin el parámetro con_presupuesto se devuelven estudios con y sin presupuesto."""
+        sin_presupuesto = self._crear_estudio_creado()
+        con_presupuesto = self._crear_estudio_creado()
+        Presupuesto.objects.create(id_estudio=con_presupuesto, importe=Decimal('500'))
+
+        resultado = services.listar_estudios(actor=self.admin, estado='Creado')
+
+        ids = [i['id'] for i in resultado['items']]
+        self.assertIn(sin_presupuesto.id_estudio, ids)
+        self.assertIn(con_presupuesto.id_estudio, ids)
+
+    def test_con_presupuesto_false_combinado_con_estado_creado(self):
+        """con_presupuesto=False combinado con estado='Creado' filtra correctamente."""
+        sin_presupuesto = self._crear_estudio_creado()
+        con_presupuesto = self._crear_estudio_creado()
+        Presupuesto.objects.create(id_estudio=con_presupuesto, importe=Decimal('500'))
+        # Otro estudio en distinto estado con presupuesto: no debe aparecer por el filtro de estado.
+        otro = self._crear_estudio_creado()
+        otro.estado = EstadoEstudio.POR_PAGAR
+        otro.save()
+        Presupuesto.objects.create(id_estudio=otro, importe=Decimal('500'))
+
+        resultado = services.listar_estudios(actor=self.admin, estado='Creado',
+                                             con_presupuesto=False)
+
+        ids = [i['id'] for i in resultado['items']]
+        self.assertIn(sin_presupuesto.id_estudio, ids)
+        self.assertNotIn(con_presupuesto.id_estudio, ids)
+        self.assertNotIn(otro.id_estudio, ids)
+
+    def test_presupuesto_reemitido_aparece_una_sola_vez(self):
+        """Estudio con presupuesto re-emitido (update_or_create) aparece una sola vez."""
+        e = self._crear_estudio_creado()
+        Presupuesto.objects.update_or_create(id_estudio=e, defaults={'importe': Decimal('600')})
+        Presupuesto.objects.update_or_create(id_estudio=e, defaults={'importe': Decimal('700')})
+
+        resultado = services.listar_estudios(actor=self.admin, estado='Creado',
+                                             con_presupuesto=True)
+        self.assertEqual(len(resultado['items']), 1)
+        self.assertEqual(resultado['items'][0]['id'], e.id_estudio)
+
+    def test_pagina_2_con_tamanio_pagina_mas_1(self):
+        """Con TAMANIO_PAGINA + 1 estudios con presupuesto, página 2 trae 1 y count correcto."""
+        for i in range(TAMANIO_PAGINA + 1):
+            e = self._crear_estudio_creado()
+            Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+
+        resultado = services.listar_estudios(actor=self.admin, estado='Creado',
+                                             con_presupuesto=True, pagina=2, por_pagina=TAMANIO_PAGINA)
+
+        self.assertEqual(resultado['count'], TAMANIO_PAGINA + 1)
+        self.assertEqual(len(resultado['items']), 1)
+        self.assertEqual(resultado['page'], 2)
+        self.assertEqual(resultado['page_size'], TAMANIO_PAGINA)
+
+    def test_403_paciente(self):
+        """PACIENTE no puede listar: 403."""
+        with self.assertRaises(PermisoDenegado):
+            services.listar_estudios(actor=self.paciente_user, estado='Creado',
+                                     con_presupuesto=False)
+
+    def test_403_medico(self):
+        """MEDICO_TRATANTE no puede listar: 403."""
+        with self.assertRaises(PermisoDenegado):
+            services.listar_estudios(actor=self.medico, estado='Creado',
+                                     con_presupuesto=False)

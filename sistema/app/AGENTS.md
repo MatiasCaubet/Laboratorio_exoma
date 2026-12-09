@@ -1,5 +1,12 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.39 · **Fecha:** 2026-12-09 · v1.39 integra Tutor, D-47, Informe PDF y el precálculo R efectivo con el filtro de Presupuestos, emitidos y contratos TypeScript completos. Conserva las ramas históricas de v1.36 a v1.38 sin renumerar decisiones.
+
+**Versión:** 1.38 · **Fecha:** 2026-12-08 · v1.37 agrega el criterio técnico del Tutor del Paciente menor (fase 06, feature 10; P-29 provisorio). No cambia reglas de dominio. Se conserva v1.36.
+
+**Versión:** 1.37 · **Fecha:** 2026-12-08 · v1.37 registra la corrección de la descarga del informe sin archivo (404 con log, fase 11) y la generación de los PDF en `cargar_demo_metricas` (`--solo-pdfs`). No cambia reglas de dominio. Se conserva v1.36.
+
+**Versión:** 1.36 · **Fecha:** 2026-12-08 · v1.36 agrega el criterio técnico de D-47 (alta de usuarios internos por el Administrativo). No cambia reglas de dominio. Se conserva v1.35.
 
 **Versión:** 1.37 · **Fecha:** 2026-12-08 · v1.37 limita el R del precálculo a los requeridos efectivamente incluidos en el Estudio, para que asociaciones globales ajenas a `Incluye` no inflen el precio. No repara el catálogo ni certifica integridad. Se conserva v1.36.
 
@@ -144,7 +151,29 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
 
 - **ESC-57 — Precálculo administrativo con adicionales (2026-12-08, instrucción del usuario):** `GET /api/estudios/administrativo` usa `_detalle_genes_precalculo_administrativo` para derivar el R global de `Investiga` + `SeAsocia` y conservar solo su intersección con los Genes presentes en `Incluye`; M sale de `Incluye.agregado_por_medico` y H de `Incluye.es_hallazgo_secundario`, sin consultar Apigen. Esa intersección evita que una asociación global ajena al Estudio infle el precio, pero no repara el catálogo, no certifica integridad y no resuelve cambios históricos o contaminantes que también estén incluidos. Expone una partición sin duplicados: R efectivo, M\R y H\(R∪M), con nombres y cantidades. `cantidad_genes_considerados=|R∪M|` y `cantidad_genes_adicionales_sugerida=max(0, |R∪M|-5)`; `genes` conserva la cantidad R efectivo por compatibilidad. El Administrativo revisa la sugerencia antes de emitir; no cambia la tarifa, la composición clínica ni Presupuestos históricos. H exclusivo no agrega recargo mientras P-04 siga abierto, sin declararlo gratuito; P-22 permanece abierto. Detalle: `plans/features/gestion_economica/12-precalculo-genes-adicionales.md`.
 - **Migraciones de Gestión económica (2026-12-08):** `0014_merge_0012_plazo_0013_autorizacion` une las hojas `0012_plazo_renovacion_desistimiento` y `0013_autorizacion_motivo_rechazo_and_more`, originadas en dos ramas `0012` paralelas. No agrega operaciones ni cambia modelos; permite crear la base de tests y deja `makemigrations --check` sin cambios.
+- **Listado administrativo con Presupuesto (2026-12-08):** `GET /api/estudios/administrativo?con_presupuesto=true|false` filtra por existencia del Presupuesto con `Exists`/`OuterRef`, sin duplicar Estudios reemitidos. La SPA consulta pendientes con `estado=Creado&con_presupuesto=false` y emitidos a la espera del Paciente con `con_presupuesto=true`, ambos paginados y en tarjetas plegables. Esta selección se combina con la salida R/M/H y no cambia el precálculo.
+- **Contratos TypeScript integrados (2026-12-09):** se conservan los contratos previos de Estudios, Logística, Centros, Turnos y decisiones, se suman `EstudioAdministrativoOut`, `RolAltaUsuario`, `AltaUsuarioPayload` y `correo_tutor`. `EmitirPresupuestoPayload` no admite editar Hallazgos secundarios.
 
+- **Tutor del Paciente menor (fase 06, feature 10, 2026-12-08; P-29 provisorio, decisión del usuario del 2026-11-28):**
+  - `Paciente.correo_tutor` (migración `pacientes/0004`), sin cuenta, `Persona` ni Rol (D-22). Reglas en `pacientes/tutor.py`:
+    - `EDAD_MAYORIA = 18`, espejo en `frontend/src/lib/validaciones.ts`;
+    - `es_menor` usa la fecha local del servidor; el día del cumpleaños ya es mayor;
+    - `correo_tutor_validado`: obligatorio para el menor, 422 para el mayor;
+    - `correos_en_copia` devuelve el correo del Tutor solo mientras el Paciente sea menor.
+  - Se valida solo en el alta nueva, después de los 409; con el Paciente existente se ignora. No es único ni choca con `Persona.correo` (no da 409).
+  - Las credenciales iniciales y su reenvío van en copia al Tutor del menor. Esto está pendiente de confirmación del usuario.
+  - `notificaciones.services.avisar(..., correos_adicionales=())` suma correos sin cuenta sin repetir. Exige al menos un Usuario con correo y registra `Aviso` solo para los Usuarios.
+  - El correo del Tutor no sale en `AltaPacienteOut` ni en el log.
+  - Frontend: el campo aparece en `AltaPaciente.tsx` cuando la fecha de nacimiento es de un menor.
+  Detalle: `plans/features/pacientes/plan-tutor.md`.
+- **D-47 — Alta de usuarios internos (2026-12-08, instrucción del usuario):**
+  - `POST /api/usuarios/registro/usuario` (`AltaUsuarioIn`), solo para el Administrativo. Roles: Gerente médico, Transportista, Bioinformático y Director/a; cualquier otro rol da 422 en el schema y `DatosInvalidos` en el servicio (`usuarios.services.registrar_usuario_interno`).
+  - Para todos: `debe_cambiar_contrasena=True`, la contraseña se valida con `AUTH_PASSWORD_VALIDATORS` y no se envía por correo. Login o email repetido da 409 con mensaje único.
+  - La Provincia (bloqueada con `select_for_update`) es obligatoria solo para el Transportista y se rechaza para los demás roles (422). Provincia inexistente: 404; ocupada: 409.
+  - `registrar_transportista` y `POST /registro/transportista` (D-33) se conservan y delegan en el servicio nuevo.
+  - El Administrativo no crea Administrativos: se crean con el superusuario de Django o con `cargar_usuarios_prueba` en desarrollo.
+  - Frontend: `pages/admin/AltaUsuario.tsx` («Alta de usuario» en el menú). `/admin/transportistas/alta` redirige ahí. La pantalla advierte que el Módulo de cupones admite un solo gerente (P-70).
+  Detalle: `plans/features/usuarios/plan-alta-usuarios.md`.
 - **Recorrido completo para la demo (2026-12-08, instrucción del usuario):**
   - **D-44, Facility:**
     - Servicios del Administrativo en `logistica/services.py`: `marcar_lote_en_viaje` (exige un retiro programado y no consulta a FedEx; comparte `_pasar_lote_a_en_viaje` con el comando), `marcar_lote_en_secuenciacion` y `registrar_datos_recibidos`, que delega en `resultados.services.recibir_datos_crudos`.
@@ -195,7 +224,7 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - Lo no medible se devuelve rotulado: tramos administrativos y flujo entre estados (el historial no registra el paso a Pendiente de autorización ni Creado → Por pagar), En viaje → Siendo procesado (P-03), tasa por obra social (las decisiones Rechazadas no guardan la obra social) y fallos de integración (no hay registro persistente).
   - Dinero recaudado: una sola fuente (`Pago`), en USD, neto de cupones (el Pago particular con cupón guarda el bruto; el de Mercado Pago, el neto). No se estima la cobertura de la obra social (P-06).
   - Proyecciones (`metricas/proyecciones.py`): tendencia lineal por mínimos cuadrados con banda de ±1 desvío, solo con 4 o más períodos con datos; el mes en curso no entra en el ajuste. Se rotulan como estimaciones, no metas ni compromisos.
-  - Datos de demostración: `cargar_demo_metricas --base-local` escribe directo y retrocede fechas con `update()`; se niega sin DEBUG, sin la bandera o si la base no es local, y no se ejecuta contra la base compartida. Después hay que correr `actualizar_almacen`.
+  - Datos de demostración: `cargar_demo_metricas --base-local` escribe directo y retrocede fechas con `update()`; se niega sin DEBUG, sin la bandera o si la base no es local, y no se ejecuta contra la base compartida. Después hay que correr `actualizar_almacen`. Desde el 2026-12-08 genera también el PDF de cada informe de la demo (`resultados.services.pdf_del_informe`, el mismo armado que el informe emitido); `--solo-pdfs` genera los que faltan en una demo cargada antes y nunca regenera un informe real.
   - Frontend: `components/ui/shadcn/chart.tsx` generado con la CLI (ajustes: import de `cn` y selector oscuro `[data-theme=dark]`), paleta `--chart-1..6` en `styles/shadcn-theme.css` para los tres temas, componentes en `components/metricas/` y página `pages/director/Tablero.tsx` con carga diferida.
 
   - **Almacén de datos (2026-12-06, instrucción del usuario):**
@@ -382,6 +411,6 @@ Fase02 completada estructuralmente: O26 en RegistroFinanciero; fuente única pro
 
 Fase 03 (2026-11-17, CT): adaptadores en `integraciones/` con `obtener_cliente("<api>")`; errores de integración 503/502 con mensaje genérico (`config/errores.py`); stubs y simuladores marcan `simulado=True`; `INTEGRACION_<API>_TIMEOUT` opcional; SNOMED admite `SNOMED_API_KEY`. Proxy `GET /api/sintomas/` solo para el Médico tratante (ampliado al Gerente médico en v1.7, P-33). Detalle en `docs/guias/integraciones.md` §5 y `plans/fases/03-integraciones.md`.
 
-Fase 11 (2026-11-17, CT): archivos de salud (datos crudos, informes PDF) en `MEDIA_ROOT` (`DJANGO_MEDIA_ROOT` opcional), sin rutas públicas de media: se descargan por endpoints con control de acceso (D-26). PDF con `config/pdf.py` (sin dependencias). Recepción de datos crudos solo por el comando de simulación `simular_entrega_facility` (P-03); desde D-44 (2026-12-08) también la registra el Administrativo. Detalle en `plans/fases/11-resultados.md`.
+Fase 11 (2026-11-17, CT): archivos de salud (datos crudos, informes PDF) en `MEDIA_ROOT` (`DJANGO_MEDIA_ROOT` opcional), sin rutas públicas de media: se descargan por endpoints con control de acceso (D-26). PDF con `config/pdf.py` (sin dependencias). Si el registro del Informe existe pero falta su archivo, la descarga responde 404 («El archivo del informe no está disponible por el momento») y lo deja en el log; no se regenera solo (2026-12-08). Recepción de datos crudos solo por el comando de simulación `simular_entrega_facility` (P-03); desde D-44 (2026-12-08) también la registra el Administrativo. Detalle en `plans/fases/11-resultados.md`.
 
 Fase 09 (2026-11-18, CT): feriados para turnos en `settings.FERIADOS` (variable `DJANGO_FERIADOS`; no es fuente oficial) y `validar_bloque_turno` movido a `extracciones/calendario.py`; último bloque 17:45. Comandos de simulación `simular_aviso_bot` (P-02/P-16; crea la Muestra al recibir el aviso) y `registrar_inasistencias` (P-10; contador por Estudio, sin reinicio). Vista de avisos del Administrativo como CT (P-23). Aviso por correo compartido en `notificaciones.services.avisar`. D-28 habilita la reserva directa a Turno sacado. Detalle en `plans/fases/09-extracciones.md`.

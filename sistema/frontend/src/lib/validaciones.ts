@@ -102,6 +102,36 @@ export function validarEntero(valor: string | number, campo: string, minimo: num
   return null;
 }
 
+// --- Mayoría de edad (fase 06, feature 10; S04, Análisis v1.1 §2.2, P-29 provisorio). ---
+
+/**
+ * Espejo de `EDAD_MAYORIA` de `sistema/app/pacientes/tutor.py`. Si el PO fija otro umbral (P-29), se cambian los dos.
+ */
+export const EDAD_MAYORIA = 18;
+
+/**
+ * Años cumplidos a la fecha `hoy` para una fecha ISO yyyy-mm-dd, o null si el texto no es una fecha. Se leen los
+ * componentes del texto, sin `new Date(iso)`, para no correr el día por la zona horaria. El día del cumpleaños ya
+ * cuenta; quien nació un 29 de febrero cumple el 1 de marzo en los años no bisiestos (igual que el backend).
+ */
+export function edadEnAnios(isoNacimiento: string, hoy: Date = new Date()): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoNacimiento);
+  if (!m) return null;
+  const anio = Number(m[1]);
+  const mes = Number(m[2]);
+  const dia = Number(m[3]);
+  const mesHoy = hoy.getMonth() + 1;
+  const diaHoy = hoy.getDate();
+  const antesDelCumpleanos = mesHoy < mes || (mesHoy === mes && diaHoy < dia);
+  return hoy.getFullYear() - anio - (antesDelCumpleanos ? 1 : 0);
+}
+
+/** True si la persona todavía no cumplió `EDAD_MAYORIA` años. Sin fecha válida, false: el backend decide. */
+export function esMenorDeEdad(isoNacimiento: string, hoy: Date = new Date()): boolean {
+  const edad = edadEnAnios(isoNacimiento, hoy);
+  return edad !== null && edad < EDAD_MAYORIA;
+}
+
 // --- Filtros de tecleo: impiden escribir caracteres que el campo nunca acepta (restricción en el propio campo). ---
 
 /** Deja solo dígitos (DNI, código de verificación, número de estudio). */

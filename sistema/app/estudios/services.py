@@ -4,7 +4,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Exists, OuterRef
 from config.errores import DatosInvalidos, ErrorDeDominio, TransicionInvalida, RecursoNoEncontrado
 from usuarios.roles import BIOINFORMATICO, MEDICO_TRATANTE, GERENTE_MEDICO
 from usuarios.services import requiere_rol
@@ -20,9 +20,10 @@ def obtener_estudio(estudio_id: int):
     return Estudio.objects.filter(pk=estudio_id).first()
 
 
-def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int = 25):
+def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int = 25,
+                    con_presupuesto: bool = None):
     """
-    Lista estudios con filtro opcional por estado.
+    Lista estudios con filtro opcional por estado y por existencia de presupuesto.
     Solo ADMINISTRATIVO puede listar todos los estudios.
     """
     from usuarios.services import requiere_rol
@@ -35,6 +36,13 @@ def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int 
 
     if estado:
         queryset = queryset.filter(estado=estado)
+
+    if con_presupuesto is not None:
+        # Import dentro de la función para evitar import circular estudios <-> gestion_economica.
+        from gestion_economica.models import Presupuesto
+        tiene_presupuesto = Exists(Presupuesto.objects.filter(id_estudio=OuterRef('pk')))
+        queryset = queryset.annotate(_tiene_presupuesto=tiene_presupuesto).filter(
+            _tiene_presupuesto=con_presupuesto)
 
     total = queryset.count()
     inicio = (pagina - 1) * por_pagina

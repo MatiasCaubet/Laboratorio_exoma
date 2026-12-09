@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { Usuario, Especialidad, RegistroMedicoPayload, RegistroTransportistaPayload, ProvinciaOut, PerfilPaciente, ActualizarPerfilPayload, Codigo2FAOut, DispositivoConfianzaOut, Requiere2FAResponse } from '@/types';
+import type { AltaUsuarioPayload, Usuario, Especialidad, RegistroMedicoPayload, RegistroTransportistaPayload, ProvinciaOut, PerfilPaciente, ActualizarPerfilPayload, Codigo2FAOut, DispositivoConfianzaOut, Requiere2FAResponse } from '@/types';
 
 export type { Usuario, Especialidad, RegistroMedicoPayload, PerfilPaciente, ActualizarPerfilPayload, Codigo2FAOut, DispositivoConfianzaOut, Requiere2FAResponse };
 
@@ -44,6 +44,11 @@ export async function registroMedico(payload: RegistroMedicoPayload): Promise<Us
 
 export async function registroTransportista(payload: RegistroTransportistaPayload): Promise<Usuario> {
   return api.post<Usuario>('/usuarios/registro/transportista', payload);
+}
+
+/** D-47: alta de Gerente médico, Transportista, Bioinformático o Director/a por el Administrativo. */
+export async function altaUsuario(payload: AltaUsuarioPayload): Promise<Usuario> {
+  return api.post<Usuario>('/usuarios/registro/usuario', payload);
 }
 
 export async function obtenerProvinciasDisponibles(): Promise<ProvinciaOut[]> {

@@ -1066,6 +1066,14 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
     def afirmar_tipo(self, propiedad, tipo_ts):
         self.assertEqual(self.normalizar(tipo_ts), self.normalizar(self.tipo_esperado(propiedad)))
 
+    def test_ct_alta_usuario_coincide_con_typescript(self):
+        """D-47: mismos campos y mismos roles permitidos en AltaUsuarioIn y en AltaUsuarioPayload / RolAltaUsuario."""
+        esquema = self.schemas["AltaUsuarioIn"]
+        self.assertEqual(set(self.campos_ts("AltaUsuarioPayload")), set(esquema["properties"]))
+        roles_ts = set(re.findall(r"'([^']+)'", re.search(r"export type RolAltaUsuario =([^;]+);",
+                                                          self.typescript).group(1)))
+        self.assertEqual(roles_ts, set(esquema["properties"]["rol"]["enum"]))
+
     def test_ct_schemas_logistica_coinciden_con_typescript(self):
         contratos = {
             "AvisoMuestraOut": "AvisoMuestra",
