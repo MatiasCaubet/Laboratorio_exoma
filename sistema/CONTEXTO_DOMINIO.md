@@ -1,5 +1,7 @@
 # CONTEXTO_DOMINIO.md — Sistema core de laboratorio de exoma clínico
 
+**Versión 1.18 · 2026-12-08.** Precisa en Actores y en el Alta de paciente el criterio provisorio del Tutor (P-29, fase 06 feature 10). Se registra solo su correo, sin cuenta, para el Paciente menor de 18 años, y recibe en copia las credenciales iniciales. No resuelve P-29. Se conserva v1.17.
+
 **Versión 1.17 · 2026-12-08.** Agrega en Actores D-47 (aclaración del proyecto): el Administrativo da de alta Gerentes médicos, Transportistas, Bioinformáticos y Directores/as, y no Administrativos; remite a P-09, P-11 y P-69 a P-71. Se conserva v1.16.
 
 **Versión 1.16 · 2026-12-08.** Agrega en Turno y en FedEx/Facility los criterios provisorios D-44, D-45 y D-46 (Facility, Centros y Muestra inutilizable registrados por el Administrativo). Se conserva v1.15.
@@ -20,7 +22,7 @@
 ## Actores del sistema
 
 - **Médico tratante — Firme:** autoregistro, alta clínica y único iniciador de estudios. Ingresa Síntomas; El sistema obtiene Patología sospechada de API (D-10). Agrega Genes adicionales y solicita globalmente Hallazgos secundarios (D-12/D-13). Acceso **Estudios de mis pacientes** (D-15); asignación digital de Cupón a paciente (D-19).
-- **Paciente**, o **Tutor** si es menor: presupuesto, pago, reclamo de obra social, turno, historial, informe, consentimiento firmado en papel.
+- **Paciente**, o **Tutor** si es menor: presupuesto, pago, reclamo de obra social, turno, historial, informe, consentimiento firmado en papel. Criterio provisorio (P-29, sigue abierto): el Tutor no es un Rol ni tiene cuenta (D-22). Del Paciente menor de 18 años se registra solo el correo del Tutor, que recibe en copia las credenciales iniciales y opera con la cuenta del Paciente.
 - **Administrativo del laboratorio central — Firme:** presupuesto, trámite externo y registro de autorización inicial de obra social, programación FedEx; bandeja inicial de actividades pendientes por tipo/cantidad, acceso a elementos/detalle y circuito (D-17). Consulta lotes ya generados automáticamente (D-18). En el reclamo posterior a un rechazo, el Paciente carga el PDF y el Administrativo lo presenta a la Obra social (D-20, decisión del proyecto). Autoregistro con protección pendiente P-09. **D-47 (2026-12-08, aclaración del proyecto, no del PO; criterio provisorio sobre P-09):** da de alta Gerentes médicos, Transportistas, Bioinformáticos y Directores/as con contraseña inicial de primer acceso, sin envío por correo. No da de alta Administrativos: se crean por superusuario o comando. El autorregistro heredado (ESC-02, ESC-07) sigue abierto para el PO en P-09. Baja y edición de cuentas: P-69.
 - **Transportista** (uno por provincia): el Administrativo del laboratorio central crea su cuenta con una única Provincia libre y contraseña inicial de primer acceso (D-33, alta de Transportista; D-47). Orden fija, marcas de recogida y entrega.
 - **Bioinformático**: toma estudio disponible, análisis fuera del core y registro de variantes. El Administrativo crea su cuenta (D-47).

@@ -15,6 +15,10 @@ class Paciente(Auditable):
     # CT-01 (versiones, plans/features/pacientes/plan-familiograma.md): se incrementa con cada cambio de la
     # Información familiar (O46). Un Familiograma es actual solo si se generó con esta versión (D-11).
     version_informacion_familiar = models.PositiveIntegerField(default=0)
+    # Feature 10 (S04, Análisis §2.2, modelo_datos fila 12, P-29 provisorio; pacientes/tutor.py): correo del padre,
+    # madre o tutor del Paciente menor. El Tutor no tiene cuenta ni Persona (D-22, 06-pacientes §3.4). Nulo para el
+    # mayor de edad. No es único: dos hermanos pueden compartir Tutor.
+    correo_tutor = models.EmailField(max_length=254, null=True, blank=True)
 
     class Meta:
         db_table = 'paciente'

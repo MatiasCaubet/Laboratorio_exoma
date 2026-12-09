@@ -55,6 +55,7 @@ class AltaPacienteIn(Schema):
     422 (DatosInvalidos) con un `detail` en texto que nombra el dato faltante (ESC-36). Un 422 automático de Ninja
     devuelve un arreglo que `api.ts` reduce a «Datos inválidos.».
     `sintomas` es opcional en el schema porque V01 y la exención P-01 son reglas del servicio, no estructura JSON.
+    `correo_tutor` (feature 10) es el correo del padre, madre o tutor del Paciente menor; se ignora si el DNI ya existe.
     `patologias` admite los IDs mostrados por la vista previa, pero D-31 autoincluye todas las coincidencias V01 ∩
     CDSS ∩ D-01 recalculadas por el servidor; el cliente nunca es el origen del Diagnóstico presuntivo. No se fijan
     en el schema reglas que dependen de P-01 ni del tutor P-29.
@@ -70,6 +71,9 @@ class AltaPacienteIn(Schema):
     sintomas: list[SintomaAltaIn] | None = None
     patologias: list[int] | None = None
     familiares: list[FamiliarIn] | None = None
+    # Feature 10 (S04, P-29 provisorio): obligatorio si el Paciente es menor de 18 años y rechazado si es mayor. Lo
+    # valida el servicio (`pacientes/tutor.py`) para responder 422 con `detail` en texto. No se devuelve en la salida.
+    correo_tutor: str | None = None
 
 class GeneracionFamiliogramaOut(Schema):
     """Resultado de pedir el Familiograma al módulo (ESC-04/66). `estado`: generado, no_generado o sin_informacion.
@@ -193,4 +197,4 @@ class InformacionFamiliarOut(Schema):
 class ReenvioCredencialesOut(Schema):
     """Resultado del reenvío de credenciales iniciales (plan-reenvio-credenciales.md). Nunca incluye la contraseña."""
     enviado: bool
-    mensaje: str
+    mensaje: str

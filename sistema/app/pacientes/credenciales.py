@@ -4,6 +4,9 @@ Plan: plans/features/pacientes/plan-reenvio-credenciales.md. Criterio técnico p
 no del PO. Quién: el Médico tratante que dio de alta al Paciente (`Paciente.id_medico_alta`). Cuándo: solo mientras el
 Paciente no cambió su contraseña inicial (`Usuario.debe_cambiar_contrasena`). Qué: una contraseña nueva que reemplaza
 la anterior, que deja de servir de inmediato, y un correo nuevo con una clave de idempotencia nueva.
+
+Feature 10 (plans/features/pacientes/plan-tutor.md): si el Paciente sigue siendo menor en la fecha del reenvío, el
+correo del Tutor recibe la misma copia (`tutor.correos_en_copia`).
 """
 from __future__ import annotations
 
@@ -17,7 +20,7 @@ from usuarios.models import Usuario
 from usuarios.roles import MEDICO_TRATANTE
 from usuarios.services import requiere_rol
 
-from . import services
+from . import services, tutor
 from .models import Paciente
 
 logger = logging.getLogger("pacientes")
@@ -51,19 +54,20 @@ def reenviar_credenciales_iniciales(*, actor, paciente_id: int) -> bool:
         cuenta.set_password(password)
         cuenta.save(update_fields=["password", "fecha_actualizacion"])
     # Fuera de la transacción: la llamada HTTP al módulo de avisos no sostiene la transacción abierta.
-    return _enviar(cuenta, password)
+    return _enviar(cuenta, password, correos_en_copia=tutor.correos_en_copia(paciente))
 
 
-def _enviar(cuenta: Usuario, password: str) -> bool:
+def _enviar(cuenta: Usuario, password: str, correos_en_copia=()) -> bool:
     from notificaciones.services import EVENTO_CREDENCIALES, avisar
     try:
         enviado = avisar(
             evento=EVENTO_CREDENCIALES,
             usuarios=[cuenta],
             asunto=services.ASUNTO_CREDENCIALES,
-            mensaje=services._mensaje_credenciales(cuenta, password),
+            mensaje=services._mensaje_credenciales(cuenta, password, con_tutor=bool(correos_en_copia)),
             clave=_clave_reenvio(cuenta.pk),
             estudio=None,
+            correos_adicionales=correos_en_copia,
         )
     except Exception as exc:  # noqa: BLE001 — la contraseña nueva ya rige; el error no debe llegar al cliente.
         logger.error("Falló el reenvío de las credenciales de la cuenta %s (error=%s).",
@@ -71,4 +75,4 @@ def _enviar(cuenta: Usuario, password: str) -> bool:
         return False
     if not enviado:
         logger.warning("El reenvío de credenciales de la cuenta %s no fue aceptado por el módulo de avisos.", cuenta.pk)
-    return enviado
+    return enviado
