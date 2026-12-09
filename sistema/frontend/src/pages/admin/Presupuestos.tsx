@@ -33,21 +33,22 @@ type PendientesRefs = {
   paginaPendientes: { current: number };
 };
 
-function DetalleGenes({ titulo, genes, ayuda }: { titulo: string; genes: string[]; ayuda: string }) {
+function DetalleGenes({ titulo, genes }: { titulo: string; genes: string[] }) {
   return (
     <section className="rounded-md border border-[var(--color-divider)] p-3" aria-label={titulo}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="m-0 text-sm font-semibold">{titulo}</h3>
         <Tag variant="muted">{genes.length}</Tag>
       </div>
-      <p className="mb-2 mt-1 text-xs text-muted-foreground">{ayuda}</p>
-      {genes.length === 0 ? (
-        <p className="m-0 text-sm text-muted-foreground">Ninguno.</p>
-      ) : (
-        <ul className="m-0 flex max-h-24 list-none flex-wrap gap-1 overflow-y-auto p-0 pr-1">
-          {genes.map((gen) => <li key={gen}><Tag variant="muted" className="font-mono">{gen}</Tag></li>)}
-        </ul>
-      )}
+      <div className="mt-2">
+        {genes.length === 0 ? (
+          <p className="m-0 text-sm text-muted-foreground">Ninguno.</p>
+        ) : (
+          <ul className="m-0 flex max-h-24 list-none flex-wrap gap-1 overflow-y-auto p-0 pr-1">
+            {genes.map((gen) => <li key={gen}><Tag variant="muted" className="font-mono">{gen}</Tag></li>)}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
@@ -720,21 +721,15 @@ export function Presupuestos() {
               <DetalleGenes
                 titulo="Genes obligatorios por patologías"
                 genes={elegido.genes_requeridos}
-                ayuda="Se cuentan una sola vez aunque también sean adicionales o Hallazgos secundarios."
               />
               <DetalleGenes
                 titulo="Genes adicionales del médico"
                 genes={elegido.genes_adicionales}
-                ayuda="No repiten los obligatorios; si también son Hallazgos secundarios, se conservan en este grupo."
               />
               <DetalleGenes
                 titulo="Hallazgos secundarios exclusivos"
                 genes={elegido.genes_hallazgos_exclusivos}
-                ayuda="Se muestran para revisión, pero no modifican la sugerencia mientras su costo esté pendiente de definición."
               />
-              <p className="m-0 text-sm text-muted-foreground">
-                Total considerado: <strong className="text-foreground">{elegido.cantidad_genes_considerados} genes</strong> entre obligatorios y adicionales del médico, sin duplicados.
-              </p>
             </>
           )}
           <div className="flex items-center justify-between border-b border-[var(--color-divider)] pb-2 text-sm">
