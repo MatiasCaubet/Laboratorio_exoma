@@ -1,0 +1,51 @@
+{
+  "_aviso": "SOLO DEMOSTRACIÓN. Catálogo ficticio para la base local de la demo: no está validado por el equipo médico, no es conocimiento clínico y no reemplaza la carga del catálogo real (guía docs/guias/catalogo_clinico.md, P-28, P-33). Los SCTID existen en SNOMED CT (búsqueda exacta en la API SNOMED del equipo, 2026-12-08); la asociación con cada Patología es inventada para la demo. Un Cardinal por Patología (ajuste 19).",
+  "patologias": [
+    {
+      "nombre": "Fabry",
+      "sintomas": [
+        {"sctid": "247398009", "termino_preferido": "dolor neuropático", "tipo": "Cardinal"},
+        {"sctid": "79256006", "termino_preferido": "acroparestesia", "tipo": "Secundario"},
+        {"sctid": "45004005", "termino_preferido": "hipohidrosis", "tipo": "Secundario"},
+        {"sctid": "29738008", "termino_preferido": "proteinuria", "tipo": "Secundario"},
+        {"sctid": "254788004", "termino_preferido": "angioqueratoma cutáneo", "tipo": "Secundario"}
+      ]
+    },
+    {
+      "nombre": "Pompe",
+      "sintomas": [
+        {"sctid": "26544005", "termino_preferido": "debilidad muscular", "tipo": "Cardinal"},
+        {"sctid": "233873004", "termino_preferido": "miocardiopatía hipertrófica", "tipo": "Secundario"},
+        {"sctid": "409623005", "termino_preferido": "insuficiencia respiratoria", "tipo": "Secundario"},
+        {"sctid": "25273001", "termino_preferido": "agrandamiento de la lengua", "tipo": "Secundario"}
+      ]
+    },
+    {
+      "nombre": "Gaucher",
+      "sintomas": [
+        {"sctid": "16294009", "termino_preferido": "esplenomegalia", "tipo": "Cardinal"},
+        {"sctid": "80515008", "termino_preferido": "hepatomegalia", "tipo": "Secundario"},
+        {"sctid": "302215000", "termino_preferido": "trastorno trombocitopénico", "tipo": "Secundario"},
+        {"sctid": "12584003", "termino_preferido": "dolor óseo", "tipo": "Secundario"},
+        {"sctid": "271737000", "termino_preferido": "anemia", "tipo": "Secundario"}
+      ]
+    },
+    {
+      "nombre": "Mucopolisacaridosis I",
+      "sintomas": [
+        {"sctid": "64634000", "termino_preferido": "opacidad corneal", "tipo": "Cardinal"},
+        {"sctid": "396347007", "termino_preferido": "hernia umbilical", "tipo": "Secundario"},
+        {"sctid": "84445001", "termino_preferido": "rigidez articular", "tipo": "Secundario"},
+        {"sctid": "254069004", "termino_preferido": "disostosis múltiple", "tipo": "Secundario"}
+      ]
+    },
+    {
+      "nombre": "ASMD",
+      "sintomas": [
+        {"sctid": "36760000", "termino_preferido": "hepatoesplenomegalia", "tipo": "Cardinal"},
+        {"sctid": "233703007", "termino_preferido": "enfermedad pulmonar intersticial", "tipo": "Secundario"},
+        {"sctid": "55822004", "termino_preferido": "hiperlipidemia", "tipo": "Secundario"}
+      ]
+    }
+  ]
+}

@@ -75,6 +75,7 @@ INSTALLED_APPS = [
     "notificaciones",
     "metricas",
     "almacen",
+    "demo",     # seed funcional de la demo (solo comandos, sin modelos)
 ]
 
 MIDDLEWARE = [
@@ -184,6 +185,11 @@ MEDIA_URL = "media/"
 # D-42: los feriados salen del calendario oficial de argentina.gob.ar (extracciones/calendario.py). Esta lista
 # (fechas ISO separadas por coma) suma fechas a mano, p. ej. un asueto no publicado. Por defecto, ninguna.
 FERIADOS = [d.strip() for d in os.getenv("DJANGO_FERIADOS", "").split(",") if d.strip()]
+
+# CT (P-26 provisorio): punto del laboratorio central de La Plata para ordenar las paradas de la Orden del día por
+# cercanía y dibujar el inicio y el fin del recorrido. No es un dato del dominio; se ajusta por entorno.
+LABORATORIO_CENTRAL = (float(os.getenv("DJANGO_LABORATORIO_LAT", "-34.9214")),
+                       float(os.getenv("DJANGO_LABORATORIO_LON", "-57.9545")))
 
 # CT (instrucción del usuario del 2026-12-08): botones de simulación para la demo (aviso del centro, inasistencias,
 # FedEx, Ministerio, Orden del día, plazos vencidos y feriados). Apagados, sus endpoints responden 404.

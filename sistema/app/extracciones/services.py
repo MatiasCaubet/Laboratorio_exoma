@@ -116,7 +116,7 @@ def mis_estudios(*, actor):
 
 def centros(*, actor):
     requiere_rol(actor, PACIENTE)
-    return list(queries.centros())
+    return list(queries.centros_activos())
 
 
 DIAS_MAXIMOS_FERIADOS = 400     # CT: el calendario del Paciente consulta a lo sumo un año y algo
@@ -135,8 +135,7 @@ def feriados(*, actor, desde: date, hasta: date):
 def disponibilidad(*, actor, id_centro: int, fecha: date):
     """V07 pasos 2–3 / O30: franjas libres de 15 min, lunes a viernes de 9:00 a 17:45, sin feriados (CT)."""
     requiere_rol(actor, PACIENTE)
-    if not queries.centros().filter(pk=id_centro).exists():
-        raise RecursoNoEncontrado("Centro de extracción inexistente.")
+    _validar_centro_para_turno(id_centro)
     if fecha.weekday() >= 5 or calendario.es_feriado(fecha):
         return []
     ocupados = queries.ocupados(id_centro, fecha)
@@ -148,6 +147,18 @@ def disponibilidad(*, actor, id_centro: int, fecha: date):
             franjas.append(actual)
         actual += timedelta(minutes=15)
     return franjas
+
+
+def _validar_centro_para_turno(id_centro: int, *, bloquear: bool = False):
+    """D-48: un Centro desactivado no recibe Turnos nuevos; los ya reservados se conservan (P-72). Al reservar se
+    bloquea la fila, así una desactivación simultánea espera y no queda un Turno nuevo en un Centro desactivado."""
+    from .models import CentroDeExtraccion
+    consulta = CentroDeExtraccion.objects.select_for_update() if bloquear else CentroDeExtraccion.objects
+    centro = consulta.filter(pk=id_centro).first()
+    if centro is None:
+        raise RecursoNoEncontrado("Centro de extracción inexistente.")
+    if centro.fecha_desactivacion is not None:
+        raise ErrorDeDominio("Ese centro de extracción ya no da turnos nuevos. Elegí otro.")
 
 
 def reservar_turno(*, actor, id_estudio: int, id_centro: int, fecha_hora: datetime):
@@ -167,8 +178,7 @@ def _reservar_turno(*, actor, id_estudio: int, id_centro: int, fecha_hora: datet
         raise TransicionInvalida(motivo)
     if fecha_hora <= timezone.now():
         raise ErrorDeDominio("El turno debe ser posterior al momento actual.")
-    if not queries.centros().filter(pk=id_centro).exists():
-        raise RecursoNoEncontrado("Centro de extracción inexistente.")
+    _validar_centro_para_turno(id_centro, bloquear=True)
     turno = _persistir_turno(id_estudio=estudio.pk, id_centro=id_centro, fecha_hora=fecha_hora,
                              es_feriado=lambda dia: calendario.es_feriado(dia, consultar=False))
     if estudio.estado != EstadoEstudio.TURNO_SACADO:
@@ -317,7 +327,7 @@ def provincias(*, actor):
 
 def centros_admin(*, actor):
     requiere_rol(actor, ADMINISTRATIVO)
-    return queries.centros()
+    return queries.centros_admin()
 
 
 def _datos_de_centro(*, nombre, ubicacion, id_provincia, lat, lon):
@@ -355,7 +365,7 @@ def crear_centro(*, actor, nombre, ubicacion, id_provincia, lat=None, lon=None):
     datos = _datos_de_centro(nombre=nombre, ubicacion=ubicacion, id_provincia=id_provincia, lat=lat, lon=lon)
     _validar_nombre_unico(datos)
     centro = CentroDeExtraccion.objects.create(**datos)
-    return queries.centros().get(pk=centro.pk)
+    return queries.centros_admin().get(pk=centro.pk)
 
 
 @transaction.atomic
@@ -371,4 +381,30 @@ def editar_centro(*, actor, id_centro: int, nombre, ubicacion, id_provincia, lat
     for campo, valor in datos.items():
         setattr(centro, campo, valor)
     centro.save()
-    return queries.centros().get(pk=centro.pk)
+    return queries.centros_admin().get(pk=centro.pk)
+
+
+@transaction.atomic
+def desactivar_centro(*, actor, id_centro: int):
+    """D-48 (P-72 provisorio): deja de ofrecerse para Turnos nuevos. No borra ni cancela nada: los Turnos ya
+    reservados, las Muestras pendientes de recogida y el historial se conservan (solo el Paciente cancela, V08)."""
+    return _marcar_centro(actor=actor, id_centro=id_centro, activo=False)
+
+
+@transaction.atomic
+def reactivar_centro(*, actor, id_centro: int):
+    """D-48: vuelve a ofrecerse para Turnos nuevos."""
+    return _marcar_centro(actor=actor, id_centro=id_centro, activo=True)
+
+
+def _marcar_centro(*, actor, id_centro: int, activo: bool):
+    from .models import CentroDeExtraccion
+    requiere_rol(actor, ADMINISTRATIVO)
+    centro = CentroDeExtraccion.objects.select_for_update().filter(pk=id_centro).first()
+    if centro is None:
+        raise RecursoNoEncontrado("Centro de extracción inexistente.")
+    if (centro.fecha_desactivacion is None) == activo:
+        raise TransicionInvalida("El centro ya está activo." if activo else "El centro ya está desactivado.")
+    centro.fecha_desactivacion = None if activo else timezone.now()
+    centro.save(update_fields=["fecha_desactivacion", "fecha_actualizacion"])
+    return queries.centros_admin().get(pk=centro.pk)

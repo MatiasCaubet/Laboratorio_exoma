@@ -1,12 +1,15 @@
 // Detalle de un Estudio del Médico tratante: nombre del Paciente en lugar de su número interno, fechas en es-AR,
-// migas y vuelta al listado arriba (Nielsen N2, N3, N6; Mandel 2).
+// migas y vuelta al listado arriba (Nielsen N2, N3, N6; Mandel 2). Con el Estudio informado, el médico que lo
+// solicitó descarga el informe en PDF (D-26); el resultado de la descarga se avisa con un toast (N1, N9).
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Users } from 'lucide-react';
-import { Alert, Card, Chip, PageHeader, SectionHeader, Skeleton, StatePill, Tag } from '@/components/ui';
+import { Download, Users } from 'lucide-react';
+import { Alert, Button, Card, Chip, PageHeader, SectionHeader, Skeleton, StatePill, Tag } from '@/components/ui';
 import { useEstudios } from '@/hooks/useEstudios';
 import { useAuth } from '@/hooks/useAuth';
 import { pacientesService } from '@/services/pacientes';
+import { resultadosService } from '@/services/resultados';
+import { avisarError, avisarExito } from '@/lib/toast';
 import { codigoEstudio, fechaHora } from '@/lib/formato';
 import { nombrePaciente } from '@/lib/personas';
 import type { EstudioOut, PacienteResumen } from '@/types';
@@ -30,6 +33,7 @@ export function DetalleEstudio() {
   const [estudio, setEstudio] = useState<EstudioOut | null>(null);
   const [paciente, setPaciente] = useState<PacienteResumen | null>(null);
   const [consultado, setConsultado] = useState(false);
+  const [descargando, setDescargando] = useState(false);
 
   useEffect(() => {
     if (!idEstudio) return;
@@ -66,7 +70,21 @@ export function DetalleEstudio() {
     );
   }
 
-  const medico = estudio.id_usuario === user?.id_usuario ? user.nombre_completo : 'Otro médico tratante';
+  const esSolicitante = estudio.id_usuario === user?.id_usuario;
+  const medico = esSolicitante ? user.nombre_completo : 'Otro médico tratante';
+  const informado = estudio.estado === 'Informado';
+
+  const descargarInforme = async () => {
+    setDescargando(true);
+    try {
+      await resultadosService.descargarInforme(estudio.id_estudio);
+      avisarExito(`Informe de ${codigo} descargado.`);
+    } catch (e) {
+      avisarError('No se pudo descargar el informe.', e instanceof Error ? e.message : undefined);
+    } finally {
+      setDescargando(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -75,8 +93,24 @@ export function DetalleEstudio() {
         description={`Paciente: ${nombrePaciente(paciente)}`}
         breadcrumbs={[...MIGAS_BASE, { label: codigo }]}
         volver={volver}
-        tag={<StatePill variant={estudio.estado === 'Informado' ? 'success' : 'default'}>{estudio.estado}</StatePill>}
+        tag={<StatePill variant={informado ? 'success' : 'default'}>{estudio.estado}</StatePill>}
       />
+
+      {informado && (
+        <Card>
+          <SectionHeader title="Informe" />
+          {esSolicitante ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="m-0 text-sm text-muted-foreground">El bioinformático emitió el informe individual de este estudio.</p>
+              <Button variant="primary" isLoading={descargando} onClick={() => void descargarInforme()}>
+                <Download aria-hidden="true" /> Descargar informe
+              </Button>
+            </div>
+          ) : (
+            <p className="m-0 text-sm text-muted-foreground">El informe lo descarga el médico que solicitó el estudio.</p>
+          )}
+        </Card>
+      )}
 
       <Card>
         <SectionHeader title="Información general" />

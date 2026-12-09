@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from config.errores import TransicionInvalida
 from extracciones import calendario
+from extracciones import queries as extracciones_queries
 from extracciones.models import CentroDeExtraccion
 from integraciones.recorridos.protocolo import Coordenada
 from logistica import services
@@ -58,6 +59,10 @@ class Command(BaseCommand):
             pk__in=ids, id_provincia__id_usuario=transportista)}
         if len(centros) != len(ids):
             raise CommandError("Todos los Centros deben ser de la provincia del Transportista (S07).")
+        validos = set(extracciones_queries.centros_para_orden_del_dia(transportista.provincias_cubiertas.first().pk)
+                      .filter(pk__in=ids).values_list("pk", flat=True))
+        if validos != set(ids):
+            raise CommandError("Hay Centros desactivados sin Muestras por recoger (D-48).")
         if OrdenDelDia.objects.filter(id_usuario=transportista, fecha=fecha).exists():
             raise CommandError("Ya existe una Orden del día para esa fecha: queda fija (ESC-19).")
         optimizacion_simulada = None
