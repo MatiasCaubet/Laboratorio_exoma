@@ -20,6 +20,26 @@ def orden_del_dia(request, fecha: date | None = Query(None)):
     return services.orden_del_dia(actor=request.auth, fecha=fecha or timezone.localdate())
 
 
+@router.get("/admin/ordenes-del-dia", response=schemas.OrdenesRevisionOut)
+def ordenes_para_revisar(request, fecha: date | None = Query(None)):
+    # D-49: revisión del Administrativo de las Órdenes del próximo día hábil
+    return services.ordenes_para_revisar(actor=request.auth, fecha=fecha)
+
+
+@router.post("/admin/ordenes-del-dia/armar", response=schemas.ArmadoOrdenesOut)
+def armar_ordenes_del_dia(request):
+    # D-49 (P-26 provisorio): arma las que falten para el próximo día hábil
+    return services.armar_ordenes_del_dia(actor=request.auth)
+
+
+@router.put("/admin/ordenes-del-dia/{id_orden}", response=schemas.OrdenesRevisionOut)
+def editar_orden_del_dia(request, id_orden: int, payload: schemas.EdicionOrdenIn):
+    # D-49: cambio con motivo registrado, solo antes de que la Orden quede fija
+    orden = services.editar_orden_del_dia(actor=request.auth, id_orden=id_orden, centros=payload.centros,
+                                          motivo=payload.motivo)
+    return services.ordenes_para_revisar(actor=request.auth, fecha=orden.fecha)
+
+
 @router.get("/historial", response=list[schemas.RecorridoHistorialOut])
 @paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)
 def historial_recorridos(request):

@@ -48,6 +48,7 @@ import { Catalogo } from '@/pages/gerente/Catalogo';
 import { Cupones as GerenteCupones } from '@/pages/gerente/Cupones';
 import { AltaUsuario } from '@/pages/admin/AltaUsuario';
 import { Centros } from '@/pages/admin/Centros';
+import { OrdenesDelDia } from '@/pages/admin/OrdenesDelDia';
 import { TareasSistema } from '@/pages/admin/TareasSistema';
 
 export const router = createBrowserRouter([
@@ -109,6 +110,7 @@ export const router = createBrowserRouter([
               // Ruta anterior (D-33): sigue funcionando y lleva al alta de usuario.
               { path: 'transportistas/alta', element: <Navigate to="/admin/usuarios/alta" replace /> },
               { path: 'centros', element: <Centros /> },
+              { path: 'ordenes-del-dia', element: <OrdenesDelDia /> },
               { path: 'tareas', element: <TareasSistema /> },
             ],
           },

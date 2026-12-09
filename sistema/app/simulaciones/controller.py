@@ -30,12 +30,6 @@ def autorizaciones_ministerio(request):
     return {"mensaje": services.reintentar_autorizaciones_ministerio(actor=request.auth)}
 
 
-@router.post("/orden-del-dia", response=schemas.ResultadoOut)
-def orden_del_dia(request, payload: schemas.OrdenDelDiaIn):
-    return {"mensaje": services.generar_orden_del_dia(actor=request.auth, id_provincia=payload.id_provincia,
-                                                      fecha=payload.fecha)}
-
-
 @router.post("/plazos-vencidos", response=schemas.ResultadoOut)
 def plazos_vencidos(request):
     return {"mensaje": services.avisar_plazos_vencidos(actor=request.auth)}

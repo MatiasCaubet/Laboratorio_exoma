@@ -41,14 +41,6 @@ def reintentar_autorizaciones_ministerio(*, actor) -> str:
     return f"Lotes enviados de nuevo al Ministerio: {reintentar()}."
 
 
-def generar_orden_del_dia(*, actor, id_provincia: int, fecha: date) -> str:
-    from logistica.services import generar_orden_del_dia_de_provincia
-    _habilitar(actor)
-    resultado = generar_orden_del_dia_de_provincia(id_provincia=id_provincia, fecha=fecha)
-    return (f"Orden del día de {resultado['transportista']} para el {fecha:%d/%m/%Y}: "
-            f"{resultado['paradas']} centro(s).")
-
-
 def avisar_plazos_vencidos(*, actor) -> str:
     from gestion_economica.services import avisar_plazos_vencidos as avisar
     _habilitar(actor)

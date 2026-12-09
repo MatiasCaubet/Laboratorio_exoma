@@ -36,6 +36,8 @@ class OrdenDelDiaOut(Schema):
     optimizacion_simulada: bool | None = None
     # CT (P-26 provisorio): orden estimado en el core por cercanía desde el laboratorio central.
     orden_por_cercania: bool = False
+    # D-49: el Administrativo cambió la Orden antes de que quedara fija.
+    ajustada_por_laboratorio: bool = False
     # CT (P-26 provisorio): laboratorio central, inicio y fin del recorrido por cercanía en el mapa.
     laboratorio_lat: float
     laboratorio_lon: float
@@ -49,6 +51,80 @@ class OrdenDelDiaOut(Schema):
     def resolve_laboratorio_lon(obj):
         from django.conf import settings
         return settings.LABORATORIO_CENTRAL[1]
+
+
+# ---------------------------------------------------------------- D-49: revisión del Administrativo
+class ParadaRevisionOut(Schema):
+    posicion: int
+    id_centro: int
+    centro: str
+    lat: float | None = None
+    lon: float | None = None
+    muestras_para_retirar: int
+
+
+class ParadaRegistradaOut(Schema):
+    posicion: int
+    id_centro: int
+    centro: str
+
+
+class CambioOrdenOut(Schema):
+    fecha: datetime
+    usuario: str
+    motivo: str
+    antes: list[ParadaRegistradaOut]
+    despues: list[ParadaRegistradaOut]
+
+
+class OrdenRevisionOut(Schema):
+    id_orden: int
+    paradas: list[ParadaRevisionOut]
+    editable: bool
+    orden_por_cercania: bool
+    cambios: list[CambioOrdenOut]
+
+
+class CentroDisponibleOut(Schema):
+    id_centro: int
+    centro: str
+    lat: float | None = None
+    lon: float | None = None
+    muestras_para_retirar: int
+
+
+class ProvinciaOrdenOut(Schema):
+    id_provincia: int
+    provincia: str
+    transportista: str
+    orden: OrdenRevisionOut | None = None
+    centros_disponibles: list[CentroDisponibleOut]
+
+
+class OrdenesRevisionOut(Schema):
+    fecha: date
+    editable: bool
+    provincias: list[ProvinciaOrdenOut]
+    laboratorio_lat: float
+    laboratorio_lon: float
+
+
+class ResultadoArmadoProvinciaOut(Schema):
+    provincia: str
+    armada: bool
+    paradas: int
+    detalle: str
+
+
+class ArmadoOrdenesOut(Schema):
+    fecha: date
+    provincias: list[ResultadoArmadoProvinciaOut]
+
+
+class EdicionOrdenIn(Schema):
+    """D-49: paradas en el nuevo orden (ids de Centros) y motivo obligatorio."""
+    centros: list[int] = Field(..., max_length=100)
+    motivo: str = Field(..., max_length=500)
 
 
 class ParadaHistorialOut(Schema):

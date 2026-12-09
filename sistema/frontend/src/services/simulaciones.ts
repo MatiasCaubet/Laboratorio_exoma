@@ -10,6 +10,4 @@ export type TareaSimulada = 'inasistencias' | 'retiros-fedex' | 'autorizaciones-
 export const simulacionesService = {
   estado: () => api.get<{ activas: boolean }>(`${BASE}/estado`),
   ejecutar: (tarea: TareaSimulada) => api.post<Resultado>(`${BASE}/${tarea}`, {}),
-  ordenDelDia: (idProvincia: number, fecha: string) =>
-    api.post<Resultado>(`${BASE}/orden-del-dia`, { id_provincia: idProvincia, fecha }),
 };

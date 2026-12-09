@@ -9,18 +9,10 @@ from django.utils import timezone
 from config.factories import estudio as crear_estudio, usuario
 from estudios.estados import EstadoEstudio
 from extracciones.models import CentroDeExtraccion, Muestra, Provincia, Turno
-from logistica.models import OrdenDelDia
 from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE, TRANSPORTISTA
 
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
 BOTONES = ["inasistencias", "retiros-fedex", "autorizaciones-ministerio", "plazos-vencidos", "feriados"]
-
-
-def proximo_dia_habil():
-    dia = timezone.localdate() + timedelta(days=1)
-    while dia.weekday() >= 5:
-        dia += timedelta(days=1)
-    return dia
 
 
 @override_settings(SIMULACIONES_DEMO=True)
@@ -61,43 +53,6 @@ class SimulacionesTests(TestCase):
                              fecha_hora=timezone.now() - timedelta(days=1))
         r = self.a.post("/api/simulaciones/inasistencias")
         self.assertIn("Inasistencias registradas: 1", r.json()["mensaje"])
-
-    def test_orden_del_dia(self):
-        # P-26 provisorio: la Orden se arma solo con Centros que tienen Muestras Listo para retirar.
-        from config.factories import estudio
-        from extracciones.models import Muestra, Turno
-        from django.utils import timezone
-        turno = Turno.objects.create(id_estudio=estudio(medico=self.medico), id_centro_de_extraccion=self.centro,
-                                     fecha_hora=timezone.now() - timedelta(hours=1))
-        Muestra.objects.create(id_turno=turno, volumen_ml=3, estado_logistico=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
-        fecha = proximo_dia_habil()
-        with mock.patch("extracciones.calendario.preparar"), \
-                mock.patch("extracciones.calendario.es_feriado", return_value=False):
-            r = self.a.post("/api/simulaciones/orden-del-dia", {"id_provincia": self.provincia.pk,
-                                                                "fecha": fecha.isoformat()},
-                            content_type="application/json")
-            self.assertEqual(r.status_code, 200)
-            self.assertEqual(OrdenDelDia.objects.get(fecha=fecha).id_usuario, self.trans)
-            repetida = self.a.post("/api/simulaciones/orden-del-dia", {"id_provincia": self.provincia.pk,
-                                                                       "fecha": fecha.isoformat()},
-                                   content_type="application/json")
-            self.assertEqual(repetida.status_code, 409)
-            sabado = fecha + timedelta(days=(5 - fecha.weekday()) % 7)
-            r = self.a.post("/api/simulaciones/orden-del-dia", {"id_provincia": self.provincia.pk,
-                                                                "fecha": sabado.isoformat()},
-                            content_type="application/json")
-            self.assertEqual(r.status_code, 409)
-        # Revisión O1: si dos pedidos pasan el chequeo a la vez, la restricción única responde 409 y no 500.
-        from logistica.services import _persistir_orden_del_dia
-        from config.errores import TransicionInvalida
-        with mock.patch("logistica.models.OrdenDelDia.objects.filter") as filtro, \
-                self.assertRaises(TransicionInvalida):
-            filtro.return_value.exists.return_value = False
-            _persistir_orden_del_dia(transportista=self.trans, fecha=fecha, centros=[self.centro])
-        sin = Provincia.objects.create(nombre="Córdoba")
-        r = self.a.post("/api/simulaciones/orden-del-dia", {"id_provincia": sin.pk, "fecha": fecha.isoformat()},
-                        content_type="application/json")
-        self.assertEqual(r.status_code, 409)
 
     def test_aviso_del_centro(self):
         e = crear_estudio(EstadoEstudio.TURNO_SACADO, medico=self.medico, paciente_usuario=usuario("pac-a", PACIENTE))

@@ -9,13 +9,15 @@ interface MapaRecorridoProps {
   optimizacionSimulada: boolean | null;
   /** Orden estimado por cercanía desde el laboratorio central. */
   ordenPorCercania?: boolean;
+  /** El laboratorio ajustó la Orden a mano (con motivo registrado). */
+  ajustada?: boolean;
   /** Laboratorio central: con el orden por cercanía, el recorrido sale de ahí y vuelve ahí. */
   laboratorio?: { lat: number; lon: number };
 }
 
 type PuntoMapa = ParadaOrden & { lat: number; lon: number };
 
-export function MapaRecorrido({ paradas, optimizacionSimulada, ordenPorCercania = false, laboratorio }: MapaRecorridoProps) {
+export function MapaRecorrido({ paradas, optimizacionSimulada, ordenPorCercania = false, ajustada = false, laboratorio }: MapaRecorridoProps) {
   const contenedor = useRef<HTMLDivElement>(null);
   const [errorTiles, setErrorTiles] = useState(false);
   const puntos = useMemo(
@@ -23,9 +25,10 @@ export function MapaRecorrido({ paradas, optimizacionSimulada, ordenPorCercania 
     [paradas],
   );
   const faltantes = paradas.length - puntos.length;
-  // El laboratorio se dibuja solo con el orden por cercanía, que es el que parte de ahí.
-  const labLat = ordenPorCercania ? laboratorio?.lat : undefined;
-  const labLon = ordenPorCercania ? laboratorio?.lon : undefined;
+  // El laboratorio se dibuja con el orden por cercanía (que parte de ahí) y con el ajustado a partir de él.
+  const desdeLaboratorio = ordenPorCercania || ajustada;
+  const labLat = desdeLaboratorio ? laboratorio?.lat : undefined;
+  const labLon = desdeLaboratorio ? laboratorio?.lon : undefined;
 
   useEffect(() => {
     if (!contenedor.current || puntos.length === 0) return;
@@ -96,8 +99,9 @@ export function MapaRecorrido({ paradas, optimizacionSimulada, ordenPorCercania 
     <Card>
       <SectionHeader title="Mapa de paradas" subtitle="El orden de las paradas está fijado y no puede modificarse." />
       <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap', marginBottom: 'var(--space-md)' }}>
-        {ordenPorCercania && <Tag variant="api">Orden estimado por cercanía al laboratorio</Tag>}
-        {!ordenPorCercania && optimizacionSimulada === null && <Tag variant="muted">Orden de paradas sin optimización automática</Tag>}
+        {ajustada && <Tag variant="api">Orden ajustado por el laboratorio</Tag>}
+        {!ajustada && ordenPorCercania && <Tag variant="api">Orden estimado por cercanía al laboratorio</Tag>}
+        {!ajustada && !ordenPorCercania && optimizacionSimulada === null && <Tag variant="muted">Orden de paradas sin optimización automática</Tag>}
         {optimizacionSimulada === true && <Tag variant="api">Orden de paradas optimizado (simulación)</Tag>}
         {optimizacionSimulada === false && <Tag variant="api">Orden de paradas optimizado por el servicio de recorridos</Tag>}
       </div>
@@ -113,7 +117,7 @@ export function MapaRecorrido({ paradas, optimizacionSimulada, ordenPorCercania 
         </Alert>
       )}
       <p className="text-muted" style={{ marginBottom: 0 }}>
-        {ordenPorCercania
+        {desdeLaboratorio
           ? 'La línea sale del laboratorio, une las paradas en orden y vuelve al laboratorio; no representa el camino por calles.'
           : 'La línea une las paradas en orden; no representa el camino por calles.'}
       </p>

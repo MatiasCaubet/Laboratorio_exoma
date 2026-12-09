@@ -1,5 +1,7 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.41 · **Fecha:** 2026-12-09 · v1.41 agrega el criterio técnico de D-49 (Órdenes del próximo día hábil revisables por el Administrativo). No cambia reglas de dominio. Se conserva v1.40.
+
 **Versión:** 1.40 · **Fecha:** 2026-12-09 · v1.40 agrega el criterio técnico de la Orden del día por cercanía (P-26 provisorio). No cambia reglas de dominio. Se conserva v1.39.
 
 **Versión:** 1.39 · **Fecha:** 2026-12-09 · v1.39 agrega el criterio técnico de D-48 (desactivación de Centros y Transportista de la Provincia en la pantalla del Administrativo). No cambia reglas de dominio. Se conserva v1.38.
@@ -144,10 +146,17 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
+- **D-49 — Órdenes del próximo día hábil (2026-12-09, decisión del usuario):**
+  - `logistica.services.proximo_dia_habil` (lunes a viernes, sin feriados de D-42) y `armar_ordenes_del_proximo_dia_habil`, que reutiliza `generar_orden_del_dia_de_provincia` por Provincia con Transportista. Es idempotente: no pisa una Orden existente y una Provincia sin Muestras se informa. Comando `armar_ordenes_del_dia [--desde]` (sin cron, P-68).
+  - Administrativo: `GET /api/logistica/admin/ordenes-del-dia`, `POST .../armar` y `PUT .../{id_orden}` (`EdicionOrdenIn`: centros en orden y motivo de al menos 10 caracteres). Editable solo si `fecha > hoy` (si no, 409); 422 si el motivo es corto, no hay cambios, hay repetidos o queda vacía; 400 si hay Centros ajenos a la Provincia o desactivados sin Muestras (`centros_para_orden_del_dia`, regla de dominio, CT-O1). Una Orden ya armada se informa como «ya estaba armada». El registro usa `PROTECT`: una Orden con cambios no se borra. Reemplaza las filas `Recorre` y crea `CambioOrdenDelDia` (`RegistroInmutable`, migración `logistica/0007`) con motivo, usuario y paradas antes y después.
+  - Transportista: `orden_del_dia` devuelve 404 para una fecha futura (la ve desde su día, ya fija) y `OrdenDelDiaOut.ajustada_por_laboratorio` indica si tuvo cambios.
+  - Frontend: `pages/admin/OrdenesDelDia.tsx` («Órdenes del día» en el menú), con una tarjeta por Provincia (mapa, subir/bajar/quitar, agregar Centro, diálogo con motivo obligatorio y aviso de registro, historial de cambios). `MapaRecorrido` suma `ajustada` («Orden ajustado por el laboratorio»). Se quitó el botón de simulación de la Orden del día por Provincia y fecha (`/api/simulaciones/orden-del-dia`); su test pasó a `logistica/tests_ordenes.py`.
+  - Criterios provisorios de P-73 en DECISIONES.
+  Detalle: `plans/features/logistica/plan-revision-ordenes-del-dia.md`.
 - **Orden del día por cercanía (P-26 provisorio, 2026-12-09, decisión del usuario):**
   - `extracciones.queries.centros_con_muestras_por_retirar`: solo Centros con Muestras Listo para retirar (activos o desactivados, D-48).
   - `logistica/recorrido.py::ordenar_por_cercania`: vecino más cercano en línea recta (haversine) desde `settings.LABORATORIO_CENTRAL` (`DJANGO_LABORATORIO_LAT/LON`, por defecto La Plata); los Centros sin punto van al final por nombre. Es una estimación local, no el servicio de recorridos.
-  - Lo usan el botón «Orden del día» (`generar_orden_del_dia_de_provincia`, 409 si no hay Muestras) y el seed. Marcan `OrdenDelDia.orden_por_cercania=True` (migración `logistica/0006`); `optimizacion_simulada` queda en null porque no se llama al servicio de recorridos y conserva su significado (true con stub, false con HTTP). El comando `cargar_orden_del_dia` conserva el orden explícito y `--optimizar`.
+  - Lo usan `generar_orden_del_dia_de_provincia` (409 si no hay Muestras; desde D-49 lo llama el armado del próximo día hábil) y el seed. Marcan `OrdenDelDia.orden_por_cercania=True` (migración `logistica/0006`); `optimizacion_simulada` queda en null porque no se llama al servicio de recorridos y conserva su significado (true con stub, false con HTTP). El comando `cargar_orden_del_dia` conserva el orden explícito y `--optimizar`.
   - `OrdenDelDiaOut` suma `orden_por_cercania` y `laboratorio_lat/lon`. `MapaRecorrido`, solo con el orden por cercanía, dibuja el laboratorio como inicio y fin y rotula «Orden estimado por cercanía al laboratorio».
   Detalle: `plans/features/logistica/plan-orden-por-cercania.md`.
 - **D-48 — Desactivación de Centros (2026-12-09, instrucción del usuario):**
@@ -155,7 +164,7 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - `POST /api/extracciones/admin/centros/{id}/desactivar` y `/reactivar`, solo Administrativo; repetir la misma acción da 409. Devuelven `CentroAdminOut`.
   - `CentroAdminOut` (listado, alta, edición) suma `activo`, `fecha_desactivacion`, `transportista` (nombre del Transportista de la Provincia, S07/D-33, o null) y `turnos_futuros`. El Paciente sigue recibiendo `CentroOut`, sin el Transportista.
   - Paciente: `queries.centros_activos()` en el listado; disponibilidad y reserva rechazan un Centro desactivado con 400 (`_validar_centro_para_turno`).
-  - Orden del día: `queries.centros_para_orden_del_dia` (botón de simulación y comando `cargar_orden_del_dia`) excluye los desactivados salvo los que tienen Muestras Listo para retirar. Una Orden ya emitida no cambia.
+  - Orden del día: el comando `cargar_orden_del_dia` usa `queries.centros_para_orden_del_dia`, que excluye los desactivados salvo los que tienen Muestras Listo para retirar; desde D-49 también define qué Centros puede agregar el Administrativo. El armado del próximo día hábil y el seed usan `centros_con_muestras_por_retirar` (ver «Orden del día por cercanía»; el botón de simulación se quitó el 2026-12-09, D-49). Una Orden fijada no cambia.
   - No se cancelan Turnos ni se avisa a nadie; el aviso del Centro se sigue aceptando (P-72 provisorio).
   - Frontend: `pages/admin/Centros.tsx` con columna Transportista («Sin transportista» si falta), marca «Desactivado» y acción Desactivar/Reactivar con `useConfirmar` (indica los turnos reservados que se conservan).
   Detalle: `plans/features/extracciones/plan-baja-centros.md`.
@@ -196,7 +205,7 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
     - `CentroOut` suma `nombre` e `id_provincia`.
   - **Simulaciones de la demo:**
     - `settings.SIMULACIONES_DEMO` (`DJANGO_SIMULACIONES_DEMO`, por defecto igual a `DEBUG`). Con el interruptor apagado, los endpoints responden 404 (`config/simulaciones.py`).
-    - Módulo `simulaciones` con `POST /api/simulaciones/(inasistencias|retiros-fedex|autorizaciones-ministerio|orden-del-dia|plazos-vencidos|feriados)`, que comparten servicio con los comandos (`avisar_plazos_vencidos`, `reintentar_autorizaciones_ministerio` y `_persistir_orden_del_dia`). El botón de FedEx usa `consultar_retiros_fedex`, que recorre los mismos lotes que el comando y llama a la misma `actualizar_retiro_fedex`.
+    - Módulo `simulaciones` con `POST /api/simulaciones/(inasistencias|retiros-fedex|autorizaciones-ministerio|plazos-vencidos|feriados)`, que comparten servicio con los comandos (`avisar_plazos_vencidos` y `reintentar_autorizaciones_ministerio`). El botón `orden-del-dia` se quitó el 2026-12-09 (D-49): las Órdenes se arman y revisan en «Órdenes del día». El botón de FedEx usa `consultar_retiros_fedex`, que recorre los mismos lotes que el comando y llama a la misma `actualizar_retiro_fedex`.
     - Aviso del Centro: `/api/extracciones/simulacion/turnos-sin-aviso` y `/turnos/{id}/aviso-centro`.
     - Rol Administrativo. No resuelve P-02, P-10, P-16, P-26 ni P-68.
   - **ESC-58:** `validar_cupon_para_canje` consulta `validar_para_canje` del Módulo de cupones. Si no es válido, 400 con el motivo del Módulo; si el Módulo no responde, 503 sin validar con los datos locales.

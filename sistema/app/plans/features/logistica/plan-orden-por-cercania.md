@@ -17,7 +17,7 @@
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/`, `.claude/skills/exoma-ux-ui/`.
 
-**Estado:** en revisión.
+**Estado:** aprobado (revisor-backend iteración 2, revisor-calidad iteración 2, 2026-12-09).
 
 ## Diseño
 - **`extracciones.queries.centros_con_muestras_por_retirar(id_provincia)`:** Centros con Muestras Listo para retirar, activos o desactivados (D-48).
@@ -30,6 +30,9 @@
 - **API:** `OrdenDelDiaOut` suma `orden_por_cercania`, `laboratorio_lat` y `laboratorio_lon`.
 - **Frontend (`MapaRecorrido`):** solo con el orden por cercanía, marcador «LAB» y trazado laboratorio → paradas → laboratorio, con el rótulo «Orden estimado por cercanía al laboratorio». Una Orden del comando conserva sus rótulos anteriores.
 
+## Continuación
+Desde D-49 (2026-12-09) el armado se hace para el próximo día hábil y el Administrativo puede revisar y ajustar la Orden con motivo registrado: ver `plan-revision-ordenes-del-dia.md`. El botón de simulación por Provincia y fecha se quitó.
+
 ## Qué no hace
 - No reordena una Orden ya emitida (O34).
 - No suma a una Orden fija las Muestras avisadas después.
@@ -41,7 +44,8 @@
 - [x] Tests: `logistica/tests_recorrido.py`, `demo/tests.py` (Orden del seed) y `simulaciones/tests.py` (botón con Muestra lista).
 - [x] DECISIONES (P-26) v1.36, `app/AGENTS.md` v1.40 y guía de la demo.
 - [x] `revisor-backend` (APROBADO en la iteración 2; la 1 marcó el doble significado de `optimizacion_simulada`, corregido).
-- [ ] `revisor-calidad`.
+- [x] `revisor-calidad` (APROBADO en la iteración 2).
+- [x] WBS compartido sincronizado (t-3-8-2, 2026-12-09).
 
 ## Cómo se verifica
 - **Tests:**

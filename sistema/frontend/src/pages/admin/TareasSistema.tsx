@@ -1,15 +1,13 @@
 // Tareas del sistema (demo): en un entorno real corren solas o las dispara otro sistema; para la demo el
 // Administrativo las ejecuta con un botón y ve el resultado. Cada botón se confirma (Nielsen N1, N3, N5; Mandel 1).
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CalendarDays, ClipboardList, Landmark, Play, Receipt, Route, Truck } from 'lucide-react';
-import { Alert, Button, Card, DatePicker, PageHeader, Select, useConfirmar } from '@/components/ui';
+import { Alert, Button, Card, PageHeader, useConfirmar } from '@/components/ui';
 import { useSimulacionesActivas } from '@/hooks/useSimulaciones';
-import { aIsoDia, fechaLarga } from '@/lib/formato';
 import { avisarExito } from '@/lib/toast';
 import { ApiError } from '@/services/api';
-import { centrosAdminService } from '@/services/extracciones';
 import { simulacionesService, type TareaSimulada } from '@/services/simulaciones';
-import type { ProvinciaOut } from '@/types';
 
 const TAREAS: { tarea: TareaSimulada; titulo: string; detalle: string; icono: typeof Play }[] = [
   { tarea: 'inasistencias', titulo: 'Registrar inasistencias', icono: ClipboardList,
@@ -31,12 +29,6 @@ export function TareasSistema() {
   const confirmar = useConfirmar();
   const [ejecutando, setEjecutando] = useState<string | null>(null);
   const [resultados, setResultados] = useState<Record<string, { ok: boolean; texto: string }>>({});
-  const [provincias, setProvincias] = useState<ProvinciaOut[]>([]);
-  const [orden, setOrden] = useState({ id_provincia: '', fecha: aIsoDia(new Date()) });
-
-  useEffect(() => {
-    centrosAdminService.provincias().then(setProvincias).catch(() => setProvincias([]));
-  }, []);
 
   const correr = async (clave: string, titulo: string, operacion: () => Promise<{ mensaje: string }>) => {
     setEjecutando(clave);
@@ -54,20 +46,6 @@ export function TareasSistema() {
   const ejecutar = async (tarea: TareaSimulada, titulo: string, detalle: string) => {
     const ok = await confirmar({ titulo: `¿${titulo}?`, descripcion: detalle, confirmar: 'Ejecutar' });
     if (ok) void correr(tarea, titulo, () => simulacionesService.ejecutar(tarea));
-  };
-
-  const generarOrden = async (e: FormEvent) => {
-    e.preventDefault();
-    const provincia = provincias.find((p) => String(p.id_provincia) === orden.id_provincia);
-    if (!provincia) return;
-    const ok = await confirmar({
-      titulo: `¿Generar la Orden del día de ${provincia.nombre}?`,
-      descripcion: `Para el ${fechaLarga(orden.fecha)}, con todos los centros de la provincia. Una vez generada queda fija.`,
-      confirmar: 'Generar',
-    });
-    if (ok) {
-      void correr('orden', 'Orden del día', () => simulacionesService.ordenDelDia(provincia.id_provincia, orden.fecha));
-    }
   };
 
   const resultado = (clave: string) => resultados[clave] && (
@@ -103,27 +81,13 @@ export function TareasSistema() {
           <div className="flex items-start gap-3">
             <Route className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="flex flex-col gap-1">
-              <h2 className="m-0 text-base font-semibold">Generar Orden del día</h2>
+              <h2 className="m-0 text-base font-semibold">Órdenes del día</h2>
               <p className="m-0 text-sm text-muted-foreground">
-                Arma el recorrido del transportista de una provincia con todos sus centros, de lunes a viernes y sin feriados.
+                Las órdenes del próximo día hábil se arman, revisan y ajustan en su propia pantalla.
               </p>
             </div>
           </div>
-          {resultado('orden')}
-          <form onSubmit={generarOrden} className="flex flex-col gap-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Select label="Provincia" required value={orden.id_provincia} placeholder="Elegí la provincia"
-                options={provincias.map((p) => ({ value: String(p.id_provincia), label: p.nombre }))}
-                onValueChange={(v) => setOrden((o) => ({ ...o, id_provincia: v }))} disabled={!activas} />
-              <DatePicker label="Día" required value={orden.fecha} min={aIsoDia(new Date())}
-                onChange={(v) => setOrden((o) => ({ ...o, fecha: v }))} />
-            </div>
-            <Button variant="primary" type="submit" className="self-start"
-              disabled={!activas || ejecutando !== null || !orden.id_provincia || !orden.fecha}
-              isLoading={ejecutando === 'orden'}>
-              <Play aria-hidden="true" /> Generar
-            </Button>
-          </form>
+          <Link to="/admin/ordenes-del-dia" className="self-start text-sm font-medium">Ir a Órdenes del día</Link>
         </Card>
       </div>
     </div>

@@ -20,7 +20,7 @@
   - `_validar_centro_para_turno`: disponibilidad y reserva rechazan un Centro desactivado (400) e inexistente (404);
   - `centros` del Paciente usa `queries.centros_activos()`.
 - **Consultas** (`extracciones/queries.py`): `centros_activos`, `centros_admin` (con el Transportista de la Provincia y la cantidad de Turnos futuros no cancelados) y `centros_para_orden_del_dia` (activos o desactivados con Muestras Listo para retirar).
-- **Orden del día:** `generar_orden_del_dia_de_provincia` y `cargar_orden_del_dia` usan `centros_para_orden_del_dia`.
+- **Orden del día:** `cargar_orden_del_dia` usa `centros_para_orden_del_dia`. En esta feature también la usaba `generar_orden_del_dia_de_provincia`; desde el 2026-12-09 el botón usa `centros_con_muestras_por_retirar`, que incluye los desactivados con Muestras (ver `plans/features/logistica/plan-orden-por-cercania.md`).
 - **API:** `POST /api/extracciones/admin/centros/{id}/desactivar` y `/reactivar`. `CentroAdminOut` para el Administrativo; el Paciente conserva `CentroOut` sin el Transportista.
 - **Frontend:** `pages/admin/Centros.tsx`:
   - columna Transportista, con «Sin transportista» si la Provincia no tiene;

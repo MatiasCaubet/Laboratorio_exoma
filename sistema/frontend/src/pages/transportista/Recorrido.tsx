@@ -99,7 +99,7 @@ export function Recorrido() {
       ) : (
         <>
           <MapaRecorrido paradas={orden.paradas} optimizacionSimulada={orden.optimizacion_simulada}
-            ordenPorCercania={orden.orden_por_cercania} laboratorio={{ lat: orden.laboratorio_lat, lon: orden.laboratorio_lon }} />
+            ordenPorCercania={orden.orden_por_cercania} ajustada={orden.ajustada_por_laboratorio} laboratorio={{ lat: orden.laboratorio_lat, lon: orden.laboratorio_lon }} />
           {orden.paradas.map((parada) => {
             const estado = estadoParada(parada.muestras_para_retirar.length, parada.recogidas);
             return (

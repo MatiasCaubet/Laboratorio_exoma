@@ -10,7 +10,7 @@ Es un criterio técnico y no agrega reglas de dominio.
 - Ningún botón arma ni completa Sample sets, así que no hay conflicto con D-18 ni con «no dispara el armado con un botón».
 - **Tensiones a rotular:**
   - el aviso del Centro llega por el Bot (P-16) y el actor que carga los ml está pendiente (P-02);
-  - quién arma la Orden del día está pendiente (P-26);
+  - quién arma la Orden del día está pendiente (P-26); desde el 2026-12-09 tiene el criterio provisorio de D-49;
   - inasistencias (P-10), plazos vencidos (P-68) y feriados (D-42).
 - La interfaz no muestra P-xx ni D-xx.
 
@@ -32,11 +32,11 @@ Endpoints `POST /api/simulaciones/...`, todos con rol Administrativo; devuelven 
 | `inasistencias` | `extracciones.services.registrar_inasistencias` |
 | `retiros-fedex` | `logistica.services.consultar_retiros_fedex` |
 | `autorizaciones-ministerio` | `logistica.services.reintentar_autorizaciones_ministerio`, que también usa el comando |
-| `orden-del-dia` `{id_provincia, fecha}` | `generar_orden_del_dia_de_provincia` |
+| ~~`orden-del-dia` `{id_provincia, fecha}`~~ | ~~`generar_orden_del_dia_de_provincia`~~ (quitado el 2026-12-09, D-49) |
 | `plazos-vencidos` | `gestion_economica.services.avisar_plazos_vencidos`, que también usa el comando |
 | `feriados` | `calendario.actualizar_anio` del año actual y el siguiente |
 
-Detalle de `orden-del-dia`:
+Detalle de `orden-del-dia` (**histórico: quitado el 2026-12-09 por D-49**; las Órdenes se arman y revisan en «Órdenes del día», ver `plans/features/logistica/plan-revision-ordenes-del-dia.md`):
 - arma la Orden con el Transportista de la Provincia y todos sus Centros, por nombre;
 - solo de lunes a viernes y sin feriados;
 - una sola Orden por día;
@@ -64,7 +64,7 @@ Detalle de `orden-del-dia`:
 - 404 con el interruptor apagado;
 - cada botón devuelve un resumen;
 - inasistencias;
-- Orden del día: crea, 409 si se repite, en fin de semana o en una Provincia sin Transportista;
+- Orden del día: crea, 409 si se repite, en fin de semana, en una Provincia sin Transportista o sin muestras listas para retirar (desde el 2026-12-09, P-26 provisorio). **Quitado el 2026-12-09 (D-49):** las Órdenes se arman y revisan en la pantalla «Órdenes del día» del Administrativo (`plans/features/logistica/plan-revision-ordenes-del-dia.md`);
 - el aviso del Centro con ml insuficientes y 409 si se repite.
 
 ## Notas

@@ -1,7 +1,7 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   Bell, BookOpen, ChartColumn, ClipboardList, Dna, FilePlus2, FlaskConical, History, House, Inbox, MapPinned, Package, Receipt,
-  CalendarClock, MapPin, Ticket, Truck, UserPlus, UserRound, Wrench, type LucideIcon,
+  CalendarClock, MapPin, Route, Ticket, Truck, UserPlus, UserRound, Wrench, type LucideIcon,
 } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
@@ -29,6 +29,7 @@ const MENU_ITEMS: Record<string, ItemMenu[]> = {
     { label: 'Presupuestos y obras sociales', path: '/admin/presupuestos', icono: Receipt },
     { label: 'Muestras y sample sets', path: '/admin/muestras', icono: Package },
     { label: 'Ministerio, FedEx y Facility', path: '/admin/envios', icono: Truck },
+    { label: 'Órdenes del día', path: '/admin/ordenes-del-dia', icono: Route },
     { label: 'Centros de extracción', path: '/admin/centros', icono: MapPin },
     { label: 'Alta de usuario', path: '/admin/usuarios/alta', icono: UserPlus },
   ],

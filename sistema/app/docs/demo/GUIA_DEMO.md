@@ -54,6 +54,10 @@ Todas las cuentas de personal y de Pacientes usan la misma contraseña de demost
 
 ## 3. Guion por escenario
 
+Antes de empezar, dos aclaraciones del circuito:
+- El Transportista lleva **Muestras** de los Centros de su Provincia al laboratorio. Los Sample sets se arman en el laboratorio y los lleva FedEx.
+- Pompe urgente cambia el lote (sale incompleto) y la lista del Bioinformático, no la recogida.
+
 El número de Estudio y el usuario de cada Paciente salen en el resumen que imprime `cargar_demo`.
 
 | Escenario | Quién entra | Qué se muestra |
@@ -74,6 +78,7 @@ El número de Estudio y el usuario de cada Paciente salen en el resumen que impr
 | Remuestreo por muestra inutilizable | Gonzalo Aguirre | La Facility informó la muestra inutilizable: turno nuevo sin costo. |
 | Aviso del Centro | `admin.romero` | En «Muestras y sample sets», pestaña «Turnos sin aviso»: registrar los avisos del día de Rocío Martínez y Facundo Romero (turnos de las 17:30). Probar con menos de 2 ml. |
 | Inasistencias | `admin.romero` | **Después del aviso del Centro.** En «Tareas del sistema (demo)», «Registrar inasistencias»: Bruno Díaz llega a la sexta inasistencia y vuelve a Por pagar, y Paula Cabrera suma su primera. El botón marca todo turno ya pasado sin aviso: si la demo sigue después de las 17:30, registrá antes los avisos del día. |
+| Órdenes del día | `admin.romero` | «Órdenes del día» (después de la recogida y del aviso del Centro de Rocío Martínez, que deja una muestra lista en La Plata): «Armar órdenes» del próximo día hábil. Buenos Aires queda con La Plata Centro; agregarle otro Centro o reordenar y guardar: el diálogo pide el motivo y avisa que queda registrado. Ver «Cambios registrados». Sin ajustes, la orden queda como se armó. Si se arma antes de la recogida, entran los 3 Centros con muestras de hoy. |
 | Recogida | `transporte.ba` | Orden del día con los 3 Centros de Buenos Aires que tienen muestras listas, ordenados por cercanía desde el laboratorio (el mapa muestra el laboratorio como inicio y fin): recoger las 3 Muestras. Una muestra avisada después en el día no entra en la Orden ya fija. |
 | Llegada y armado del lote | `transporte.cba` | No tiene Orden del día (no hay muestras para retirar en Córdoba). Registrar la llegada de las 2 Muestras en transporte: completa el lote de 9/10 y abre otro. |
 | Pompe urgente | `admin.romero` | En «Ministerio, FedEx y Facility», el lote de Isabella Correa (lactante) salió incompleto, con las Muestras que ya esperaban: sellarlo. El resumen del comando dice cuántas tiene. |

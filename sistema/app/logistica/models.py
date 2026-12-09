@@ -31,6 +31,22 @@ class OrdenDelDia(Auditable):
         return f"Orden {self.id_orden} ({self.fecha})"
 
 
+class CambioOrdenDelDia(RegistroInmutable):
+    """D-49 (P-26 provisorio): cambio del Administrativo a una Orden del día todavía no fija, con su motivo. Guarda
+    las paradas antes y después ([{posicion, id_centro, centro}]). No se edita ni se borra."""
+    id = models.AutoField(primary_key=True)
+    id_orden = models.ForeignKey(OrdenDelDia, db_column='id_orden', on_delete=models.PROTECT, related_name='cambios')
+    id_usuario = models.ForeignKey('usuarios.Usuario', db_column='id_usuario', on_delete=models.PROTECT,
+                                   related_name='cambios_de_ordenes')
+    motivo = models.TextField()
+    antes = models.JSONField()
+    despues = models.JSONField()
+
+    class Meta:
+        db_table = 'cambio_orden_del_dia'
+        ordering = ['-fecha_creacion', '-id']
+
+
 class Recorre(models.Model):
     id = models.AutoField(primary_key=True)
     id_orden_del_dia = models.ForeignKey(OrdenDelDia, db_column='id_orden_del_dia', on_delete=models.CASCADE)

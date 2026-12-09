@@ -94,7 +94,8 @@ def centros_con_muestras_por_retirar(id_provincia):
 
 def centros_para_orden_del_dia(id_provincia):
     """D-48 (P-72 provisorio), para la Orden armada a mano con el comando: activos de la Provincia y, si están
-    desactivados, los que todavía tienen Muestras Listo para retirar (ESC-19). La Orden ya emitida no cambia (O34)."""
+    desactivados, los que todavía tienen Muestras Listo para retirar (ESC-19). También define los Centros que el
+    Administrativo puede agregar a una Orden editable (D-49). La Orden fijada no cambia (O34)."""
     pendientes = Muestra.objects.filter(id_turno__id_centro_de_extraccion=OuterRef("pk"),
                                         estado_logistico=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
     return (CentroDeExtraccion.objects.filter(id_provincia_id=id_provincia)

@@ -1038,6 +1038,13 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
                 "SampleSetOut": "SampleSetLote",
                 "ParadaHistorialOut": "ParadaHistorial",
                 "RecorridoHistorialOut": "RecorridoHistorial",
+                "ParadaRevisionOut": "ParadaRevision",
+                "ParadaRegistradaOut": "ParadaRegistrada",
+                "CambioOrdenOut": "CambioOrden",
+                "OrdenRevisionOut": "OrdenRevision",
+                "CentroDisponibleOut": "CentroDisponible",
+                "ProvinciaOrdenOut": "ProvinciaOrden",
+                "ResultadoArmadoProvinciaOut": "ResultadoArmadoProvincia",
             }
             return interfaces[referencia]
         tipo = propiedad.get("type")
@@ -1092,6 +1099,17 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
             "CentroOut": "CentroExtraccion",
             "CentroIn": "CentroIn",
             "TurnoSinAvisoOut": "TurnoSinAviso",
+            # D-49 (2026-12-09)
+            "ParadaRevisionOut": "ParadaRevision",
+            "ParadaRegistradaOut": "ParadaRegistrada",
+            "CambioOrdenOut": "CambioOrden",
+            "OrdenRevisionOut": "OrdenRevision",
+            "CentroDisponibleOut": "CentroDisponible",
+            "ProvinciaOrdenOut": "ProvinciaOrden",
+            "OrdenesRevisionOut": "OrdenesRevision",
+            "ResultadoArmadoProvinciaOut": "ResultadoArmadoProvincia",
+            "ArmadoOrdenesOut": "ArmadoOrdenes",
+            "EdicionOrdenIn": "EdicionOrdenIn",
         }
         for schema, interfaz in contratos.items():
             with self.subTest(schema=schema):

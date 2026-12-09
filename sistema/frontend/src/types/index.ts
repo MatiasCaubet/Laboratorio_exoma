@@ -582,6 +582,80 @@ export interface RecorridoHistorial {
   muestras_con_llegada: number;
 }
 
+/** Espejos de logistica/schemas.py (D-49): revisión de las Órdenes del próximo día hábil por el Administrativo. */
+export interface ParadaRevision {
+  posicion: number;
+  id_centro: number;
+  centro: string;
+  lat: number | null;
+  lon: number | null;
+  muestras_para_retirar: number;
+}
+
+export interface ParadaRegistrada {
+  posicion: number;
+  id_centro: number;
+  centro: string;
+}
+
+export interface CambioOrden {
+  fecha: string;
+  usuario: string;
+  motivo: string;
+  antes: ParadaRegistrada[];
+  despues: ParadaRegistrada[];
+}
+
+export interface OrdenRevision {
+  id_orden: number;
+  paradas: ParadaRevision[];
+  /** Se puede editar hasta el día anterior; desde las 00:00 de su día queda fija. */
+  editable: boolean;
+  orden_por_cercania: boolean;
+  cambios: CambioOrden[];
+}
+
+export interface CentroDisponible {
+  id_centro: number;
+  centro: string;
+  lat: number | null;
+  lon: number | null;
+  muestras_para_retirar: number;
+}
+
+export interface ProvinciaOrden {
+  id_provincia: number;
+  provincia: string;
+  transportista: string;
+  orden: OrdenRevision | null;
+  centros_disponibles: CentroDisponible[];
+}
+
+export interface OrdenesRevision {
+  fecha: string;
+  editable: boolean;
+  provincias: ProvinciaOrden[];
+  laboratorio_lat: number;
+  laboratorio_lon: number;
+}
+
+export interface ResultadoArmadoProvincia {
+  provincia: string;
+  armada: boolean;
+  paradas: number;
+  detalle: string;
+}
+
+export interface ArmadoOrdenes {
+  fecha: string;
+  provincias: ResultadoArmadoProvincia[];
+}
+
+export interface EdicionOrdenIn {
+  centros: number[];
+  motivo: string;
+}
+
 export interface OrdenDelDia {
   id_orden: number;
   fecha: string;
@@ -591,6 +665,8 @@ export interface OrdenDelDia {
   optimizacion_simulada: boolean | null;
   /** Orden estimado en el sistema por cercanía desde el laboratorio central. */
   orden_por_cercania: boolean;
+  /** El laboratorio cambió la Orden antes de que quedara fija (con motivo registrado). */
+  ajustada_por_laboratorio: boolean;
   /** Laboratorio central: inicio y fin del recorrido en el mapa. */
   laboratorio_lat: number;
   laboratorio_lon: number;
