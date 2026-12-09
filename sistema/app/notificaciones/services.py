@@ -106,13 +106,30 @@ def enviar_codigo_2fa(*, destinatario_email: str, codigo: str, intento_id: int, 
     return False
 
 
-def avisar(*, evento, usuarios, asunto, mensaje, clave, estudio=None):
+def _correos(destinatarios, correos_adicionales) -> list[str]:
+    """Correos de los Usuarios, más los adicionales que no estén repetidos (sin distinguir mayúsculas)."""
+    correos = [u.email for u in destinatarios]
+    vistos = {c.lower() for c in correos}
+    for correo in correos_adicionales or ():
+        correo = (correo or "").strip()
+        if correo and correo.lower() not in vistos:
+            correos.append(correo)
+            vistos.add(correo.lower())
+    return correos
+
+
+def avisar(*, evento, usuarios, asunto, mensaje, clave, estudio=None, correos_adicionales=()):
     """Envía un aviso y devuelve si el proveedor lo aceptó; no afirma entrega efectiva.
 
     `estudio=None` se usa para credenciales iniciales del Paciente (ESC-03 ep. 13, ESC-05; fase 06, feature 9). La
     referencia y el Aviso local pueden quedar desvinculados de Estudios (ajuste 13). Los mensajes del log nombran la
-    referencia (`EST-<id>` o `PACIENTE-<id_usuario>`), nunca el contenido: un mensaje puede llevar una contraseña
-    inicial.
+    referencia (`EST-<id>` o `PACIENTE-<id_usuario>`), nunca el contenido ni los correos: un mensaje puede llevar una
+    contraseña inicial.
+
+    `correos_adicionales` (fase 06, feature 10): correos sin cuenta que reciben el mismo aviso en copia, como el del
+    Tutor de un Paciente menor (`pacientes/tutor.py`). Se suman a los de `usuarios` sin repetir. Hace falta al menos un
+    Usuario con correo: sin él no se envía nada. Solo los `usuarios` quedan registrados como `Aviso`, porque `Aviso`
+    exige un `Usuario`.
     """
     destinatarios = [u for u in usuarios if u.email]
     if not destinatarios:
@@ -121,7 +138,7 @@ def avisar(*, evento, usuarios, asunto, mensaje, clave, estudio=None):
     referencia = f"EST-{estudio.pk}" if estudio else f"PACIENTE-{destinatarios[0].id_usuario}"
     try:
         obtener_cliente("avisos").enviar_aviso(
-            asunto=asunto, mensaje=mensaje, destinatarios=[u.email for u in destinatarios],
+            asunto=asunto, mensaje=mensaje, destinatarios=_correos(destinatarios, correos_adicionales),
             clave_idempotencia=clave, referencia=referencia,
         )
     except (ErrorDeIntegracion, ErrorDeDominio) as exc:

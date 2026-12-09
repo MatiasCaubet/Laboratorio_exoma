@@ -73,4 +73,4 @@ Riesgo aceptado: un Médico comprometido podría reiniciar credenciales de pacie
 ## Pendientes fuera de esta feature
 - Recuperación de contraseña olvidada por un Paciente que ya la cambió: no está en las fuentes y no se resuelve aquí.
 - Límite de frecuencia de reenvíos: no se implementa; se evalúa si el uso lo justifica.
-- Destinatario del Tutor de un Paciente menor: P-29 (feature 10).
+- Destinatario del Tutor de un Paciente menor: P-29 (feature 10). **Actualización 2026-12-08:** si el Paciente sigue siendo menor en la fecha del reenvío, el correo va también en copia al Tutor (`plan-tutor.md`, CT 9). El texto de la respuesta (`mensaje`) no cambió: sigue nombrando solo al Paciente.
