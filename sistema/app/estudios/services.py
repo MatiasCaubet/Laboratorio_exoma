@@ -53,22 +53,23 @@ def listar_estudios(actor, estado: str = None, pagina: int = 1, por_pagina: int 
     for e in estudios:
         persona = e.id_paciente.id_usuario.id_persona
         # Obtener patologías asociadas a través de Investiga (Estudio <-> Patologia)
-        from .models import Investiga, Patologia, Incluye
+        from .models import Investiga, Patologia
         patologias_ids = Investiga.objects.filter(id_estudio=e).values_list('id_patologia_id', flat=True)
         patologias_qs = Patologia.objects.filter(id_patologia__in=patologias_ids)
         patologias = ", ".join([p.nombre for p in patologias_qs])
 
-        # R: Genes requeridos por Patologías, sin inflar el precálculo con H exclusivos (P-04 abierto).
-        genes_obligatorios = len(_ids_genes_requeridos_por_patologias(e))
+        detalle_genes = _detalle_genes_precalculo_administrativo(e)
         hallazgos = "Sí" if e.solicita_hallazgos_secundarios else "No"
 
         items.append({
             "id": e.id_estudio,
             "paciente": f"{persona.nombre} {persona.apellido}",
             "patologias": patologias,
-            "genes": genes_obligatorios,
+            # Compatibilidad: `genes` conserva la cantidad R del listado anterior.
+            "genes": detalle_genes["cantidad_genes_requeridos"],
             "hallazgos": hallazgos,
             "estado": e.estado,
+            **detalle_genes,
         })
 
     return {
@@ -407,6 +408,40 @@ def _ids_genes_requeridos_por_patologias(estudio) -> set[int]:
     """R: Genes requeridos por las Patologías incluidas; R+H cuenta una sola vez."""
     patologias = Investiga.objects.filter(id_estudio=estudio).values_list("id_patologia_id", flat=True)
     return set(SeAsocia.objects.filter(id_patologia_id__in=patologias).values_list("id_gen_id", flat=True))
+
+
+def _detalle_genes_precalculo_administrativo(estudio) -> dict:
+    """ESC-57: sugiere el exceso de R∪M sobre cinco; H exclusivo queda fuera mientras P-04 esté abierto.
+
+    Proyección económica, no certificado de integridad: R debe estar efectivamente incluido en el Estudio para
+    evitar que una asociación global ajena a sus filas Incluye influe en el precio. No repara el catálogo.
+    """
+    inclusiones = list(Incluye.objects.filter(id_estudio=estudio).values(
+        "id_gen_id", "agregado_por_medico", "es_hallazgo_secundario",
+    ))
+    incluidos = {i["id_gen_id"] for i in inclusiones}
+    requeridos = _ids_genes_requeridos_por_patologias(estudio) & incluidos
+    manuales = {i["id_gen_id"] for i in inclusiones if i["agregado_por_medico"]}
+    hallazgos = {i["id_gen_id"] for i in inclusiones if i["es_hallazgo_secundario"]}
+    considerados = requeridos | manuales
+    adicionales_visibles = manuales - requeridos
+    hallazgos_exclusivos = hallazgos - considerados
+    ids_todos = considerados | hallazgos_exclusivos
+    nombres = dict(Gen.objects.filter(pk__in=ids_todos).values_list("pk", "nombre"))
+
+    def simbolos(ids):
+        return sorted(nombres[id_gen] for id_gen in ids)
+
+    return {
+        "genes_requeridos": simbolos(requeridos),
+        "genes_adicionales": simbolos(adicionales_visibles),
+        "genes_hallazgos_exclusivos": simbolos(hallazgos_exclusivos),
+        "cantidad_genes_requeridos": len(requeridos),
+        "cantidad_genes_manuales": len(adicionales_visibles),
+        "cantidad_genes_hallazgos_exclusivos": len(hallazgos_exclusivos),
+        "cantidad_genes_considerados": len(considerados),
+        "cantidad_genes_adicionales_sugerida": max(0, len(considerados) - 5),
+    }
 
 
 def _retirar_hallazgos_secundarios(estudio) -> None:

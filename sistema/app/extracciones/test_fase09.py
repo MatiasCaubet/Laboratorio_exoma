@@ -218,7 +218,10 @@ class InasistenciasTests(BaseExtracciones):
         self.assertTrue(Pago.objects.filter(id_estudio=e).exists())     # no se borra el Pago
         with self.assertRaises(TransicionInvalida):                       # la habilitación anterior no vale
             self.reservar(e)
-        Pago.objects.create(importe=Decimal("500"), origen="Particular", id_estudio=e)   # importe: P-10
+        retorno = CambioDeEstado.objects.filter(id_estudio=e, estado=EstadoEstudio.POR_PAGAR).latest('fecha_creacion')
+        # Evita un empate del reloj en Windows: D-16 exige un Pago posterior al retorno, no uno simultáneo.
+        with mock.patch('django.utils.timezone.now', return_value=retorno.fecha_creacion + timedelta(seconds=1)):
+            Pago.objects.create(importe=Decimal("500"), origen="Particular", id_estudio=e)   # importe: P-10
         self.reservar(e)
 
     def test_turno_cancelado_o_con_muestra_no_es_inasistencia(self):

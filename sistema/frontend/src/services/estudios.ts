@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { AltaEstudioPayload, EstudioOut, EstudioListOut, PatologiaOut } from '@/types';
+import type { AltaEstudioPayload, EstudioAdministrativoOut, EstudioOut, EstudioListOut, PatologiaOut } from '@/types';
 
 export async function darAltaEstudio(payload: AltaEstudioPayload): Promise<EstudioOut> {
   return api.post<EstudioOut>('/estudios/', payload);
@@ -27,7 +27,7 @@ export async function listarEstudiosAdministrativo(params?: {
   pagina?: number;
   por_pagina?: number;
 }): Promise<{
-  items: Array<{ id: number; paciente: string; patologias: string; genes: number; hallazgos: string; estado: string }>;
+  items: EstudioAdministrativoOut[];
   count: number;
   page: number;
   page_size: number;
@@ -40,7 +40,7 @@ export async function listarEstudiosAdministrativo(params?: {
   if (params?.pagina) query.append('pagina', params.pagina.toString());
   if (params?.por_pagina) query.append('por_pagina', params.por_pagina.toString());
   return api.get<{
-    items: Array<{ id: number; paciente: string; patologias: string; genes: number; hallazgos: string; estado: string }>;
+    items: EstudioAdministrativoOut[];
     count: number;
     page: number;
     page_size: number;
