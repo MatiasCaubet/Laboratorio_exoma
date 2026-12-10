@@ -111,10 +111,13 @@ class CuponAsignadoOut(Schema):
     fecha_asignacion: datetime
 
 
+MAX_CUPONES_POR_LOTE = 100
+
+
 class CuponLoteIn(Schema):
     gerente_id: str
-    cantidad: int
-    porcentaje_descuento: Decimal
+    cantidad: int = Field(ge=1, le=MAX_CUPONES_POR_LOTE)
+    porcentaje_descuento: Decimal = Field(ge=1, le=100)
     medico_id: Optional[str] = None  # Opcional: asignar los cupones creados a este médico
 
 

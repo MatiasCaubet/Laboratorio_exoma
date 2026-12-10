@@ -1,6 +1,8 @@
 from uuid import uuid4
 
-from django.test import TestCase, Client, override_settings
+from django.test import TestCase, Client, TransactionTestCase, override_settings
+from pydantic import ValidationError
+from .schemas import CuponLoteIn
 from django.urls import resolve
 from django.conf import settings
 from django.core.files.base import ContentFile
@@ -776,6 +778,10 @@ class CuponesServicesTests(TestCase):
         self.paciente_user = usuario('paciente_test', rol=PACIENTE)
         self.medico = usuario('medico_test', rol=MEDICO_TRATANTE)
         self.gerente = usuario('gerente_test', rol=GERENTE_MEDICO)
+        # Forzar stub de vouchers para no pegar a la API real (INTEGRACION_VOUCHERS_MODO=http en .env)
+        self._env_patch = patch.dict(os.environ, {'INTEGRACION_VOUCHERS_MODO': 'stub'})
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
         # Reiniciar stub de vouchers para aislar tests
         from integraciones.vouchers import stub as vouchers_stub
         vouchers_stub.reiniciar()
@@ -1597,16 +1603,42 @@ class CuponesApiRealTests(TestCase):
                                  fecha_vencimiento=timezone.now() + timedelta(days=20),
                                  gerente_id=str(self.gerente.pk), medico_id=medico, paciente_id=paciente)
 
-    def test_listado_del_medico_no_repagina_ni_cambia_al_gerente(self):
+    def test_listado_del_medico_trae_todas_las_paginas_y_ordena_desc(self):
         from unittest.mock import patch
         from .services import listar_cupones_medico
         items = [self._cupon(f"C{i}", "medico", medico=str(self.medico.pk)) for i in range(3)]
-        self.cliente.listar_por_medico.return_value = self.Page(items=items, count=23, page=2, page_size=20)
+
+        def listar_por_medico_side_effect(medico_id, pagina=1, por_pagina=20, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            page_items = items[inicio:fin]
+            return self.Page(items=page_items, count=len(items), page=pagina, page_size=por_pagina)
+
+        self.cliente.listar_por_medico.side_effect = listar_por_medico_side_effect
         with patch('integraciones.obtener_cliente', return_value=self.cliente):
-            pagina = listar_cupones_medico(self.medico, pagina=2, por_pagina=20)
-        self.assertEqual((len(pagina.items), pagina.count), (3, 23))
+            pagina = listar_cupones_medico(self.medico, pagina=1, por_pagina=20)
+        # Más nuevos primero (id_cupon DESC): C2, C1, C0
+        self.assertEqual([c.codigo for c in pagina.items], ["C2", "C1", "C0"])
+        self.assertEqual(pagina.count, 3)
         cupon = Cupon.objects.get(codigo="C0")
         self.assertEqual((cupon.id_usuario_id, cupon.id_medico_id, cupon.estado), (self.gerente.pk, self.medico.pk, "medico"))
+
+    def test_listado_del_medico_pagina_fuera_de_rango_devuelve_vacío(self):
+        from unittest.mock import patch
+        from .services import listar_cupones_medico
+        items = [self._cupon(f"C{i}", "medico", medico=str(self.medico.pk)) for i in range(3)]
+
+        def listar_por_medico_side_effect(medico_id, pagina=1, por_pagina=20, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            page_items = items[inicio:fin]
+            return self.Page(items=page_items, count=len(items), page=pagina, page_size=por_pagina)
+
+        self.cliente.listar_por_medico.side_effect = listar_por_medico_side_effect
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            pagina = listar_cupones_medico(self.medico, pagina=5, por_pagina=20)
+        self.assertEqual(pagina.items, [])
+        self.assertEqual(pagina.count, 3)
 
     def test_listado_trae_el_detalle_y_oculta_el_paciente_al_gerente(self):
         from unittest.mock import patch
@@ -1626,6 +1658,93 @@ class CuponesApiRealTests(TestCase):
         self.assertEqual(del_gerente.medico_nombre, self.medico.nombre_completo)
         self.assertIsNone(del_gerente.paciente_nombre)
         self.assertEqual(del_gerente.id_estudio_uso, self.e.id_estudio)
+
+    def test_trae_todas_las_paginas_de_la_api_mas_de_100_items(self):
+        """Si hay más de 100 ítems, el helper trae múltiples páginas de la API."""
+        from unittest.mock import patch
+        from .services import listar_cupones_gerente
+        # 105 ítems: con por_pagina=100 se necesitan 2 llamadas a la API
+        items = [self._cupon(f"C{i:03d}", "disponible") for i in range(105)]
+
+        def listar_por_gerente_side_effect(gerente_id, pagina=1, por_pagina=100, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            page_items = items[inicio:fin]
+            return self.Page(items=page_items, count=len(items), page=pagina, page_size=por_pagina)
+
+        self.cliente.listar_por_gerente.side_effect = listar_por_gerente_side_effect
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            pagina = listar_cupones_gerente(self.gerente, pagina=1, por_pagina=20)
+        # Deben traerse los 105 ítems y ordenarse por id_cupon DESC
+        self.assertEqual(pagina.count, 105)
+        self.assertEqual(len(pagina.items), 20)  # primera página de 20
+        codigos = [c.codigo for c in pagina.items]
+        self.assertEqual(codigos, sorted(codigos, reverse=True))  # DESC por código (id_cupon correlativo)
+        self.assertEqual(self.cliente.listar_por_gerente.call_count, 2)  # 2 llamadas a la API
+
+    def test_tope_de_20_paginas_no_rompe(self):
+        """Si se superan las 20 páginas de la API, se loguea warning y se devuelve lo traído."""
+        from unittest.mock import patch
+        from .services import listar_cupones_gerente, PAGINAS_MAX_API, LIMITE_POR_PAGINA_API
+        # Mock que siempre devuelve 100 ítems por página, pero count=2001 (más de 20×100)
+        items_inf = [self._cupon(f"C{i:04d}", "disponible") for i in range(100)]
+
+        def listar_por_gerente_side_effect(gerente_id, pagina=1, por_pagina=100, estado=None):
+            return self.Page(items=items_inf, count=2001, page=pagina, page_size=por_pagina)
+
+        self.cliente.listar_por_gerente.side_effect = listar_por_gerente_side_effect
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            with self.assertLogs("gestion_economica", level="WARNING") as cm:
+                pagina = listar_cupones_gerente(self.gerente, pagina=1, por_pagina=20)
+        self.assertEqual(self.cliente.listar_por_gerente.call_count, PAGINAS_MAX_API)
+        self.assertEqual(pagina.count, 2000)  # 20 páginas × 100 ítems
+        self.assertTrue(any("Tope de" in m and "páginas" in m for m in cm.output))
+
+    def test_filtro_estado_con_orden_y_paginacion(self):
+        """Filtro por estado se aplica, orden DESC y paginación local funcionan juntos."""
+        from unittest.mock import patch
+        from .services import listar_cupones_medico
+        # Mezcla de estados
+        items = [
+            self._cupon("A1", "disponible", medico=str(self.medico.pk)),
+            self._cupon("B2", "medico", medico=str(self.medico.pk)),
+            self._cupon("C3", "paciente", medico=str(self.medico.pk)),
+            self._cupon("D4", "usado", medico=str(self.medico.pk)),
+            self._cupon("E5", "disponible", medico=str(self.medico.pk)),
+        ]
+
+        def listar_por_medico_side_effect(medico_id, pagina=1, por_pagina=100, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            filtrados = [i for i in items if estado is None or i.estado == estado]
+            page_items = filtrados[inicio:fin]
+            return self.Page(items=page_items, count=len(filtrados), page=pagina, page_size=por_pagina)
+
+        self.cliente.listar_por_medico.side_effect = listar_por_medico_side_effect
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            pagina = listar_cupones_medico(self.medico, pagina=1, por_pagina=20, estado="disponible")
+        self.assertEqual(pagina.count, 2)  # A1 y E5
+        codigos = [c.codigo for c in pagina.items]
+        self.assertEqual(codigos, sorted(codigos, reverse=True))  # DESC
+
+    def test_pagina_2_con_por_pagina_chico(self):
+        """Página 2 con por_pagina=2 devuelve los ítems correctos y count total."""
+        from unittest.mock import patch
+        from .services import listar_cupones_gerente
+        items = [self._cupon(f"C{i}", "disponible") for i in range(5)]
+
+        def listar_por_gerente_side_effect(gerente_id, pagina=1, por_pagina=100, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            page_items = items[inicio:fin]
+            return self.Page(items=page_items, count=len(items), page=pagina, page_size=por_pagina)
+
+        self.cliente.listar_por_gerente.side_effect = listar_por_gerente_side_effect
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            pagina = listar_cupones_gerente(self.gerente, pagina=2, por_pagina=2)
+        # Orden DESC: C4, C3, C2, C1, C0. Página 2 de 2: C2, C1
+        self.assertEqual([c.codigo for c in pagina.items], ["C2", "C1"])
+        self.assertEqual(pagina.count, 5)
 
     def test_paciente_ve_el_cupon_asignado_en_la_api(self):
         from unittest.mock import patch
@@ -6131,3 +6250,92 @@ class EstudiosConDecisionesTests(TestCase):
             id_estudio=e, resultado='Autorizada').first()
         self.assertIsNotNone(auth)
         self.assertEqual(auth.porcentaje_cobertura, Decimal('100'))
+
+
+class ListadoCuponesSinTransaccionTests(TransactionTestCase):
+    """Regresión: _sincronizar_cupon usa select_for_update y requiere transaction.atomic().
+
+    TransactionTestCase NO envuelve cada test en una transacción implícita, así que
+    reproduce el error de producción (TransactionManagementError) si el helper
+    no envuelve la sincronización en transaction.atomic().
+    """
+
+    def setUp(self):
+        from unittest.mock import MagicMock
+        from integraciones.vouchers.protocolo import CuponExterno, Page
+        self.CuponExterno, self.Page = CuponExterno, Page
+        self.gerente = usuario('gerente-sin-tx', rol=GERENTE_MEDICO)
+        self.medico = usuario('medico-sin-tx', rol=MEDICO_TRATANTE)
+        self.cliente = MagicMock()
+
+    def _items(self, count=5):
+        return [self.CuponExterno(
+            codigo=f"C{i}", porcentaje=Decimal("10"), estado="disponible",
+            fecha_vencimiento=None,
+            gerente_id=str(self.gerente.id_usuario), simulado=True,
+        ) for i in range(count)]
+
+    def _cliente_con_items(self, items):
+        c = MagicMock()
+        def listar_gerente(gerente_id, pagina=1, por_pagina=100, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            return self.Page(items=items[inicio:fin], count=len(items), page=pagina, page_size=por_pagina)
+        def listar_medico(medico_id, pagina=1, por_pagina=100, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            return self.Page(items=items[inicio:fin], count=len(items), page=pagina, page_size=por_pagina)
+        c.listar_por_gerente.side_effect = listar_gerente
+        c.listar_por_medico.side_effect = listar_medico
+        return c
+
+    def test_listar_gerente_sin_transaccion_implicita_no_lanza_error(self):
+        from unittest.mock import patch
+        from .services import listar_cupones_gerente
+        items = self._items(5)
+        with patch('integraciones.obtener_cliente', return_value=self._cliente_con_items(items)):
+            pagina = listar_cupones_gerente(self.gerente, pagina=1, por_pagina=20)
+        # Más nuevos primero: C4, C3, C2, C1, C0
+        self.assertEqual([c.codigo for c in pagina.items], ["C4", "C3", "C2", "C1", "C0"])
+        self.assertEqual(pagina.count, 5)
+
+    def test_listar_medico_sin_transaccion_implicita_no_lanza_error(self):
+        from unittest.mock import patch
+        from .services import listar_cupones_medico
+        items = self._items(5)
+        with patch('integraciones.obtener_cliente', return_value=self._cliente_con_items(items)):
+            pagina = listar_cupones_medico(self.medico, pagina=1, por_pagina=20)
+        self.assertEqual([c.codigo for c in pagina.items], ["C4", "C3", "C2", "C1", "C0"])
+        self.assertEqual(pagina.count, 5)
+
+
+class CuponLoteInSchemaTests(TestCase):
+    """Validación del schema CuponLoteIn: límites de cantidad y porcentaje."""
+
+    def test_cantidad_0_rechazada(self):
+        with self.assertRaises(ValidationError):
+            CuponLoteIn(gerente_id="1", cantidad=0, porcentaje_descuento=Decimal("10"))
+
+    def test_cantidad_101_rechazada(self):
+        with self.assertRaises(ValidationError):
+            CuponLoteIn(gerente_id="1", cantidad=101, porcentaje_descuento=Decimal("10"))
+
+    def test_cantidad_negativa_rechazada(self):
+        with self.assertRaises(ValidationError):
+            CuponLoteIn(gerente_id="1", cantidad=-5, porcentaje_descuento=Decimal("10"))
+
+    def test_cantidad_100_valida(self):
+        cupon = CuponLoteIn(gerente_id="1", cantidad=100, porcentaje_descuento=Decimal("10"))
+        self.assertEqual(cupon.cantidad, 100)
+
+    def test_porcentaje_0_rechazado(self):
+        with self.assertRaises(ValidationError):
+            CuponLoteIn(gerente_id="1", cantidad=1, porcentaje_descuento=Decimal("0"))
+
+    def test_porcentaje_101_rechazado(self):
+        with self.assertRaises(ValidationError):
+            CuponLoteIn(gerente_id="1", cantidad=1, porcentaje_descuento=Decimal("101"))
+
+    def test_porcentaje_100_valido(self):
+        cupon = CuponLoteIn(gerente_id="1", cantidad=1, porcentaje_descuento=Decimal("100"))
+        self.assertEqual(cupon.porcentaje_descuento, Decimal("100"))

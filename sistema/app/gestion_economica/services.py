@@ -655,24 +655,132 @@ def canjear_cupon(actor, paciente_id: int, codigo: str) -> dict:
     return {"codigo": codigo, "valido": True, "estado_nuevo": "usado"}
 
 
-def listar_cupones_medico(actor, pagina: int = 1, por_pagina: int = 20):
+LIMITE_POR_PAGINA_API = 100   # Límite de la API de cupones (ver CUPONES-API.md)
+PAGINAS_MAX_API = 20          # Tope de páginas de API para no hacer peticiones ilimitadas
+
+
+def _traer_todos_los_items(cliente, listar_fn, filtro_valor: str, estado: Optional[str] = None):
+    """Trae TODOS los ítems de la API con limit=100 y offset creciente hasta agotar `total`.
+
+    Respeta el tope PAGINAS_MAX_API; si se supera, loguea warning y devuelve lo traído.
+    Devuelve (items, total).
+    """
+    todos = []
+    pagina = 1
+    paginas_llamadas = 0
+    total = None
+
+    while True:
+        paginas_llamadas += 1
+        if paginas_llamadas > PAGINAS_MAX_API:
+            logger.warning(
+                "Tope de %d páginas de la API de cupones alcanzado; se devuelven %d ítems traídos.",
+                PAGINAS_MAX_API, len(todos),
+            )
+            break
+
+        page = listar_fn(filtro_valor, pagina=pagina, por_pagina=LIMITE_POR_PAGINA_API, estado=estado)
+        items = page.items or []
+        if total is None:
+            total = int(page.count or 0)
+
+        todos.extend(items)
+
+        if not items or len(todos) >= total:
+            break
+
+        pagina += 1
+
+    return todos, total
+
+
+def _sincronizar_y_paginar_todos(items_todos, pagina: int, por_pagina: int, actor) -> schemas.CuponPageOut:
+    """Sincroniza todos los ítems, ordena por id_cupon DESCENDENTE y pagina localmente."""
+    gerente_por_defecto = actor if actor.rol == "gerente" else None
+    # select_for_update en _sincronizar_cupon requiere transacción; la traída de páginas queda afuera.
+    with transaction.atomic():
+        cupones = [
+            c for c in (_sincronizar_cupon(ce, gerente_por_defecto=gerente_por_defecto) for ce in items_todos) if c
+        ]
+    # Más nuevos primero: id_cupon descendente (AutoField incremental).
+    cupones.sort(key=lambda c: c.id_cupon, reverse=True)
+    total = len(cupones)
+
+    # Paginación local
+    inicio = (pagina - 1) * por_pagina
+    fin = inicio + por_pagina
+    cupones_pagina = cupones[inicio:fin]
+
+    ids = [c.pk for c in cupones_pagina]
+    if ids:
+        por_id = Cupon.objects.select_related(
+            "id_medico__id_persona", "id_paciente__id_usuario__id_persona", "pago",
+        ).in_bulk(ids)
+        cupones_pagina = [por_id[i] for i in ids if i in por_id]
+    else:
+        cupones_pagina = []
+
+    ver_paciente = actor.rol != "gerente"
+
+    def _estudio_uso(c):
+        pago = getattr(c, "pago", None)
+        return pago.id_estudio_id if pago else None
+
+    return schemas.CuponPageOut(
+        items=[
+            {
+                "id_cupon": c.id_cupon,
+                "codigo": c.codigo,
+                "porcentaje_descuento": c.porcentaje_descuento,
+                "estado": c.estado,
+                "fecha_vencimiento": c.fecha_vencimiento,
+                "id_usuario": c.id_usuario_id,
+                "id_medico": c.id_medico_id,
+                "id_paciente": c.id_paciente_id,
+                "fecha_creacion": c.fecha_creacion,
+                "fecha_actualizacion": c.fecha_actualizacion,
+                "medico_nombre": c.id_medico.nombre_completo if c.id_medico_id else None,
+                "paciente_nombre": (
+                    c.id_paciente.id_usuario.nombre_completo
+                    if ver_paciente and c.id_medico_id == actor.pk and c.id_paciente_id else None
+                ),
+                "id_estudio_uso": _estudio_uso(c),
+            }
+            for c in cupones_pagina
+        ],
+        count=total,
+        page=pagina,
+        page_size=por_pagina,
+    )
+
+
+def listar_cupones_medico(actor, pagina: int = 1, por_pagina: int = 20, estado: Optional[str] = None):
     """Lista cupones asignados al médico. Solo MEDICO_TRATANTE."""
     requiere_rol(actor, MEDICO_TRATANTE)
 
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
-    page = cliente.listar_por_medico(str(actor.id_usuario), pagina, por_pagina)
-    return _sincronizar_y_paginar_cupones(page, pagina, por_pagina, actor)
+    items_todos, total = _traer_todos_los_items(
+        cliente, cliente.listar_por_medico, str(actor.id_usuario), estado=estado
+    )
+    # Forzar count real si la API no lo devolvió
+    if total is None or total == 0:
+        total = len(items_todos)
+    return _sincronizar_y_paginar_todos(items_todos, pagina, por_pagina, actor)
 
 
-def listar_cupones_gerente(actor, pagina: int = 1, por_pagina: int = 20):
+def listar_cupones_gerente(actor, pagina: int = 1, por_pagina: int = 20, estado: Optional[str] = None):
     """Lista cupones creados por el gerente. Solo GERENTE_MEDICO."""
     requiere_rol(actor, GERENTE_MEDICO)
 
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
-    page = cliente.listar_por_gerente(str(actor.id_usuario), pagina, por_pagina)
-    return _sincronizar_y_paginar_cupones(page, pagina, por_pagina, actor)
+    items_todos, total = _traer_todos_los_items(
+        cliente, cliente.listar_por_gerente, str(actor.id_usuario), estado=estado
+    )
+    if total is None or total == 0:
+        total = len(items_todos)
+    return _sincronizar_y_paginar_todos(items_todos, pagina, por_pagina, actor)
 
 
 def obtener_cupon_asignado_paciente(actor) -> dict:
@@ -740,12 +848,18 @@ def _sincronizar_cupon(ce, *, gerente_por_defecto=None) -> Optional[Cupon]:
 
     existente = Cupon.objects.select_for_update().filter(codigo=ce.codigo).first()
     gerente_pk = _id_numerico(ce.gerente_id)
+    if ce.gerente_id and gerente_pk is None:
+        logger.warning("ID de gerente no numérico para cupón %s: gerente_id=%r", ce.codigo, ce.gerente_id)
     gerente = Usuario.objects.filter(pk=gerente_pk).first() if gerente_pk else None
     gerente = gerente or gerente_por_defecto
     if existente is None and gerente is None:
         return None
     medico_pk = _id_numerico(ce.medico_id)
+    if ce.medico_id and medico_pk is None:
+        logger.warning("ID de médico no numérico para cupón %s: medico_id=%r", ce.codigo, ce.medico_id)
     paciente_pk = _id_numerico(ce.paciente_id)
+    if ce.paciente_id and paciente_pk is None:
+        logger.warning("ID de paciente no numérico para cupón %s: paciente_id=%r", ce.codigo, ce.paciente_id)
     valores = {
         "porcentaje_descuento": ce.porcentaje if ce.porcentaje is not None else Decimal("0"),
         "estado": ce.estado if ce.estado in dict(Cupon.ESTADO_CHOICES) else (existente.estado if existente else "disponible"),
@@ -762,52 +876,6 @@ def _sincronizar_cupon(ce, *, gerente_por_defecto=None) -> Optional[Cupon]:
         setattr(existente, campo, valor)
     existente.save()
     return existente
-
-
-@transaction.atomic
-def _sincronizar_y_paginar_cupones(page, pagina: int, por_pagina: int, actor) -> schemas.CuponPageOut:
-    """La página ya viene paginada por la API (limit/offset): solo se sincroniza y se devuelve tal cual."""
-    gerente_por_defecto = actor if actor.rol == "gerente" else None
-    cupones = [c for c in (_sincronizar_cupon(ce, gerente_por_defecto=gerente_por_defecto) for ce in page.items) if c]
-    ids = [c.pk for c in cupones]
-    # Se recargan con sus relaciones en una sola consulta, conservando el orden de la API.
-    por_id = Cupon.objects.select_related(
-        "id_medico__id_persona", "id_paciente__id_usuario__id_persona", "pago",
-    ).in_bulk(ids)
-    cupones = [por_id[i] for i in ids]
-    # El nombre del Paciente solo se muestra al Médico tratante que le asignó el cupón (sus pacientes).
-    ver_paciente = actor.rol != "gerente"
-
-    def _estudio_uso(c):
-        pago = getattr(c, "pago", None)
-        return pago.id_estudio_id if pago else None
-
-    return schemas.CuponPageOut(
-        items=[
-            {
-                "id_cupon": c.id_cupon,
-                "codigo": c.codigo,
-                "porcentaje_descuento": c.porcentaje_descuento,
-                "estado": c.estado,
-                "fecha_vencimiento": c.fecha_vencimiento,
-                "id_usuario": c.id_usuario_id,
-                "id_medico": c.id_medico_id,
-                "id_paciente": c.id_paciente_id,
-                "fecha_creacion": c.fecha_creacion,
-                "fecha_actualizacion": c.fecha_actualizacion,
-                "medico_nombre": c.id_medico.nombre_completo if c.id_medico_id else None,
-                "paciente_nombre": (
-                    c.id_paciente.id_usuario.nombre_completo
-                    if ver_paciente and c.id_medico_id == actor.pk and c.id_paciente_id else None
-                ),
-                "id_estudio_uso": _estudio_uso(c),
-            }
-            for c in cupones
-        ],
-        count=page.count,
-        page=pagina,
-        page_size=por_pagina,
-    )
 
 
 # ==================== PAGOS ====================

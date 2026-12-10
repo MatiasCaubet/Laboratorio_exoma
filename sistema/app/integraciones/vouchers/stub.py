@@ -143,7 +143,7 @@ class StubVouchers:
                 for c, d in _cupones.items() if d["estado"] == "paciente"
             ]
 
-    def listar_por_medico(self, medico_id: str, pagina: int = 1, por_pagina: int = 20) -> Page:
+    def listar_por_medico(self, medico_id: str, pagina: int = 1, por_pagina: int = 20, estado: Optional[str] = None) -> Page:
         with _lock:
             items = [
                 CuponExterno(
@@ -156,11 +156,12 @@ class StubVouchers:
                     paciente_id=d["paciente_id"],
                     simulado=True,
                 )
-                for c, d in _cupones.items() if d["medico_id"] == medico_id
+                for c, d in _cupones.items()
+                if d["medico_id"] == medico_id and (estado is None or d["estado"] == estado)
             ]
         return self._filtrar_y_paginar(items, pagina, por_pagina)
 
-    def listar_por_gerente(self, gerente_id: str, pagina: int = 1, por_pagina: int = 20) -> Page:
+    def listar_por_gerente(self, gerente_id: str, pagina: int = 1, por_pagina: int = 20, estado: Optional[str] = None) -> Page:
         with _lock:
             items = [
                 CuponExterno(
@@ -173,6 +174,7 @@ class StubVouchers:
                     paciente_id=d["paciente_id"],
                     simulado=True,
                 )
-                for c, d in _cupones.items() if d["gerente_id"] == gerente_id
+                for c, d in _cupones.items()
+                if d["gerente_id"] == gerente_id and (estado is None or d["estado"] == estado)
             ]
         return self._filtrar_y_paginar(items, pagina, por_pagina)

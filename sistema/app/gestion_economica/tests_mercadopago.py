@@ -41,6 +41,7 @@ def _crear_usuario_paciente(username='paciente_test'):
     return usuario, paciente
 
 
+@override_settings(MERCADOPAGO_WEBHOOK_URL='', FRONTEND_URL='http://localhost:5173')
 class MercadoPagoPreferenciaTests(TestCase):
     """Tests de creación de preferencia MP con conversión USD→ARS y descuento cupón."""
 
@@ -125,7 +126,43 @@ class MercadoPagoPreferenciaTests(TestCase):
         cliente = obtener_cliente_mp()
         self.assertIsInstance(cliente, HttpMercadoPago)
 
+    def _capturar_body_crear_preferencia(self):
+        """Devuelve un mock que captura el body pasado a crear_preferencia del cliente MP."""
+        from unittest.mock import MagicMock, patch as _patch
+        cliente_fake = MagicMock()
+        cliente_fake.crear_preferencia.return_value = {
+            'id': 'PREF-TEST', 'init_point': 'https://mp.com/init', 'sandbox_init_point': None,
+        }
+        parche = _patch('gestion_economica.services_mercadopago.obtener_cliente_mp', return_value=cliente_fake)
+        parche.start()
+        self.addCleanup(parche.stop)
+        return cliente_fake
 
+    @override_settings(MERCADOPAGO_WEBHOOK_URL='https://ejemplo.test/api/gestion-economica/pagos/mercadopago/webhook')
+    def test_crear_preferencia_con_webhook_url_publica_usa_puente_y_auto_return(self):
+        """Con MERCADOPAGO_WEBHOOK_URL https pública: back_urls usan el puente /retorno y auto_return='approved'."""
+        cliente_fake = self._capturar_body_crear_preferencia()
+        payload = type('Payload', (), {'id_estudio': self.estudio.id_estudio, 'cupon_codigo': None, 'cuotas': 1})()
+        crear_preferencia_mp(self.usuario, payload)
+        body = cliente_fake.crear_preferencia.call_args[0][0]
+        self.assertEqual(body['auto_return'], 'approved')
+        self.assertIn('/api/gestion-economica/pagos/mercadopago/retorno', body['back_urls']['success'])
+        self.assertIn('mp_status=success', body['back_urls']['success'])
+        self.assertIn('estudio=', body['back_urls']['success'])
+
+    @override_settings(MERCADOPAGO_WEBHOOK_URL='')
+    def test_crear_preferencia_sin_webhook_url_no_incluye_auto_return(self):
+        """Con MERCADOPAGO_WEBHOOK_URL vacía: back_urls apuntan al frontend y el body NO trae auto_return."""
+        cliente_fake = self._capturar_body_crear_preferencia()
+        payload = type('Payload', (), {'id_estudio': self.estudio.id_estudio, 'cupon_codigo': None, 'cuotas': 1})()
+        crear_preferencia_mp(self.usuario, payload)
+        body = cliente_fake.crear_preferencia.call_args[0][0]
+        self.assertNotIn('auto_return', body)
+        self.assertIn('/paciente/presupuesto?estudio=', body['back_urls']['success'])
+        self.assertIn('mp_status=success', body['back_urls']['success'])
+
+
+@override_settings(MERCADOPAGO_WEBHOOK_URL='', FRONTEND_URL='http://localhost:5173')
 class MercadoPagoValidacionesTests(TestCase):
     """Reglas del pago con MP: mismas que el pago particular (V04, ESC-12) y pertenencia del Estudio."""
 
