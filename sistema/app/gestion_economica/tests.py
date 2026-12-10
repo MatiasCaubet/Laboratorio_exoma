@@ -778,6 +778,10 @@ class CuponesServicesTests(TestCase):
         self.paciente_user = usuario('paciente_test', rol=PACIENTE)
         self.medico = usuario('medico_test', rol=MEDICO_TRATANTE)
         self.gerente = usuario('gerente_test', rol=GERENTE_MEDICO)
+        # Forzar stub de vouchers para no pegar a la API real (INTEGRACION_VOUCHERS_MODO=http en .env)
+        self._env_patch = patch.dict(os.environ, {'INTEGRACION_VOUCHERS_MODO': 'stub'})
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
         # Reiniciar stub de vouchers para aislar tests
         from integraciones.vouchers import stub as vouchers_stub
         vouchers_stub.reiniciar()
