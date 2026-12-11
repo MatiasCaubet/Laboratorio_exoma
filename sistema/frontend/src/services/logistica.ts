@@ -36,6 +36,9 @@ export const logisticaService = {
     api.post<EstudioDeLote>(`${BASE}/estudios/${idEstudio}/datos-recibidos`, {}),
   registrarMuestraInutilizable: (idEstudio: number) =>
     api.post<EstudioDeLote>(`${BASE}/estudios/${idEstudio}/muestra-inutilizable`, {}),
+
+  // Estado del scheduler (polling FedEx, etc.)
+  obtenerEstadoScheduler: () => api.get<SchedulerEstadoOut>(`${BASE}/scheduler/estado`),
 };
 
 /** Solo se enlaza una URL de estado https (la valida también el backend, D-24). */

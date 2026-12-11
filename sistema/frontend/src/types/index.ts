@@ -1175,3 +1175,20 @@ export interface ReenvioCredenciales {
   mensaje: string;
 }
 
+// ============================================================
+// Feature 10: Logística - Scheduler (Polling FedEx)
+// ============================================================
+
+export interface SchedulerJobOut {
+  id: string;
+  name: string;
+  next_run_time: string | null;
+  trigger: string;
+}
+
+export interface SchedulerEstadoOut {
+  activo: boolean;
+  jobs: SchedulerJobOut[];
+  proximo_fedex: string | null;
+}
+
