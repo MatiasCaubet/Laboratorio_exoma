@@ -1,6 +1,6 @@
 // Llamadas del módulo logística (fase 10). Contrato: sistema/app/logistica/controller.py.
 import { api } from './api';
-import type { EtapaLote, Llegada, MuestraRecibida, MuestraTransporte, OrdenDelDia, Pagina, RecorridoHistorial, ResumenSampleSets, SampleSetLote } from '@/types';
+import type { ArmadoOrdenes, EdicionOrdenIn, EstudioDeLote, EtapaLote, Llegada, MuestraRecibida, MuestraTransporte, OrdenDelDia, OrdenesRevision, Pagina, RecorridoHistorial, ResumenSampleSets, SampleSetLote } from '@/types';
 
 const BASE = '/logistica';
 
@@ -8,6 +8,11 @@ export const codigoLote = (id: number) => `SS-${String(id).padStart(4, '0')}`;
 export const codigoMuestra = (id: number) => `M-${String(id).padStart(4, '0')}`;
 
 export const logisticaService = {
+  // D-49: revisión del Administrativo de las Órdenes del próximo día hábil.
+  ordenesParaRevisar: () => api.get<OrdenesRevision>(`${BASE}/admin/ordenes-del-dia`),
+  armarOrdenes: () => api.post<ArmadoOrdenes>(`${BASE}/admin/ordenes-del-dia/armar`, {}),
+  editarOrden: (idOrden: number, datos: EdicionOrdenIn) =>
+    api.put<OrdenesRevision>(`${BASE}/admin/ordenes-del-dia/${idOrden}`, datos),
   ordenDelDia: (fecha?: string) => api.get<OrdenDelDia>(`${BASE}/orden-del-dia${fecha ? `?fecha=${fecha}` : ''}`),
   historial: (pagina = 1) => api.get<Pagina<RecorridoHistorial>>(`${BASE}/historial?page=${pagina}`),
   registrarRecogida: (idCentro: number, muestras: number[]) =>
@@ -23,6 +28,14 @@ export const logisticaService = {
   descargarCsv: (id: number) => api.descargar(`${BASE}/sample-sets/${id}/csv`, `${codigoLote(id)}.csv`),
   descargarAutorizacion: (id: number) =>
     api.descargar(`${BASE}/sample-sets/${id}/autorizacion.pdf`, `autorizacion-${codigoLote(id)}.pdf`),
+  // Facility de secuenciación: lo registra el Administrativo (la Facility no usa el sistema).
+  marcarEnViaje: (id: number) => api.post<SampleSetLote>(`${BASE}/sample-sets/${id}/en-viaje`, {}),
+  marcarEnSecuenciacion: (id: number) => api.post<SampleSetLote>(`${BASE}/sample-sets/${id}/en-secuenciacion`, {}),
+  estudiosDeLote: (id: number) => api.get<EstudioDeLote[]>(`${BASE}/sample-sets/${id}/estudios`),
+  registrarDatosRecibidos: (idEstudio: number) =>
+    api.post<EstudioDeLote>(`${BASE}/estudios/${idEstudio}/datos-recibidos`, {}),
+  registrarMuestraInutilizable: (idEstudio: number) =>
+    api.post<EstudioDeLote>(`${BASE}/estudios/${idEstudio}/muestra-inutilizable`, {}),
 };
 
 /** Solo se enlaza una URL de estado https (la valida también el backend, D-24). */

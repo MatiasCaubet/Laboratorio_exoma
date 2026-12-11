@@ -17,7 +17,9 @@ from typing import List, Optional
 import httpx
 from django.utils import timezone
 
-from config.errores import ErrorDeDominio, IntegracionNoDisponible, RecursoNoEncontrado, TransicionInvalida
+from config.errores import (ErrorDeDominio, IntegracionNoDisponible,
+                            IntegracionRechazada, RecursoNoEncontrado,
+                            TransicionInvalida)
 from integraciones.base import ClienteHttpBase
 
 from .protocolo import CuponExterno, Page, ValidacionCupon
@@ -74,8 +76,15 @@ class ClienteHttpVouchers(ClienteHttpBase):
     def _escribir(self, ruta: str, cuerpo: dict):
         """POST de negocio: devuelve el JSON del 200 o levanta el error de dominio con el mensaje de la API."""
         self.configuracion.requerir("url", "clave")
-        respuesta = self.solicitar("POST", f"{self.configuracion.url}/{ruta}", lectura=False,
-                                   json=cuerpo, estados_validos=(200, *ESTADOS_NEGOCIO))
+        try:
+            respuesta = self.solicitar("POST", f"{self.configuracion.url}/{ruta}", lectura=False,
+                                       json=cuerpo, estados_validos=(200, *ESTADOS_NEGOCIO))
+        except IntegracionRechazada as exc:
+            # 405, 413, 415 y otros 4xx no de negocio llegan acá con detalle_proveedor (code y message del módulo).
+            raise IntegracionRechazada(
+                f"El módulo de cupones rechazó la solicitud (HTTP {exc.http_status}).",
+                servicio=self.servicio, http_status=exc.http_status, detalle_proveedor=exc.detalle_proveedor,
+            ) from exc
         if respuesta.status_code == 200:
             return self.json(respuesta)
         codigo = respuesta.status_code
@@ -168,13 +177,16 @@ class ClienteHttpVouchers(ClienteHttpBase):
             if not items or offset >= int(data.get("total", 0)):
                 return cupones
 
-    def _listar(self, filtro: str, id_valor: str, pagina: int, por_pagina: int) -> Page:
-        data = self._consultar({filtro: id_valor, "limit": por_pagina, "offset": (pagina - 1) * por_pagina})
+    def _listar(self, filtro: str, id_valor: str, pagina: int, por_pagina: int, estado: Optional[str] = None) -> Page:
+        params: dict = {filtro: id_valor, "limit": por_pagina, "offset": (pagina - 1) * por_pagina}
+        if estado:
+            params["estado"] = estado
+        data = self._consultar(params)
         items = [self._cupon(it) for it in data.get("items", []) if isinstance(it, dict)]
         return Page(items=items, count=int(data.get("total", len(items))), page=pagina, page_size=por_pagina)
 
-    def listar_por_medico(self, medico_id: str, pagina: int = 1, por_pagina: int = 20) -> Page:
-        return self._listar("medico_id", medico_id, pagina, por_pagina)
+    def listar_por_medico(self, medico_id: str, pagina: int = 1, por_pagina: int = 20, estado: Optional[str] = None) -> Page:
+        return self._listar("medico_id", medico_id, pagina, por_pagina, estado=estado)
 
-    def listar_por_gerente(self, gerente_id: str, pagina: int = 1, por_pagina: int = 20) -> Page:
-        return self._listar("gerente_id", gerente_id, pagina, por_pagina)
+    def listar_por_gerente(self, gerente_id: str, pagina: int = 1, por_pagina: int = 20, estado: Optional[str] = None) -> Page:
+        return self._listar("gerente_id", gerente_id, pagina, por_pagina, estado=estado)

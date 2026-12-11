@@ -1,6 +1,8 @@
 from uuid import uuid4
 
-from django.test import TestCase, Client, override_settings
+from django.test import TestCase, Client, TransactionTestCase, override_settings
+from pydantic import ValidationError
+from .schemas import CuponLoteIn
 from django.urls import resolve
 from django.conf import settings
 from django.core.files.base import ContentFile
@@ -51,11 +53,15 @@ from .services import (
     obtener_o_crear_obra_social_local,
     calcular_plazo_pago,
     validar_plazo_pago,
-    PLAZO_PAGO_DIAS,
+    desistir_estudio,
+    listar_estudios_con_decisiones,
 )
+from . import services
+from .tests_helpers import _plazo_dias
 from .controller import (cargar_reclamo_endpoint, presentar_reclamo_endpoint,
                          descargar_reclamo_endpoint,
-                         obtener_solicitud_estudio_endpoint)
+                         obtener_solicitud_estudio_endpoint,
+                         TAMANIO_PAGINA)
 from integraciones.obras_sociales.cliente_http import _mensaje, _mapear_error
 from usuarios.roles import ADMINISTRATIVO, PACIENTE, MEDICO_TRATANTE, GERENTE_MEDICO
 from estudios.estados import EstadoEstudio
@@ -64,6 +70,8 @@ from integraciones.obras_sociales import stub as obras_sociales_stub
 from integraciones.obras_sociales.protocolo import SolicitudExterna, ResultadoAutorizacion
 from unittest.mock import patch, MagicMock, PropertyMock
 from extracciones.queries import habilitacion_vigente
+from django.test.utils import CaptureQueriesContext
+from django.db import connection
 
 
 class RegistroFinancieroTests(TestCase):
@@ -110,6 +118,36 @@ class PresupuestoTests(TestCase):
         # total_usd es propiedad calculada en schema, no en modelo
         e.refresh_from_db()
         self.assertEqual(e.modalidad_economica, "particular")
+
+    def test_d13_emitir_presupuesto_conserva_eleccion_y_no_consulta_apigen(self):
+        from estudios.models import Gen, Incluye
+        for solicitado in (False, True):
+            with self.subTest(solicitado=solicitado):
+                e = estudio(
+                    estado=EstadoEstudio.CREADO, medico=self.medico,
+                    paciente_usuario=usuario(f'paciente-hallazgos-{solicitado}', PACIENTE),
+                )
+                e.solicita_hallazgos_secundarios = solicitado
+                e.save(update_fields=['solicita_hallazgos_secundarios'])
+                gen = Gen.objects.create(nombre=f'HS-{e.pk}')
+                Incluye.objects.create(
+                    id_estudio=e, id_gen=gen, agregado_por_medico=False,
+                    es_hallazgo_secundario=solicitado,
+                )
+                with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios') as consulta:
+                    resultado = emitir_presupuesto(self.admin, type('obj', (object,), {
+                        'id_estudio': e.id_estudio,
+                        'cantidad_genes_adicionales': 0,
+                        'hallazgos_secundarios': not solicitado,
+                    })())
+                consulta.assert_not_called()
+                e.refresh_from_db()
+                self.assertEqual(e.solicita_hallazgos_secundarios, solicitado)
+                self.assertEqual(
+                    Incluye.objects.get(id_estudio=e, id_gen=gen).es_hallazgo_secundario,
+                    solicitado,
+                )
+                self.assertEqual(resultado.hallazgos_secundarios_registrados, solicitado)
 
     def test_emitir_presupuesto_estado_invalido(self):
         """No se puede emitir si estudio no está en Creado/Por pagar/Pendiente autorización."""
@@ -741,6 +779,10 @@ class CuponesServicesTests(TestCase):
         self.paciente_user = usuario('paciente_test', rol=PACIENTE)
         self.medico = usuario('medico_test', rol=MEDICO_TRATANTE)
         self.gerente = usuario('gerente_test', rol=GERENTE_MEDICO)
+        # Forzar stub de vouchers para no pegar a la API real (INTEGRACION_VOUCHERS_MODO=http en .env)
+        self._env_patch = patch.dict(os.environ, {'INTEGRACION_VOUCHERS_MODO': 'stub'})
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
         # Reiniciar stub de vouchers para aislar tests
         from integraciones.vouchers import stub as vouchers_stub
         vouchers_stub.reiniciar()
@@ -1562,16 +1604,42 @@ class CuponesApiRealTests(TestCase):
                                  fecha_vencimiento=timezone.now() + timedelta(days=20),
                                  gerente_id=str(self.gerente.pk), medico_id=medico, paciente_id=paciente)
 
-    def test_listado_del_medico_no_repagina_ni_cambia_al_gerente(self):
+    def test_listado_del_medico_trae_todas_las_paginas_y_ordena_desc(self):
         from unittest.mock import patch
         from .services import listar_cupones_medico
         items = [self._cupon(f"C{i}", "medico", medico=str(self.medico.pk)) for i in range(3)]
-        self.cliente.listar_por_medico.return_value = self.Page(items=items, count=23, page=2, page_size=20)
+
+        def listar_por_medico_side_effect(medico_id, pagina=1, por_pagina=20, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            page_items = items[inicio:fin]
+            return self.Page(items=page_items, count=len(items), page=pagina, page_size=por_pagina)
+
+        self.cliente.listar_por_medico.side_effect = listar_por_medico_side_effect
         with patch('integraciones.obtener_cliente', return_value=self.cliente):
-            pagina = listar_cupones_medico(self.medico, pagina=2, por_pagina=20)
-        self.assertEqual((len(pagina.items), pagina.count), (3, 23))
+            pagina = listar_cupones_medico(self.medico, pagina=1, por_pagina=20)
+        # Más nuevos primero (id_cupon DESC): C2, C1, C0
+        self.assertEqual([c.codigo for c in pagina.items], ["C2", "C1", "C0"])
+        self.assertEqual(pagina.count, 3)
         cupon = Cupon.objects.get(codigo="C0")
         self.assertEqual((cupon.id_usuario_id, cupon.id_medico_id, cupon.estado), (self.gerente.pk, self.medico.pk, "medico"))
+
+    def test_listado_del_medico_pagina_fuera_de_rango_devuelve_vacío(self):
+        from unittest.mock import patch
+        from .services import listar_cupones_medico
+        items = [self._cupon(f"C{i}", "medico", medico=str(self.medico.pk)) for i in range(3)]
+
+        def listar_por_medico_side_effect(medico_id, pagina=1, por_pagina=20, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            page_items = items[inicio:fin]
+            return self.Page(items=page_items, count=len(items), page=pagina, page_size=por_pagina)
+
+        self.cliente.listar_por_medico.side_effect = listar_por_medico_side_effect
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            pagina = listar_cupones_medico(self.medico, pagina=5, por_pagina=20)
+        self.assertEqual(pagina.items, [])
+        self.assertEqual(pagina.count, 3)
 
     def test_listado_trae_el_detalle_y_oculta_el_paciente_al_gerente(self):
         from unittest.mock import patch
@@ -1591,6 +1659,93 @@ class CuponesApiRealTests(TestCase):
         self.assertEqual(del_gerente.medico_nombre, self.medico.nombre_completo)
         self.assertIsNone(del_gerente.paciente_nombre)
         self.assertEqual(del_gerente.id_estudio_uso, self.e.id_estudio)
+
+    def test_trae_todas_las_paginas_de_la_api_mas_de_100_items(self):
+        """Si hay más de 100 ítems, el helper trae múltiples páginas de la API."""
+        from unittest.mock import patch
+        from .services import listar_cupones_gerente
+        # 105 ítems: con por_pagina=100 se necesitan 2 llamadas a la API
+        items = [self._cupon(f"C{i:03d}", "disponible") for i in range(105)]
+
+        def listar_por_gerente_side_effect(gerente_id, pagina=1, por_pagina=100, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            page_items = items[inicio:fin]
+            return self.Page(items=page_items, count=len(items), page=pagina, page_size=por_pagina)
+
+        self.cliente.listar_por_gerente.side_effect = listar_por_gerente_side_effect
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            pagina = listar_cupones_gerente(self.gerente, pagina=1, por_pagina=20)
+        # Deben traerse los 105 ítems y ordenarse por id_cupon DESC
+        self.assertEqual(pagina.count, 105)
+        self.assertEqual(len(pagina.items), 20)  # primera página de 20
+        codigos = [c.codigo for c in pagina.items]
+        self.assertEqual(codigos, sorted(codigos, reverse=True))  # DESC por código (id_cupon correlativo)
+        self.assertEqual(self.cliente.listar_por_gerente.call_count, 2)  # 2 llamadas a la API
+
+    def test_tope_de_20_paginas_no_rompe(self):
+        """Si se superan las 20 páginas de la API, se loguea warning y se devuelve lo traído."""
+        from unittest.mock import patch
+        from .services import listar_cupones_gerente, PAGINAS_MAX_API, LIMITE_POR_PAGINA_API
+        # Mock que siempre devuelve 100 ítems por página, pero count=2001 (más de 20×100)
+        items_inf = [self._cupon(f"C{i:04d}", "disponible") for i in range(100)]
+
+        def listar_por_gerente_side_effect(gerente_id, pagina=1, por_pagina=100, estado=None):
+            return self.Page(items=items_inf, count=2001, page=pagina, page_size=por_pagina)
+
+        self.cliente.listar_por_gerente.side_effect = listar_por_gerente_side_effect
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            with self.assertLogs("gestion_economica", level="WARNING") as cm:
+                pagina = listar_cupones_gerente(self.gerente, pagina=1, por_pagina=20)
+        self.assertEqual(self.cliente.listar_por_gerente.call_count, PAGINAS_MAX_API)
+        self.assertEqual(pagina.count, 2000)  # 20 páginas × 100 ítems
+        self.assertTrue(any("Tope de" in m and "páginas" in m for m in cm.output))
+
+    def test_filtro_estado_con_orden_y_paginacion(self):
+        """Filtro por estado se aplica, orden DESC y paginación local funcionan juntos."""
+        from unittest.mock import patch
+        from .services import listar_cupones_medico
+        # Mezcla de estados
+        items = [
+            self._cupon("A1", "disponible", medico=str(self.medico.pk)),
+            self._cupon("B2", "medico", medico=str(self.medico.pk)),
+            self._cupon("C3", "paciente", medico=str(self.medico.pk)),
+            self._cupon("D4", "usado", medico=str(self.medico.pk)),
+            self._cupon("E5", "disponible", medico=str(self.medico.pk)),
+        ]
+
+        def listar_por_medico_side_effect(medico_id, pagina=1, por_pagina=100, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            filtrados = [i for i in items if estado is None or i.estado == estado]
+            page_items = filtrados[inicio:fin]
+            return self.Page(items=page_items, count=len(filtrados), page=pagina, page_size=por_pagina)
+
+        self.cliente.listar_por_medico.side_effect = listar_por_medico_side_effect
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            pagina = listar_cupones_medico(self.medico, pagina=1, por_pagina=20, estado="disponible")
+        self.assertEqual(pagina.count, 2)  # A1 y E5
+        codigos = [c.codigo for c in pagina.items]
+        self.assertEqual(codigos, sorted(codigos, reverse=True))  # DESC
+
+    def test_pagina_2_con_por_pagina_chico(self):
+        """Página 2 con por_pagina=2 devuelve los ítems correctos y count total."""
+        from unittest.mock import patch
+        from .services import listar_cupones_gerente
+        items = [self._cupon(f"C{i}", "disponible") for i in range(5)]
+
+        def listar_por_gerente_side_effect(gerente_id, pagina=1, por_pagina=100, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            page_items = items[inicio:fin]
+            return self.Page(items=page_items, count=len(items), page=pagina, page_size=por_pagina)
+
+        self.cliente.listar_por_gerente.side_effect = listar_por_gerente_side_effect
+        with patch('integraciones.obtener_cliente', return_value=self.cliente):
+            pagina = listar_cupones_gerente(self.gerente, pagina=2, por_pagina=2)
+        # Orden DESC: C4, C3, C2, C1, C0. Página 2 de 2: C2, C1
+        self.assertEqual([c.codigo for c in pagina.items], ["C2", "C1"])
+        self.assertEqual(pagina.count, 5)
 
     def test_paciente_ve_el_cupon_asignado_en_la_api(self):
         from unittest.mock import patch
@@ -4780,10 +4935,10 @@ class BloqueoPorSolicitudPagoTests(TestCase):
     # --- D-40: plazo para pagar vencido, canal tarjeta (registrar_pago_particular) ---
 
     def test_pago_particular_plazo_vencido_no_se_paga(self):
-        """Presupuesto de hace 10 días -> ConflictoDeDominio, sin Pago ni RegistroFinanciero."""
+        """Presupuesto de hace PLAZO_PAGO_DIAS + 5 días -> ConflictoDeDominio, sin Pago ni RegistroFinanciero."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         with self.assertRaises(ConflictoDeDominio) as cm:
             registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
         self.assertIn('plazo', str(cm.exception).lower())
@@ -4799,10 +4954,10 @@ class BloqueoPorSolicitudPagoTests(TestCase):
         self.assertIsNotNone(RegistroFinanciero.objects.filter(pago__id_estudio=e).first())
 
     def test_pago_particular_plazo_vencido_pero_solicitud_rechazada_ayer_se_paga(self):
-        """Presupuesto de 10 días + Solicitud RECHAZADA actualizada ayer -> plazo se reinició, se paga."""
+        """Presupuesto de PLAZO_PAGO_DIAS + 5 días + Solicitud RECHAZADA actualizada ayer -> plazo se reinició, se paga."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         s = self._crear_solicitud_directo(e, SolicitudEstado.RECHAZADA)
         Solicitud.objects.filter(pk=s.pk).update(
             fecha_actualizacion=timezone.now() - timedelta(days=1))
@@ -4812,10 +4967,10 @@ class BloqueoPorSolicitudPagoTests(TestCase):
         self.assertIsNotNone(RegistroFinanciero.objects.filter(pago__id_estudio=e).first())
 
     def test_pago_particular_plazo_vencido_pero_solicitud_pendiente_sigue_bloqueado(self):
-        """Presupuesto de 10 días + Solicitud PENDIENTE -> bloqueado por D-32 (mensaje de solicitud, no de plazo)."""
+        """Presupuesto de PLAZO_PAGO_DIAS + 5 días + Solicitud PENDIENTE -> bloqueado por D-32 (mensaje de solicitud, no de plazo)."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         self._crear_solicitud_directo(e, SolicitudEstado.PENDIENTE)
         with self.assertRaises(ConflictoDeDominio) as cm:
             registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
@@ -4826,12 +4981,12 @@ class BloqueoPorSolicitudPagoTests(TestCase):
     # --- D-40: plazo para pagar vencido, canal Mercado Pago (crear_preferencia_mp) ---
 
     def test_preferencia_mp_plazo_vencido_no_se_crea(self):
-        """Presupuesto de hace 10 días -> ConflictoDeDominio, sin MPPreference, adaptador no invocado."""
+        """Presupuesto de hace PLAZO_PAGO_DIAS + 5 días -> ConflictoDeDominio, sin MPPreference, adaptador no invocado."""
         from gestion_economica.services_mercadopago import crear_preferencia_mp
         from unittest.mock import patch, MagicMock
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         with patch('gestion_economica.services_mercadopago.obtener_cliente_mp') as mock_obtener:
             mock_cliente = MagicMock()
             mock_obtener.return_value = mock_cliente
@@ -4849,11 +5004,11 @@ class BloqueoPorSolicitudPagoTests(TestCase):
         self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
 
     def test_preferencia_mp_plazo_vencido_pero_solicitud_rechazada_ayer_se_paga(self):
-        """Presupuesto de 10 días + Solicitud RECHAZADA actualizada ayer -> plazo se reinició, se crea preferencia."""
+        """Presupuesto de PLAZO_PAGO_DIAS + 5 días + Solicitud RECHAZADA actualizada ayer -> plazo se reinició, se crea preferencia."""
         from gestion_economica.services_mercadopago import crear_preferencia_mp
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         s = self._crear_solicitud_directo(e, SolicitudEstado.RECHAZADA)
         Solicitud.objects.filter(pk=s.pk).update(
             fecha_actualizacion=timezone.now() - timedelta(days=1))
@@ -4862,11 +5017,11 @@ class BloqueoPorSolicitudPagoTests(TestCase):
         self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
 
     def test_preferencia_mp_plazo_vencido_pero_solicitud_pendiente_sigue_bloqueado(self):
-        """Presupuesto de 10 días + Solicitud PENDIENTE -> bloqueado por D-32 (mensaje de solicitud, no de plazo)."""
+        """Presupuesto de PLAZO_PAGO_DIAS + 5 días + Solicitud PENDIENTE -> bloqueado por D-32 (mensaje de solicitud, no de plazo)."""
         from gestion_economica.services_mercadopago import crear_preferencia_mp
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         self._crear_solicitud_directo(e, SolicitudEstado.PENDIENTE)
         with self.assertRaises(ConflictoDeDominio) as cm:
             crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
@@ -5394,17 +5549,18 @@ class PresupuestoPlazoEndpointTests(TestCase):
         )
 
     def _vence_en_esperado(self, e):
-        """Fecha local de emisión + 2 días a las 23:59:59.999999 (BA)."""
+        """Fecha local de emisión + PLAZO_PAGO_DIAS días a las 23:59:59.999999 (BA)."""
         ba = ZoneInfo(settings.TIME_ZONE)
         fecha_presupuesto = Presupuesto.objects.get(id_estudio=e).fecha_creacion
         fecha_local = timezone.localtime(fecha_presupuesto).date()
         vence_en_naive = datetime.combine(
-            fecha_local + timedelta(days=2), time(23, 59, 59, 999999))
+            fecha_local + timedelta(days=_plazo_dias()),
+            time(23, 59, 59, 999999))
         return timezone.make_aware(vence_en_naive, ba)
 
-    def test_presupuesto_recien_emitido_vence_en_dos_dias(self):
+    def test_presupuesto_recien_emitido_vence_en_plazo_configurable(self):
         """Caso 1: presupuesto recién emitido, vence_en no null, vencido false,
-        vence_en = fecha local de emisión + 2 días a las 23:59:59."""
+        vence_en = fecha local de emisión + PLAZO_PAGO_DIAS días a las 23:59:59."""
         e = self._crear_estudio_con_presupuesto()
         cliente, csrf = self._cliente(self.paciente_user)
         resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
@@ -5418,18 +5574,18 @@ class PresupuestoPlazoEndpointTests(TestCase):
         recibido = recibido.astimezone(ZoneInfo(settings.TIME_ZONE))
         fecha_local = timezone.localtime(
             Presupuesto.objects.get(id_estudio=e).fecha_creacion).date()
-        self.assertEqual(recibido.date(), fecha_local + timedelta(days=2))
+        self.assertEqual(recibido.date(), fecha_local + timedelta(days=_plazo_dias()))
         self.assertEqual(recibido.hour, 23)
         self.assertEqual(recibido.minute, 59)
         self.assertEqual(recibido.second, 59)
         self.assertEqual(recibido.replace(microsecond=0),
                          esperado.replace(microsecond=0))
 
-    def test_presupuesto_de_hace_10_dias_sin_pago_esta_vencido(self):
-        """Caso 2: presupuesto de hace 10 días sin pago, vencido true y vence_en no null."""
+    def test_presupuesto_hace_mas_que_el_plazo_sin_pago_esta_vencido(self):
+        """Caso 2: presupuesto de hace más que el plazo sin pago, vencido true y vence_en no null."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         cliente, csrf = self._cliente(self.paciente_user)
         resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
         self.assertEqual(resp.status_code, 200, resp.content)
@@ -5522,8 +5678,9 @@ class PlazoPagoTests(TestCase):
 
     # --- Caso 1: borde lunes 15:00 BA -> miércoles 23:59:59.999999 ---
 
+    @override_settings(PLAZO_PAGO_DIAS=2)
     def test_borde_lunes_15_ba_vence_miercoles_235959(self):
-        """Referencia lunes 15:00 BA; vence miércoles 23:59:59.999999 BA."""
+        """Referencia lunes 15:00 BA; vence miércoles 23:59:59.999999 BA (con PLAZO_PAGO_DIAS=2)."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
             fecha_creacion=datetime(2026, 12, 7, 15, 0, 0, tzinfo=self.BA))
@@ -5543,8 +5700,9 @@ class PlazoPagoTests(TestCase):
 
     # --- Caso 2: zona horaria ---
 
+    @override_settings(PLAZO_PAGO_DIAS=2)
     def test_zona_horaria_martes_02_utc_es_lunes_en_ba(self):
-        """fecha_creacion martes 02:00 UTC = lunes 23:00 BA; referencia es lunes."""
+        """fecha_creacion martes 02:00 UTC = lunes 23:00 BA; referencia es lunes (con PLAZO_PAGO_DIAS=2)."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
             fecha_creacion=datetime(2026, 12, 8, 2, 0, 0, tzinfo=ZoneInfo('UTC')))
@@ -5573,7 +5731,7 @@ class PlazoPagoTests(TestCase):
         """Con Pago registrado (habilitación vigente) no vence."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         Pago.objects.create(id_estudio=e, importe=Decimal('500'),
                             origen='particular_simulado')
         plazo = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=10))
@@ -5584,7 +5742,7 @@ class PlazoPagoTests(TestCase):
         """Con Autorizada de cobertura 100 no vence."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
         self._crear_solicitud(e, SolicitudEstado.AUTORIZADA,
                               porcentaje_cobertura=Decimal('100'))
@@ -5596,29 +5754,33 @@ class PlazoPagoTests(TestCase):
         """Con Autorizada de cobertura parcial SIN pago, sí vence."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
-        self._crear_solicitud(e, SolicitudEstado.AUTORIZADA,
-                              porcentaje_cobertura=Decimal('40'))
+        s = self._crear_solicitud(e, SolicitudEstado.AUTORIZADA,
+                                  porcentaje_cobertura=Decimal('40'))
+        # La fecha_actualizacion de la solicitud debe ser más antigua que la emisión,
+        # para que no reinicie la referencia.
+        Solicitud.objects.filter(pk=s.pk).update(
+            fecha_actualizacion=self.ahora - timedelta(days=_plazo_dias() + 6))
         plazo = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=10))
         self.assertIsNotNone(plazo.vence_en)
         self.assertTrue(plazo.vencido)
 
-    # --- Caso 5: solicitud pendiente / en_reclamo aunque hayan pasado 10 días ---
+    # --- Caso 5: solicitud pendiente / en_reclamo aunque hayan pasado más que el plazo ---
 
-    def test_solicitud_pendiente_despues_de_10_dias_no_vence(self):
+    def test_solicitud_pendiente_despues_de_el_plazo_no_vence(self):
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         self._crear_solicitud(e, SolicitudEstado.PENDIENTE)
         plazo = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=10))
         self.assertIsNone(plazo.vence_en)
         self.assertFalse(plazo.vencido)
 
-    def test_solicitud_en_reclamo_despues_de_10_dias_no_vence(self):
+    def test_solicitud_en_reclamo_despues_de_el_plazo_no_vence(self):
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         self._crear_solicitud(e, SolicitudEstado.EN_RECLAMO)
         plazo = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=10))
         self.assertIsNone(plazo.vence_en)
@@ -5631,7 +5793,7 @@ class PlazoPagoTests(TestCase):
         de ayer => referencia = ayer, no vence aún."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         s = self._crear_solicitud(e, SolicitudEstado.RECHAZADA)
         Solicitud.objects.filter(pk=s.pk).update(
             fecha_actualizacion=self.ahora - timedelta(days=1))
@@ -5645,12 +5807,12 @@ class PlazoPagoTests(TestCase):
         mueve la referencia; vence según el presupuesto."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         s = self._crear_solicitud(e, SolicitudEstado.RECHAZADA)
         Solicitud.objects.filter(pk=s.pk).update(
-            fecha_actualizacion=self.ahora - timedelta(days=15))
+            fecha_actualizacion=self.ahora - timedelta(days=_plazo_dias() + 10))
         plazo = calcular_plazo_pago(e, ahora=self.ahora)
-        # referencia = fecha_creacion del presupuesto (hace 10 días) => ya venció.
+        # referencia = fecha_creacion del presupuesto (hace más que el plazo) => ya venció.
         self.assertIsNotNone(plazo.vence_en)
         self.assertTrue(plazo.vencido)
 
@@ -5679,7 +5841,7 @@ class PlazoPagoTests(TestCase):
     def test_validar_plazo_pago_lanza_si_vencio(self):
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         with self.assertRaises(ConflictoDeDominio) as cm:
             validar_plazo_pago(e, ahora=self.ahora + timedelta(days=10))
         self.assertIn('venció', str(cm.exception).lower())
@@ -5698,7 +5860,7 @@ class PlazoPagoTests(TestCase):
         """Autorizada parcial (40) sin Pago, solicitud actualizada ayer: referencia = ayer."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
         s = self._crear_solicitud(e, SolicitudEstado.AUTORIZADA,
                                   porcentaje_cobertura=Decimal('40'))
@@ -5709,14 +5871,14 @@ class PlazoPagoTests(TestCase):
         self.assertIsNotNone(plazo.vence_en)
         self.assertFalse(plazo.vencido)
 
-        plazo2 = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=3))
+        plazo2 = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=_plazo_dias() + 2))
         self.assertTrue(plazo2.vencido)
 
     def test_desistida_ayer_reinicia_plazo(self):
         """Solicitud desistida con fecha_actualizacion ayer: referencia = ayer."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         s = self._crear_solicitud(e, SolicitudEstado.DESISTIDA)
         Solicitud.objects.filter(pk=s.pk).update(
             fecha_actualizacion=self.ahora - timedelta(days=1))
@@ -5724,11 +5886,12 @@ class PlazoPagoTests(TestCase):
         plazo = calcular_plazo_pago(e, ahora=self.ahora)
         self.assertFalse(plazo.vencido)
 
-        plazo2 = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=3))
+        plazo2 = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=_plazo_dias() + 2))
         self.assertTrue(plazo2.vencido)
 
-    def test_vence_en_usa_plazo_pago_dias(self):
-        """vence_en = fecha_creacion + PLAZO_PAGO_DIAS a las 23:59:59 BA."""
+    @override_settings(PLAZO_PAGO_DIAS=7)
+    def test_vence_en_usa_plazo_pago_dias_con_7(self):
+        """Con override_settings(PLAZO_PAGO_DIAS=7), vence_en = fecha local de emisión + 7 días a las 23:59:59.999999 (BA)."""
         e = self._crear_estudio_con_presupuesto()
         fecha_conocida = datetime(2026, 12, 1, 10, 0, 0, tzinfo=self.BA)
         Presupuesto.objects.filter(id_estudio=e).update(
@@ -5736,8 +5899,540 @@ class PlazoPagoTests(TestCase):
 
         plazo = calcular_plazo_pago(e, ahora=self.ahora)
         self.assertIsNotNone(plazo.vence_en)
-        fecha_esperada = fecha_conocida.date() + timedelta(days=PLAZO_PAGO_DIAS)
+        fecha_esperada = fecha_conocida.date() + timedelta(days=7)
         self.assertEqual(plazo.vence_en.date(), fecha_esperada)
         self.assertEqual(plazo.vence_en.hour, 23)
         self.assertEqual(plazo.vence_en.minute, 59)
         self.assertEqual(plazo.vence_en.second, 59)
+
+    @override_settings(PLAZO_PAGO_DIAS=1)
+    def test_vence_en_cambia_con_el_setting(self):
+        """Con override_settings(PLAZO_PAGO_DIAS=1), el vencimiento cambia a 1 día."""
+        e = self._crear_estudio_con_presupuesto()
+        fecha_conocida = datetime(2026, 12, 1, 10, 0, 0, tzinfo=self.BA)
+        Presupuesto.objects.filter(id_estudio=e).update(
+            fecha_creacion=fecha_conocida)
+
+        plazo = calcular_plazo_pago(e, ahora=self.ahora)
+        self.assertIsNotNone(plazo.vence_en)
+        fecha_esperada = fecha_conocida.date() + timedelta(days=1)
+        self.assertEqual(plazo.vence_en.date(), fecha_esperada)
+
+
+class PlazoConfigurableTests(TestCase):
+    """Nuevos tests para el plazo de pago configurable (setting PLAZO_PAGO_DIAS, default 15)."""
+
+    def setUp(self):
+        self.admin = usuario('admin_cfg2', rol=ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente_cfg2', rol=PACIENTE)
+        self.medico = usuario('medico_cfg2', rol=MEDICO_TRATANTE)
+        self.estudio = estudio(estado=EstadoEstudio.POR_PAGAR, medico=self.medico,
+                               paciente_usuario=self.paciente_user)
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': self.estudio.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+
+    def test_plazo_por_defecto_es_15_dias(self):
+        """Con el default real de producción (sin overrides), el presupuesto vence a las 23:59:59 del día 15."""
+        self.assertEqual(settings.PLAZO_PAGO_DIAS, 15)
+        fecha_creacion = timezone.now() - timedelta(days=1)
+        Presupuesto.objects.filter(id_estudio=self.estudio).update(
+            fecha_creacion=fecha_creacion)
+        plazo = calcular_plazo_pago(self.estudio)
+        self.assertFalse(plazo.vencido)
+        self.assertIsNotNone(plazo.vence_en)
+        fecha_local = timezone.localtime(fecha_creacion).date()
+        self.assertEqual(plazo.vence_en.date(),
+                         fecha_local + timedelta(days=settings.PLAZO_PAGO_DIAS))
+        self.assertEqual(plazo.vence_en.hour, 23)
+        self.assertEqual(plazo.vence_en.minute, 59)
+        self.assertEqual(plazo.vence_en.second, 59)
+
+    def test_override_settings_cambia_plazo(self):
+        """Cambiar el setting cambia el plazo de vencimiento."""
+        with override_settings(PLAZO_PAGO_DIAS=5):
+            fecha_creacion = timezone.now() - timedelta(days=1)
+            Presupuesto.objects.filter(id_estudio=self.estudio).update(
+                fecha_creacion=fecha_creacion)
+            plazo = calcular_plazo_pago(self.estudio)
+            self.assertFalse(plazo.vencido)
+            fecha_local = timezone.localtime(fecha_creacion).date()
+            esperado = fecha_local + timedelta(days=5)
+            self.assertEqual(plazo.vence_en.date(), esperado)
+
+    def test_presupuesto_vigente_un_dia_antes_del_limite(self):
+        """Emitido hace PLAZO_PAGO_DIAS - 1 días sigue vigente."""
+        with override_settings(PLAZO_PAGO_DIAS=15):
+            Presupuesto.objects.filter(id_estudio=self.estudio).update(
+                fecha_creacion=timezone.now() - timedelta(days=14))
+            plazo = calcular_plazo_pago(self.estudio)
+            self.assertFalse(plazo.vencido)
+
+    def test_presupuesto_vencido_un_dia_despues_del_limite(self):
+        """Con PLAZO_PAGO_DIAS=7: emitido hace 7 días sigue vigente hasta las 23:59:59 del límite; emitido hace 8 días, vencido."""
+        with override_settings(PLAZO_PAGO_DIAS=7):
+            Presupuesto.objects.filter(id_estudio=self.estudio).update(
+                fecha_creacion=timezone.now() - timedelta(days=7))
+            plazo = calcular_plazo_pago(self.estudio)
+            self.assertFalse(plazo.vencido)
+            self.assertEqual(plazo.vence_en.hour, 23)
+            self.assertEqual(plazo.vence_en.minute, 59)
+            self.assertEqual(plazo.vence_en.second, 59)
+
+            Presupuesto.objects.filter(id_estudio=self.estudio).update(
+                fecha_creacion=timezone.now() - timedelta(days=8))
+            plazo = calcular_plazo_pago(self.estudio)
+            self.assertTrue(plazo.vencido)
+            self.assertTrue(plazo.puede_renovar)
+
+    def test_respuesta_incluye_plazo_pago_dias(self):
+        """PresupuestoOut debe incluir plazo_pago_dias con el valor del setting."""
+        with override_settings(PLAZO_PAGO_DIAS=15):
+            datos = obtener_presupuesto(self.paciente_user, self.estudio.id_estudio)
+            self.assertEqual(datos.plazo_pago_dias, 15)
+
+
+class EstudiosConDecisionesTests(TestCase):
+    """GET /gestion-economica/autorizaciones/estudios (paginado, servidor, solo ADMINISTRATIVO)."""
+
+    ID_EXTERNO_OS = "sim-os-001"
+
+    def setUp(self):
+        self.admin = usuario('admin_ecd', rol=ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente_ecd', rol=PACIENTE)
+        self.medico = usuario('medico_ecd', rol=MEDICO_TRATANTE)
+
+    def _crear_obra_social(self, nombre, porcentaje=Decimal('80'), id_externo=None):
+        kwargs = {'nombre': nombre, 'porcentaje_cobertura': porcentaje}
+        if id_externo:
+            kwargs['id_externo'] = id_externo
+        return ObraSocial.objects.create(**kwargs)
+
+    def _crear_estudio_con_decisiones(self, medico=None, paciente_usuario=None,
+                                      cantidad_decisiones=1, base_fecha=None,
+                                      id_solicitud=None):
+        e = estudio(estado=EstadoEstudio.CREADO, medico=medico or self.medico,
+                    paciente_usuario=paciente_usuario or self.paciente_user)
+        os_ = self._crear_obra_social('OS Test')
+        if id_solicitud is None:
+            solicitud = Solicitud.objects.create(
+                referencia_externa=e, id_obra_social=os_, numero_afiliado='12345678',
+                estado='pendiente')
+        else:
+            solicitud = id_solicitud
+        ahora = timezone.now()
+        fecha_base = base_fecha or ahora
+        auths = []
+        for i in range(cantidad_decisiones):
+            resultado = 'Autorizada' if i % 2 == 0 else 'Rechazada'
+            a = Autorizacion.objects.create(
+                id_estudio=e, resultado=resultado, id_solicitud=solicitud,
+                # Congelados al momento de decidir (None para decisiones viejas/flujo viejo).
+                porcentaje_cobertura=Decimal('40') if resultado == 'Autorizada' else None,
+                motivo_rechazo='No cubre' if resultado == 'Rechazada' else None,
+            )
+            fecha = fecha_base - timedelta(minutes=i)
+            Autorizacion.objects.filter(pk=a.pk).update(fecha_creacion=fecha)
+            auths.append(a)
+        return e, os_, solicitud, auths
+
+    def test_estudio_con_tres_decisiones_aparece_una_vez(self):
+        """Un estudio con 3 decisiones aparece una fila con 3 decisiones, más nueva primero."""
+        e, os_, solicitud, _ = self._crear_estudio_con_decisiones(cantidad_decisiones=3)
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), 1)
+        self.assertEqual(resultado[0].id_estudio, e.id_estudio)
+        self.assertEqual(len(resultado[0].decisiones), 3)
+        fechas = [d.fecha_creacion for d in resultado[0].decisiones]
+        self.assertEqual(fechas, sorted(fechas, reverse=True))
+        for d in resultado[0].decisiones:
+            self.assertEqual(d.obra_social_nombre, os_.nombre)
+
+    def test_estudio_sin_decisiones_no_aparece(self):
+        """Estudio sin autorizaciones no aparece en el listado."""
+        estudio(estado=EstadoEstudio.CREADO, medico=self.medico)
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), 0)
+
+    def test_orden_estudios_por_ultima_decision_desempate_por_id(self):
+        """Estudios ordenados por última decisión (más reciente primero); desempate por id."""
+        e1, _, _, _ = self._crear_estudio_con_decisiones(
+            base_fecha=timezone.now() - timedelta(days=1))
+        e2, _, _, _ = self._crear_estudio_con_decisiones(
+            base_fecha=timezone.now())
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), 2)
+        self.assertEqual(resultado[0].id_estudio, e2.id_estudio)
+        self.assertEqual(resultado[1].id_estudio, e1.id_estudio)
+
+    def test_pagina_2_con_tamanio_pagina_mas_1(self):
+        """Con TAMANIO_PAGINA + 1 estudios, la página 2 trae 1 y count es TAMANIO_PAGINA + 1."""
+        from django.core.paginator import Paginator
+        for i in range(TAMANIO_PAGINA + 1):
+            self._crear_estudio_con_decisiones(
+                base_fecha=timezone.now() - timedelta(minutes=i))
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), TAMANIO_PAGINA + 1)
+        paginator = Paginator(resultado, TAMANIO_PAGINA)
+        pagina2 = paginator.page(2)
+        self.assertEqual(paginator.count, TAMANIO_PAGINA + 1)
+        self.assertEqual(len(pagina2.object_list), 1)
+
+    def test_sin_consultas_por_estudio(self):
+        """La cantidad de queries es igual para 1 estudio y para 5 estudios (sin consulta por estudio)."""
+        self._crear_estudio_con_decisiones()
+        with CaptureQueriesContext(connection) as ctx1:
+            services.listar_estudios_con_decisiones(self.admin)
+        queries_1 = len(ctx1.captured_queries)
+
+        for i in range(4):
+            self._crear_estudio_con_decisiones(
+                base_fecha=timezone.now() - timedelta(minutes=i + 1))
+        with CaptureQueriesContext(connection) as ctx5:
+            services.listar_estudios_con_decisiones(self.admin)
+        queries_5 = len(ctx5.captured_queries)
+
+        self.assertEqual(queries_1, queries_5)
+
+    def test_decision_devuelve_datos_de_la_autorizacion_no_de_la_solicitud(self):
+        """Los datos de cada decisión salen de la Autorizacion (congelados), no de la Solicitud.
+
+        La Solicitud puede cambiar después (al autorizar se borra el motivo y se
+        pone el porcentaje), pero la decisión ya registrada no se mueve.
+        """
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico,
+                    paciente_usuario=self.paciente_user)
+        os_ = self._crear_obra_social('OS Test')
+        s_rechazada = Solicitud.objects.create(
+            referencia_externa=e, id_obra_social=os_, numero_afiliado='11111111',
+            estado='rechazada', motivo_rechazo='motivo de la solicitud (cambia)')
+        s_autorizada = Solicitud.objects.create(
+            referencia_externa=e, id_obra_social=os_, numero_afiliado='22222222',
+            estado='autorizada', porcentaje_cobertura=Decimal('99'))
+        # La Autorizacion congela sus propios valores, distintos de la solicitud.
+        Autorizacion.objects.create(
+            id_estudio=e, resultado='Rechazada', id_solicitud=s_rechazada,
+            porcentaje_cobertura=None, motivo_rechazo='motivo congelado de la decision')
+        Autorizacion.objects.create(
+            id_estudio=e, resultado='Autorizada', id_solicitud=s_autorizada,
+            porcentaje_cobertura=Decimal('40'), motivo_rechazo=None)
+        # Ahora la solicitud cambia (simulando que pasa el tiempo / otra decision):
+        s_rechazada.estado = 'autorizada'
+        s_rechazada.porcentaje_cobertura = Decimal('100')
+        s_rechazada.motivo_rechazo = None
+        s_rechazada.save()
+        s_autorizada.porcentaje_cobertura = None
+        s_autorizada.motivo_rechazo = 'motivo nuevo de la solicitud'
+        s_autorizada.save()
+
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), 1)
+        decisiones = resultado[0].decisiones
+        self.assertEqual(len(decisiones), 2)
+        rechazada = next(d for d in decisiones if d.resultado == 'Rechazada')
+        autorizada = next(d for d in decisiones if d.resultado == 'Autorizada')
+        # La rechazada conserva su motivo congelado y porcentaje None (no los de la solicitud).
+        self.assertEqual(rechazada.motivo_rechazo, 'motivo congelado de la decision')
+        self.assertIsNone(rechazada.porcentaje_cobertura)
+        # La autorizada conserva su porcentaje congelado y motivo None.
+        self.assertEqual(autorizada.porcentaje_cobertura, Decimal('40'))
+        self.assertIsNone(autorizada.motivo_rechazo)
+        self.assertEqual(rechazada.obra_social_nombre, os_.nombre)
+        self.assertEqual(autorizada.obra_social_nombre, os_.nombre)
+
+    def test_decision_sin_solicitud_devuelve_none(self):
+        """Decisión creada sin solicitud (flujo viejo) devuelve None en los 3 campos."""
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico)
+        self._crear_obra_social('OS Vieja')
+        Autorizacion.objects.create(id_estudio=e, resultado='Rechazada', id_solicitud=None)
+        resultado = services.listar_estudios_con_decisiones(self.admin)
+        self.assertEqual(len(resultado), 1)
+        d = resultado[0].decisiones[0]
+        self.assertIsNone(d.obra_social_nombre)
+        self.assertIsNone(d.porcentaje_cobertura)
+        self.assertIsNone(d.motivo_rechazo)
+
+    def test_autorizar_solicitud_guarda_id_solicitud_y_campos_congelados(self):
+        """autorizar_solicitud deja id_solicitud, porcentaje y motivo None en la Autorizacion."""
+        obras_sociales_stub.reiniciar()
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico,
+                    paciente_usuario=self.paciente_user)
+        e.id_paciente.id_persona_id = self.paciente_user.id_persona_id
+        e.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+        solicitud = crear_solicitud(
+            self.paciente_user, e.id_estudio, self.ID_EXTERNO_OS, '12345678')
+
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=40, estado='autorizada')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud)
+
+        auth = Autorizacion.objects.filter(
+            id_estudio=e, resultado='Autorizada').first()
+        self.assertIsNotNone(auth)
+        self.assertEqual(auth.id_solicitud_id, solicitud.id_solicitud)
+        self.assertEqual(auth.porcentaje_cobertura, Decimal('40'))
+        self.assertIsNone(auth.motivo_rechazo)
+
+    def test_rechazar_solicitud_guarda_id_solicitud_y_campos_congelados(self):
+        """rechazar_solicitud deja id_solicitud, motivo y porcentaje None en la Autorizacion."""
+        obras_sociales_stub.reiniciar()
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico,
+                    paciente_usuario=self.paciente_user)
+        e.id_paciente.id_persona_id = self.paciente_user.id_persona_id
+        e.id_paciente.save()
+        ObraSocial.objects.create(
+            nombre='OSDE', porcentaje_cobertura=Decimal('80'),
+            id_externo=self.ID_EXTERNO_OS)
+        Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+        solicitud = crear_solicitud(
+            self.paciente_user, e.id_estudio, self.ID_EXTERNO_OS, '12345678')
+
+        from integraciones.obras_sociales.protocolo import ResultadoRechazo
+        mock_cliente = MagicMock()
+        mock_cliente.rechazar_solicitud.return_value = ResultadoRechazo(
+            motivo='No cubre', estado='rechazado')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            services.rechazar_solicitud(self.admin, solicitud.id_solicitud, 'No cubre')
+
+        auth = Autorizacion.objects.filter(
+            id_estudio=e, resultado='Rechazada').first()
+        self.assertIsNotNone(auth)
+        self.assertEqual(auth.id_solicitud_id, solicitud.id_solicitud)
+        self.assertEqual(auth.motivo_rechazo, 'No cubre')
+        self.assertIsNone(auth.porcentaje_cobertura)
+
+    def test_listar_estudios_con_decisiones_403_paciente(self):
+        """PACIENTE no puede listar: PermisoDenegado."""
+        with self.assertRaises(PermisoDenegado):
+            services.listar_estudios_con_decisiones(self.paciente_user)
+
+    def test_listar_estudios_con_decisiones_403_medico(self):
+        """MEDICO_TRATANTE no puede listar: PermisoDenegado."""
+        with self.assertRaises(PermisoDenegado):
+            services.listar_estudios_con_decisiones(self.medico)
+
+    def _crear_solicitud_en_reclamo(self, porcentaje_obra_social=None, id_externo=None):
+        """Crea una solicitud en en_reclamo con demanda presentada.
+
+        Crea la ObraSocial vinculada con el porcentaje forzado (None o un valor)
+        y la Solicitud directamente, para poder assertar la precondición
+        sobre la obra social vinculada (None / 80) de forma confiable.
+        """
+        obras_sociales_stub.reiniciar()
+        e = estudio(estado=EstadoEstudio.CREADO, medico=self.medico,
+                    paciente_usuario=self.paciente_user)
+        e.id_paciente.id_persona_id = self.paciente_user.id_persona_id
+        e.id_paciente.save()
+        os_ = ObraSocial.objects.create(
+            nombre='OS Test', porcentaje_cobertura=porcentaje_obra_social)
+        solicitud = Solicitud.objects.create(
+            referencia_externa=e, id_obra_social=os_, numero_afiliado='12345678',
+            estado=SolicitudEstado.EN_RECLAMO, demanda_presentada_en=timezone.now(),
+            url_autorizar='http://stub/simulacion/tok/autorizar',
+            url_rechazar='http://stub/simulacion/tok/rechazar')
+        # Precondición: la obra social vinculada tiene el porcentaje esperado.
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.id_obra_social.porcentaje_cobertura, porcentaje_obra_social)
+        return e, solicitud
+
+    def test_autorizar_en_reclamo_con_porcentaje_explicito_obra_social_null(self):
+        """Autorizar en_reclamo con ObraSocial NULL y porcentaje explícito: OK, guarda el explícito."""
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=None)
+        self.assertIsNone(solicitud.id_obra_social.porcentaje_cobertura)
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=60, estado='autorizada')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 60)
+        mock_cliente.autorizar_solicitud.assert_called_once()
+        args, kwargs = mock_cliente.autorizar_solicitud.call_args
+        self.assertEqual(kwargs.get('porcentaje'), 60)
+
+        auth = Autorizacion.objects.filter(
+            id_estudio=e, resultado='Autorizada').first()
+        self.assertIsNotNone(auth)
+        self.assertEqual(auth.porcentaje_cobertura, Decimal('60'))
+        self.assertIsNone(auth.motivo_rechazo)
+
+    def test_autorizar_en_reclamo_usa_porcentaje_explicito_no_el_de_obra_social(self):
+        """Autorizar en_reclamo con porcentaje explícito distinto al de la ObraSocial: usa el explícito."""
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=Decimal('80'))
+        self.assertEqual(solicitud.id_obra_social.porcentaje_cobertura, Decimal('80'))
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=40, estado='autorizada')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 40)
+        mock_cliente.autorizar_solicitud.assert_called_once()
+        args, kwargs = mock_cliente.autorizar_solicitud.call_args
+        self.assertEqual(kwargs.get('porcentaje'), 40)
+
+        auth = Autorizacion.objects.filter(
+            id_estudio=e, resultado='Autorizada').first()
+        self.assertIsNotNone(auth)
+        self.assertEqual(auth.porcentaje_cobertura, Decimal('40'))
+        self.assertIsNone(auth.motivo_rechazo)
+
+    def test_autorizar_en_reclamo_porcentaje_fuera_de_rango_400(self):
+        """Autorizar en_reclamo con porcentaje 150: 400 (DatosInvalidos)."""
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=Decimal('80'))
+        with self.assertRaises(DatosInvalidos) as ctx:
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 150)
+        self.assertIn('entre 1 y 100', str(ctx.exception))
+        # No debe haber creado Autorizacion
+        self.assertEqual(
+            Autorizacion.objects.filter(id_estudio=e, resultado='Autorizada').count(), 0)
+
+    def test_autorizar_en_reclamo_porcentaje_cero_400(self):
+        """Autorizar en_reclamo con porcentaje 0: 400 (DatosInvalidos, fuera de rango)."""
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=Decimal('80'))
+        with self.assertRaises(DatosInvalidos) as ctx:
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 0)
+        self.assertIn('entre 1 y 100', str(ctx.exception))
+        self.assertEqual(
+            Autorizacion.objects.filter(id_estudio=e, resultado='Autorizada').count(), 0)
+
+    def test_autorizar_en_reclamo_porcentaje_101_400(self):
+        """Autorizar en_reclamo con porcentaje 101: 400 (DatosInvalidos, fuera de rango)."""
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=Decimal('80'))
+        with self.assertRaises(DatosInvalidos) as ctx:
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 101)
+        self.assertIn('entre 1 y 100', str(ctx.exception))
+        self.assertEqual(
+            Autorizacion.objects.filter(id_estudio=e, resultado='Autorizada').count(), 0)
+
+    def test_autorizar_en_reclamo_porcentaje_1_ok(self):
+        """Autorizar en_reclamo con porcentaje 1 (limite inferior): OK."""
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=Decimal('80'))
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=1, estado='autorizada')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 1)
+        mock_cliente.autorizar_solicitud.assert_called_once()
+        args, kwargs = mock_cliente.autorizar_solicitud.call_args
+        self.assertEqual(kwargs.get('porcentaje'), 1)
+
+        auth = Autorizacion.objects.filter(
+            id_estudio=e, resultado='Autorizada').first()
+        self.assertIsNotNone(auth)
+        self.assertEqual(auth.porcentaje_cobertura, Decimal('1'))
+
+    def test_autorizar_en_reclamo_porcentaje_100_ok(self):
+        """Autorizar en_reclamo con porcentaje 100 (limite superior): OK."""
+        from integraciones.obras_sociales.protocolo import ResultadoAutorizacion
+        e, solicitud = self._crear_solicitud_en_reclamo(porcentaje_obra_social=Decimal('80'))
+        mock_cliente = MagicMock()
+        mock_cliente.autorizar_solicitud.return_value = ResultadoAutorizacion(
+            porcentaje_cobertura=100, estado='autorizada')
+        with patch('gestion_economica.services.obtener_cliente', return_value=mock_cliente):
+            services.autorizar_solicitud(self.admin, solicitud.id_solicitud, 100)
+        mock_cliente.autorizar_solicitud.assert_called_once()
+        args, kwargs = mock_cliente.autorizar_solicitud.call_args
+        self.assertEqual(kwargs.get('porcentaje'), 100)
+
+        auth = Autorizacion.objects.filter(
+            id_estudio=e, resultado='Autorizada').first()
+        self.assertIsNotNone(auth)
+        self.assertEqual(auth.porcentaje_cobertura, Decimal('100'))
+
+
+class ListadoCuponesSinTransaccionTests(TransactionTestCase):
+    """Regresión: _sincronizar_cupon usa select_for_update y requiere transaction.atomic().
+
+    TransactionTestCase NO envuelve cada test en una transacción implícita, así que
+    reproduce el error de producción (TransactionManagementError) si el helper
+    no envuelve la sincronización en transaction.atomic().
+    """
+
+    def setUp(self):
+        from unittest.mock import MagicMock
+        from integraciones.vouchers.protocolo import CuponExterno, Page
+        self.CuponExterno, self.Page = CuponExterno, Page
+        self.gerente = usuario('gerente-sin-tx', rol=GERENTE_MEDICO)
+        self.medico = usuario('medico-sin-tx', rol=MEDICO_TRATANTE)
+        self.cliente = MagicMock()
+
+    def _items(self, count=5):
+        return [self.CuponExterno(
+            codigo=f"C{i}", porcentaje=Decimal("10"), estado="disponible",
+            fecha_vencimiento=None,
+            gerente_id=str(self.gerente.id_usuario), simulado=True,
+        ) for i in range(count)]
+
+    def _cliente_con_items(self, items):
+        c = MagicMock()
+        def listar_gerente(gerente_id, pagina=1, por_pagina=100, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            return self.Page(items=items[inicio:fin], count=len(items), page=pagina, page_size=por_pagina)
+        def listar_medico(medico_id, pagina=1, por_pagina=100, estado=None):
+            inicio = (pagina - 1) * por_pagina
+            fin = inicio + por_pagina
+            return self.Page(items=items[inicio:fin], count=len(items), page=pagina, page_size=por_pagina)
+        c.listar_por_gerente.side_effect = listar_gerente
+        c.listar_por_medico.side_effect = listar_medico
+        return c
+
+    def test_listar_gerente_sin_transaccion_implicita_no_lanza_error(self):
+        from unittest.mock import patch
+        from .services import listar_cupones_gerente
+        items = self._items(5)
+        with patch('integraciones.obtener_cliente', return_value=self._cliente_con_items(items)):
+            pagina = listar_cupones_gerente(self.gerente, pagina=1, por_pagina=20)
+        # Más nuevos primero: C4, C3, C2, C1, C0
+        self.assertEqual([c.codigo for c in pagina.items], ["C4", "C3", "C2", "C1", "C0"])
+        self.assertEqual(pagina.count, 5)
+
+    def test_listar_medico_sin_transaccion_implicita_no_lanza_error(self):
+        from unittest.mock import patch
+        from .services import listar_cupones_medico
+        items = self._items(5)
+        with patch('integraciones.obtener_cliente', return_value=self._cliente_con_items(items)):
+            pagina = listar_cupones_medico(self.medico, pagina=1, por_pagina=20)
+        self.assertEqual([c.codigo for c in pagina.items], ["C4", "C3", "C2", "C1", "C0"])
+        self.assertEqual(pagina.count, 5)
+
+
+class CuponLoteInSchemaTests(TestCase):
+    """Validación del schema CuponLoteIn: límites de cantidad y porcentaje."""
+
+    def test_cantidad_0_rechazada(self):
+        with self.assertRaises(ValidationError):
+            CuponLoteIn(gerente_id="1", cantidad=0, porcentaje_descuento=Decimal("10"))
+
+    def test_cantidad_101_rechazada(self):
+        with self.assertRaises(ValidationError):
+            CuponLoteIn(gerente_id="1", cantidad=101, porcentaje_descuento=Decimal("10"))
+
+    def test_cantidad_negativa_rechazada(self):
+        with self.assertRaises(ValidationError):
+            CuponLoteIn(gerente_id="1", cantidad=-5, porcentaje_descuento=Decimal("10"))
+
+    def test_cantidad_100_valida(self):
+        cupon = CuponLoteIn(gerente_id="1", cantidad=100, porcentaje_descuento=Decimal("10"))
+        self.assertEqual(cupon.cantidad, 100)
+
+    def test_porcentaje_0_rechazado(self):
+        with self.assertRaises(ValidationError):
+            CuponLoteIn(gerente_id="1", cantidad=1, porcentaje_descuento=Decimal("0"))
+
+    def test_porcentaje_101_rechazado(self):
+        with self.assertRaises(ValidationError):
+            CuponLoteIn(gerente_id="1", cantidad=1, porcentaje_descuento=Decimal("101"))
+
+    def test_porcentaje_100_valido(self):
+        cupon = CuponLoteIn(gerente_id="1", cantidad=1, porcentaje_descuento=Decimal("100"))
+        self.assertEqual(cupon.porcentaje_descuento, Decimal("100"))

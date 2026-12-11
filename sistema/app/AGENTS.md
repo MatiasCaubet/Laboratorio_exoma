@@ -1,5 +1,52 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.43 · **Fecha:** 2026-12-09 · v1.43 agrega el criterio técnico de los avisos completos (catálogo, estado de envío, reintento, aviso de autorización favorable y copia al Tutor, D-50). No cambia reglas de dominio. Se conserva v1.42.
+
+**Versión:** 1.42 · **Fecha:** 2026-12-09 · v1.42 agrega el criterio técnico de D-49 (Órdenes del próximo día hábil revisables por el Administrativo). No cambia reglas de dominio. Se conserva v1.41.
+
+**Versión:** 1.41 · **Fecha:** 2026-12-09 · v1.41 integra el precálculo R efectivo y los contratos R/M/H con Tutor, D-47, Informe PDF, seed de demo, D-48 y Orden del día por cercanía. Conserva completas las ramas históricas sin renumerar decisiones.
+
+**Versión:** 1.40 · **Fecha:** 2026-12-09 · v1.40 agrega el criterio técnico de la Orden del día por cercanía (P-26 provisorio). No cambia reglas de dominio. Se conserva v1.39.
+
+**Versión:** 1.39 · **Fecha:** 2026-12-09 · v1.39 integra Tutor, D-47, Informe PDF y el precálculo R efectivo con el filtro de Presupuestos, emitidos y contratos TypeScript completos. Conserva las ramas históricas de v1.36 a v1.38 sin renumerar decisiones.
+
+**Versión:** 1.39 · **Fecha:** 2026-12-09 · v1.39 agrega el criterio técnico de D-48 (desactivación de Centros y Transportista de la Provincia en la pantalla del Administrativo). No cambia reglas de dominio. Se conserva v1.38.
+
+**Versión:** 1.38 · **Fecha:** 2026-12-08 · v1.38 agrega el seed funcional de la demo (`cargar_demo`, app `demo`), el generador de historia compartido `metricas/demo_historia.py` y el catálogo clínico de DEMOSTRACIÓN. No cambia reglas de dominio. Se conserva v1.37.
+
+**Versión:** 1.38 · **Fecha:** 2026-12-08 · v1.37 agrega el criterio técnico del Tutor del Paciente menor (fase 06, feature 10; P-29 provisorio). No cambia reglas de dominio. Se conserva v1.36.
+
+**Versión:** 1.37 · **Fecha:** 2026-12-08 · v1.37 registra la corrección de la descarga del informe sin archivo (404 con log, fase 11) y la generación de los PDF en `cargar_demo_metricas` (`--solo-pdfs`). No cambia reglas de dominio. Se conserva v1.36.
+
+**Versión:** 1.36 · **Fecha:** 2026-12-08 · v1.36 agrega el criterio técnico de D-47 (alta de usuarios internos por el Administrativo). No cambia reglas de dominio. Se conserva v1.35.
+
+**Versión:** 1.37 · **Fecha:** 2026-12-08 · v1.37 limita el R del precálculo a los requeridos efectivamente incluidos en el Estudio, para que asociaciones globales ajenas a `Incluye` no inflen el precio. No repara el catálogo ni certifica integridad. Se conserva v1.36.
+
+**Versión:** 1.36 · **Fecha:** 2026-12-08 · v1.36 registra el precálculo administrativo con R∪M, la presentación sin duplicados de R, M exclusivo y H exclusivo, y la unión de las dos ramas de migraciones de Gestión económica. No cambia la tarifa ni resuelve P-04/P-22. Se conserva v1.35.
+
+**Versión:** 1.35 · **Fecha:** 2026-12-08 · v1.35 integra D-13/O23 y ESC-54/55/67 con D-42 y D-43 sin perder funcionalidad ni documentación. Se conservan v1.34 y las dos ramas de v1.32.
+
+**Versión:** 1.34 · **Fecha:** 2026-12-08 · v1.34 agrega el criterio técnico de D-44 (etapas de la Facility por el Administrativo), D-45 (Centros de extracción), D-46 (Muestra inutilizable), ESC-58 y los botones de simulación de la demo. Corrige las notas viejas de «Seguimiento Facility» y de la fase 11. No cambia reglas de dominio. Se conserva v1.33.
+
+
+**Versión:** 1.33 · **Fecha:** 2026-12-08 · v1.33 agrega el criterio técnico de D-43 (plazo de pago vencido: aviso, plazo nuevo una vez o desistir). No cambia reglas de dominio. Se conserva v1.32.
+
+**Versión:** 1.32 · **Fecha:** 2026-12-07 · v1.32 registra el criterio técnico de D-13/O23 y ESC-54/55/67: consulta global de Hallazgos secundarios, incorporación idempotente, retiro selectivo y preservación de la elección y del precálculo en Presupuesto. Se conserva v1.31.
+
+**Versión:** 1.32 · **Fecha:** 2026-12-07 · v1.32 agrega el criterio técnico de D-42 (calendario oficial de feriados con copia local) y del mapa de Centros en el Turno del Paciente. No cambia reglas de dominio. Se conserva v1.31.
+
+**Versión:** 1.31 · **Fecha:** 2026-12-06 · v1.27 registra D-33: alta de Transportista por Administrativo con Provincia única y envío de credenciales iniciales del Paciente por correo. Se conserva v1.30.
+
+**Versión:** 1.30 · **Fecha:** 2026-12-06 · v1.30 integra `development` (obras sociales y sospecha familiar asintomática). La decisión del tablero de la Dirección se renumera de D-33 a **D-41**, porque D-33 a D-40 ya estaban asignadas en `development` (D-33 = desistir de la solicitud). No cambia reglas de dominio. Se conservan v1.29 y la v1.27 de `development`.
+
+**Versión:** 1.29 · **Fecha:** 2026-12-06 · v1.29 agrega las reglas de tipo de gráfico, la visibilidad por pestaña, las preferencias persistentes y las tarjetas personalizadas del tablero. Se conserva v1.28.
+
+**Versión:** 1.28 · **Fecha:** 2026-12-06 · v1.28 agrega el almacén de datos con esquema estrella (app `almacen`, ETL y niveles de agregación) que alimenta el tablero de la Dirección. Se conserva v1.27.
+
+**Versión:** 1.27 · **Fecha:** 2026-12-05 · v1.27 agrega el criterio técnico del tablero de la Dirección (D-41): app `metricas`, rol Director/a del laboratorio, supresión de valores chicos, proyecciones y charts de shadcn. No cambia reglas de dominio. Se conserva [v1.26](../historial/app_AGENTS_v1.26_2026-12-05.md).
+
+**Versión:** 1.27 (rama `development`) · **Fecha:** 2026-12-06 · v1.27 agrega a «Criterios técnicos derivados» los de la sospecha familiar asintomática (fase 06, feature 6: `_es_sospecha_familiar_asintomatica`, P-01 provisorio); no cambia reglas de dominio ni contratos. Se conserva v1.26.
+
 **Versión:** 1.26 · **Fecha:** 2026-12-05 · v1.26 corrige las referencias históricas de V01: la primera implementación paralela fue retirada y la regla vigente es D-31. No cambia código ni reglas de dominio. Se conserva v1.25 como antecedente.
 
 **Versión:** 1.25 · **Fecha:** 2026-12-03 · v1.25 registra la primera implementación paralela de V01, parcialmente superada por D-31; no usar esa sección como guía de desarrollos nuevos. Se conserva como antecedente.
@@ -111,10 +158,146 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
+- **Avisos completos (2026-12-09, instrucción del usuario; D-50):**
+  - Textos en `notificaciones/catalogo.py` (eventos y una función por aviso, sin identificadores internos); los emisores lo usan sin cambiar a quién ni cuándo avisan.
+  - `Aviso` (migración `notificaciones/0002`) registra `estado` (`enviado`/`fallido`), `clave`, `asunto`, `mensaje`, `correos_copia`, `error` (clase), `intentos` y `fecha_ultimo_intento`. `avisar` siempre registra el resultado y un nuevo intento con una clave fallida actualiza el mismo registro; con `guardar_contenido=False` (credenciales: llevan la contraseña) no guarda el contenido ni se reintenta (se usa el reenvío de credenciales).
+  - `reintentar_avisos_fallidos` (tope 5 intentos), comando `reintentar_avisos` y botón `POST /api/simulaciones/avisos` (sin cron, P-68).
+  - Aviso de autorización de obra social favorable: `gestion_economica.services._avisar_autorizacion` desde `_registrar_decision_autorizacion_interno` (Solicitud, demanda y flujo viejo), después del commit; próximo paso según D-36/D-38; el rechazo no se avisa.
+  - Copia al Tutor del menor (D-50, minoridad al enviar, P-74) en autorización, remuestreos, informe y plazo vencido; excluye el 2FA.
+  - Avisos a Paciente y Médico en pedidos separados (`avisar_paciente_y_medico`): el Médico no recibe la copia ni la nota del Tutor. Un reenvío de credenciales exitoso marca `reemplazado` los fallidos anteriores. Envíos después del commit con `robust=True`; sin filas duplicadas si el módulo acepta otra vez una clave ya enviada.
+  - «Mis avisos» muestra los avisos del usuario salvo los reemplazados; `AvisoOut.correo_enviado` y `reenviable` marcan «Correo no enviado» sin prometer reintento automático. El almacén del tablero cuenta solo los enviados. La deduplicación del plazo vencido mira solo los enviados.
+  Detalle: `plans/features/notificaciones/plan-avisos-completos.md`.
+- **D-49 — Órdenes del próximo día hábil (2026-12-09, decisión del usuario):**
+  - `logistica.services.proximo_dia_habil` (lunes a viernes, sin feriados de D-42) y `armar_ordenes_del_proximo_dia_habil`, que reutiliza `generar_orden_del_dia_de_provincia` por Provincia con Transportista. Es idempotente: no pisa una Orden existente y una Provincia sin Muestras se informa. Comando `armar_ordenes_del_dia [--desde]` (sin cron, P-68).
+  - Administrativo: `GET /api/logistica/admin/ordenes-del-dia`, `POST .../armar` y `PUT .../{id_orden}` (`EdicionOrdenIn`: centros en orden y motivo de al menos 10 caracteres). Editable solo si `fecha > hoy` (si no, 409); 422 si el motivo es corto, no hay cambios, hay repetidos o queda vacía; 400 si hay Centros ajenos a la Provincia o desactivados sin Muestras (`centros_para_orden_del_dia`, regla de dominio, CT-O1). Una Orden ya armada se informa como «ya estaba armada». El registro usa `PROTECT`: una Orden con cambios no se borra. Reemplaza las filas `Recorre` y crea `CambioOrdenDelDia` (`RegistroInmutable`, migración `logistica/0007`) con motivo, usuario y paradas antes y después.
+  - Transportista: `orden_del_dia` devuelve 404 para una fecha futura (la ve desde su día, ya fija) y `OrdenDelDiaOut.ajustada_por_laboratorio` indica si tuvo cambios.
+  - Frontend: `pages/admin/OrdenesDelDia.tsx` («Órdenes del día» en el menú), con una tarjeta por Provincia (mapa, subir/bajar/quitar, agregar Centro, diálogo con motivo obligatorio y aviso de registro, historial de cambios). `MapaRecorrido` suma `ajustada` («Orden ajustado por el laboratorio»). Se quitó el botón de simulación de la Orden del día por Provincia y fecha (`/api/simulaciones/orden-del-dia`); su test pasó a `logistica/tests_ordenes.py`.
+  - Criterios provisorios de P-73 en DECISIONES.
+  Detalle: `plans/features/logistica/plan-revision-ordenes-del-dia.md`.
+
+- **D-13 — Conjunto de Hallazgos secundarios (2026-12-07):** al activar, `_simbolos_hallazgos_secundarios_apigen` consulta el catálogo global antes de la transacción y `_incorporar_hallazgos_secundarios` agrega o marca todo el conjunto sin duplicar ni cambiar `agregado_por_medico`. Al desactivar, `_retirar_hallazgos_secundarios` elimina solo H exclusivo y limpia H en R/M, conservando obligatorios y adicionales. La activación es idempotente y repara Estudios históricos; una falla de Apigen impide cambios parciales. La pertenencia se valida antes de consultar Apigen y se vuelve a bloquear el Estudio al escribir. `agregar_genes_adicionales` suma M a H sin duplicar y `asociar_patologias` no sobrescribe M/H existentes; R se deriva de `SeAsocia`. Las proyecciones de obligatorio usan R, mientras que los adicionales visibles son solo M exclusivo. Desactivar no consulta Apigen y eliminar H exclusivo es CT de ESC-67, no P-21. `emitir_presupuesto` conserva la elección del Médico y `EmitirPresupuestoIn` ya no la admite como dato editable. El primer conteo administrativo incluía solo R con R+H una vez; el criterio vigente de precálculo con R∪M se detalla en la entrada siguiente. P-04/P-22 siguen abiertos. Detalle: `plans/features/estudios/plan-hallazgos-secundarios-conjunto.md`.
+
+- **ESC-57 — Precálculo administrativo con adicionales (2026-12-08, instrucción del usuario):** `GET /api/estudios/administrativo` usa `_detalle_genes_precalculo_administrativo` para derivar el R global de `Investiga` + `SeAsocia` y conservar solo su intersección con los Genes presentes en `Incluye`; M sale de `Incluye.agregado_por_medico` y H de `Incluye.es_hallazgo_secundario`, sin consultar Apigen. Esa intersección evita que una asociación global ajena al Estudio infle el precio, pero no repara el catálogo, no certifica integridad y no resuelve cambios históricos o contaminantes que también estén incluidos. Expone una partición sin duplicados: R efectivo, M\R y H\(R∪M), con nombres y cantidades. `cantidad_genes_considerados=|R∪M|` y `cantidad_genes_adicionales_sugerida=max(0, |R∪M|-5)`; `genes` conserva la cantidad R efectivo por compatibilidad. El Administrativo revisa la sugerencia antes de emitir; no cambia la tarifa, la composición clínica ni Presupuestos históricos. H exclusivo no agrega recargo mientras P-04 siga abierto, sin declararlo gratuito; P-22 permanece abierto. Detalle: `plans/features/gestion_economica/12-precalculo-genes-adicionales.md`.
+- **Migraciones de Gestión económica (2026-12-08):** `0014_merge_0012_plazo_0013_autorizacion` une las hojas `0012_plazo_renovacion_desistimiento` y `0013_autorizacion_motivo_rechazo_and_more`, originadas en dos ramas `0012` paralelas. No agrega operaciones ni cambia modelos; permite crear la base de tests y deja `makemigrations --check` sin cambios.
+- **Listado administrativo con Presupuesto (2026-12-08):** `GET /api/estudios/administrativo?con_presupuesto=true|false` filtra por existencia del Presupuesto con `Exists`/`OuterRef`, sin duplicar Estudios reemitidos. La SPA consulta pendientes con `estado=Creado&con_presupuesto=false` y emitidos a la espera del Paciente con `con_presupuesto=true`, ambos paginados y en tarjetas plegables. Esta selección se combina con la salida R/M/H y no cambia el precálculo.
+- **Contratos TypeScript integrados (2026-12-09):** se conservan los contratos previos de Estudios, Logística, Centros, Turnos y decisiones, se suman `EstudioAdministrativoOut`, `RolAltaUsuario`, `AltaUsuarioPayload` y `correo_tutor`. `EmitirPresupuestoPayload` no admite editar Hallazgos secundarios.
+
+- **Tutor del Paciente menor (fase 06, feature 10, 2026-12-08; P-29 provisorio, decisión del usuario del 2026-11-28):**
+  - `Paciente.correo_tutor` (migración `pacientes/0004`), sin cuenta, `Persona` ni Rol (D-22). Reglas en `pacientes/tutor.py`:
+    - `EDAD_MAYORIA = 18`, espejo en `frontend/src/lib/validaciones.ts`;
+    - `es_menor` usa la fecha local del servidor; el día del cumpleaños ya es mayor;
+    - `correo_tutor_validado`: obligatorio para el menor, 422 para el mayor;
+    - `correos_en_copia` devuelve el correo del Tutor solo mientras el Paciente sea menor.
+  - Se valida solo en el alta nueva, después de los 409; con el Paciente existente se ignora. No es único ni choca con `Persona.correo` (no da 409).
+  - Las credenciales iniciales y su reenvío van en copia al Tutor del menor. Esto está pendiente de confirmación del usuario.
+  - `notificaciones.services.avisar(..., correos_adicionales=())` suma correos sin cuenta sin repetir. Exige al menos un Usuario con correo y registra `Aviso` solo para los Usuarios.
+  - El correo del Tutor no sale en `AltaPacienteOut` ni en el log.
+  - Frontend: el campo aparece en `AltaPaciente.tsx` cuando la fecha de nacimiento es de un menor.
+  Detalle: `plans/features/pacientes/plan-tutor.md`.
+- **Orden del día por cercanía (P-26 provisorio, 2026-12-09, decisión del usuario):**
+  - `extracciones.queries.centros_con_muestras_por_retirar`: solo Centros con Muestras Listo para retirar (activos o desactivados, D-48).
+  - `logistica/recorrido.py::ordenar_por_cercania`: vecino más cercano en línea recta (haversine) desde `settings.LABORATORIO_CENTRAL` (`DJANGO_LABORATORIO_LAT/LON`, por defecto La Plata); los Centros sin punto van al final por nombre. Es una estimación local, no el servicio de recorridos.
+  - Lo usan `generar_orden_del_dia_de_provincia` (409 si no hay Muestras; desde D-49 lo llama el armado del próximo día hábil) y el seed. Marcan `OrdenDelDia.orden_por_cercania=True` (migración `logistica/0006`); `optimizacion_simulada` queda en null porque no se llama al servicio de recorridos y conserva su significado (true con stub, false con HTTP). El comando `cargar_orden_del_dia` conserva el orden explícito y `--optimizar`.
+  - `OrdenDelDiaOut` suma `orden_por_cercania` y `laboratorio_lat/lon`. `MapaRecorrido`, solo con el orden por cercanía, dibuja el laboratorio como inicio y fin y rotula «Orden estimado por cercanía al laboratorio».
+  Detalle: `plans/features/logistica/plan-orden-por-cercania.md`.
+- **D-48 — Desactivación de Centros (2026-12-09, instrucción del usuario):**
+  - `CentroDeExtraccion.fecha_desactivacion` (migración `extracciones/0007`): marca con fecha, no estado. No hay borrado.
+  - `POST /api/extracciones/admin/centros/{id}/desactivar` y `/reactivar`, solo Administrativo; repetir la misma acción da 409. Devuelven `CentroAdminOut`.
+  - `CentroAdminOut` (listado, alta, edición) suma `activo`, `fecha_desactivacion`, `transportista` (nombre del Transportista de la Provincia, S07/D-33, o null) y `turnos_futuros`. El Paciente sigue recibiendo `CentroOut`, sin el Transportista.
+  - Paciente: `queries.centros_activos()` en el listado; disponibilidad y reserva rechazan un Centro desactivado con 400 (`_validar_centro_para_turno`).
+  - Orden del día: el comando `cargar_orden_del_dia` usa `queries.centros_para_orden_del_dia`, que excluye los desactivados salvo los que tienen Muestras Listo para retirar; desde D-49 también define qué Centros puede agregar el Administrativo. El armado del próximo día hábil y el seed usan `centros_con_muestras_por_retirar` (ver «Orden del día por cercanía»; el botón de simulación se quitó el 2026-12-09, D-49). Una Orden fijada no cambia.
+  - No se cancelan Turnos ni se avisa a nadie; el aviso del Centro se sigue aceptando (P-72 provisorio).
+  - Frontend: `pages/admin/Centros.tsx` con columna Transportista («Sin transportista» si falta), marca «Desactivado» y acción Desactivar/Reactivar con `useConfirmar` (indica los turnos reservados que se conservan).
+  Detalle: `plans/features/extracciones/plan-baja-centros.md`.
+- **Seed funcional de la demo (2026-12-08, instrucción del usuario):**
+  - Comando `cargar_demo --base-local` (app `demo`, sin modelos), solo sobre una base local vacía (DEBUG, bandera, base local y sin Pacientes).
+  - **Qué carga:** catálogos, personal con cuentas, los escenarios del circuito con nombres propios y, por defecto, 900 Estudios de historia para el tablero.
+  - **Integraciones:** fuerza stubs durante la carga (sin correos ni red); solo lee el calendario oficial de feriados.
+  - **Cómo escribe:** directo, con fechas pasadas coherentes y en días hábiles. Reutiliza las piezas del core para RegistroFinanciero, CSV y Autorización del Ministerio, datos crudos, PDF del informe e Información familiar.
+  - **No precarga** cupones asignados ni reclamos para presentar: los módulos externos guardan su propio estado.
+  - **Generador compartido:** `metricas/demo_historia.py`, que también usa `cargar_demo_metricas`.
+  - **Catálogo clínico:** `docs/catalogo_clinico/catalogo_clinico.demo.json` es de **demostración**, con SCTID verificados en SNOMED pero asociaciones inventadas. Es una excepción explícita al criterio de la feature 4 (DECISIONES, «Datos de demostración»).
+  - **Contraseña:** la de las cuentas de la demo está en `demo/datos.py` (valor de prueba) y no se imprime.
+  Guía: `docs/demo/GUIA_DEMO.md`. Plan: `plans/features/demo/plan-seed-demo.md`.
+- **D-47 — Alta de usuarios internos (2026-12-08, instrucción del usuario):**
+  - `POST /api/usuarios/registro/usuario` (`AltaUsuarioIn`), solo para el Administrativo. Roles: Gerente médico, Transportista, Bioinformático y Director/a; cualquier otro rol da 422 en el schema y `DatosInvalidos` en el servicio (`usuarios.services.registrar_usuario_interno`).
+  - Para todos: `debe_cambiar_contrasena=True`, la contraseña se valida con `AUTH_PASSWORD_VALIDATORS` y no se envía por correo. Login o email repetido da 409 con mensaje único.
+  - La Provincia (bloqueada con `select_for_update`) es obligatoria solo para el Transportista y se rechaza para los demás roles (422). Provincia inexistente: 404; ocupada: 409.
+  - `registrar_transportista` y `POST /registro/transportista` (D-33) se conservan y delegan en el servicio nuevo.
+  - El Administrativo no crea Administrativos: se crean con el superusuario de Django o con `cargar_usuarios_prueba` en desarrollo.
+  - Frontend: `pages/admin/AltaUsuario.tsx` («Alta de usuario» en el menú). `/admin/transportistas/alta` redirige ahí. La pantalla advierte que el Módulo de cupones admite un solo gerente (P-70).
+  Detalle: `plans/features/usuarios/plan-alta-usuarios.md`.
+- **Recorrido completo para la demo (2026-12-08, instrucción del usuario):**
+  - **D-44, Facility:**
+    - Servicios del Administrativo en `logistica/services.py`: `marcar_lote_en_viaje` (exige un retiro programado y no consulta a FedEx; comparte `_pasar_lote_a_en_viaje` con el comando), `marcar_lote_en_secuenciacion` y `registrar_datos_recibidos`, que delega en `resultados.services.recibir_datos_crudos`.
+    - Transiciones nuevas: En viaje → Siendo procesado, y en la Muestra EN_VIAJE_FACILITY → PROCESANDO_FACILITY.
+    - Etapa de lote `en_secuenciacion` (filtro, schema y resumen).
+    - Endpoints bajo `/api/logistica/sample-sets/{id}/(en-viaje|en-secuenciacion|estudios)` y `/api/logistica/estudios/{id}/(datos-recibidos|muestra-inutilizable)`.
+    - No dependen del interruptor de simulaciones.
+  - **D-46, Muestra inutilizable:**
+    - Marca `Muestra.fecha_inutilizable` (migración `extracciones/0006`). La Muestra marcada no avanza con el lote.
+    - `remuestreo_habilitado` también vale para un Estudio en «Siendo procesado» cuya última Muestra está marcada. La reserva lo pasa a Turno sacado (borde nuevo Siendo procesado → Turno sacado).
+    - Aviso «Remuestreo» al Paciente y al Médico después del commit.
+  - **D-45, Centros:**
+    - `CentroDeExtraccion.nombre` (los existentes toman su ubicación) y `etiqueta` para las pantallas y documentos.
+    - Alta y edición del Administrativo en `/api/extracciones/admin/centros` y lista de Provincias en `/admin/provincias`. No hay borrado; desde D-48 hay desactivación (ver abajo).
+    - Comando `cargar_centros <archivo.json>`: todo o nada, idempotente, rechaza la plantilla `extracciones/datos/centros.plantilla.json`.
+    - `CentroOut` suma `nombre` e `id_provincia`.
+  - **Simulaciones de la demo:**
+    - `settings.SIMULACIONES_DEMO` (`DJANGO_SIMULACIONES_DEMO`, por defecto igual a `DEBUG`). Con el interruptor apagado, los endpoints responden 404 (`config/simulaciones.py`).
+    - Módulo `simulaciones` con `POST /api/simulaciones/(inasistencias|retiros-fedex|autorizaciones-ministerio|plazos-vencidos|feriados)`, que comparten servicio con los comandos (`avisar_plazos_vencidos` y `reintentar_autorizaciones_ministerio`). El botón `orden-del-dia` se quitó el 2026-12-09 (D-49): las Órdenes se arman y revisan en «Órdenes del día». El botón de FedEx usa `consultar_retiros_fedex`, que recorre los mismos lotes que el comando y llama a la misma `actualizar_retiro_fedex`.
+    - Aviso del Centro: `/api/extracciones/simulacion/turnos-sin-aviso` y `/turnos/{id}/aviso-centro`.
+    - Rol Administrativo. No resuelve P-02, P-10, P-16, P-26 ni P-68.
+  - **ESC-58:** `validar_cupon_para_canje` consulta `validar_para_canje` del Módulo de cupones. Si no es válido, 400 con el motivo del Módulo; si el Módulo no responde, 503 sin validar con los datos locales.
+
+  Detalle en `plans/features/logistica/plan-etapas-facility.md`, `plans/features/extracciones/plan-alta-centros.md`, `plans/features/simulaciones/plan-botones-demo.md` y `plans/features/gestion_economica/11-cupon-segun-modulo.md`.
+
+- **D-43 — Plazo de pago vencido (2026-12-08, instrucción del usuario):**
+  - `PLAZO_PAGO_DIAS` (default 15, entero >= 1) se lee por `plazo_pago_dias()` en tiempo de llamada desde `gestion_economica/services.py`; nunca es una constante fija. No hay restricción por cercanía a turno o estudio.
+  - `Presupuesto.fecha_renovacion_plazo` y `fecha_desistimiento` (migración `gestion_economica/0012`). Desistir es una marca, no un estado: no cambia `Estudio.estado` ni borra nada.
+  - `calcular_plazo_pago` suma la renovación a las fechas de referencia y devuelve `puede_renovar`, `renovado` y `desistido`. `validar_plazo_pago` también rechaza un Estudio desistido (tarjeta y preferencia de Mercado Pago). `crear_solicitud`, `cargar_reclamo`, `autorizar_solicitud` y `registrar_decision_autorizacion` (flujo viejo, P-57) rechazan un Estudio desistido; renovar, desistir y el aviso solo aplican en `ESTADOS_PAGABLES`; desistir bloquea el Estudio y después el Presupuesto, en el mismo orden que los pagos. `_aprobar_pago_mp` no crea Pago si el Paciente desistió y lo deja en el log para gestión manual.
+  - `POST /api/gestion-economica/presupuestos/{id_estudio}/plazo/renovacion` y `.../desistimiento`, solo el Paciente dueño (ajeno: 404), con el plazo vencido (si no: 409). Devuelven `PresupuestoOut`, que suma `puede_renovar_plazo`, `plazo_renovado`, `desistido`, `fecha_desistimiento` y `plazo_pago_dias` (valor del setting).
+  - Aviso `Plazo de pago vencido` al Paciente con `notificaciones.services.avisar` después del commit: uno por Estudio y por vencimiento (no se repite si ya hay uno enviado después de ese vencimiento). Lo emiten `obtener_presupuesto` y el comando `avisar_plazos_vencidos` (simulación, no cron; P-68). Si el correo falla, la lectura no falla y se reintenta.
+  - Verificación: suite completa con `config.test_settings`: **1355 tests OK, 16 omitidos** (actualizado 2026-12-11 tras hacer configurable el plazo).
+  Detalle: `plans/features/gestion_economica/10-plazo-pago-vencido.md`.
+- **D-42 — Feriados y mapa de Centros (2026-12-07, instrucción del usuario):**
+  - Integración `feriados` (http por defecto, archivo público sin clave): `holidays-<año>-es.json` de argentina.gob.ar; un 404 es «año no publicado». El stub no inventa feriados y los tests lo fuerzan.
+  - Copia local por año en `extracciones.CalendarioFeriados` (migración `extracciones/0005`), renovada cada 24 h; tras una falla espera 1 h. `extracciones/calendario.py` decide: bloquean inamovible, trasladable y turístico; `DJANGO_FERIADOS` suma fechas; sin datos del año se permite y se registra en el log.
+  - Las consultas al sitio van fuera de las transacciones: `reservar_turno` (después de verificar el rol y que el turno sea futuro) y el ETL del almacén preparan la copia antes y adentro usan la copia local. Un pedido de usuario solo descarga el año actual y el siguiente (`anios_consultables`); el ETL prepara todos los años del período del tablero. Una respuesta sin fechas reconocibles es un error de formato y no pisa la copia; un resultado simulado tampoco pisa una copia real. `cargar_orden_del_dia` consulta el calendario si no se pasa `--feriado`. Comando `actualizar_feriados`.
+  - `GET /api/extracciones/feriados?desde&hasta` (Paciente, máximo 400 días) alimenta el calendario de la pantalla. `CentroOut` expone `lat/lon` opcionales para el mapa de Centros (`components/extracciones/MapaCentros.tsx`, Leaflet/OSM); P-27 sigue abierto y no se geocodifica. Feriados provinciales y turnos ya reservados: P-63.
+  Detalle: `plans/features/extracciones/plan-feriados-y-mapa-centros.md`.
+- **D-33 — Transportista y credenciales (2026-12-06):** `POST /api/usuarios/registro/transportista` solo para Administrativo crea Persona + Usuario con rol Transportista y `debe_cambiar_contrasena=True`, asignándole una Provincia libre. No se envían credenciales a Transportistas. `GET /api/usuarios/provincias/disponibles` lista solo Provincias libres. El Paciente recibe por correo DNI y contraseña inicial tras el commit; el aviso usa `credenciales-paciente-{id_usuario}` y `id_estudio=None`. Avisos `200/202` significa aceptado, no entrega garantizada. Detalle: `plans/features/usuarios/plan-credenciales-paciente-y-alta-transportista.md`.
 - **D-32 — Búsqueda del Paciente en Alta Estudio (2026-12-05):** `pacientes_visibles` incluye al Médico del alta (`id_medico_alta`) además de los Pacientes con Estudios solicitados por el actor, con `.distinct()`. `GET /api/pacientes?buscar=` admite DNI, nombre, apellido y nombre completo anotado con `Concat`, normalizando espacios y sin perder el AND de pertenencia. La UI ofrece búsquedas independientes por texto y DNI que se limpian mutuamente al editar; seleccionar completa ambas. No muestra IDs ni la etiqueta redundante «Obligatorio» en Patologías incluidas. Detalle: `plans/features/estudios/plan-busqueda-paciente-por-nombre.md`.
 - **D-31 — Validación clínica y autoinclusión (2026-12-04):** `_sugerencia_cdss` devuelve solo Patologías que cumplen V01 por sus propias relaciones `se_caracteriza` y que también sugiere el CDSS, limitadas a las cinco de D-01. Con varias, el servidor las incorpora todas aunque el cliente envíe un subconjunto; una explícita ajena se rechaza. La sospecha Clínica sin Síntomas se rechaza en altas nuevas; la selección de un Paciente existente y la exención familiar P-01 se conservan. La intersección vacía mantiene el bloqueo provisorio P-19. Alta Estudio lista/agrega solo D-01. Detalle: `plans/features/pacientes/plan-validacion-clinica-autoinclusion.md`.
 - **HTTP real (2026-12-04):** SNOMED (`fiebre`), CDSS (`247398009` → FABRY) y Apigen (cinco Patologías y búsqueda por prefijo) respondieron con `simulado=False`. Las claves locales no se copian a código, planes ni salidas; `.env.example` solo documenta nombres y URLs públicas.
 - **D-30 — Instantánea y acceso clínico del Paciente (2026-12-02):** `DiagnosticoPresuntivoGen` conserva los Genes obligatorios de cada Diagnóstico presuntivo. Alta Estudio los precarga sin reconsultar Apigen; solo consulta Apigen para nuevas Patologías y Genes adicionales. Los símbolos se guardan como `Gen.nombre` y R14 se sincroniza en `SeAsocia`. `Paciente.id_medico_alta` permite la primera precarga; después, el acceso clínico exige ser el médico del alta o haber solicitado un Estudio del Paciente, sin resolver el alcance general de P-43. La asociación posterior es aditiva, sin retiro (P-21). No ejecutar migraciones contra PostgreSQL compartido sin aviso. Detalle: `plans/features/estudios/plan-patologias-genes-paciente-estudio.md`.
+- **Tablero de la Dirección (D-41, 2026-12-05, instrucción del usuario):**
+  - App `metricas`, de solo lectura salvo la configuración propia del Director/a (`PreferenciaTablero`, migración `metricas/0001`: métricas fijadas en Inicio, período por defecto y umbrales de las alertas). Endpoints `GET /api/metricas/pestanas/{pestana}`, `GET /api/metricas/resumen` y `GET/PUT /api/metricas/inicio`, todos con `requiere_rol(DIRECTOR)`. El rol `Director/a del laboratorio` se suma a `usuarios.roles.ROLES` (migración `usuarios/0004_rol_director`, que actualiza la restricción del catálogo) y se siembra con `cargar_datos_iniciales`; el usuario local de prueba es `director_test`.
+  - Las respuestas son genéricas (indicadores y gráficos con tipo, series y datos) y ya vienen agregadas. Cada métrica tiene una clave estable en `metricas/catalogo.py`; un test verifica que cada pestaña devuelva exactamente sus claves y que ningún texto muestre identificadores internos.
+  - Privacidad (CT): los conteos de Estudios o Pacientes cruzados con un atributo clínico, demográfico o con el médico se ocultan con menos de 5 casos, con supresión complementaria (`metricas/privacidad.py`), antes de responder o exportar. Las tasas clínicas también se ocultan si el numerador o su complemento tiene de 1 a 4 casos, y los tiempos (mediana y p90) calculados sobre menos de 5 casos. No se exponen IDs, nombres de Pacientes ni filas individuales; el rol no accede a Informes, variantes por Estudio, datos crudos ni Familiogramas (D-26).
+  - La «próxima acción» (`almacen/proxima_accion.py`) es una condición derivada, no un estado: usa el corte de D-28/D-16 para la habilitación vigente y deja en «Sin determinar» lo que los datos no permiten decidir.
+  - Lo no medible se devuelve rotulado: tramos administrativos y flujo entre estados (el historial no registra el paso a Pendiente de autorización ni Creado → Por pagar), En viaje → Siendo procesado (P-03), tasa por obra social (las decisiones Rechazadas no guardan la obra social) y fallos de integración (no hay registro persistente).
+  - Dinero recaudado: una sola fuente (`Pago`), en USD, neto de cupones (el Pago particular con cupón guarda el bruto; el de Mercado Pago, el neto). No se estima la cobertura de la obra social (P-06).
+  - Proyecciones (`metricas/proyecciones.py`): tendencia lineal por mínimos cuadrados con banda de ±1 desvío, solo con 4 o más períodos con datos; el mes en curso no entra en el ajuste. Se rotulan como estimaciones, no metas ni compromisos.
+  - Datos de demostración: `cargar_demo_metricas --base-local` escribe directo y retrocede fechas con `update()`; se niega sin DEBUG, sin la bandera o si la base no es local, y no se ejecuta contra la base compartida. Después hay que correr `actualizar_almacen`. Desde el 2026-12-08 genera también el PDF de cada informe de la demo (`resultados.services.pdf_del_informe`, el mismo armado que el informe emitido); `--solo-pdfs` genera los que faltan en una demo cargada antes y nunca regenera un informe real.
+  - Frontend: `components/ui/shadcn/chart.tsx` generado con la CLI (ajustes: import de `cn` y selector oscuro `[data-theme=dark]`), paleta `--chart-1..6` en `styles/shadcn-theme.css` para los tres temas, componentes en `components/metricas/` y página `pages/director/Tablero.tsx` con carga diferida.
+
+  - **Almacén de datos (2026-12-06, instrucción del usuario):**
+    - El tablero no lee la base operativa. Lee la app `almacen`, que tiene un esquema estrella con dimensiones de fecha, patología, centro, personal y estado; hechos por Estudio, Paciente, Pago, Turno, Muestra, lote, etc.; agregados diarios; y el registro de cargas en `dw_carga`.
+    - El ETL `almacen/etl.py` reemplaza todas las tablas `dw_*` en una transacción. Corre con el comando `actualizar_almacen`, con el botón «Actualizar datos» o en el primer uso.
+    - La «próxima acción» (`almacen/proxima_accion.py`) y las antigüedades se calculan a la fecha de la carga, que la UI muestra como «Datos al …».
+    - Base aparte opcional con `ALMACEN_DATABASE_URL` (`almacen/router.py`).
+    - Niveles de agregación: tiempo (día, semana, mes, trimestre, año, sobre `DimFecha`, entre 1 y 400 períodos) y categoría (centro → provincia, estado → etapa, médico → especialidad, total → medio de pago).
+      - Se eligen por pestaña (`?nivel=`) y por gráfico (`PUT /api/metricas/graficos/{clave}/nivel`, guardado en `PreferenciaTablero.niveles`).
+      - La supresión se aplica después de agregar.
+    - Los hechos no guardan datos identificatorios de Pacientes. Síntomas, diagnósticos presuntivos y variantes no llevan clave de Paciente ni de Estudio.
+    - Diseño completo y diagramas: `docs/tableros y visualizaciones/almacen_de_datos.md`.
+
+  - **Visualización y preferencias (2026-12-06, instrucción del usuario):**
+    - El servidor fija el tipo (`pestanas._forma_visual`): las series temporales (eje período, y también día de la semana y hora del día con `DefGrafico.temporal`) van en línea de tiempo; las distribuciones de partes excluyentes de un total (`DefGrafico.distribucion`) con hasta 5 categorías van en dona o torta, a elección del Director/a por gráfico (`niveles.circular`), y con más de 5, en treemap. Tablas y proyecciones conservan su forma.
+    - `PreferenciaTablero.ocultos` (métricas desactivadas por pestaña, `PUT /api/metricas/preferencias/visibilidad`) y `niveles_pestana` (nivel de tiempo por pestaña, `PUT /api/metricas/preferencias/nivel-pestana`; si no vale para el período se usa el automático). El período elegido en el selector queda como período por defecto. Todo persiste entre sesiones. En la UI: menú «Personalizar pestaña» con casillas y acción «Ocultar» en cada tarjeta. Ocultar no quita la métrica de Inicio: si está fijada, el backend la sigue calculando y la pestaña la filtra.
+    - Tarjetas personalizadas (`TarjetaPersonalizada`, `metricas/tarjetas.py`, `/api/metricas/tarjetas`): hasta 8 por Director/a, solo las propias (ajena: 404). Medidas del almacén con un filtro opcional; se guarda solo la configuración y cada lectura recalcula. Privacidad: un solo filtro; la patología no admite período fijo propio; su línea usa mes, trimestre o año y toma la columna de la tabla períodos × patologías protegida con `suprimir_tabla` (como `clinica.evolucion`), y su número sale del desglose de todas las patologías con `suprimir_desglose` (como «Estudios por patología»); número y variación ocultos con 1 a 4 casos; umbral fijo. Ver la anotación de D-41 en `DECISIONES.md`.
+  Detalle en `plans/features/metricas/plan-tablero-director.md`.
 - **Frontend:** la tecnología (React + Vite) la fija el padre (§2 y `Estructura_Repositorio_Exoma.md`). Para el backend implica una API JSON bajo `/api/` consumida por una SPA separada, escrita en TypeScript; la librería de interfaz se describe en «Frontend UI».
 - **Frontend UI: shadcn/ui + Tailwind v4 (2026-12-04, instrucción del usuario):**
   - Los componentes de shadcn (Radix) se generan con su CLI en `frontend/src/components/ui/shadcn/` (`components.json`) y no se editan a mano, salvo tres ajustes de integración registrados: import de `cn` desde `@/lib/utils` en todos (la CLI generó una ruta inválida), `sonner.tsx` toma el tema de `hooks/usePreferencias` en lugar de `next-themes` y `calendar.tsx` muestra los meses en es-AR. Si se regeneran con la CLI hay que repetirlos. Las páginas usan los primitivos de `frontend/src/components/ui/`, que los envuelven con la misma API de antes.
@@ -127,7 +310,7 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
 - **Integraciones:** cada API externa tiene un cliente HTTP y un stub intercambiables, que se eligen con `INTEGRACION_<API>_MODO`. Las claves solo las usa el backend. Instrucción del usuario del 2026-11-07; el detalle está en `docs/guias/integraciones.md`.
 - **Base de datos:** no se ejecuta `migrate` contra la base PostgreSQL compartida sin aviso del equipo.
 - **Efectos externos en Logística (2026-12-02; precisiones Ministerio y FedEx 2026-12-03):** FedEx y Ministerio se invocan fuera de la transacción local, tras validar los datos. Al persistir se rechequean idempotencia y retiro único. Si el guardado local falla, se registra el identificador externo para revisión; no se presenta el rollback como si el recurso externo no existiera. En FedEx, `fecha_hora_retiro_fedex` se persiste antes de llamar al proveedor como marca técnica de solicitud iniciada: si no hay `id_retiro_fedex` pero sí esa marca, la solicitud queda pendiente de conciliación y no se vuelve a emitir; la UI no vuelve a mostrar el formulario. En Ministerio, el CSV persistido marca una solicitud iniciada: ante falla de registro local con respuesta ya obtenida, se conservan la marca y la respuesta en storage para conciliar sin reenviar; ante timeout, red, 5xx u otra excepción cuyo resultado sea incierto, se conserva la marca y no se reenvía automáticamente. Solo se libera la marca de Ministerio ante una falla que garantice que no hubo emisión (rechazo explícito del proveedor o error de validación local antes de enviar). Los contratos TypeScript de Logística se sincronizan con `logistica/schemas.py`.
-- **Seguimiento Facility del Administrativo (2026-12-03):** `Admin_Envios` muestra cuatro cantidades globales de Estudios, calculadas con el listado administrativo existente filtrado por los valores N-01 de `EstadoEstudio`, con `por_pagina=1` y `count` independiente de la página. Es presentación de solo lectura: no agrega actividades de bandeja, datos clínicos, acciones administrativas ni E13→E14 (P-03).
+- **Seguimiento Facility del Administrativo (2026-12-03):** `Admin_Envios` muestra cuatro cantidades globales de Estudios, calculadas con el listado administrativo existente filtrado por los valores N-01 de `EstadoEstudio`, con `por_pagina=1` y `count` independiente de la página. Es presentación de solo lectura: no agrega actividades de bandeja, datos clínicos, acciones administrativas ni E13→E14 (P-03). **Sustituido en parte por D-44 (2026-12-08):** la misma pantalla ahora registra «Muestra en viaje», «Secuenciación», «Datos recibidos» y «Muestra inutilizable».
 - **Framework de API:** Django Ninja (el usuario lo ratificó el 2026-11-11 al descartar Django REST Framework). Las convenciones de uso están en `.claude/skills/django-ninja-api/`.
 - **Autenticación de la API:** sesión de Django + CSRF con `django_auth` de Ninja, y helper `requiere_rol(...)` en `usuarios/services.py`, según `plans/fases/01-base-tecnica.md`. No es requisito del PO. Uso en `.claude/skills/django-ninja-api/SKILL.md` §6.
 - **Usuarios (2026-11-21, corrección post-review):**
@@ -236,6 +419,14 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
 
   Guía vigente: `plans/features/pacientes/plan-validacion-clinica-autoinclusion.md`. `plan-validacion-v01.md` quedó solo como antecedente histórico.
 
+- **Pacientes, sospecha familiar asintomática (fase 06, feature 6, 2026-12-06):**
+  - `pacientes.services._es_sospecha_familiar_asintomatica(tipo_sospecha, sintomas)` es verdadera solo con tipo `Familiar` y sin Síntomas. Es la única alta nueva sin Síntomas (P-01 provisorio, decisión del usuario del 2026-11-28; P-01 y P-19 siguen abiertos). Constantes `TIPO_SOSPECHA_CLINICA` y `TIPO_SOSPECHA_FAMILIAR`; `TIPOS_SOSPECHA` conserva sus dos valores porque el tipo TypeScript `TipoSospecha` los espeja.
+  - En ese caso se guardan los datos personales, el resumen, el tipo de sospecha y la Información familiar (opcional): **no** se consulta al CDSS, a Apigen ni a SNOMED, y **no** se crea Diagnóstico presuntivo ni Genes (D-10: la Patología nunca se escribe a mano; `patologias` sin Síntomas es 422). La ausencia de Síntomas es la ausencia de filas `Presentar`: no hay campo nuevo ni migración.
+  - La exención **no** cubre la sospecha Clínica sin Síntomas (422, ESC-37), la sospecha Familiar **con** Síntomas (regla general V01 ∩ CDSS ∩ D-01, con bloqueo 400 de P-19 provisorio) ni al Paciente existente (200, sin revalidar). Los datos obligatorios (ESC-36) se exigen igual.
+  - Sin Diagnóstico presuntivo, `GET /api/pacientes/{id}/preconfiguracion-estudio` devuelve `patologias: []` (200) y las Patologías se eligen en Alta Estudio (D-30).
+  - Frontend: `AltaPaciente.tsx` prevalida la sospecha Clínica sin Síntomas (error junto al buscador y foco), explica el caso familiar sin Síntomas y no muestra códigos P-xx ni ESC. El backend repite la validación.
+  - Cobertura: `pacientes/tests_p01.py`. Detalle en `plans/features/pacientes/plan-sospecha-familiar-asintomatica.md`.
+
 - **Pendientes técnicos:**
   - Protección contra intentos repetidos de **login** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.
   - Protección contra intentos repetidos de **cambiar-contraseña** (rate limiting / bloqueo temporal tras N fallos) — no implementar ahora, registrar como pendiente técnico.
@@ -275,6 +466,6 @@ Fase02 completada estructuralmente: O26 en RegistroFinanciero; fuente única pro
 
 Fase 03 (2026-11-17, CT): adaptadores en `integraciones/` con `obtener_cliente("<api>")`; errores de integración 503/502 con mensaje genérico (`config/errores.py`); stubs y simuladores marcan `simulado=True`; `INTEGRACION_<API>_TIMEOUT` opcional; SNOMED admite `SNOMED_API_KEY`. Proxy `GET /api/sintomas/` solo para el Médico tratante (ampliado al Gerente médico en v1.7, P-33). Detalle en `docs/guias/integraciones.md` §5 y `plans/fases/03-integraciones.md`.
 
-Fase 11 (2026-11-17, CT): archivos de salud (datos crudos, informes PDF) en `MEDIA_ROOT` (`DJANGO_MEDIA_ROOT` opcional), sin rutas públicas de media: se descargan por endpoints con control de acceso (D-26). PDF con `config/pdf.py` (sin dependencias). Recepción de datos crudos solo por el comando de simulación `simular_entrega_facility` (P-03). Detalle en `plans/fases/11-resultados.md`.
+Fase 11 (2026-11-17, CT): archivos de salud (datos crudos, informes PDF) en `MEDIA_ROOT` (`DJANGO_MEDIA_ROOT` opcional), sin rutas públicas de media: se descargan por endpoints con control de acceso (D-26). PDF con `config/pdf.py` (sin dependencias). Si el registro del Informe existe pero falta su archivo, la descarga responde 404 («El archivo del informe no está disponible por el momento») y lo deja en el log; no se regenera solo (2026-12-08). Recepción de datos crudos solo por el comando de simulación `simular_entrega_facility` (P-03); desde D-44 (2026-12-08) también la registra el Administrativo. Detalle en `plans/fases/11-resultados.md`.
 
 Fase 09 (2026-11-18, CT): feriados para turnos en `settings.FERIADOS` (variable `DJANGO_FERIADOS`; no es fuente oficial) y `validar_bloque_turno` movido a `extracciones/calendario.py`; último bloque 17:45. Comandos de simulación `simular_aviso_bot` (P-02/P-16; crea la Muestra al recibir el aviso) y `registrar_inasistencias` (P-10; contador por Estudio, sin reinicio). Vista de avisos del Administrativo como CT (P-23). Aviso por correo compartido en `notificaciones.services.avisar`. D-28 habilita la reserva directa a Turno sacado. Detalle en `plans/fases/09-extracciones.md`.

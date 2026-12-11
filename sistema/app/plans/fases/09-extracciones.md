@@ -29,7 +29,7 @@ El objetivo detallado está en la cabecera. Así queda conectado el circuito con
 | Operación | Actor | Regla | Referencias |
 |---|---|---|---|
 | Ver mis estudios para turno | Paciente | Cada estudio propio muestra su estado (N-01), si está habilitado, el turno activo, la cantidad de inasistencias y si corresponde un remuestreo | O30, E02–E07 |
-| Ver Centros y disponibilidad | Paciente | Lista de Centros con su provincia. **El mapa de Centros es Firme (V07 paso 1, ESC-15 ep. 1) y queda diferido:** faltan la dirección o las coordenadas del Centro (P-27) y el proveedor de mapas no está definido. Franjas libres de 15 min, de lunes a viernes de 9:00 a 17:45 (CT: último bloque, igual que `validar_bloque_turno`), sin feriados y sin las ocupadas | V07 paso 1–3, O30, Análisis §2.5 |
+| Ver Centros y disponibilidad | Paciente | Lista de Centros con su provincia. **El mapa de Centros es Firme (V07 paso 1, ESC-15 ep. 1); quedó diferido y se implementó el 2026-12-07 (plan `plans/features/extracciones/plan-feriados-y-mapa-centros.md`). Motivo original del diferimiento:** faltan la dirección o las coordenadas del Centro (P-27) y el proveedor de mapas no está definido. Franjas libres de 15 min, de lunes a viernes de 9:00 a 17:45 (CT: último bloque, igual que `validar_bloque_turno`), sin feriados y sin las ocupadas | V07 paso 1–3, O30, Análisis §2.5 |
 | Reservar turno | Paciente dueño | Ver detalle abajo | ESC-15, V07, O30 I1/I5–I8, E06, D-28, ESC-42/43 |
 | Orden de extracción y Consentimiento (PDF) | Paciente dueño | Ver detalle abajo | ESC-16, O31, O32, R-06 |
 | Cancelar turno | Paciente dueño | Turno activo y futuro. Sin penalidad y conserva el Pago. No cuenta como inasistencia. El Estudio queda en Turno sacado (P-14) | ESC-41, V08, D-16 |
@@ -74,7 +74,7 @@ El objetivo detallado está en la cabecera. Así queda conectado el circuito con
 - Tutor (P-29).
 - Muestra inutilizable (P-17; ESC-50 queda sin disparador).
 - Plazo de cancelación (zona 7).
-- Mapa de Centros: Firme y diferido por P-27 y por el proveedor de mapas sin definir (ver la fila de disponibilidad).
+- Mapa de Centros: Firme y diferido por P-27 y por el proveedor de mapas sin definir (ver la fila de disponibilidad). **Actualización 2026-12-07:** implementado con las coordenadas opcionales de la fase 10 y Leaflet (plan `plans/features/extracciones/plan-feriados-y-mapa-centros.md`); P-27 sigue abierto.
 - Recordatorios (deseable).
 
 ## 2. Backend
@@ -90,7 +90,7 @@ El objetivo detallado está en la cabecera. Así queda conectado el circuito con
 
 ### Calendario de feriados (CT)
 `extracciones/calendario.py::es_feriado(fecha)` lee `settings.FERIADOS`, que sale de `DJANGO_FERIADOS`: fechas ISO separadas por coma; por defecto, ninguna.
-- No es una fuente oficial: la fuente de feriados sigue pendiente.
+- No es una fuente oficial: la fuente de feriados sigue pendiente. **Actualización 2026-12-07:** resuelto por D-42 (calendario oficial de argentina.gob.ar); `DJANGO_FERIADOS` solo suma fechas a mano. Ver `plans/features/extracciones/plan-feriados-y-mapa-centros.md`.
 - Se documenta en `app/AGENTS.md` y en `.env.example`.
 - Lo usan la disponibilidad y la reserva.
 
@@ -204,7 +204,7 @@ Las fechas usan `datetime`/`date` y los estados la etiqueta N-01. Cada endpoint 
 
 ## 6. Pendientes visibles
 - P-02, P-10 (CT), P-13 (resuelto por D-28), P-14 (queda en Turno sacado, y en Listo para retirar con Muestra insuficiente hasta el nuevo turno, ESC-43), P-16 (CT), P-17, P-23, P-27, P-29, P-30, P-37.
-- Fuente de feriados (CT por configuración), último bloque (CT 17:45), plazo de cancelación (zona 7) y proveedor de mapas.
+- Fuente de feriados (CT por configuración; resuelta por D-42 el 2026-12-07), último bloque (CT 17:45), plazo de cancelación (zona 7) y proveedor de mapas.
 - Sin la fase 08, el Pago y la Autorización se crean con datos directos en tests y demo.
 
 ## Evidencia de implementación (2026-11-18)
@@ -218,7 +218,7 @@ Las fechas usan `datetime`/`date` y los estados la etiqueta N-01. Cada endpoint 
 - **Avisos del Administrativo (instrucción del usuario, 2026-11-18):** muestran los últimos 90 días, paginados de a 20, con paginador en Admin_Muestras.
 - **Observaciones abiertas de las revisiones (no bloqueantes):** consultas por Estudio en `mis_estudios`; la Orden y el Consentimiento se siguen entregando para turnos con inasistencia o con Muestra; el texto del Consentimiento es de ejemplo (las fuentes no definen su contenido); el aviso simulado del Bot no valida que haya llegado la hora del turno (P-16). La exclusión de la Muestra insuficiente del lote la cubre `logistica/tests.py::test_p37_*`.
 - Criterio de revisión: `sistema/app/docs/guias/revision.md`.
-- Divergencias con el prototipo (prevalecen los documentos): Paciente_Turno muestra búsqueda por localidad y tabla de feriados que no tienen respaldo (el mapa sí es Firme y queda diferido por P-27); Admin_Muestras muestra el volumen llegando con el aviso del Bot (P-02, P-16) y P-18 como abierto (D-27 ya fijó el actor del sellado).
+- Divergencias con el prototipo (prevalecen los documentos): Paciente_Turno muestra búsqueda por localidad y tabla de feriados que no tienen respaldo (el mapa sí es Firme: diferido por P-27 e implementado el 2026-12-07); Admin_Muestras muestra el volumen llegando con el aviso del Bot (P-02, P-16) y P-18 como abierto (D-27 ya fijó el actor del sellado).
 - `docs/guias/modelo_datos.md` línea 61 decía «Bloqueante: P-13 … no se implementa esa transición» y la línea 138 que la fase 09 «resuelve la transición P-13»: ambas se actualizan, porque la resuelve D-28 (decisión del usuario).
 
 ## Cierre de seguimiento

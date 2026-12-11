@@ -6,6 +6,7 @@ from ninja.security import django_auth
 from . import schemas, services, queries
 
 router = Router(tags=["estudios"], auth=django_auth)
+TAMANIO_PAGINA = 25  # CT: tamaño de página
 
 # Fase 03: proxy de SNOMED montado en /api/sintomas/ (la clave nunca llega al frontend).
 sintomas_router = Router(tags=["sintomas"], auth=django_auth)
@@ -14,13 +15,16 @@ sintomas_router = Router(tags=["sintomas"], auth=django_auth)
 @router.get("/administrativo", response=schemas.EstudioPageOut)
 def listar_estudios_administrativo(request,
                     estado: Optional[str] = Query(None, description="Filtrar por estado (ej. Creado, Por_pagar)"),
+                    con_presupuesto: Optional[bool] = Query(None, description="Filtrar por existencia de presupuesto vinculado"),
                     pagina: int = Query(1, ge=1),
-                    por_pagina: int = Query(20, ge=1, le=100)):
+                    por_pagina: int = Query(TAMANIO_PAGINA, ge=1, le=TAMANIO_PAGINA)):
     """
-    Lista estudios con filtro opcional por estado.
+    Lista estudios con filtro opcional por estado y por existencia de presupuesto.
     Solo ADMINISTRATIVO.
     """
-    return services.listar_estudios(actor=request.auth, estado=estado, pagina=pagina, por_pagina=por_pagina)
+    return services.listar_estudios(actor=request.auth, estado=estado,
+                                    con_presupuesto=con_presupuesto,
+                                    pagina=pagina, por_pagina=por_pagina)
 
 
 @sintomas_router.get("/", response={200: schemas.BusquedaSintomasOut})
@@ -35,8 +39,10 @@ def _estudio_a_out(estudio) -> schemas.EstudioOut:
     patologias = [
         inv.id_patologia.nombre for inv in estudio.investiga_set.all()
     ]
+    requeridos = services._ids_genes_requeridos_por_patologias(estudio)
     genes_adicionales = [
         inc.id_gen_id for inc in estudio.incluye_set.filter(agregado_por_medico=True)
+        if inc.id_gen_id not in requeridos
     ]
     return schemas.EstudioOut(
         id_estudio=estudio.id_estudio,
@@ -58,7 +64,7 @@ def _estudio_list_out(estudio) -> schemas.EstudioListOut:
     patologias = ", ".join([
         inv.id_patologia.nombre for inv in estudio.investiga_set.all()
     ])
-    genes_obligatorios = estudio.incluye_set.filter(agregado_por_medico=False).count()
+    genes_obligatorios = len(services._ids_genes_requeridos_por_patologias(estudio))
     hallazgos = "Sí" if estudio.solicita_hallazgos_secundarios else "No"
     return schemas.EstudioListOut(
         id=estudio.id_estudio,
@@ -84,7 +90,7 @@ def dar_alta_estudio(request, payload: schemas.AltaEstudioIn):
 
 
 @router.get("/", response=list[schemas.EstudioListOut])
-@paginate(PageNumberPagination, page_size=20)  # CT: tamaño de página
+@paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)  # CT: tamaño de página
 def listar_estudios(request, estado: str | None = Query(None),
                     patologia: str | None = Query(None)):
     """Listado de estudios con filtros opcionales. D-15: Estudios de mis pacientes."""

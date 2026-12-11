@@ -28,6 +28,7 @@ from config.errores import (
     TransicionInvalida,
 )
 from config.factories import estudio as crear_estudio, usuario
+from .controller import TAMANIO_PAGINA
 from estudios.estados import EstadoEstudio
 from estudios.models import Investiga, Patologia
 from extracciones.models import CentroDeExtraccion, Muestra, Provincia, Turno
@@ -147,6 +148,23 @@ class ComandoOrdenTests(BaseLogistica):
                      "--centros", str(self.centro1.pk), "--feriado", "no", stdout=StringIO())
         self.assertTrue(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=lunes).exists())
 
+    def test_d42_sin_declaracion_consulta_el_calendario_oficial(self):
+        from integraciones.feriados.protocolo import CalendarioAnual, FeriadoOficial
+
+        lunes = date(2026, 11, 23)
+        OrdenDelDia.objects.filter(id_usuario=self.t1).delete()
+        oficial = CalendarioAnual(anio=2026, publicado=True,
+                                  feriados=[FeriadoOficial(lunes, "Día de la Soberanía Nacional", "trasladable")])
+        with mock.patch("integraciones.obtener_cliente") as obtener:
+            obtener.return_value.calendario.return_value = oficial
+            with self.assertRaisesMessage(CommandError, "feriados"):
+                call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
+                             "--centros", str(self.centro1.pk), stdout=StringIO())
+            martes = lunes + timedelta(days=1)
+            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", martes.isoformat(),
+                         "--centros", str(self.centro1.pk), stdout=StringIO())
+        self.assertTrue(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=martes).exists())
+
     def test_p26_comando_conserva_orden_y_no_reemplaza_la_orden(self):
         lunes = date(2026, 11, 23)
         OrdenDelDia.objects.filter(id_usuario=self.t1).delete()
@@ -178,9 +196,7 @@ class ComandoOrdenTests(BaseLogistica):
         with self.assertRaises(CommandError):
             call_command("cargar_orden_del_dia", "--transportista", "medico-l", "--fecha", lunes.isoformat(),
                          "--centros", str(self.centro1.pk), "--feriado", "no", stdout=StringIO())
-        with self.assertRaises(CommandError):
-            call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", lunes.isoformat(),
-                         "--centros", str(self.centro1.pk), stdout=StringIO())
+        # Sin --feriado ya no es un error: se consulta el calendario oficial (D-42, test_d42_*).
         self.assertFalse(OrdenDelDia.objects.filter(id_usuario=self.t1, fecha=lunes).exists())
 
 
@@ -287,6 +303,7 @@ class RecorridosOrdenTests(BaseLogistica):
                          "--optimizar", *self.argumentos_optimizacion(), stdout=salida)
         orden = OrdenDelDia.objects.get(id_usuario=self.t1, fecha=fecha)
         self.assertTrue(orden.optimizacion_simulada)
+        self.assertFalse(orden.orden_por_cercania)       # P-26 (2026-12-09): no se rotula como orden por cercanía
         self.assertEqual(list(orden.recorre_set.order_by("posicion").values_list(
             "id_centro_de_extraccion_id", flat=True)), [centro_a.pk, centro_b.pk, centro_c.pk])
         self.assertIn("Optimización previa simulada=True", salida.getvalue())
@@ -826,14 +843,15 @@ class ApiLogisticaTests(BaseLogistica):
         self.assertIsNone(ajena.id_transportista)
 
     def test_filtro_por_etapa_y_resumen_no_dependen_de_la_pagina(self):
-        # El lote autorizado es el más antiguo; quedan más de 20 lotes más nuevos sin autorizar.
+        # El lote autorizado es el más antiguo; quedan TAMANIO_PAGINA + 5 pendientes
+        # (5 de ellos se ven en la página 2).
         autorizado = SampleSet.objects.create(fecha_listo_envio=timezone.now(),
                                               fecha_autorizacion_ministerio=timezone.now())
-        for _ in range(25):
+        for _ in range(TAMANIO_PAGINA + 5):
             SampleSet.objects.create()
         a = self.cliente(self.admin)
         todos = a.get("/api/logistica/sample-sets").json()
-        self.assertEqual(todos["count"], 26)
+        self.assertEqual(todos["count"], TAMANIO_PAGINA + 6)
         self.assertNotIn(autorizado.pk, [l["id_sample_set"] for l in todos["items"]])
         filtrado = a.get("/api/logistica/sample-sets?etapa=autorizados").json()
         self.assertEqual(filtrado["count"], 1)
@@ -841,10 +859,11 @@ class ApiLogisticaTests(BaseLogistica):
         self.assertEqual(a.get("/api/logistica/sample-sets?etapa=autorizado").json()["count"], 1)
         self.assertEqual(a.get("/api/logistica/sample-sets?etapa=sellado").json()["count"], 0)
         segunda = a.get("/api/logistica/sample-sets?etapa=pendiente_autorizacion&page=2").json()
-        self.assertEqual((segunda["count"], len(segunda["items"])), (25, 5))
+        self.assertEqual((segunda["count"], len(segunda["items"])), (TAMANIO_PAGINA + 5, 5))
         resumen = a.get("/api/logistica/sample-sets/resumen").json()
-        self.assertEqual(resumen, {"pendiente_autorizacion": 25, "autorizados": 1, "autorizado": 1, "sellado": 0,
-                                   "retiro_programado": 0, "en_viaje": 0})
+        self.assertEqual(resumen, {"pendiente_autorizacion": TAMANIO_PAGINA + 5, "autorizados": 1, "autorizado": 1, "sellado": 0,
+                                   "retiro_programado": 0, "en_viaje": 0,
+                                   "en_secuenciacion": 0})
         self.assertEqual(a.get("/api/logistica/sample-sets?etapa=otra").status_code, 422)
         self.assertEqual(self.pedir(self.t1, "get", "/api/logistica/sample-sets/resumen").status_code, 403)
         self.assertEqual(self.pedir(None, "get", "/api/logistica/sample-sets/resumen").status_code, 401)
@@ -961,10 +980,10 @@ class HistorialRecorridosTests(BaseLogistica):
                 self.assertEqual(self.pedir(actor, "get", "/api/logistica/historial").status_code, 403)
 
     def test_historial_paginado(self):
-        for dias in range(1, 23):
+        for dias in range(1, TAMANIO_PAGINA + 3):
             self.orden_pasada(self.t1, dias, [self.centro1])
         pagina2 = self.pedir(self.t1, "get", "/api/logistica/historial?page=2").json()
-        self.assertEqual(pagina2["count"], 22)
+        self.assertEqual(pagina2["count"], TAMANIO_PAGINA + 2)
         self.assertEqual(len(pagina2["items"]), 2)
 
 
@@ -1019,6 +1038,13 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
                 "SampleSetOut": "SampleSetLote",
                 "ParadaHistorialOut": "ParadaHistorial",
                 "RecorridoHistorialOut": "RecorridoHistorial",
+                "ParadaRevisionOut": "ParadaRevision",
+                "ParadaRegistradaOut": "ParadaRegistrada",
+                "CambioOrdenOut": "CambioOrden",
+                "OrdenRevisionOut": "OrdenRevision",
+                "CentroDisponibleOut": "CentroDisponible",
+                "ProvinciaOrdenOut": "ProvinciaOrden",
+                "ResultadoArmadoProvinciaOut": "ResultadoArmadoProvincia",
             }
             return interfaces[referencia]
         tipo = propiedad.get("type")
@@ -1048,6 +1074,14 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
     def afirmar_tipo(self, propiedad, tipo_ts):
         self.assertEqual(self.normalizar(tipo_ts), self.normalizar(self.tipo_esperado(propiedad)))
 
+    def test_ct_alta_usuario_coincide_con_typescript(self):
+        """D-47: mismos campos y mismos roles permitidos en AltaUsuarioIn y en AltaUsuarioPayload / RolAltaUsuario."""
+        esquema = self.schemas["AltaUsuarioIn"]
+        self.assertEqual(set(self.campos_ts("AltaUsuarioPayload")), set(esquema["properties"]))
+        roles_ts = set(re.findall(r"'([^']+)'", re.search(r"export type RolAltaUsuario =([^;]+);",
+                                                          self.typescript).group(1)))
+        self.assertEqual(roles_ts, set(esquema["properties"]["rol"]["enum"]))
+
     def test_ct_schemas_logistica_coinciden_con_typescript(self):
         contratos = {
             "AvisoMuestraOut": "AvisoMuestra",
@@ -1060,6 +1094,22 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
             "SampleSetOut": "SampleSetLote",
             "ParadaHistorialOut": "ParadaHistorial",
             "RecorridoHistorialOut": "RecorridoHistorial",
+            # D-44 / D-45 (2026-12-08)
+            "EstudioDeLoteOut": "EstudioDeLote",
+            "CentroOut": "CentroExtraccion",
+            "CentroIn": "CentroIn",
+            "TurnoSinAvisoOut": "TurnoSinAviso",
+            # D-49 (2026-12-09)
+            "ParadaRevisionOut": "ParadaRevision",
+            "ParadaRegistradaOut": "ParadaRegistrada",
+            "CambioOrdenOut": "CambioOrden",
+            "OrdenRevisionOut": "OrdenRevision",
+            "CentroDisponibleOut": "CentroDisponible",
+            "ProvinciaOrdenOut": "ProvinciaOrden",
+            "OrdenesRevisionOut": "OrdenesRevision",
+            "ResultadoArmadoProvinciaOut": "ResultadoArmadoProvincia",
+            "ArmadoOrdenesOut": "ArmadoOrdenes",
+            "EdicionOrdenIn": "EdicionOrdenIn",
         }
         for schema, interfaz in contratos.items():
             with self.subTest(schema=schema):

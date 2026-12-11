@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { AltaEstudioPayload, EstudioOut, EstudioListOut, PatologiaOut } from '@/types';
+import type { AltaEstudioPayload, EstudioAdministrativoOut, EstudioOut, EstudioListOut, PatologiaOut } from '@/types';
 
 export async function darAltaEstudio(payload: AltaEstudioPayload): Promise<EstudioOut> {
   return api.post<EstudioOut>('/estudios/', payload);
@@ -14,7 +14,7 @@ export async function listarEstudios(params?: {
   const query = new URLSearchParams();
   if (params?.estado) query.append('estado', params.estado);
   if (params?.patologia) query.append('patologia', params.patologia);
-  // GET /api/estudios/ pagina con PageNumberPagination de Ninja (parámetro `page`, 20 por página).
+  // GET /api/estudios/ pagina con PageNumberPagination de Ninja (parámetro `page`, TAMANIO_PAGINA por página).
   if (params?.pagina) query.append('page', params.pagina.toString());
   return api.get<{ items: EstudioListOut[]; count: number; page: number; page_size: number }>(
     `/estudios/?${query.toString()}`
@@ -23,20 +23,24 @@ export async function listarEstudios(params?: {
 
 export async function listarEstudiosAdministrativo(params?: {
   estado?: string;
+  con_presupuesto?: boolean;
   pagina?: number;
   por_pagina?: number;
 }): Promise<{
-  items: Array<{ id: number; paciente: string; patologias: string; genes: number; hallazgos: string; estado: string }>;
+  items: EstudioAdministrativoOut[];
   count: number;
   page: number;
   page_size: number;
 }> {
   const query = new URLSearchParams();
   if (params?.estado) query.append('estado', params.estado);
+  // con_presupuesto=false es un valor válido: viaja como "false" en la URL.
+  // Usamos !== undefined (no truthy check) para no descartar false.
+  if (params?.con_presupuesto !== undefined) query.append('con_presupuesto', String(params.con_presupuesto));
   if (params?.pagina) query.append('pagina', params.pagina.toString());
   if (params?.por_pagina) query.append('por_pagina', params.por_pagina.toString());
   return api.get<{
-    items: Array<{ id: number; paciente: string; patologias: string; genes: number; hallazgos: string; estado: string }>;
+    items: EstudioAdministrativoOut[];
     count: number;
     page: number;
     page_size: number;

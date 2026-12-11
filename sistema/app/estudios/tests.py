@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 from django.test import TestCase
@@ -7,10 +8,11 @@ from ninja.testing import TestClient
 from integraciones.apigen.stub import StubApigen
 from config.factories import estudio, usuario
 from config.errores import DatosInvalidos, ErrorDeDominio, TransicionInvalida, PermisoDenegado, RecursoNoEncontrado, IntegracionNoDisponible
-from usuarios.roles import BIOINFORMATICO, GERENTE_MEDICO, MEDICO_TRATANTE, PACIENTE
+from usuarios.roles import ADMINISTRATIVO, BIOINFORMATICO, GERENTE_MEDICO, MEDICO_TRATANTE, PACIENTE
+from gestion_economica.models import Presupuesto
 from .models import *
 from .estados import EstadoEstudio
-from .controller import router
+from .controller import router, TAMANIO_PAGINA
 from . import services
 from .services import (
     _transicionar_estudio, tomar_estudio, registrar_variante,
@@ -227,6 +229,29 @@ class ListarEstudiosApiTests(TestCase):
             cliente.force_login(user)
         return cliente.get('/api/estudios/administrativo', params)
 
+    def configurar_genes_precalculo(self, requeridos, manuales=(), hallazgos=()):
+        patologia = Patologia.objects.create(nombre='Pompe')
+        Investiga.objects.create(id_estudio=self.estudio_creado, id_patologia=patologia)
+        genes = {}
+        for simbolo in dict.fromkeys([*requeridos, *manuales, *hallazgos]):
+            genes[simbolo] = Gen.objects.create(nombre=simbolo)
+        for simbolo in requeridos:
+            SeAsocia.objects.create(id_patologia=patologia, id_gen=genes[simbolo])
+        for simbolo, gen in genes.items():
+            Incluye.objects.create(
+                id_estudio=self.estudio_creado,
+                id_gen=gen,
+                agregado_por_medico=simbolo in manuales,
+                es_hallazgo_secundario=simbolo in hallazgos,
+            )
+        self.estudio_creado.solicita_hallazgos_secundarios = bool(hallazgos)
+        self.estudio_creado.save(update_fields=['solicita_hallazgos_secundarios'])
+
+    def item_creado(self):
+        respuesta = self.get(self.admin, estado='Creado', pagina=1, por_pagina=25)
+        self.assertEqual(respuesta.status_code, 200)
+        return next(i for i in respuesta.json()['items'] if i['id'] == self.estudio_creado.pk)
+
     def test_admin_lista_estudios_paginado(self):
         r = self.get(self.admin, pagina=1, por_pagina=10)
         self.assertEqual(r.status_code, 200)
@@ -246,6 +271,54 @@ class ListarEstudiosApiTests(TestCase):
         self.assertIn('genes', item)
         self.assertIn('hallazgos', item)
         self.assertIn('estado', item)
+        self.assertIn('genes_requeridos', item)
+        self.assertIn('genes_adicionales', item)
+        self.assertIn('genes_hallazgos_exclusivos', item)
+        self.assertIn('cantidad_genes_considerados', item)
+        self.assertIn('cantidad_genes_adicionales_sugerida', item)
+
+    def test_esc57_precalculo_r_union_m_sin_duplicar_ni_sumar_h_exclusivo(self):
+        self.configurar_genes_precalculo(
+            requeridos=['GAA', 'GLA', 'IDUA', 'GBA1', 'SMPD1', 'BRCA1'],
+            manuales=['BRCA1', 'BRCA2'],
+            hallazgos=['BRCA1', 'BRCA2', 'TP53'],
+        )
+        item = self.item_creado()
+        self.assertEqual(item['genes'], 6)
+        self.assertEqual(item['genes_requeridos'], ['BRCA1', 'GAA', 'GBA1', 'GLA', 'IDUA', 'SMPD1'])
+        self.assertEqual(item['genes_adicionales'], ['BRCA2'])
+        self.assertEqual(item['genes_hallazgos_exclusivos'], ['TP53'])
+        self.assertEqual(item['cantidad_genes_requeridos'], 6)
+        self.assertEqual(item['cantidad_genes_manuales'], 1)
+        self.assertEqual(item['cantidad_genes_hallazgos_exclusivos'], 1)
+        self.assertEqual(item['cantidad_genes_considerados'], 7)
+        self.assertEqual(item['cantidad_genes_adicionales_sugerida'], 2)
+
+    def test_esc10_precalculo_hasta_cinco_genes_no_suma_h_exclusivo(self):
+        self.configurar_genes_precalculo(
+            requeridos=['GAA', 'GLA', 'IDUA', 'GBA1'],
+            manuales=['BRCA1'],
+            hallazgos=['BRCA1', 'BRCA2', 'TP53'],
+        )
+        item = self.item_creado()
+        self.assertEqual(item['genes_adicionales'], ['BRCA1'])
+        self.assertEqual(item['genes_hallazgos_exclusivos'], ['BRCA2', 'TP53'])
+        self.assertEqual(item['cantidad_genes_considerados'], 5)
+        self.assertEqual(item['cantidad_genes_adicionales_sugerida'], 0)
+
+    def test_esc57_precalculo_excluye_asociacion_global_no_incluida_en_el_estudio(self):
+        self.configurar_genes_precalculo(
+            requeridos=['GLA', 'SMPD1'],
+            manuales=['BRCA1'],
+        )
+        patologia = Investiga.objects.get(id_estudio=self.estudio_creado).id_patologia
+        for simbolo in ['HEXA', 'HEXB', 'NPA1', 'NPA2', 'SGSH']:
+            SeAsocia.objects.create(id_patologia=patologia, id_gen=Gen.objects.create(nombre=simbolo))
+        item = self.item_creado()
+        self.assertEqual(item['genes_requeridos'], ['GLA', 'SMPD1'])
+        self.assertEqual(item['genes_adicionales'], ['BRCA1'])
+        self.assertEqual(item['cantidad_genes_considerados'], 3)
+        self.assertEqual(item['cantidad_genes_adicionales_sugerida'], 0)
 
     def test_filtro_por_estado_creado(self):
         r = self.get(self.admin, estado='Creado', pagina=1, por_pagina=10)
@@ -296,6 +369,22 @@ class ListarEstudiosApiTests(TestCase):
         cuerpo = r.json()
         self.assertEqual(len(cuerpo['items']), 1)
         self.assertEqual(cuerpo['page_size'], 1)
+
+    def test_listar_administrativo_sin_por_pagina_usa_tamanio_pagina(self):
+        # Crea TAMANIO_PAGINA + 1 estudios adicionales: el total supera una página.
+        for i in range(TAMANIO_PAGINA + 1):
+            m = usuario(f'med-admin-pag-{i}', MEDICO_TRATANTE)
+            p = usuario(f'pac-admin-pag-{i}', PACIENTE)
+            estudio(estado=EstadoEstudio.CREADO, medico=m, paciente_usuario=p)
+        r = self.get(self.admin)
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertEqual(cuerpo['page_size'], TAMANIO_PAGINA)
+        self.assertEqual(len(cuerpo['items']), TAMANIO_PAGINA)
+
+    def test_listar_administrativo_por_pagina_excede_tamanio_422(self):
+        r = self.get(self.admin, por_pagina=TAMANIO_PAGINA + 1)
+        self.assertEqual(r.status_code, 422)
 
 # ---------------------------------------------------------------- Fase 07: tests de alta de estudio
 class DarAltaEstudioServiciosTests(TestCase):
@@ -348,6 +437,48 @@ class DarAltaEstudioServiciosTests(TestCase):
         # Patologías asociadas
         self.assertEqual(Investiga.objects.filter(id_estudio=e).count(), 2)
         self.assertTrue(CambioDeEstado.objects.filter(id_estudio=e, estado=EstadoEstudio.CREADO).exists())
+
+    def test_esc54_alta_incorpora_catalogo_completo_hallazgos(self):
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios',
+                   side_effect=StubApigen().genes_hallazgos_secundarios) as consulta:
+            estudio = services.dar_alta_estudio(
+                actor=self.medico, id_paciente=self.paciente.pk,
+                patologias=[self.pat1.pk, self.pat2.pk], solicita_hallazgos_secundarios=True,
+            )
+        consulta.assert_called_once()
+        self.assertEqual(
+            set(Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True)
+                .values_list('id_gen__nombre', flat=True)),
+            {'BRCA1', 'BRCA2'},
+        )
+        self.assertEqual(Incluye.objects.filter(id_estudio=estudio).count(), 4)
+        self.assertFalse(Incluye.objects.get(id_estudio=estudio, id_gen=self.gen1).es_hallazgo_secundario)
+        self.assertFalse(Incluye.objects.get(id_estudio=estudio, id_gen=self.gen2).es_hallazgo_secundario)
+
+    def test_esc55_gen_adicional_compartido_con_hallazgo_conserva_ambos_motivos(self):
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk, patologias=[self.pat1.pk],
+            genes_adicionales=[self.gen_ad.nombre], solicita_hallazgos_secundarios=True,
+        )
+        inclusion = Incluye.objects.get(id_estudio=estudio, id_gen=self.gen_ad)
+        self.assertTrue(inclusion.agregado_por_medico)
+        self.assertTrue(inclusion.es_hallazgo_secundario)
+        self.assertEqual(Incluye.objects.filter(id_estudio=estudio, id_gen=self.gen_ad).count(), 1)
+        self.assertTrue(Incluye.objects.filter(
+            id_estudio=estudio, id_gen__nombre='BRCA2', agregado_por_medico=False,
+            es_hallazgo_secundario=True,
+        ).exists())
+
+    def test_d13_falla_apigen_hallazgos_no_persiste_estudio(self):
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios',
+                   side_effect=IntegracionNoDisponible('caído', servicio='Apigen')):
+            with self.assertRaises(IntegracionNoDisponible):
+                services.dar_alta_estudio(
+                    actor=self.medico, id_paciente=self.paciente.pk,
+                    patologias=[self.pat1.pk], solicita_hallazgos_secundarios=True,
+                )
+        self.assertFalse(Estudio.objects.filter(id_paciente=self.paciente).exists())
+        self.assertFalse(Incluye.objects.exists())
 
     def test_d30_falla_historial_inicial_revierte_estudio(self):
         with patch('estudios.services.CambioDeEstado.objects.create', side_effect=RuntimeError('falla historial')):
@@ -610,7 +741,7 @@ class ServiciosOpcionalesEstudioTests(TestCase):
         services.agregar_genes_adicionales(actor=self.medico, id_estudio=self.estudio.pk, genes=[self.gen2.pk])
         services.asociar_patologias(actor=self.medico, id_estudio=self.estudio.pk, patologias=[self.pat2.pk])
         inclusion = Incluye.objects.get(id_estudio=self.estudio, id_gen=self.gen2)
-        self.assertFalse(inclusion.agregado_por_medico)
+        self.assertTrue(inclusion.agregado_por_medico)
         self.assertEqual(Incluye.objects.filter(id_estudio=self.estudio, id_gen=self.gen2).count(), 1)
         r = TestClient(router).get(f'/{self.estudio.pk}', user=self.medico)
         self.assertNotIn(self.gen2.pk, r.json()['genes_adicionales'])
@@ -1076,18 +1207,281 @@ class Esc67Tests(TestCase):
             Incluye.objects.filter(id_estudio=e, id_gen=self.gen1, agregado_por_medico=False).exists()
         )
 
-    def test_esc67_genes_adicionales_no_se_marcan_como_hallazgo_y_desactivar_limpia(self):
-        """Los Genes adicionales del médico no son hallazgos secundarios; desactivar quita la marca."""
+    def test_esc67_desactivar_retira_solo_exclusivos_y_conserva_compartidos(self):
+        adicional = Gen.objects.create(nombre='BRCA1')
+        from integraciones.apigen.protocolo import CatalogoHallazgosSecundarios, GenHallazgoSecundario
+        catalogo = CatalogoHallazgosSecundarios(
+            fuente='catálogo QA', genes=[
+                GenHallazgoSecundario(self.gen1.nombre),       # R + H
+                GenHallazgoSecundario(adicional.nombre),      # M + H
+                GenHallazgoSecundario('BRCA2'),               # solo H
+            ],
+        )
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios', return_value=catalogo):
+            estudio = services.dar_alta_estudio(
+                actor=self.medico, id_paciente=self.paciente.pk,
+                patologias=[self.pat1.pk], genes_adicionales=[adicional.nombre],
+                solicita_hallazgos_secundarios=True,
+            )
+        self.assertEqual(
+            set(Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True)
+                .values_list('id_gen__nombre', flat=True)),
+            {'GAA', 'BRCA1', 'BRCA2'},
+        )
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios') as consulta:
+            services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=False)
+        consulta.assert_not_called()
+        self.assertFalse(Incluye.objects.filter(id_estudio=estudio, id_gen__nombre='BRCA2').exists())
+        requerido = Incluye.objects.get(id_estudio=estudio, id_gen=self.gen1)
+        self.assertFalse(requerido.agregado_por_medico)
+        self.assertFalse(requerido.es_hallazgo_secundario)
+        manual = Incluye.objects.get(id_estudio=estudio, id_gen=adicional)
+        self.assertTrue(manual.agregado_por_medico)
+        self.assertFalse(manual.es_hallazgo_secundario)
+        estudio.refresh_from_db()
+        self.assertFalse(estudio.solicita_hallazgos_secundarios)
+
+    def test_esc67_hallazgo_luego_adicional_conserva_motivo_manual(self):
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk], solicita_hallazgos_secundarios=True,
+        )
+        gen = Gen.objects.get(nombre='BRCA1')
+        services.agregar_genes_adicionales(actor=self.medico, id_estudio=estudio.pk, genes=[gen.pk])
+        inclusion = Incluye.objects.get(id_estudio=estudio, id_gen=gen)
+        self.assertTrue(inclusion.agregado_por_medico)
+        self.assertTrue(inclusion.es_hallazgo_secundario)
+        services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=False)
+        inclusion.refresh_from_db()
+        self.assertTrue(inclusion.agregado_por_medico)
+        self.assertFalse(inclusion.es_hallazgo_secundario)
+
+    def test_esc67_asociar_patologia_conserva_motivos_previos(self):
+        adicional = Gen.objects.create(nombre='BRCA1')
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk,
+            patologias=[self.pat1.pk], genes_adicionales=[adicional.nombre],
+            solicita_hallazgos_secundarios=True,
+        )
+        pat2 = Patologia.objects.create(nombre='Fabry')
+        SeAsocia.objects.create(id_patologia=pat2, id_gen=adicional)       # M+H → R+M+H
+        gen_exclusivo = Gen.objects.get(nombre='BRCA2')
+        SeAsocia.objects.create(id_patologia=pat2, id_gen=gen_exclusivo)   # H → R+H
+        from integraciones.apigen.protocolo import GenesDePatologia
+        with patch('integraciones.apigen.stub.StubApigen.genes_por_patologia',
+                   return_value=GenesDePatologia(patologia='FABRY', genes=['BRCA1', 'BRCA2'])):
+            services.asociar_patologias(actor=self.medico, id_estudio=estudio.pk, patologias=[pat2.pk])
+        manual = Incluye.objects.get(id_estudio=estudio, id_gen=adicional)
+        self.assertTrue(manual.agregado_por_medico)
+        self.assertTrue(manual.es_hallazgo_secundario)
+        self.assertTrue(Incluye.objects.get(id_estudio=estudio, id_gen=gen_exclusivo).es_hallazgo_secundario)
+        services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=False)
+        manual.refresh_from_db()
+        self.assertTrue(manual.agregado_por_medico)
+        self.assertFalse(manual.es_hallazgo_secundario)
+        requerido = Incluye.objects.get(id_estudio=estudio, id_gen=gen_exclusivo)
+        self.assertFalse(requerido.agregado_por_medico)
+        self.assertFalse(requerido.es_hallazgo_secundario)
+
+    def test_d13_estudio_ajeno_no_consulta_apigen(self):
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk, patologias=[self.pat1.pk],
+        )
+        ajeno = usuario('medico-ajeno-hallazgos')
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios') as consulta:
+            with self.assertRaises(RecursoNoEncontrado):
+                services.set_hallazgos_secundarios(actor=ajeno, id_estudio=estudio.pk, solicita=True)
+            with self.assertRaises(RecursoNoEncontrado):
+                services.set_hallazgos_secundarios(actor=ajeno, id_estudio=999999, solicita=True)
+        consulta.assert_not_called()
+
+    def test_d13_activacion_es_idempotente_y_repara_historico(self):
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk, patologias=[self.pat1.pk],
+        )
+        estudio.solicita_hallazgos_secundarios = True
+        estudio.save(update_fields=['solicita_hallazgos_secundarios'])
+        self.assertFalse(Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True).exists())
+        for _ in range(2):
+            services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=True)
+        self.assertEqual(
+            set(Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True)
+                .values_list('id_gen__nombre', flat=True)),
+            {'BRCA1', 'BRCA2'},
+        )
+        self.assertEqual(Incluye.objects.filter(id_estudio=estudio, id_gen__nombre='BRCA1').count(), 1)
+        self.assertEqual(Incluye.objects.filter(id_estudio=estudio, id_gen__nombre='BRCA2').count(), 1)
+
+    def test_d13_falla_activacion_existente_conserva_estado(self):
         adicional = Gen.objects.create(nombre='BRCA1')
         estudio = services.dar_alta_estudio(
             actor=self.medico, id_paciente=self.paciente.pk,
             patologias=[self.pat1.pk], genes_adicionales=[adicional.nombre],
         )
-        otro = Gen.objects.create(nombre='HS1')
-        Incluye.objects.create(id_estudio=estudio, id_gen=otro, agregado_por_medico=False)
-        services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=True)
-        self.assertFalse(Incluye.objects.get(id_estudio=estudio, id_gen=adicional).es_hallazgo_secundario)
-        self.assertFalse(Incluye.objects.get(id_estudio=estudio, id_gen=self.gen1).es_hallazgo_secundario)
-        self.assertTrue(Incluye.objects.get(id_estudio=estudio, id_gen=otro).es_hallazgo_secundario)
-        services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=False)
-        self.assertFalse(Incluye.objects.filter(id_estudio=estudio, es_hallazgo_secundario=True).exists())
+        antes = set(Incluye.objects.filter(id_estudio=estudio).values_list(
+            'id_gen_id', 'agregado_por_medico', 'es_hallazgo_secundario',
+        ))
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios',
+                   side_effect=IntegracionNoDisponible('caído', servicio='Apigen')):
+            with self.assertRaises(IntegracionNoDisponible):
+                services.set_hallazgos_secundarios(actor=self.medico, id_estudio=estudio.pk, solicita=True)
+        despues = set(Incluye.objects.filter(id_estudio=estudio).values_list(
+            'id_gen_id', 'agregado_por_medico', 'es_hallazgo_secundario',
+        ))
+        self.assertEqual(despues, antes)
+        estudio.refresh_from_db()
+        self.assertFalse(estudio.solicita_hallazgos_secundarios)
+
+    def test_d13_conteo_admin_solo_requeridos_y_compartidos_una_vez(self):
+        from usuarios.roles import ADMINISTRATIVO
+        from integraciones.apigen.protocolo import CatalogoHallazgosSecundarios, GenHallazgoSecundario
+        from .controller import _estudio_list_out
+        pat2 = Patologia.objects.create(nombre='Fabry')
+        gen_a = Gen.objects.create(nombre='GLA')
+        gen_c = Gen.objects.create(nombre='IDUA')
+        gen_d = Gen.objects.create(nombre='BRCA1')
+        SeAsocia.objects.create(id_patologia=self.pat1, id_gen=gen_a)       # A + B
+        SeAsocia.objects.create(id_patologia=pat2, id_gen=self.gen1)       # B + C
+        SeAsocia.objects.create(id_patologia=pat2, id_gen=gen_c)
+        catalogo = CatalogoHallazgosSecundarios(
+            fuente='catálogo QA', genes=[
+                GenHallazgoSecundario(self.gen1.nombre),                   # R + H
+                GenHallazgoSecundario(gen_d.nombre),                       # solo H
+            ],
+        )
+        with patch('integraciones.apigen.stub.StubApigen.genes_hallazgos_secundarios', return_value=catalogo):
+            estudio = services.dar_alta_estudio(
+                actor=self.medico, id_paciente=self.paciente.pk,
+                patologias=[self.pat1.pk, pat2.pk], solicita_hallazgos_secundarios=True,
+            )
+        # El precálculo considera R efectivamente incluido; completar el fixture íntegro con el tercer requerido.
+        Incluye.objects.get_or_create(id_estudio=estudio, id_gen=gen_c)
+        self.assertEqual(_estudio_list_out(estudio).genes, 3)
+        admin = usuario('admin-conteo-hallazgos', ADMINISTRATIVO)
+        resultado = services.listar_estudios(actor=admin, estado='Creado')
+        item = next(i for i in resultado['items'] if i['id'] == estudio.pk)
+        self.assertEqual(item['genes'], 3)
+        self.assertEqual(item['hallazgos'], 'Sí')
+
+
+class ListarEstudiosConPresupuestoTests(TestCase):
+    """Filtro con_presupuesto en listar_estudios / GET /estudios/administrativo."""
+
+    def setUp(self):
+        self.admin = usuario('admin-cp', ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente-cp', PACIENTE)
+        self.medico = usuario('medico-cp', MEDICO_TRATANTE)
+
+    def _crear_estudio_creado(self, medico=None, paciente_usuario=None):
+        return estudio(estado=EstadoEstudio.CREADO,
+                       medico=medico or self.medico,
+                       paciente_usuario=paciente_usuario or self.paciente_user)
+
+    def test_con_presupuesto_false_no_devuelve_con_presupuesto(self):
+        """con_presupuesto=False excluye estudios Creado que ya tienen presupuesto."""
+        sin_presupuesto = self._crear_estudio_creado()
+        con_presupuesto = self._crear_estudio_creado()
+        Presupuesto.objects.create(id_estudio=con_presupuesto, importe=Decimal('500'))
+
+        resultado = services.listar_estudios(actor=self.admin, estado='Creado',
+                                             con_presupuesto=False)
+
+        ids = [i['id'] for i in resultado['items']]
+        self.assertIn(sin_presupuesto.id_estudio, ids)
+        self.assertNotIn(con_presupuesto.id_estudio, ids)
+
+    def test_con_presupuesto_true_sin_estado_incluye_circuito_economico(self):
+        """Emitidos no excluye Por pagar ni Pendiente de autorización por un filtro de estado indebido."""
+        estudios = []
+        for estado in [EstadoEstudio.CREADO, EstadoEstudio.POR_PAGAR, EstadoEstudio.PENDIENTE_AUTORIZACION]:
+            e = self._crear_estudio_creado()
+            e.estado = estado
+            e.save(update_fields=['estado'])
+            Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+            estudios.append(e)
+
+        resultado = services.listar_estudios(actor=self.admin, con_presupuesto=True)
+
+        ids = {i['id'] for i in resultado['items']}
+        self.assertTrue({e.id_estudio for e in estudios}.issubset(ids))
+
+    def test_con_presupuesto_true_solo_devuelve_con_presupuesto(self):
+        """con_presupuesto=True devuelve solo estudios con presupuesto."""
+        sin_presupuesto = self._crear_estudio_creado()
+        con_presupuesto = self._crear_estudio_creado()
+        Presupuesto.objects.create(id_estudio=con_presupuesto, importe=Decimal('500'))
+
+        resultado = services.listar_estudios(actor=self.admin, estado='Creado',
+                                             con_presupuesto=True)
+
+        ids = [i['id'] for i in resultado['items']]
+        self.assertNotIn(sin_presupuesto.id_estudio, ids)
+        self.assertIn(con_presupuesto.id_estudio, ids)
+
+    def test_sin_parametro_devuelve_ambos(self):
+        """Sin el parámetro con_presupuesto se devuelven estudios con y sin presupuesto."""
+        sin_presupuesto = self._crear_estudio_creado()
+        con_presupuesto = self._crear_estudio_creado()
+        Presupuesto.objects.create(id_estudio=con_presupuesto, importe=Decimal('500'))
+
+        resultado = services.listar_estudios(actor=self.admin, estado='Creado')
+
+        ids = [i['id'] for i in resultado['items']]
+        self.assertIn(sin_presupuesto.id_estudio, ids)
+        self.assertIn(con_presupuesto.id_estudio, ids)
+
+    def test_con_presupuesto_false_combinado_con_estado_creado(self):
+        """con_presupuesto=False combinado con estado='Creado' filtra correctamente."""
+        sin_presupuesto = self._crear_estudio_creado()
+        con_presupuesto = self._crear_estudio_creado()
+        Presupuesto.objects.create(id_estudio=con_presupuesto, importe=Decimal('500'))
+        # Otro estudio en distinto estado con presupuesto: no debe aparecer por el filtro de estado.
+        otro = self._crear_estudio_creado()
+        otro.estado = EstadoEstudio.POR_PAGAR
+        otro.save()
+        Presupuesto.objects.create(id_estudio=otro, importe=Decimal('500'))
+
+        resultado = services.listar_estudios(actor=self.admin, estado='Creado',
+                                             con_presupuesto=False)
+
+        ids = [i['id'] for i in resultado['items']]
+        self.assertIn(sin_presupuesto.id_estudio, ids)
+        self.assertNotIn(con_presupuesto.id_estudio, ids)
+        self.assertNotIn(otro.id_estudio, ids)
+
+    def test_presupuesto_reemitido_aparece_una_sola_vez(self):
+        """Estudio con presupuesto re-emitido (update_or_create) aparece una sola vez."""
+        e = self._crear_estudio_creado()
+        Presupuesto.objects.update_or_create(id_estudio=e, defaults={'importe': Decimal('600')})
+        Presupuesto.objects.update_or_create(id_estudio=e, defaults={'importe': Decimal('700')})
+
+        resultado = services.listar_estudios(actor=self.admin, estado='Creado',
+                                             con_presupuesto=True)
+        self.assertEqual(len(resultado['items']), 1)
+        self.assertEqual(resultado['items'][0]['id'], e.id_estudio)
+
+    def test_pagina_2_con_tamanio_pagina_mas_1(self):
+        """Con TAMANIO_PAGINA + 1 estudios con presupuesto, página 2 trae 1 y count correcto."""
+        for i in range(TAMANIO_PAGINA + 1):
+            e = self._crear_estudio_creado()
+            Presupuesto.objects.create(id_estudio=e, importe=Decimal('500'))
+
+        resultado = services.listar_estudios(actor=self.admin, estado='Creado',
+                                             con_presupuesto=True, pagina=2, por_pagina=TAMANIO_PAGINA)
+
+        self.assertEqual(resultado['count'], TAMANIO_PAGINA + 1)
+        self.assertEqual(len(resultado['items']), 1)
+        self.assertEqual(resultado['page'], 2)
+        self.assertEqual(resultado['page_size'], TAMANIO_PAGINA)
+
+    def test_403_paciente(self):
+        """PACIENTE no puede listar: 403."""
+        with self.assertRaises(PermisoDenegado):
+            services.listar_estudios(actor=self.paciente_user, estado='Creado',
+                                     con_presupuesto=False)
+
+    def test_403_medico(self):
+        """MEDICO_TRATANTE no puede listar: 403."""
+        with self.assertRaises(PermisoDenegado):
+            services.listar_estudios(actor=self.medico, estado='Creado',
+                                     con_presupuesto=False)

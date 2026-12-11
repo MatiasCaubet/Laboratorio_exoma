@@ -7,7 +7,9 @@ Reciben el actor, nunca el request. Decisiones y pendientes:
 - D-27: el Administrativo registra el sellado tras la Autorización.
 - D-24: FedEx devuelve id y URL de estado; el paso a «En viaje…» sale del estado informado.
 - P-24: CT provisorio, se llena primero el lote incompleto más antiguo. P-26: Orden del día por comando.
-- P-37: CT provisorio, la Muestra insuficiente no entra en un lote. P-03: no hay E13→E14.
+- P-37: CT provisorio, la Muestra insuficiente no entra en un lote.
+- D-44 (P-03 provisorio): el Administrativo registra en viaje, en secuenciación y datos recibidos (Facility sin
+  usuarios en el core). D-46 (P-17 provisorio): también registra la Muestra inutilizable que informa la Facility.
 """
 from __future__ import annotations
 
@@ -71,6 +73,10 @@ def optimizar_paradas_para_orden(*, centros, origen: Coordenada, destino: Coorde
 def orden_del_dia(*, actor, fecha: date):
     """O34 I3 / ESC-19: la Orden del día propia en su orden fijo. Quién la arma: P-26."""
     requiere_rol(actor, TRANSPORTISTA)
+    if fecha > timezone.localdate():
+        # D-49 (P-73 provisorio): una Orden futura todavía es editable por el Administrativo; el Transportista la
+        # ve recién desde las 00:00 de su día, ya fija.
+        raise RecursoNoEncontrado("La Orden del día se publica al comenzar su día.")
     orden = queries.orden_del_dia(actor, fecha)
     if orden is None:
         raise RecursoNoEncontrado("No hay Orden del día para esa fecha.")
@@ -79,7 +85,7 @@ def orden_del_dia(*, actor, fecha: date):
         centro = recorre.id_centro_de_extraccion
         paradas.append({
             "id_recorre": recorre.pk,
-            "posicion": recorre.posicion, "id_centro": centro.id_centro, "centro": centro.ubicacion,
+            "posicion": recorre.posicion, "id_centro": centro.id_centro, "centro": centro.etiqueta,
             "lat": centro.lat, "lon": centro.lon,
             "muestras_para_retirar": list(queries.muestras_para_retirar(centro.id_centro)
                                           .values_list("id_muestra", flat=True)),
@@ -89,7 +95,8 @@ def orden_del_dia(*, actor, fecha: date):
         })
     return {"id_orden": orden.id_orden, "fecha": orden.fecha, "paradas": paradas,
             "en_transporte": queries.muestras_en_transporte_de(actor).count(),
-            "optimizacion_simulada": orden.optimizacion_simulada}
+            "optimizacion_simulada": orden.optimizacion_simulada, "orden_por_cercania": orden.orden_por_cercania,
+            "ajustada_por_laboratorio": orden.cambios.exists()}
 
 
 def historial_recorridos(*, actor):
@@ -436,35 +443,359 @@ def programar_retiro(*, actor, id_lote: int, fecha_hora: datetime, lugar: str, c
     return _lote_para_salida(lote.pk)
 
 
+def _salio_del_laboratorio(lote) -> bool:
+    return lote.localizacion in queries.SALIDOS_DEL_LABORATORIO
+
+
+def _mover_lote(lote, *, muestra_desde, muestra_hasta, estudio_desde, estudio_hasta, motivo):
+    """Pasa las Muestras y los Estudios del lote (bloqueado por el llamador) a la etapa siguiente y registra el
+    cambio de localización del lote. Una Muestra marcada inutilizable (D-46) y su Estudio no avanzan."""
+    estudios = set()
+    for muestra in queries.muestras_de_lote(lote):
+        if muestra.fecha_inutilizable is not None:
+            continue
+        _transicionar_muestra(id_muestra=muestra.pk, estado_esperado=muestra_desde, destino=muestra_hasta)
+        estudios.add(muestra.id_turno.id_estudio_id)
+    for id_estudio in sorted(estudios):
+        estudio = estudios_services.obtener_estudio(id_estudio)
+        if estudio.estado == estudio_desde:
+            estudios_services._transicionar_estudio(id_estudio=id_estudio, estado_esperado=estudio_desde,
+                                                    destino=estudio_hasta)
+        elif estudio.estado != estudio_hasta:
+            logger.warning("Estudio %s en estado inesperado al %s el lote %s.", id_estudio, motivo, lote.pk)
+    lote.localizacion = muestra_hasta
+    lote.save(update_fields=["localizacion", "fecha_actualizacion"])
+    _registrar_estado_lote(lote)
+
+
+def _pasar_lote_a_en_viaje(lote) -> None:
+    """D-24 / D-44: el lote sale hacia la Facility (E12 → E13). El llamador bloquea el lote."""
+    _mover_lote(lote, muestra_desde=Muestra.EstadoLogistico.RECIBIDA, muestra_hasta=EN_VIAJE,
+                estudio_desde=EstadoEstudio.LISTO_PARA_RETIRAR, estudio_hasta=EstadoEstudio.EN_VIAJE,
+                motivo="retirar")
+
+
 def actualizar_retiro_fedex(*, id_lote: int, cliente=None) -> str:
     """Consulta FedEx fuera de la transacción y aplica la transición solo si sigue pendiente (D-24)."""
     lote = _lote(id_lote)
-    if not lote.id_retiro_fedex or lote.localizacion == EN_VIAJE:
+    if not lote.id_retiro_fedex or _salio_del_laboratorio(lote):
         return lote.localizacion
     estado = (cliente or obtener_cliente("fedex")).consultar_estado(lote.id_retiro_fedex)
     if estado.estado != ESTADO_RETIRADO:
         return estado.estado
     with transaction.atomic():
         lote = _lote(id_lote, bloquear=True)
-        if not lote.id_retiro_fedex or lote.localizacion == EN_VIAJE:
+        if not lote.id_retiro_fedex or _salio_del_laboratorio(lote):
             return lote.localizacion
-        estudios = set()
-        for muestra in queries.muestras_de_lote(lote):
-            _transicionar_muestra(id_muestra=muestra.pk, estado_esperado=Muestra.EstadoLogistico.RECIBIDA,
-                                  destino=EN_VIAJE)
-            estudios.add(muestra.id_turno.id_estudio_id)
-        for id_estudio in sorted(estudios):
-            estudio = estudios_services.obtener_estudio(id_estudio)
-            if estudio.estado == EstadoEstudio.LISTO_PARA_RETIRAR:
-                estudios_services._transicionar_estudio(
-                    id_estudio=id_estudio, estado_esperado=EstadoEstudio.LISTO_PARA_RETIRAR,
-                    destino=EstadoEstudio.EN_VIAJE)
-            elif estudio.estado != EstadoEstudio.EN_VIAJE:
-                logger.warning("Estudio %s en estado inesperado al retirar el lote %s.", id_estudio, lote.pk)
-        lote.localizacion = EN_VIAJE
-        lote.save(update_fields=["localizacion", "fecha_actualizacion"])
-        _registrar_estado_lote(lote)
+        _pasar_lote_a_en_viaje(lote)
     return estado.estado
+
+
+@transaction.atomic
+def _persistir_orden_del_dia(*, transportista, fecha, centros, optimizacion_simulada=None, orden_por_cercania=False):
+    """O34 / ESC-19: crea la Orden con los Centros en el orden dado. Queda fija desde las 00:00 de su día (D-49);
+    antes la puede ajustar el Administrativo. La validan sus llamadores (comando `cargar_orden_del_dia`, armado del
+    próximo día hábil y seed)."""
+    from django.db import IntegrityError
+    from .models import OrdenDelDia, Recorre
+    repetida = TransicionInvalida("Ya existe una Orden del día para esa fecha.")
+    if OrdenDelDia.objects.filter(id_usuario=transportista, fecha=fecha).exists():
+        raise repetida
+    try:
+        with transaction.atomic():      # dos pedidos simultáneos: la restricción única decide (409, no 500)
+            orden = OrdenDelDia.objects.create(id_usuario=transportista, fecha=fecha,
+                                               optimizacion_simulada=optimizacion_simulada,
+                                               orden_por_cercania=orden_por_cercania)
+    except IntegrityError as exc:
+        raise repetida from exc
+    Recorre.objects.bulk_create([
+        Recorre(id_orden_del_dia=orden, id_centro_de_extraccion=centro, posicion=posicion)
+        for posicion, centro in enumerate(centros, start=1)
+    ])
+    return orden
+
+
+def generar_orden_del_dia_de_provincia(*, id_provincia: int, fecha: date):
+    """D-49 (P-26 provisorio): la Orden del día del Transportista de la provincia con los Centros que
+    tienen Muestras para retirar, por cercanía desde el laboratorio central. Mismas reglas que el comando: lunes a viernes, sin feriados, una sola Orden por día."""
+    from extracciones import calendario
+    from extracciones import queries as extracciones_queries
+    from extracciones.models import Provincia
+    provincia = Provincia.objects.select_related("id_usuario").filter(pk=id_provincia).first()
+    if provincia is None:
+        raise RecursoNoEncontrado("Provincia inexistente.")
+    if provincia.id_usuario is None:
+        raise TransicionInvalida("La provincia no tiene un transportista asignado.")
+    if fecha < timezone.localdate():
+        raise TransicionInvalida("La Orden del día se genera para hoy o un día posterior.")
+    if fecha.weekday() >= 5:
+        raise TransicionInvalida("La Orden del día se emite de lunes a viernes.")
+    calendario.preparar(fecha)
+    if calendario.es_feriado(fecha, consultar=False):
+        raise TransicionInvalida("La Orden del día no se emite en feriados.")
+    # P-26 provisorio (2026-12-09): solo los Centros con Muestras Listo para retirar (incluye desactivados, D-48),
+    # ordenados por cercanía desde el laboratorio central. Es una estimación local, no el servicio de recorridos.
+    from .recorrido import ordenar_por_cercania
+    centros = ordenar_por_cercania(list(extracciones_queries.centros_con_muestras_por_retirar(provincia.pk)))
+    if not centros:
+        raise TransicionInvalida("No hay muestras listas para retirar en la provincia.")
+    orden = _persistir_orden_del_dia(transportista=provincia.id_usuario, fecha=fecha, centros=centros,
+                                     orden_por_cercania=True)
+    return {"orden": orden, "paradas": len(centros), "transportista": provincia.id_usuario.nombre_completo}
+
+
+# ---------------------------------------------------------------- D-49: Órdenes del próximo día hábil
+LARGO_MINIMO_MOTIVO = 10        # CT: el motivo tiene que explicar algo
+
+
+def proximo_dia_habil(desde: date) -> date:
+    """D-49: primer día posterior a `desde` de lunes a viernes que no sea feriado oficial (D-42). Prepara el
+    calendario antes de consultar (fuera de cualquier transacción)."""
+    from datetime import timedelta
+    from extracciones import calendario
+    candidatos = [desde + timedelta(days=n) for n in range(1, 15)]
+    calendario.preparar(*candidatos)
+    for dia in candidatos:
+        if dia.weekday() < 5 and not calendario.es_feriado(dia, consultar=False):
+            return dia
+    raise TransicionInvalida("No se encontró un día hábil en las próximas dos semanas.")
+
+
+def armar_ordenes_del_proximo_dia_habil(*, hoy: date | None = None) -> dict:
+    """D-49 (P-26 provisorio): arma, por Provincia con Transportista, la Orden del próximo día hábil con los Centros
+    que tienen Muestras para retirar, por cercanía. Idempotente: una Orden ya armada o una Provincia sin Muestras se
+    informan, no fallan."""
+    from extracciones.models import Provincia
+    from .models import OrdenDelDia
+    fecha = proximo_dia_habil(hoy or timezone.localdate())
+    resultados = []
+    for provincia in Provincia.objects.exclude(id_usuario=None).select_related("id_usuario").order_by("nombre"):
+        if OrdenDelDia.objects.filter(id_usuario=provincia.id_usuario, fecha=fecha).exists():
+            resultados.append({"provincia": provincia.nombre, "armada": False, "paradas": 0,
+                               "detalle": "ya estaba armada"})
+            continue
+        try:
+            armada = generar_orden_del_dia_de_provincia(id_provincia=provincia.pk, fecha=fecha)
+            resultados.append({"provincia": provincia.nombre, "armada": True, "paradas": armada["paradas"],
+                               "detalle": f"{armada['paradas']} centro(s)"})
+        except TransicionInvalida as exc:
+            resultados.append({"provincia": provincia.nombre, "armada": False, "paradas": 0,
+                               "detalle": str(exc).rstrip(".")})
+    return {"fecha": fecha, "provincias": resultados}
+
+
+def armar_ordenes_del_dia(*, actor) -> dict:
+    """D-49: el Administrativo arma desde la pestaña las Órdenes que falten para el próximo día hábil."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    return armar_ordenes_del_proximo_dia_habil()
+
+
+def _paradas_de(orden) -> list[dict]:
+    return [{"posicion": r.posicion, "id_centro": r.id_centro_de_extraccion_id,
+             "centro": r.id_centro_de_extraccion.etiqueta}
+            for r in orden.recorre_set.select_related("id_centro_de_extraccion").order_by("posicion")]
+
+
+def ordenes_para_revisar(*, actor, fecha: date | None = None) -> dict:
+    """D-49: Órdenes del próximo día hábil (o de `fecha`) por Provincia con Transportista, con sus paradas, si se
+    pueden editar (hasta el día anterior), los cambios registrados y los Centros que se pueden agregar."""
+    from extracciones import queries as extracciones_queries
+    from extracciones.models import Provincia
+    from .models import OrdenDelDia
+    requiere_rol(actor, ADMINISTRATIVO)
+    hoy = timezone.localdate()
+    fecha = fecha or proximo_dia_habil(hoy)
+    provincias = []
+    for provincia in Provincia.objects.exclude(id_usuario=None).select_related("id_usuario__id_persona") \
+            .order_by("nombre"):
+        orden = (OrdenDelDia.objects.filter(id_usuario=provincia.id_usuario, fecha=fecha)
+                 .prefetch_related("cambios__id_usuario__id_persona").first())
+        def con_datos(centro):
+            return {"id_centro": centro.id_centro, "centro": centro.etiqueta, "lat": centro.lat, "lon": centro.lon,
+                    "muestras_para_retirar": queries.muestras_para_retirar(centro.id_centro).count()}
+
+        disponibles = [con_datos(c) for c in extracciones_queries.centros_para_orden_del_dia(provincia.pk)]
+        detalle = None
+        if orden is not None:
+            paradas = [{"posicion": r.posicion, **con_datos(r.id_centro_de_extraccion)}
+                       for r in orden.recorre_set.select_related("id_centro_de_extraccion").order_by("posicion")]
+            detalle = {
+                "id_orden": orden.id_orden, "paradas": paradas, "editable": orden.fecha > hoy,
+                "orden_por_cercania": orden.orden_por_cercania,
+                "cambios": [{"fecha": c.fecha_creacion, "usuario": c.id_usuario.nombre_completo, "motivo": c.motivo,
+                             "antes": c.antes, "despues": c.despues} for c in orden.cambios.all()],
+            }
+        provincias.append({"id_provincia": provincia.pk, "provincia": provincia.nombre,
+                           "transportista": provincia.id_usuario.nombre_completo, "orden": detalle,
+                           "centros_disponibles": disponibles})
+    from django.conf import settings
+    return {"fecha": fecha, "editable": fecha > hoy, "provincias": provincias,
+            "laboratorio_lat": settings.LABORATORIO_CENTRAL[0], "laboratorio_lon": settings.LABORATORIO_CENTRAL[1]}
+
+
+@transaction.atomic
+def editar_orden_del_dia(*, actor, id_orden: int, centros: list[int], motivo: str):
+    """D-49: el Administrativo reordena, quita o agrega Centros de la Provincia en una Orden todavía no fija, con
+    motivo obligatorio. Queda registrado (CambioOrdenDelDia). El Transportista no edita (ESC-19)."""
+    from extracciones import queries as extracciones_queries
+    from .models import CambioOrdenDelDia, OrdenDelDia, Recorre
+    requiere_rol(actor, ADMINISTRATIVO)
+    orden = OrdenDelDia.objects.select_for_update().filter(pk=id_orden).first()
+    if orden is None:
+        raise RecursoNoEncontrado("Orden del día inexistente.")
+    if orden.fecha <= timezone.localdate():
+        raise TransicionInvalida("La Orden del día ya está fija: solo se editan las de días siguientes.")
+    motivo = (motivo or "").strip()
+    if len(motivo) < LARGO_MINIMO_MOTIVO:
+        raise DatosInvalidos(f"Explicá el motivo del cambio (al menos {LARGO_MINIMO_MOTIVO} caracteres).")
+    if not centros:
+        raise DatosInvalidos("La Orden del día necesita al menos una parada.")
+    if len(set(centros)) != len(centros):
+        raise DatosInvalidos("Un centro no puede repetirse en la Orden del día.")
+    provincia = orden.id_usuario.provincias_cubiertas.first()
+    validos = {c.id_centro: c for c in extracciones_queries.centros_para_orden_del_dia(provincia.pk)} \
+        if provincia else {}
+    if any(pk not in validos for pk in centros):
+        # Regla de dominio (D-49/D-48, P-73): 400 según CT-O1; lo estructural (vacía, repetidos, sin cambios) va 422.
+        raise ErrorDeDominio("Hay centros que no son de la provincia del transportista o que están desactivados "
+                             "sin muestras para retirar.")
+    antes = _paradas_de(orden)
+    if [p["id_centro"] for p in antes] == list(centros):
+        raise DatosInvalidos("No hay cambios para guardar.")
+    Recorre.objects.filter(id_orden_del_dia=orden).delete()
+    Recorre.objects.bulk_create([Recorre(id_orden_del_dia=orden, id_centro_de_extraccion=validos[pk], posicion=n)
+                                 for n, pk in enumerate(centros, start=1)])
+    CambioOrdenDelDia.objects.create(id_orden=orden, id_usuario=actor, motivo=motivo, antes=antes,
+                                     despues=_paradas_de(orden))
+    orden.save(update_fields=["fecha_actualizacion"])
+    return orden
+
+
+def consultar_retiros_fedex() -> dict:
+    """D-24: consulta los retiros pendientes; un lote con error no impide consultar los demás (como el comando)."""
+    retirados = errores = 0
+    for lote in queries.lotes_con_retiro_pendiente():
+        try:
+            if actualizar_retiro_fedex(id_lote=lote.pk) == ESTADO_RETIRADO:
+                retirados += 1
+        except Exception:
+            errores += 1
+            logger.exception("Error al consultar el retiro FedEx del lote %s.", lote.pk)
+    return {"retirados": retirados, "errores": errores}
+
+
+def reintentar_autorizaciones_ministerio() -> int:
+    """D-17 / zona 17: reintenta la Autorización de los lotes en condiciones de envío que no la tienen."""
+    pendientes = list(queries.lotes_pendientes_de_autorizacion().values_list("pk", flat=True))
+    _solicitar_autorizaciones(pendientes)
+    return len(pendientes)
+
+
+# ---------------------------------------------------------------- Facility de secuenciación (D-44, P-03 provisorio)
+@transaction.atomic
+def marcar_lote_en_viaje(*, actor, id_lote: int):
+    """D-44: el Administrativo registra que FedEx retiró el lote (lo mismo que hace el comando cuando FedEx informa
+    el retiro, D-24), sin consultar al proveedor. Exige un retiro programado."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    lote = _lote(id_lote, bloquear=True)
+    if not lote.id_retiro_fedex:
+        raise TransicionInvalida("El lote necesita un retiro de FedEx programado.")
+    if _salio_del_laboratorio(lote):
+        raise TransicionInvalida("El lote ya salió hacia la Facility de secuenciación.")
+    _pasar_lote_a_en_viaje(lote)
+    return _lote_para_salida(lote.pk)
+
+
+@transaction.atomic
+def marcar_lote_en_secuenciacion(*, actor, id_lote: int):
+    """D-44 (P-03 provisorio): el Administrativo registra que la Facility empezó a procesar el lote (E13 → E14)."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    lote = _lote(id_lote, bloquear=True)
+    if lote.localizacion != EN_VIAJE:
+        raise TransicionInvalida("Solo se pasa a secuenciación un lote que está en viaje.")
+    _mover_lote(lote, muestra_desde=EN_VIAJE, muestra_hasta=Muestra.EstadoLogistico.PROCESANDO_FACILITY,
+                estudio_desde=EstadoEstudio.EN_VIAJE, estudio_hasta=EstadoEstudio.PROCESANDO,
+                motivo="pasar a secuenciación")
+    return _lote_para_salida(lote.pk)
+
+
+def estudios_de_lote(*, actor, id_lote: int):
+    """D-44: Estudios del lote con lo necesario para registrar la entrega de la Facility. Sin datos clínicos."""
+    requiere_rol(actor, ADMINISTRATIVO)
+    lote = _lote(id_lote)
+    return list(queries.muestras_de_lote_con_estudio(lote))
+
+
+def _lote_en_secuenciacion_de(id_estudio):
+    """El Estudio y su Muestra vigente dentro de un lote en secuenciación, o 404/409."""
+    from estudios.models import Estudio
+    if not Estudio.objects.filter(pk=id_estudio).exists():
+        raise RecursoNoEncontrado("Estudio inexistente.")
+    muestra = (Muestra.objects.select_related("id_sample_set")
+               .filter(id_turno__id_estudio_id=id_estudio, id_sample_set__isnull=False)
+               .order_by("-id_muestra").first())
+    if muestra is None or muestra.id_sample_set.localizacion != Muestra.EstadoLogistico.PROCESANDO_FACILITY:
+        raise TransicionInvalida("El estudio no está en un lote en secuenciación.")
+    if muestra.fecha_inutilizable is not None:
+        raise TransicionInvalida("La muestra del estudio fue informada como inutilizable.")
+    return muestra
+
+
+@transaction.atomic
+def registrar_datos_recibidos(*, actor, id_estudio: int):
+    """D-44 / ESC-24: el Administrativo registra que llegaron los datos crudos del Estudio (E14 → E15). Delega en
+    `resultados.services.recibir_datos_crudos`, que guarda el archivo y avisa a los Bioinformáticos.
+
+    Bloquea el Estudio y después la Muestra, el mismo orden que `registrar_muestra_inutilizable`: así una Muestra
+    informada inutilizable en paralelo no termina con el Estudio en Datos recibidos."""
+    from estudios.models import Estudio
+    from resultados.services import recibir_datos_crudos
+    requiere_rol(actor, ADMINISTRATIVO)
+    if Estudio.objects.select_for_update().filter(pk=id_estudio).values_list("pk", flat=True).first() is None:
+        raise RecursoNoEncontrado("Estudio inexistente.")
+    muestra = _lote_en_secuenciacion_de(id_estudio)
+    if Muestra.objects.select_for_update().get(pk=muestra.pk).fecha_inutilizable is not None:
+        raise TransicionInvalida("La muestra del estudio fue informada como inutilizable.")
+    recibir_datos_crudos(id_estudio=id_estudio)
+    return _muestra_para_salida(muestra.pk)
+
+
+def _muestra_para_salida(id_muestra):
+    return (Muestra.objects.select_related("id_turno__id_estudio")
+            .prefetch_related("id_turno__id_estudio__investiga_set__id_patologia").get(pk=id_muestra))
+
+
+@transaction.atomic
+def registrar_muestra_inutilizable(*, actor, id_estudio: int):
+    """ESC-50 / V19 con D-46 (P-17 provisorio): la Facility informa que la Muestra no sirve y el Administrativo lo
+    registra. Se marca la Muestra (no es un estado), se habilita el remuestreo sin nuevo cobro y se avisa al
+    Paciente y al Médico tratante (V19 pasos 2–3). El Estudio sigue en «Siendo procesado» hasta que el Paciente
+    reserva: ahí pasa a Turno sacado (ESC-50 ep. 2; estado intermedio: P-14). El lote no se reabre."""
+    from estudios.models import Estudio
+    from extracciones.services import EVENTO_REMUESTREO
+    from notificaciones.services import avisar
+
+    requiere_rol(actor, ADMINISTRATIVO)
+    estudio = Estudio.objects.select_for_update().select_related("id_paciente__id_usuario", "id_usuario").filter(
+        pk=id_estudio).first()
+    if estudio is None:
+        raise RecursoNoEncontrado("Estudio inexistente.")
+    muestra = _lote_en_secuenciacion_de(id_estudio)
+    if estudio.estado != EstadoEstudio.PROCESANDO:
+        raise TransicionInvalida("Solo se informa una muestra inutilizable mientras el estudio se procesa.")
+    muestra = Muestra.objects.select_for_update().get(pk=muestra.pk)
+    if muestra.fecha_inutilizable is not None:
+        raise TransicionInvalida("La muestra del estudio fue informada como inutilizable.")
+    muestra.fecha_inutilizable = timezone.now()
+    muestra.save(update_fields=["fecha_inutilizable", "fecha_actualizacion"])
+    from notificaciones import catalogo
+    from notificaciones.services import avisar_paciente_y_medico
+    asunto, mensaje = catalogo.remuestreo_inutilizable(estudio)
+    # D-50: Paciente (con copia al Tutor) y Médico en pedidos separados. robust: el envío no rompe la operación.
+    transaction.on_commit(lambda: avisar_paciente_y_medico(
+        evento=EVENTO_REMUESTREO, estudio=estudio, asunto=asunto, mensaje=mensaje, clave=f"inutilizable-{muestra.pk}",
+    ), robust=True)
+    return _muestra_para_salida(muestra.pk)
 
 
 def obtener_csv(*, actor, id_lote: int) -> bytes:

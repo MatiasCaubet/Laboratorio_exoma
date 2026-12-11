@@ -49,6 +49,33 @@ def registrar_medico(request, payload: schemas.RegistroMedicoIn):
     return 201, usuario
 
 
+@router.get("/provincias/disponibles", response=List[schemas.ProvinciaOut])
+def listar_provincias_disponibles(request):
+    """D-33: Provincias sin Transportista, solo para el Administrativo."""
+    return services.listar_provincias_disponibles(request.auth)
+
+
+@router.post("/registro/transportista", response={201: schemas.UsuarioOut, 422: dict})
+def registrar_transportista(request, payload: schemas.RegistroTransportistaIn):
+    """D-33: alta de Transportista por el Administrativo, con contraseña inicial de primer acceso."""
+    try:
+        usuario = services.registrar_transportista(request.auth, payload)
+    except ValidationError as exc:
+        return 422, {"detail": " ".join(exc.messages)}
+    return 201, usuario
+
+
+@router.post("/registro/usuario", response={201: schemas.UsuarioOut, 422: dict})
+def registrar_usuario(request, payload: schemas.AltaUsuarioIn):
+    """D-47: alta de Gerente médico, Transportista, Bioinformático o Director/a por el Administrativo, con
+    contraseña inicial que se cambia en el primer acceso."""
+    try:
+        usuario = services.registrar_usuario_interno(request.auth, payload)
+    except ValidationError as exc:
+        return 422, {"detail": " ".join(exc.messages)}
+    return 201, usuario
+
+
 @router.post("/login", auth=None, response={200: Union[schemas.UsuarioOut, schemas.Requiere2FAOut], 400: dict, 401: dict, 403: dict, 429: dict, 503: dict})
 def login(request, payload: schemas.LoginIn):
     if check_csrf(request) is not None:

@@ -81,4 +81,7 @@ def resumen_bandeja():
 
 def avisos_de(usuario):
     """ESC-48 / O41 I3: cada usuario ve solo sus Avisos. Sin estado leído/no leído (no documentado; P-12)."""
-    return Aviso.objects.filter(id_usuario=usuario).order_by("-fecha_envio", "-id_aviso")
+    # O41/ESC-48: la lista interna muestra todos los Avisos del usuario, también los que el correo no pudo enviar
+    # (es cuando más sirve); el estado se reintenta aparte (CT 2026-12-09).
+    return (Aviso.objects.filter(id_usuario=usuario).exclude(estado=Aviso.Estado.REEMPLAZADO)
+            .order_by("-fecha_envio", "-id_aviso"))

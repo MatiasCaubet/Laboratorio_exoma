@@ -24,7 +24,7 @@ No se puede certificar la conformidad formal, porque faltan `download.pdf` y EBN
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` (backend), `react-feature-ui` y `ninja-react-contract` (frontend).
 
-**Estado:** en curso. Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Decisiones de §3 tomadas el 2026-11-28 (provisorias, registradas en DECISIONES v1.12; no resuelven los P-xx). Feature 1 (alta, datos personales) implementada y verificada (2026-11-29). Feature 2 (Síntomas del Paciente en el alta, SNOMED) implementada y verificada (2026-11-29): tests de pacientes, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Las revisiones de `revisor-backend` y `revisor-calidad` no se realizan: el usuario no usa Claude Code (2026-11-29). Feature 3 (Patología sospechada por el CDSS, P-19 provisorio) implementada (2026-11-30): tests de `pacientes`, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Features 7 y 8 (Información familiar y Familiograma, integración con el Módulo de familiograma) implementadas el 2026-12-01 a pedido del usuario: ver `plans/features/pacientes/plan-familiograma.md`. Feature 4 (catálogo clínico inicial) implementada el 2026-12-02: ver plans/features/pacientes/plan-catalogo-clinico.md. Pendientes su verificación en el repositorio y el archivo del equipo médico. Feature 5 (V01 local e intersección/autoinclusión D-31) implementada el 2026-12-04 y **APROBADA** por `revisor-backend` (iteración 2) y `revisor-calidad` (`plans/features/pacientes/plan-validacion-clinica-autoinclusion.md`). Guía vigente: plans/features/pacientes/plan-validacion-clinica-autoinclusion.md. `plan-validacion-v01.md` se conserva solo como antecedente histórico de la primera implementación paralela, retirada posteriormente. Features 6, 9 y 10 sin empezar.
+**Estado:** en curso. Plan aprobado por `revisor-calidad` (iteración 2, 2026-11-21). Decisiones de §3 tomadas el 2026-11-28 (provisorias, registradas en DECISIONES v1.12; no resuelven los P-xx). Feature 1 (alta, datos personales) implementada y verificada (2026-11-29). Feature 2 (Síntomas del Paciente en el alta, SNOMED) implementada y verificada (2026-11-29): tests de pacientes, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Las revisiones de `revisor-backend` y `revisor-calidad` no se realizan: el usuario no usa Claude Code (2026-11-29). Feature 3 (Patología sospechada por el CDSS, P-19 provisorio) implementada (2026-11-30): tests de `pacientes`, suite completa, `makemigrations --check`, typecheck, lint y build en verde. Features 7 y 8 (Información familiar y Familiograma, integración con el Módulo de familiograma) implementadas el 2026-12-01 a pedido del usuario: ver `plans/features/pacientes/plan-familiograma.md`. Feature 4 (catálogo clínico inicial) implementada el 2026-12-02: ver plans/features/pacientes/plan-catalogo-clinico.md. Pendientes su verificación en el repositorio y el archivo del equipo médico. Feature 5 (V01 local e intersección/autoinclusión D-31) implementada el 2026-12-04 y **APROBADA** por `revisor-backend` (iteración 2) y `revisor-calidad` (`plans/features/pacientes/plan-validacion-clinica-autoinclusion.md`). Guía vigente: plans/features/pacientes/plan-validacion-clinica-autoinclusion.md. `plan-validacion-v01.md` se conserva solo como antecedente histórico de la primera implementación paralela, retirada posteriormente. Feature 6 (sospecha familiar asintomática, P-01 provisorio, ESC-38) implementada el 2026-12-06, pendiente de la salida de tests y build del repositorio: ver `plans/features/pacientes/plan-sospecha-familiar-asintomatica.md`. Feature 9 (credenciales iniciales por correo, ESC-03 ep. 13) implementada el 2026-12-07 a partir del envío programado el 2026-12-06 con D-33, pendiente de la salida de tests y build del repositorio y de la decisión del usuario sobre el reenvío: ver `plans/features/pacientes/plan-credenciales-iniciales.md`. Feature 10 sin empezar.
 
 **Numeración de features:** este plan no las numera. Se adopta la inferida de los planes de feature: 1 = alta (datos personales), 2 = Síntomas SNOMED, 3 = CDSS y P-19, 5 = V01, 6 = P-01, 7 = Información familiar, 8 = Familiograma, 9 = credenciales por correo, 10 = Tutor y P-29. 4 = catálogo clínico inicial para V01 (aprobada por el usuario el 2026-11-30, ver la checklist).
 
@@ -71,6 +71,7 @@ El cambio de contraseña en el primer acceso (ESC-05) ya existe desde la fase 05
 - **Esta fase es la dueña del evento:** lo define y lo invoca. La fase 12 solo lo referencia.
 - Hoy `avisar` exige un Estudio, y al dar de alta al Paciente todavía no existe ninguno (se crea en la fase 07). Hay que ajustar `avisar` para que acepte `estudio=None`; `Aviso.id_estudio` ya admite nulo (ajuste 13).
 - La contraseña inicial no se guarda en `Aviso` ni aparece en el log (Análisis §3).
+- Implementado en la feature 9 (2026-12-07, `plans/features/pacientes/plan-credenciales-iniciales.md`): `avisar` acepta `estudio=None`; el envío sale después del commit; una falla del módulo de avisos no revierte el alta. El reenvío espera la decisión del usuario.
 
 «Estudios de mis pacientes» (D-15) y la pantalla Medico_MisEstudios son de la fase 07. El dictado por voz es Deseable y queda fuera.
 
@@ -92,13 +93,14 @@ Las opciones las propuso `analista-requerimientos`. Ninguna está decidida.
    - (a) eximirla de V01;
    - (b) dejarla como borrador sin alta;
    - (c) rechazarla.
-   - **Decisión provisoria (2026-11-28):** (a), y además se exime de la consulta al CDSS; el alta se hace sin Diagnóstico presuntivo.
+   - **Decisión provisoria (2026-11-28):** (a), y además se exime de la consulta al CDSS; el alta se hace sin Diagnóstico presuntivo. Implementada y nombrada en la feature 6 (`_es_sospecha_familiar_asintomatica`); se limita a tipo Familiar sin Síntomas.
 3. **P-20, cuándo se regenera el Familiograma:**
    - (a) al guardar;
    - (b) al visualizar.
    - **Decisión provisoria (2026-11-28):** (a) al guardar.
 4. **P-29, Tutor:** el umbral de edad (el prototipo dice «menor de 18 años») y si el Tutor tiene cuenta. Opción provisoria: capturar solo el correo del Tutor, sin cuenta.
    **Decisión (2026-11-28):** se adopta esa opción. No se implementa en la feature 1: no hay dónde guardar el correo sin migrar; se resuelve en la feature 10.
+   **Implementada en la feature 10 (2026-12-08):** `Paciente.correo_tutor`, umbral de 18 años (Análisis §2.2). Las credenciales del menor van en copia al Tutor, criterio técnico pendiente de confirmación del usuario (`plans/features/pacientes/plan-tutor.md`). P-29 sigue abierto.
 5. **P-33:** si el catálogo de Síntomas del Gerente usa los mismos SCTID que SNOMED. V01 lo necesita.
    **Decisión (2026-11-28):** mismos SCTID (ya anotado en DECISIONES P-33).
 6. **P-34, formato del Familiograma:** el módulo devuelve SVG y el LEL dice PDF.
@@ -113,7 +115,7 @@ Las opciones las propuso `analista-requerimientos`. Ninguna está decidida.
    - **Decisión provisoria (2026-11-28):** (b) semillas.
 
 ## 4. Divergencias registradas (prevalece el nivel 0)
-- El campo del prototipo «Padre, madre o tutor (menor de 18 años)» choca con P-29 y D-22.
+- El campo del prototipo «Padre, madre o tutor (menor de 18 años)» choca con P-29 y D-22. Feature 10 (2026-12-08): se pide solo el «Email del padre, madre o tutor»; el nombre del Tutor del prototipo no se registra (decisión del 2026-11-28: solo el correo).
 - El Familiograma PDF de O22 y ESC-04 choca con el SVG del módulo (P-34).
 - `Sintoma.sctid` como clave primaria depende de P-33.
 - «Exactamente un cardinal» (ajuste 19) choca con la estrategia de varios cardinales del CDSS (P-28). Criterio provisorio del usuario (2026-12-02): a lo sumo un Cardinal; el ajuste 19 prevalece. P-28 sigue abierto.
@@ -145,14 +147,27 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
     - Decisión del usuario (2026-12-02): a lo sumo un Síntoma Cardinal por Patología; el ajuste 19 prevalece sobre P-28 (que sigue abierto).
   - Comando `cargar_catalogo_clinico` (`estudios/`), con `--dry-run`, `--reemplazar` y `--sin-confirmar-snomed`; guía `docs/guias/catalogo_clinico.md`.
   - Plan propio: `plans/features/pacientes/plan-catalogo-clinico.md`.
+- [ ] Feature 6 — Sospecha familiar asintomática (P-01 provisorio, ESC-38): implementada el 2026-12-06; pendiente de la salida de tests, `makemigrations --check`, typecheck, lint y build en el repositorio (`plans/features/pacientes/plan-sospecha-familiar-asintomatica.md`).
+  - Alcance: la sospecha familiar sin Síntomas se registra con tipo de sospecha, resumen e Información familiar, sin V01, sin CDSS ni Apigen y sin Diagnóstico presuntivo. La sospecha Clínica sin Síntomas sigue bloqueada (ESC-37); la familiar con Síntomas sigue la regla general (D-31).
+  - Regla nombrada en el servicio, mensaje 422 más claro, `tests_p01.py` y ayuda en `AltaPaciente.tsx`. Sin migración ni cambios de contrato.
+  - No resuelve P-01 ni P-19. Pendiente: consulta a `analista-requerimientos` y verificar Alta Estudio con un Paciente sin Patologías precargadas.
 - [x] Features 7 y 8 — Información familiar y Familiograma (D-11, CT-01, P-20 a, P-34 a): implementadas el 2026-12-01 (`plans/features/pacientes/plan-familiograma.md`). La evidencia de tests, build y revisiones está en ese plan.
-- [ ] Servicios en `pacientes/services.py` (restan las features 6, 9 y 10; V01/D-31 está implementado y aprobado):
+- [ ] Feature 9 — Credenciales iniciales por correo (V01 p.11–12, ESC-03 ep. 13, ESC-05, P-30): implementada el 2026-12-07; pendiente de la salida de tests y build del repositorio (`plans/features/pacientes/plan-credenciales-iniciales.md`).
+  - Antecedente: el envío se programó el 2026-12-06 junto con D-33 (`plans/features/usuarios/plan-credenciales-paciente-y-alta-transportista.md`).
+  - Alcance: evento `EVENTO_CREDENCIALES` con `avisar(estudio=None)`, después del commit, solo para altas nuevas (incluida la sospecha familiar asintomática). La contraseña no queda en `Aviso`, en el log ni en la respuesta. Una falla del envío, esperada o no, no revierte el alta.
+  - `tests_credenciales.py` con 13 tests; toast de «Guardar y crear estudio» en `AltaPaciente.tsx`. Sin migración ni cambios de contrato.
+  - Abierto: reenvío de credenciales (criterio provisorio 2026-12-07: plans/features/pacientes/plan-reenvio-credenciales.md). El destinatario si el Paciente es menor se resolvió provisoriamente en la feature 10 (copia al Tutor). La prueba real necesita una credencial vigente de Avisos (integraciones §6).
+- [ ] Feature 10 — Tutor del Paciente menor (S04, Análisis §2.2, P-29 provisorio): implementada el 2026-12-08; pendiente de la salida de tests, `makemigrations --check`, typecheck, lint y build en el repositorio, y de la confirmación del usuario de la copia de credenciales al Tutor (`plans/features/pacientes/plan-tutor.md`).
+  - Alcance: `Paciente.correo_tutor` (migración `0004`), obligatorio para el menor de 18 años y rechazado para el mayor (422), solo en el alta nueva. Las credenciales iniciales y su reenvío van en copia al Tutor mientras el Paciente sea menor; `avisar` suma `correos_adicionales`.
+  - `tests_tutor.py` con 26 tests; campo condicional «Email del padre, madre o tutor» en `AltaPaciente.tsx`. La respuesta del alta no cambia.
+  - No resuelve P-29 ni P-45. Abierto: si los demás avisos al menor (fases 08, 09, 11 y 12) también van al Tutor.
+- [ ] Servicios en `pacientes/services.py` (las features 6, 9 y 10 están implementadas y pendientes de evidencia; V01/D-31 está implementado y aprobado):
   - `requiere_rol(MEDICO_TRATANTE)`;
   - V01 con el catálogo propio;
   - consulta al CDSS por `obtener_cliente("cdss")` (hecho en la feature 3);
   - Familiograma por `obtener_cliente("familiograma")`, con la marca de desactualizado (CT-01);
   - `Usuario` del Paciente con `debe_cambiar_contrasena=True`;
-  - aviso de credenciales: evento `EVENTO_CREDENCIALES` y ajuste de `avisar` para `estudio=None`, sin la contraseña en `Aviso` ni en el log.
+  - aviso de credenciales: evento `EVENTO_CREDENCIALES` y ajuste de `avisar` para `estudio=None`, sin la contraseña en `Aviso` ni en el log (hecho en la feature 9).
 - [ ] Endpoints en `pacientes/controller.py` con schemas explícitos. Las fechas usan `date`, no `str`.
 - [ ] Pantalla Medico_AltaPaciente conectada.
 - [ ] Tests:
@@ -163,7 +178,8 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
   - Familiograma desactualizado (ESC-65/66);
   - CDSS y Familiograma en stub;
   - API no disponible (503);
-  - aviso de credenciales sin Estudio, sin la contraseña persistida.
+  - aviso de credenciales sin Estudio, sin la contraseña persistida (feature 9, `pacientes/tests_credenciales.py`);
+  - Tutor del Paciente menor y copia de credenciales (feature 10, `pacientes/tests_tutor.py`).
 - [ ] `revisor-backend` y luego `revisor-calidad` en APROBADO. No aplica en esta sesión: el usuario no usa Claude Code; la verificación se hace con la salida de tests y build que pega el usuario.
 
 ## Archivos que toca
@@ -172,6 +188,10 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
 - sistema/app/integraciones/cdss/ y sistema/app/integraciones/familiograma/, si hace falta ajustar el adaptador
 - sistema/app/notificaciones/services.py (evento `EVENTO_CREDENCIALES` y `avisar` con `estudio=None`)
 - sistema/frontend/src/pages/medico/AltaPaciente.tsx, services/ y types/
+- sistema/app/pacientes/tests_p01.py (feature 6)
+- sistema/app/pacientes/tests_credenciales.py (feature 9)
+- sistema/app/pacientes/: tutor.py, migrations/0004_paciente_correo_tutor.py, credenciales.py y tests_tutor.py (feature 10)
+- sistema/frontend/src/lib/validaciones.ts (feature 10)
 - sistema/app/estudios/: catalogo_clinico.py, management/commands/cargar_catalogo_clinico.py y tests_catalogo_clinico.py (feature 4)
 
 ## Cómo se verifica
@@ -186,4 +206,4 @@ Las respuestas del CDSS con cero o varias coincidencias no tienen escenario: sig
 
 ## Cierre de seguimiento
 - [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado (t-3-4), sin cambiar responsables ni plazos.
+- [ ] WBS compartido sincronizado (t-3-4), sin cambiar responsables ni plazos.

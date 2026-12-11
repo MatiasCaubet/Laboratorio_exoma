@@ -30,6 +30,10 @@ class Presupuesto(Auditable):
     id_presupuesto = models.AutoField(primary_key=True)
     importe = models.DecimalField(max_digits=12, decimal_places=2)
     id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
+    # D-43: con el plazo de pago vencido (D-40) el Paciente puede pedir un plazo nuevo una sola vez o desistir
+    # del Estudio. Desistir es una marca, no un estado del Estudio; no borra Presupuesto, Pago ni Cupón.
+    fecha_renovacion_plazo = models.DateTimeField(null=True, blank=True)
+    fecha_desistimiento = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = 'presupuesto'
@@ -109,6 +113,17 @@ class Autorizacion(Auditable):
     id_autorizacion = models.AutoField(primary_key=True)
     resultado = models.CharField(max_length=50, choices=Resultado.choices)
     id_estudio = models.ForeignKey('estudios.Estudio', db_column='id_estudio', on_delete=models.PROTECT)
+    # Vínculo opcional a la Solicitud de cobertura. Las decisiones registradas
+    # antes de este campo (flujo viejo) quedan en NULL.
+    id_solicitud = models.ForeignKey(
+        'gestion_economica.Solicitud', db_column='id_solicitud',
+        null=True, blank=True, on_delete=models.PROTECT,
+    )
+    # Datos congelados al momento de la decisión, para no depender de que la
+    # Solicitud vinculada cambie después (p. ej. al autorizar se borra el motivo
+    # y se pone el porcentaje).
+    porcentaje_cobertura = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    motivo_rechazo = models.TextField(null=True, blank=True)
 
     class Meta:
         db_table = 'autorizacion'

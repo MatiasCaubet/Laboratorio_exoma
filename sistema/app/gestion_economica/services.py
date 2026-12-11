@@ -1,4 +1,5 @@
 """Servicios de gestión económica: presupuestos, obras sociales, autorizaciones, cupones."""
+import logging
 import os
 from datetime import datetime, time, timedelta
 from decimal import Decimal
@@ -24,6 +25,8 @@ from . import schemas
 from .integridad import _registrar_cobertura
 from pacientes.models import Paciente
 from integraciones import obtener_cliente
+
+logger = logging.getLogger("gestion_economica")
 
 # Estados del Estudio en los que se permite pagar (tarjeta, cupón o Mercado Pago).
 # Fuente única para los tres chequeos de estado para pagar:
@@ -63,12 +66,9 @@ def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
         },
     )
 
-    # Actualizar modalidad económica del estudio y hallazgos secundarios
+    # V03/D-13: el Administrativo emite el Presupuesto pero no cambia la solicitud del Médico.
     estudio.modalidad_economica = "particular"
-    # Registrar hallazgos secundarios si viene en payload
-    if hasattr(payload, 'hallazgos_secundarios'):
-        estudio.solicita_hallazgos_secundarios = bool(payload.hallazgos_secundarios)
-    estudio.save(update_fields=["modalidad_economica", "fecha_actualizacion", "solicita_hallazgos_secundarios"])
+    estudio.save(update_fields=["modalidad_economica", "fecha_actualizacion"])
 
     # Construir respuesta que coincide con PresupuestoOut.
     # Los campos de habilitación van en None en la emisión; se completan en el endpoint de lectura.
@@ -78,7 +78,7 @@ def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
         "estudio_base_usd": 500,
         "genes_adicionales_usd": 30,
         "cantidad_genes_adicionales": cantidad_adicionales,
-        "hallazgos_secundarios_registrados": bool(getattr(payload, 'hallazgos_secundarios', estudio.solicita_hallazgos_secundarios)),
+        "hallazgos_secundarios_registrados": estudio.solicita_hallazgos_secundarios,
         "total_usd": total,
         "id_estudio": estudio.id_estudio,
         "fecha_creacion": presupuesto.fecha_creacion,
@@ -134,6 +134,12 @@ def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
     # D-40: el plazo lo calcula el backend; null = no corre plazo
     # (habilitado, solicitud en curso o sin presupuesto).
     plazo = calcular_plazo_pago(estudio)
+    # D-43: la primera lectura después del vencimiento avisa al Paciente (también lo hace avisar_plazos_vencidos).
+    # Un error inesperado del aviso no hace fallar la lectura.
+    try:
+        avisar_plazo_vencido(estudio, plazo)
+    except Exception:
+        logger.exception("No se pudo emitir el aviso de plazo vencido del estudio %s.", estudio.pk)
 
     data = {
         "id_presupuesto": presupuesto.id_presupuesto,
@@ -150,6 +156,11 @@ def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
         "saldo_a_pagar": saldo_a_pagar,
         "vence_en": plazo.vence_en,
         "vencido": plazo.vencido,
+        "plazo_pago_dias": plazo_pago_dias(),
+        "puede_renovar_plazo": plazo.puede_renovar,
+        "plazo_renovado": plazo.renovado,
+        "desistido": plazo.desistido,
+        "fecha_desistimiento": plazo.fecha_desistimiento,
     }
     return types.SimpleNamespace(**data)
 
@@ -190,6 +201,7 @@ def _registrar_decision_autorizacion_interno(
     *,
     motivo: str = None,
     porcentaje_cobertura: Decimal = None,
+    solicitud: Optional[Solicitud] = None,
 ):
     """Escribe SOLO Autorizacion, estudio.id_obra_social / modalidad_economica
     y RegistroFinanciero (_registrar_cobertura). No recibe actor ni toca
@@ -198,6 +210,8 @@ def _registrar_decision_autorizacion_interno(
 
     Se usa tanto por el flujo viejo (registrar_decision_autorizacion) como por
     el flujo nuevo (autorizar_solicitud / rechazar_solicitud de Solicitud).
+    `solicitud` es opcional: el flujo viejo no la pasa y la Autorizacion
+    queda con id_solicitud NULL.
     """
     try:
         obra_social = ObraSocial.objects.get(pk=id_obra_social)
@@ -216,6 +230,11 @@ def _registrar_decision_autorizacion_interno(
     autorizacion = Autorizacion.objects.create(
         id_estudio_id=id_estudio,
         resultado=resultado,
+        id_solicitud=solicitud,
+        # Congelar al momento de decidir: la Solicitud vinculada puede cambiar
+        # después (al autorizar se borra el motivo y se pone el porcentaje).
+        porcentaje_cobertura=porcentaje_cobertura if resultado == "Autorizada" else None,
+        motivo_rechazo=motivo if resultado == "Rechazada" else None,
     )
 
     estudio = Estudio.objects.get(pk=id_estudio)
@@ -226,12 +245,37 @@ def _registrar_decision_autorizacion_interno(
         estudio.save(update_fields=["id_obra_social", "modalidad_economica", "fecha_actualizacion"])
 
         _registrar_cobertura(autorizacion.id_autorizacion)
+        _avisar_autorizacion(estudio, autorizacion)
     else:  # Rechazada
         if estudio.estado == EstadoEstudio.CREADO:
             estudio.estado = EstadoEstudio.PENDIENTE_AUTORIZACION
             estudio.save(update_fields=["estado", "fecha_actualizacion"])
 
     return autorizacion
+
+
+def _avisar_autorizacion(estudio, autorizacion):
+    """O27 I7 / O41 I6 / ESC-14 ep. 8: avisa al Paciente (y en copia al Tutor del menor, D-50) que la obra social
+    autorizó el estudio, después del commit. El próximo paso sale de D-36/D-38: con saldo, pagarlo; con cobertura
+    total, reservar el turno. Sin porcentaje (flujo viejo, P-57) cuenta como cobertura total (D-38); sin
+    Presupuesto remite a esa pantalla. El rechazo no se avisa: no está documentado (O27, O41, D-25, D-34)."""
+    from notificaciones import catalogo
+    from notificaciones.services import avisar
+    # Sin porcentaje (flujo viejo) la autorización cuenta como cobertura total (D-38).
+    porcentaje = autorizacion.porcentaje_cobertura if autorizacion.porcentaje_cobertura is not None else Decimal("100")
+    saldo = None
+    presupuesto = Presupuesto.objects.filter(id_estudio=estudio).first()
+    if presupuesto is not None:
+        saldo = max(Decimal("0"), presupuesto.importe * (Decimal("100") - Decimal(porcentaje)) / Decimal("100"))
+        saldo = saldo.quantize(Decimal("0.01"))
+    paciente = estudio.id_paciente
+    copias = catalogo.copias_tutor(paciente)
+    asunto, mensaje = catalogo.autorizacion_os(estudio, porcentaje=porcentaje, saldo=saldo)
+    transaction.on_commit(lambda: avisar(
+        evento=catalogo.AUTORIZACION_OS, usuarios=[paciente.id_usuario], asunto=asunto,
+        mensaje=catalogo.con_nota_tutor(mensaje, copias), clave=f"autorizacion-{autorizacion.id_autorizacion}",
+        estudio=estudio, correos_adicionales=copias,
+    ), robust=True)
 
 
 @transaction.atomic
@@ -252,6 +296,9 @@ def registrar_decision_autorizacion(actor, payload):
     # Validar estado: Creado o Pendiente de autorización
     if estudio.estado not in [EstadoEstudio.CREADO, EstadoEstudio.PENDIENTE_AUTORIZACION]:
         raise ErrorDeDominio("El estudio no está en un estado que permita registrar autorización.")
+    # D-43: una Autorizada sobre un Estudio desistido lo reactivaría.
+    if estudio_desistido(estudio.id_estudio):
+        raise ConflictoDeDominio("El Paciente desistió de este estudio: no se puede registrar la autorización.")
 
     return _registrar_decision_autorizacion_interno(
         estudio.id_estudio,
@@ -324,6 +371,67 @@ def porcentaje_cobertura_estudio(id_estudio: int) -> Optional[Decimal]:
         return Decimal("100")
     # Flujo viejo: Autorizada sin Solicitud -> cobertura total por compatibilidad.
     return Decimal("100")
+
+
+def listar_estudios_con_decisiones(actor):
+    """Lista estudios con decisiones de autorización, para paginación en servidor.
+
+    Solo ADMINISTRATIVO. Devuelve una fila por estudio con su decisión más
+    reciente y el recorrido completo de decisiones.
+
+    El vínculo Autorizacion.id_solicitud es opcional: decisiones anteriores a
+    este cambio (flujo viejo) tienen id_solicitud NULL y su obra_social_nombre
+    devuelve None. El porcentaje y el motivo de rechazo se leen de la propia
+    Autorizacion (congelados al momento de decidir), no de la Solicitud
+    vinculada, porque ésta cambia con el tiempo (al autorizar se borra el
+    motivo y se pone el porcentaje).
+    """
+    requiere_rol(actor, ADMINISTRATIVO)
+
+    queryset = (
+        Estudio.objects
+        .annotate(ultima=models.Max('autorizacion__fecha_creacion'))
+        .filter(ultima__isnull=False)
+        .order_by('-ultima', '-id_estudio')
+        .prefetch_related(
+            models.Prefetch(
+                'autorizacion_set',
+                queryset=(
+                    Autorizacion.objects
+                    .select_related('id_solicitud__id_obra_social')
+                    .order_by('-fecha_creacion', '-id_autorizacion')
+                ),
+                to_attr='decisiones',
+            )
+        )
+    )
+
+    resultado = []
+    for estudio in queryset:
+        decisiones = []
+        for autorizacion in estudio.decisiones:
+            solicitud = autorizacion.id_solicitud  # Solicitud o None
+            decisiones.append(schemas.DecisionOut(
+                id_autorizacion=autorizacion.id_autorizacion,
+                resultado=autorizacion.resultado,
+                fecha_creacion=autorizacion.fecha_creacion,
+                obra_social_nombre=(
+                    solicitud.id_obra_social.nombre
+                    if solicitud and solicitud.id_obra_social_id
+                    else None
+                ),
+                porcentaje_cobertura=autorizacion.porcentaje_cobertura,
+                motivo_rechazo=autorizacion.motivo_rechazo,
+            ))
+        primera = decisiones[0]
+        resultado.append(schemas.EstudioConDecisionesOut(
+            id_estudio=estudio.id_estudio,
+            ultima_decision=primera.resultado,
+            ultima_decision_fecha=primera.fecha_creacion,
+            obra_social_nombre=primera.obra_social_nombre,
+            decisiones=decisiones,
+        ))
+    return resultado
 
 
 # ==================== CUPONES ====================
@@ -488,6 +596,15 @@ def validar_cupon_para_canje(actor, codigo: str, paciente_id: int = None) -> dic
     if cupon.fecha_vencimiento < timezone.now():
         raise ErrorDeDominio("El cupón ha vencido.")
 
+    # ESC-58 ep. 2–4: además del reflejo local, El sistema consulta la vigencia al Módulo de cupones (fuente del
+    # estado del cupón) e informa su resultado. Si el Módulo no responde, el error de integración (503) se propaga:
+    # no se da por válido solo con los datos locales.
+    from integraciones import obtener_cliente
+    resultado = obtener_cliente("vouchers").validar_para_canje(str(paciente_id), codigo)
+    if not resultado.valido:
+        raise ErrorDeDominio(f"El Módulo de cupones informa que el cupón no es válido: {resultado.motivo}."
+                             if resultado.motivo else "El Módulo de cupones informa que el cupón no es válido.")
+
     return {
         "codigo": codigo,
         "valido": True,
@@ -539,24 +656,132 @@ def canjear_cupon(actor, paciente_id: int, codigo: str) -> dict:
     return {"codigo": codigo, "valido": True, "estado_nuevo": "usado"}
 
 
-def listar_cupones_medico(actor, pagina: int = 1, por_pagina: int = 20):
+LIMITE_POR_PAGINA_API = 100   # Límite de la API de cupones (ver CUPONES-API.md)
+PAGINAS_MAX_API = 20          # Tope de páginas de API para no hacer peticiones ilimitadas
+
+
+def _traer_todos_los_items(cliente, listar_fn, filtro_valor: str, estado: Optional[str] = None):
+    """Trae TODOS los ítems de la API con limit=100 y offset creciente hasta agotar `total`.
+
+    Respeta el tope PAGINAS_MAX_API; si se supera, loguea warning y devuelve lo traído.
+    Devuelve (items, total).
+    """
+    todos = []
+    pagina = 1
+    paginas_llamadas = 0
+    total = None
+
+    while True:
+        paginas_llamadas += 1
+        if paginas_llamadas > PAGINAS_MAX_API:
+            logger.warning(
+                "Tope de %d páginas de la API de cupones alcanzado; se devuelven %d ítems traídos.",
+                PAGINAS_MAX_API, len(todos),
+            )
+            break
+
+        page = listar_fn(filtro_valor, pagina=pagina, por_pagina=LIMITE_POR_PAGINA_API, estado=estado)
+        items = page.items or []
+        if total is None:
+            total = int(page.count or 0)
+
+        todos.extend(items)
+
+        if not items or len(todos) >= total:
+            break
+
+        pagina += 1
+
+    return todos, total
+
+
+def _sincronizar_y_paginar_todos(items_todos, pagina: int, por_pagina: int, actor) -> schemas.CuponPageOut:
+    """Sincroniza todos los ítems, ordena por id_cupon DESCENDENTE y pagina localmente."""
+    gerente_por_defecto = actor if actor.rol == "gerente" else None
+    # select_for_update en _sincronizar_cupon requiere transacción; la traída de páginas queda afuera.
+    with transaction.atomic():
+        cupones = [
+            c for c in (_sincronizar_cupon(ce, gerente_por_defecto=gerente_por_defecto) for ce in items_todos) if c
+        ]
+    # Más nuevos primero: id_cupon descendente (AutoField incremental).
+    cupones.sort(key=lambda c: c.id_cupon, reverse=True)
+    total = len(cupones)
+
+    # Paginación local
+    inicio = (pagina - 1) * por_pagina
+    fin = inicio + por_pagina
+    cupones_pagina = cupones[inicio:fin]
+
+    ids = [c.pk for c in cupones_pagina]
+    if ids:
+        por_id = Cupon.objects.select_related(
+            "id_medico__id_persona", "id_paciente__id_usuario__id_persona", "pago",
+        ).in_bulk(ids)
+        cupones_pagina = [por_id[i] for i in ids if i in por_id]
+    else:
+        cupones_pagina = []
+
+    ver_paciente = actor.rol != "gerente"
+
+    def _estudio_uso(c):
+        pago = getattr(c, "pago", None)
+        return pago.id_estudio_id if pago else None
+
+    return schemas.CuponPageOut(
+        items=[
+            {
+                "id_cupon": c.id_cupon,
+                "codigo": c.codigo,
+                "porcentaje_descuento": c.porcentaje_descuento,
+                "estado": c.estado,
+                "fecha_vencimiento": c.fecha_vencimiento,
+                "id_usuario": c.id_usuario_id,
+                "id_medico": c.id_medico_id,
+                "id_paciente": c.id_paciente_id,
+                "fecha_creacion": c.fecha_creacion,
+                "fecha_actualizacion": c.fecha_actualizacion,
+                "medico_nombre": c.id_medico.nombre_completo if c.id_medico_id else None,
+                "paciente_nombre": (
+                    c.id_paciente.id_usuario.nombre_completo
+                    if ver_paciente and c.id_medico_id == actor.pk and c.id_paciente_id else None
+                ),
+                "id_estudio_uso": _estudio_uso(c),
+            }
+            for c in cupones_pagina
+        ],
+        count=total,
+        page=pagina,
+        page_size=por_pagina,
+    )
+
+
+def listar_cupones_medico(actor, pagina: int = 1, por_pagina: int = 20, estado: Optional[str] = None):
     """Lista cupones asignados al médico. Solo MEDICO_TRATANTE."""
     requiere_rol(actor, MEDICO_TRATANTE)
 
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
-    page = cliente.listar_por_medico(str(actor.id_usuario), pagina, por_pagina)
-    return _sincronizar_y_paginar_cupones(page, pagina, por_pagina, actor)
+    items_todos, total = _traer_todos_los_items(
+        cliente, cliente.listar_por_medico, str(actor.id_usuario), estado=estado
+    )
+    # Forzar count real si la API no lo devolvió
+    if total is None or total == 0:
+        total = len(items_todos)
+    return _sincronizar_y_paginar_todos(items_todos, pagina, por_pagina, actor)
 
 
-def listar_cupones_gerente(actor, pagina: int = 1, por_pagina: int = 20):
+def listar_cupones_gerente(actor, pagina: int = 1, por_pagina: int = 20, estado: Optional[str] = None):
     """Lista cupones creados por el gerente. Solo GERENTE_MEDICO."""
     requiere_rol(actor, GERENTE_MEDICO)
 
     from integraciones import obtener_cliente
     cliente = obtener_cliente("vouchers")
-    page = cliente.listar_por_gerente(str(actor.id_usuario), pagina, por_pagina)
-    return _sincronizar_y_paginar_cupones(page, pagina, por_pagina, actor)
+    items_todos, total = _traer_todos_los_items(
+        cliente, cliente.listar_por_gerente, str(actor.id_usuario), estado=estado
+    )
+    if total is None or total == 0:
+        total = len(items_todos)
+    return _sincronizar_y_paginar_todos(items_todos, pagina, por_pagina, actor)
 
 
 def obtener_cupon_asignado_paciente(actor) -> dict:
@@ -624,12 +849,18 @@ def _sincronizar_cupon(ce, *, gerente_por_defecto=None) -> Optional[Cupon]:
 
     existente = Cupon.objects.select_for_update().filter(codigo=ce.codigo).first()
     gerente_pk = _id_numerico(ce.gerente_id)
+    if ce.gerente_id and gerente_pk is None:
+        logger.warning("ID de gerente no numérico para cupón %s: gerente_id=%r", ce.codigo, ce.gerente_id)
     gerente = Usuario.objects.filter(pk=gerente_pk).first() if gerente_pk else None
     gerente = gerente or gerente_por_defecto
     if existente is None and gerente is None:
         return None
     medico_pk = _id_numerico(ce.medico_id)
+    if ce.medico_id and medico_pk is None:
+        logger.warning("ID de médico no numérico para cupón %s: medico_id=%r", ce.codigo, ce.medico_id)
     paciente_pk = _id_numerico(ce.paciente_id)
+    if ce.paciente_id and paciente_pk is None:
+        logger.warning("ID de paciente no numérico para cupón %s: paciente_id=%r", ce.codigo, ce.paciente_id)
     valores = {
         "porcentaje_descuento": ce.porcentaje if ce.porcentaje is not None else Decimal("0"),
         "estado": ce.estado if ce.estado in dict(Cupon.ESTADO_CHOICES) else (existente.estado if existente else "disponible"),
@@ -646,52 +877,6 @@ def _sincronizar_cupon(ce, *, gerente_por_defecto=None) -> Optional[Cupon]:
         setattr(existente, campo, valor)
     existente.save()
     return existente
-
-
-@transaction.atomic
-def _sincronizar_y_paginar_cupones(page, pagina: int, por_pagina: int, actor) -> schemas.CuponPageOut:
-    """La página ya viene paginada por la API (limit/offset): solo se sincroniza y se devuelve tal cual."""
-    gerente_por_defecto = actor if actor.rol == "gerente" else None
-    cupones = [c for c in (_sincronizar_cupon(ce, gerente_por_defecto=gerente_por_defecto) for ce in page.items) if c]
-    ids = [c.pk for c in cupones]
-    # Se recargan con sus relaciones en una sola consulta, conservando el orden de la API.
-    por_id = Cupon.objects.select_related(
-        "id_medico__id_persona", "id_paciente__id_usuario__id_persona", "pago",
-    ).in_bulk(ids)
-    cupones = [por_id[i] for i in ids]
-    # El nombre del Paciente solo se muestra al Médico tratante que le asignó el cupón (sus pacientes).
-    ver_paciente = actor.rol != "gerente"
-
-    def _estudio_uso(c):
-        pago = getattr(c, "pago", None)
-        return pago.id_estudio_id if pago else None
-
-    return schemas.CuponPageOut(
-        items=[
-            {
-                "id_cupon": c.id_cupon,
-                "codigo": c.codigo,
-                "porcentaje_descuento": c.porcentaje_descuento,
-                "estado": c.estado,
-                "fecha_vencimiento": c.fecha_vencimiento,
-                "id_usuario": c.id_usuario_id,
-                "id_medico": c.id_medico_id,
-                "id_paciente": c.id_paciente_id,
-                "fecha_creacion": c.fecha_creacion,
-                "fecha_actualizacion": c.fecha_actualizacion,
-                "medico_nombre": c.id_medico.nombre_completo if c.id_medico_id else None,
-                "paciente_nombre": (
-                    c.id_paciente.id_usuario.nombre_completo
-                    if ver_paciente and c.id_medico_id == actor.pk and c.id_paciente_id else None
-                ),
-                "id_estudio_uso": _estudio_uso(c),
-            }
-            for c in cupones
-        ],
-        count=page.count,
-        page=pagina,
-        page_size=por_pagina,
-    )
 
 
 # ==================== PAGOS ====================
@@ -711,41 +896,59 @@ def validar_bloqueo_por_solicitud(id_estudio: int) -> None:
         )
 
 
-# ==================== PLAZO DE PAGO (D-40) ====================
+# ==================== PLAZO DE PAGO (D-40, D-43) ====================
 
-PLAZO_PAGO_DIAS = 2  # D-40: 2 días calendario desde la referencia, hasta las
-                     # 23:59:59 America/Argentina/Buenos_Aires del segundo día.
+def plazo_pago_dias() -> int:
+    """D-40: días calendario del plazo para pagar el presupuesto.
+
+    Lee settings.PLAZO_PAGO_DIAS en tiempo de llamada (nunca al importar) para
+    que override_settings funcione en tests. Default 15, válido en settings.py
+    (entero >= 1). No hay restricción por cercanía a turno o estudio."""
+    return settings.PLAZO_PAGO_DIAS
+
+
+from notificaciones.catalogo import PLAZO_VENCIDO as EVENTO_PLAZO_VENCIDO  # noqa: E402  (D-43)
+
+
+def _sin_plazo(desistido: bool = False, fecha_desistimiento=None) -> types.SimpleNamespace:
+    return types.SimpleNamespace(vence_en=None, vencido=False, puede_renovar=False, renovado=False,
+                                 desistido=desistido, fecha_desistimiento=fecha_desistimiento)
 
 
 def calcular_plazo_pago(estudio, ahora=None) -> types.SimpleNamespace:
     """D-40: calcula el vencimiento del plazo para pagar el presupuesto.
 
-    Referencia = la más reciente entre Presupuesto.fecha_creacion y el último
+    Referencia = la más reciente entre Presupuesto.fecha_creacion, el último
     cierre de una Solicitud del estudio (rechazada/desistida/autorizada) medido
-    con Solicitud.fecha_actualizacion. Reemitir el presupuesto no reinicia el
-    plazo (fecha_creacion no se actualiza al hacer update_or_create).
+    con Solicitud.fecha_actualizacion y el plazo nuevo pedido por el Paciente
+    (D-43, Presupuesto.fecha_renovacion_plazo). Reemitir el presupuesto no
+    reinicia el plazo (fecha_creacion no se actualiza al hacer update_or_create).
 
     Devuelve un SimpleNamespace con:
       - vence_en: datetime aware (BA) con el límite (23:59:59.999999 del segundo
-        día), o None si no aplica (sin presupuesto, habilitación vigente, o
-        solicitud pendiente/en_reclamo).
+        día), o None si no aplica (sin presupuesto, habilitación vigente,
+        solicitud pendiente/en_reclamo o Estudio desistido).
       - vencido: bool, True si ahora > vence_en.
+      - puede_renovar: vencido y todavía sin el plazo nuevo de D-43.
+      - renovado: el Paciente ya usó el plazo nuevo.
+      - desistido / fecha_desistimiento: D-43, el Paciente desistió del Estudio.
     """
     if ahora is None:
         ahora = timezone.now()
 
     # Sin presupuesto -> no aplica.
-    try:
-        presupuesto = Presupuesto.objects.get(id_estudio=estudio)
-    except Presupuesto.DoesNotExist:
-        return types.SimpleNamespace(vence_en=None, vencido=False)
+    presupuesto = Presupuesto.objects.filter(id_estudio=estudio).first()
+    if presupuesto is None:
+        return _sin_plazo()
+    if presupuesto.fecha_desistimiento is not None:
+        return _sin_plazo(desistido=True, fecha_desistimiento=presupuesto.fecha_desistimiento)
 
     # Habilitación vigente -> no aplica.
     # Import local: extracciones/queries importa de gestion_economica.services,
     # por lo que un import de nivel módulo generaría un ciclo.
     from extracciones.queries import habilitacion_vigente
     if habilitacion_vigente(estudio):
-        return types.SimpleNamespace(vence_en=None, vencido=False)
+        return _sin_plazo()
 
     # Solicitud pendiente o en_reclamo (D-32) -> no aplica.
     bloqueada = Solicitud.objects.filter(
@@ -753,10 +956,10 @@ def calcular_plazo_pago(estudio, ahora=None) -> types.SimpleNamespace:
         estado__in=[SolicitudEstado.PENDIENTE, SolicitudEstado.EN_RECLAMO],
     ).exists()
     if bloqueada:
-        return types.SimpleNamespace(vence_en=None, vencido=False)
+        return _sin_plazo()
 
-    # Referencia = max(fecha_creacion del presupuesto,
-    # fecha_actualizacion de solicitudes rechazada/desistida/autorizada).
+    # Referencia = max(fecha_creacion del presupuesto, fecha_actualizacion de
+    # solicitudes rechazada/desistida/autorizada, plazo nuevo de D-43).
     referencia = presupuesto.fecha_creacion
     cierre_solicitudes = (
         Solicitud.objects
@@ -765,31 +968,155 @@ def calcular_plazo_pago(estudio, ahora=None) -> types.SimpleNamespace:
                             SolicitudEstado.AUTORIZADA])
         .aggregate(models.Max("fecha_actualizacion"))["fecha_actualizacion__max"]
     )
-    if cierre_solicitudes is not None and cierre_solicitudes > referencia:
-        referencia = cierre_solicitudes
+    for fecha in (cierre_solicitudes, presupuesto.fecha_renovacion_plazo):
+        if fecha is not None and fecha > referencia:
+            referencia = fecha
 
     # Hora local BA y solo la fecha local.
     fecha_local = timezone.localtime(referencia).date()
     vence_en_naive = datetime.combine(
-        fecha_local + timedelta(days=PLAZO_PAGO_DIAS), time(23, 59, 59, 999999))
+        fecha_local + timedelta(days=plazo_pago_dias()), time(23, 59, 59, 999999))
     vence_en = timezone.make_aware(vence_en_naive, ZoneInfo(settings.TIME_ZONE))
 
-    return types.SimpleNamespace(vence_en=vence_en, vencido=ahora > vence_en)
+    vencido = ahora > vence_en
+    renovado = presupuesto.fecha_renovacion_plazo is not None
+    return types.SimpleNamespace(vence_en=vence_en, vencido=vencido, puede_renovar=vencido and not renovado,
+                                 renovado=renovado, desistido=False, fecha_desistimiento=None)
 
 
 def validar_plazo_pago(estudio, ahora=None) -> None:
     """D-40: si el plazo para pagar venció, levanta ConflictoDeDominio.
+    D-43: un Estudio desistido tampoco se paga.
 
-    No hay devolución una vez vencido el plazo. No se llama aún desde
-    registrar_pago_particular ni desde Mercado Pago.
+    No hay devolución una vez vencido el plazo. La llaman crear_preferencia_mp
+    (Mercado Pago, el canal de pago vigente) y registrar_pago_particular.
     """
     plazo = calcular_plazo_pago(estudio, ahora=ahora)
+    if plazo.desistido:
+        raise ConflictoDeDominio("Desististe de este estudio: ya no se puede pagar.")
     if plazo.vencido:
         raise ConflictoDeDominio(
             f"El plazo para pagar el presupuesto venció el "
             f"{plazo.vence_en:%d/%m/%Y %H:%M:%S} (hora de Buenos Aires). "
             "No hay devolución."
         )
+
+
+def _presupuesto_del_paciente(actor, id_estudio: int) -> Presupuesto:
+    """D-43: Presupuesto (y su Estudio) bloqueados, de un Estudio del Paciente autenticado. Un Estudio ajeno da 404,
+    igual que en Mercado Pago, para no revelar que existe."""
+    requiere_rol(actor, PACIENTE)
+    paciente = Paciente.objects.filter(id_usuario=actor).first()
+    # Mismo orden de bloqueo que los pagos y las Solicitudes: primero el Estudio, después el Presupuesto.
+    # Así un pago (o el webhook de Mercado Pago) y un desistimiento simultáneos se serializan.
+    estudio = Estudio.objects.select_for_update().filter(pk=id_estudio).first()
+    if paciente is None or estudio is None or estudio.id_paciente_id != paciente.id_paciente:
+        raise RecursoNoEncontrado("Presupuesto no emitido para este estudio.")
+    presupuesto = Presupuesto.objects.select_for_update().filter(id_estudio=estudio).first()
+    if presupuesto is None:
+        raise RecursoNoEncontrado("Presupuesto no emitido para este estudio.")
+    if estudio.estado not in ESTADOS_PAGABLES:
+        raise ConflictoDeDominio("El estudio no está en la etapa de pago.")
+    return presupuesto
+
+
+@transaction.atomic
+def renovar_plazo_pago(actor, id_estudio: int) -> types.SimpleNamespace:
+    """D-43: con el plazo vencido, el Paciente pide un plazo nuevo de PLAZO_PAGO_DIAS días (setting, default 15), una sola vez."""
+    presupuesto = _presupuesto_del_paciente(actor, id_estudio)
+    plazo = calcular_plazo_pago(presupuesto.id_estudio)
+    if plazo.desistido:
+        raise ConflictoDeDominio("Desististe de este estudio.")
+    if not plazo.vencido:
+        raise ConflictoDeDominio("El plazo para pagar todavía no venció.")
+    if plazo.renovado:
+        raise ConflictoDeDominio("Ya usaste el plazo adicional. Si no vas a pagar, podés desistir del estudio.")
+    presupuesto.fecha_renovacion_plazo = timezone.now()
+    presupuesto.save(update_fields=["fecha_renovacion_plazo", "fecha_actualizacion"])
+    return obtener_presupuesto(actor, id_estudio)
+
+
+@transaction.atomic
+def desistir_estudio(actor, id_estudio: int) -> types.SimpleNamespace:
+    """D-43: con el plazo vencido, el Paciente desiste del Estudio. Es una marca, no un estado: no borra el
+    Presupuesto, los Pagos ni el Cupón asignado (P-66), y no se revierte (P-67)."""
+    presupuesto = _presupuesto_del_paciente(actor, id_estudio)
+    plazo = calcular_plazo_pago(presupuesto.id_estudio)
+    if plazo.desistido:
+        raise ConflictoDeDominio("Ya desististe de este estudio.")
+    if not plazo.vencido:
+        raise ConflictoDeDominio("Solo podés desistir cuando venció el plazo para pagar.")
+    presupuesto.fecha_desistimiento = timezone.now()
+    presupuesto.save(update_fields=["fecha_desistimiento", "fecha_actualizacion"])
+    return obtener_presupuesto(actor, id_estudio)
+
+
+def estudio_desistido(id_estudio: int) -> bool:
+    """D-43: el Paciente desistió del Estudio."""
+    return Presupuesto.objects.filter(id_estudio_id=id_estudio, fecha_desistimiento__isnull=False).exists()
+
+
+def avisar_plazo_vencido(estudio, plazo=None) -> bool:
+    """D-43: avisa al Paciente que venció el plazo para pagar y qué puede hacer. Un solo Aviso por Estudio y por
+    plazo: si ya hay uno enviado después del vencimiento actual, no se repite; un plazo nuevo genera otro.
+    Se envía después del commit; si el correo falla, no falla la operación y se reintenta en la próxima
+    consulta o corrida del comando. Devuelve si quedó pendiente de envío."""
+    from notificaciones.models import Aviso
+    from notificaciones.services import avisar
+
+    if estudio.estado not in ESTADOS_PAGABLES:   # mismo criterio que avisar_plazos_vencidos
+        return False
+    plazo = plazo or calcular_plazo_pago(estudio)
+    if not plazo.vencido:
+        return False
+    # Solo cuenta un aviso aceptado: uno fallido se reintenta acá (misma clave) o con `reintentar_avisos`.
+    if Aviso.objects.filter(id_estudio=estudio, evento=EVENTO_PLAZO_VENCIDO, estado=Aviso.Estado.ENVIADO,
+                            fecha_envio__gt=plazo.vence_en).exists():
+        return False
+    if plazo.puede_renovar:
+        opciones = (f"Podés pedir un plazo nuevo de {plazo_pago_dias()} días, una sola vez, o desistir del estudio "
+                    "desde la pantalla del presupuesto.")
+    else:
+        opciones = ("Ya usaste el plazo adicional. Si no vas a pagar, podés desistir del estudio desde la pantalla "
+                    "del presupuesto.")
+    from notificaciones import catalogo
+    destinatario = estudio.id_paciente.id_usuario
+    copias = catalogo.copias_tutor(estudio.id_paciente)              # D-50
+    asunto, mensaje = catalogo.plazo_vencido(estudio, vence=timezone.localtime(plazo.vence_en), opciones=opciones)
+    # robust: si el envío falla después de un commit, no rompe la operación que lo disparó.
+    transaction.on_commit(lambda: avisar(
+        evento=EVENTO_PLAZO_VENCIDO, usuarios=[destinatario], asunto=asunto,
+        mensaje=catalogo.con_nota_tutor(mensaje, copias),
+        clave=f"plazo-vencido-{estudio.pk}-{int(plazo.vence_en.timestamp())}", estudio=estudio,
+        correos_adicionales=copias,
+    ), robust=True)
+    return True
+
+
+def avisar_plazos_vencidos(*, al_fallar=None) -> dict:
+    """D-43 / P-68: recorre los Presupuestos no desistidos en etapa de pago y avisa los plazos vencidos que todavía
+    no se avisaron. Un Estudio que falla se informa (`al_fallar`) y queda en el log; se sigue con los demás.
+    La usan el comando `avisar_plazos_vencidos` y el botón de la demo."""
+    presupuestos = (Presupuesto.objects.select_related("id_estudio__id_paciente__id_usuario")
+                    .filter(fecha_desistimiento__isnull=True, id_estudio__estado__in=ESTADOS_PAGABLES)
+                    .order_by("id_estudio_id"))
+    vencidos = avisados = errores = 0
+    for presupuesto in presupuestos.iterator():
+        estudio = presupuesto.id_estudio
+        try:
+            plazo = calcular_plazo_pago(estudio)
+            if not plazo.vencido:
+                continue
+            vencidos += 1
+            if avisar_plazo_vencido(estudio, plazo):
+                avisados += 1
+        except Exception:
+            # Como consultar_retiros_fedex: se informa por Estudio y se sigue con los demás; el detalle va al log.
+            errores += 1
+            logger.exception("No se pudo procesar el plazo de pago del estudio %s.", estudio.pk)
+            if al_fallar is not None:
+                al_fallar(estudio)
+    return {"vencidos": vencidos, "avisados": avisados, "errores": errores}
 
 
 def validar_presupuesto_emitido(estudio) -> Presupuesto:
@@ -1342,6 +1669,9 @@ def crear_solicitud(actor, id_estudio: int, id_obra_social: str,
                 f"El estudio no está en un estado que permita crear una solicitud de obra social "
                 f"(estado actual: {estudio.estado})."
             )
+        # D-43: un Estudio desistido no admite una solicitud nueva.
+        if estudio_desistido(estudio.id_estudio):
+            raise ConflictoDeDominio("Desististe de este estudio: no se puede pedir cobertura.")
 
         # Validar que no exista otra solicitud pendiente o en_reclamo para este estudio
         solicitud_existente = Solicitud.objects.filter(
@@ -1492,6 +1822,9 @@ def autorizar_solicitud(actor, id_solicitud: int,
                 )
             if isinstance(porcentaje, bool):
                 raise DatosInvalidos("El porcentaje no puede ser un booleano.")
+            if porcentaje is not None:
+                if porcentaje < 1 or porcentaje > 100:
+                    raise DatosInvalidos("El porcentaje debe estar entre 1 y 100.")
             if porcentaje is None:
                 porcentaje = solicitud.id_obra_social.porcentaje_cobertura
                 if porcentaje is None:
@@ -1517,6 +1850,9 @@ def autorizar_solicitud(actor, id_solicitud: int,
                 f"El estudio no está en un estado que permita autorizar la solicitud "
                 f"(estado actual: {estudio.estado})."
             )
+        # D-43: defensa; con una Solicitud abierta el plazo no vence y no se puede desistir.
+        if estudio_desistido(estudio.id_estudio):
+            raise ConflictoDeDominio("El Paciente desistió de este estudio: no se puede autorizar la cobertura.")
 
         # D-35: exclusividad Pago XOR Autorizada. No se autoriza si ya hay un Pago;
         # se comprueba antes de invocar el adaptador para no llamar a la API externa en vano.
@@ -1551,6 +1887,7 @@ def autorizar_solicitud(actor, id_solicitud: int,
                 if resultado_api.porcentaje_cobertura is not None
                 else None
             ),
+            solicitud=solicitud,
         )
 
         solicitud.estado = SolicitudEstado.AUTORIZADA
@@ -1636,6 +1973,7 @@ def rechazar_solicitud(actor, id_solicitud: int, motivo: str) -> Solicitud:
             solicitud.id_obra_social_id,
             "Rechazada",
             motivo=motivo.strip(),
+            solicitud=solicitud,
         )
 
         solicitud.estado = SolicitudEstado.RECHAZADA
@@ -1821,6 +2159,9 @@ def cargar_reclamo(actor, id_solicitud: int, pdf) -> Solicitud:
 
             if estudio.id_paciente_id != paciente.id_paciente:
                 raise PermisoDenegado("La solicitud no pertenece a este paciente.")
+            # D-43: un Estudio desistido no admite reclamo (lo reactivaría por la cobertura).
+            if estudio_desistido(estudio.id_estudio):
+                raise ConflictoDeDominio("Desististe de este estudio: no se puede reclamar a la obra social.")
 
             # Estado debe ser rechazada (dentro del lock).
             if solicitud.estado != SolicitudEstado.RECHAZADA:

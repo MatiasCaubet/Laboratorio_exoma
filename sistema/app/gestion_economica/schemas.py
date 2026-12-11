@@ -48,12 +48,18 @@ class PresupuestoOut(Schema):
     # (habilitado, solicitud en curso o sin presupuesto).
     vence_en: Optional[datetime] = None
     vencido: bool = False
+    # D-40: días calendario del plazo para pagar (configurable, default 15).
+    plazo_pago_dias: int = 0
+    # D-43: con el plazo vencido, plazo nuevo (una vez) o desistir del Estudio.
+    puede_renovar_plazo: bool = False
+    plazo_renovado: bool = False
+    desistido: bool = False
+    fecha_desistimiento: Optional[datetime] = None
 
 
 class EmitirPresupuestoIn(Schema):
     id_estudio: int
     cantidad_genes_adicionales: int
-    hallazgos_secundarios: bool
 
 
 class AutorizacionOut(Schema):
@@ -69,6 +75,23 @@ class AutorizacionIn(Schema):
     id_estudio: int
     id_obra_social: int
     resultado: str
+
+
+class DecisionOut(Schema):
+    id_autorizacion: int
+    resultado: str
+    fecha_creacion: datetime
+    obra_social_nombre: Optional[str] = None
+    porcentaje_cobertura: Optional[Decimal] = None
+    motivo_rechazo: Optional[str] = None
+
+
+class EstudioConDecisionesOut(Schema):
+    id_estudio: int
+    ultima_decision: str
+    ultima_decision_fecha: datetime
+    obra_social_nombre: Optional[str] = None
+    decisiones: List[DecisionOut]
 
 
 class RegistroFinancieroOut(Schema):
@@ -90,10 +113,13 @@ class CuponAsignadoOut(Schema):
     fecha_asignacion: datetime
 
 
+MAX_CUPONES_POR_LOTE = 100
+
+
 class CuponLoteIn(Schema):
     gerente_id: str
-    cantidad: int
-    porcentaje_descuento: Decimal
+    cantidad: int = Field(ge=1, le=MAX_CUPONES_POR_LOTE)
+    porcentaje_descuento: Decimal = Field(ge=1, le=100)
     medico_id: Optional[str] = None  # Opcional: asignar los cupones creados a este médico
 
 

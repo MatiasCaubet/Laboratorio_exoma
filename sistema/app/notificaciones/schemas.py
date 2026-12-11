@@ -71,6 +71,19 @@ class AvisoOut(Schema):
     fecha_envio: datetime
     id_estudio: int | None
     codigo_estudio: str | None
+    # CT (2026-12-09): el módulo de avisos aceptó el correo; si no, `reenviable` dice si el laboratorio puede
+    # volver a enviarlo (guardó su contenido y no llegó al tope de intentos).
+    correo_enviado: bool
+    reenviable: bool
+
+    @staticmethod
+    def resolve_correo_enviado(obj):
+        return obj.estado == "enviado"
+
+    @staticmethod
+    def resolve_reenviable(obj):
+        from .services import reintentable
+        return reintentable(obj)
 
     @staticmethod
     def resolve_id(obj):

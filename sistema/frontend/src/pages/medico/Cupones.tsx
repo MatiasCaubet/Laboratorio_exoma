@@ -1,7 +1,7 @@
 // Cupones del Médico tratante (D-19): asignar a un Paciente uno de los cupones que le entregó el Gerente médico.
 // La asignación no se puede deshacer (un cupón por Paciente): se confirma y se avisa el resultado (Nielsen N1, N5).
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Alert, Button, Card, Combobox, Modal, PageHeader, Skeleton, Table, useConfirmar } from '@/components/ui';
+import { Alert, Button, Card, Combobox, Modal, PageHeader, Paginador, SectionHeader, Skeleton, Table, useConfirmar } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { useAuth } from '@/hooks/useAuth';
 import { asignarCuponAPaciente } from '@/services/gestionEconomica';
@@ -12,6 +12,7 @@ import { codigoEstudio } from '@/lib/formato';
 import { nombrePaciente } from '@/lib/personas';
 import type { Cupon, PacienteResumen } from '@/types';
 import { DetalleCupon, EstadoCupon, VigenciaCupon } from '@/components/cupones/DetalleCupon';
+import { formatearFechaCupon } from '@/components/cupones/estadoCupon';
 
 export function Cupones() {
   const { user } = useAuth();
@@ -26,19 +27,27 @@ export function Cupones() {
   const [pacienteElegido, setPacienteElegido] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [errorAsignar, setErrorAsignar] = useState<string | null>(null);
+  const [paginaActual, setPaginaActual] = useState(1);
+  const POR_PAGINA = 20;
+  const [filtroEstado, setFiltroEstado] = useState<string | undefined>(undefined);
+  const [totalCupones, setTotalCupones] = useState(0);
 
   const cargarCupones = useCallback(async () => {
-    const result = await listarCuponesMedico(1, 50);
+    const result = await listarCuponesMedico(paginaActual, POR_PAGINA, filtroEstado);
     setCupones(result ? result.items : []);
-  }, [listarCuponesMedico]);
+    setTotalCupones(result ? result.count : 0);
+  }, [listarCuponesMedico, paginaActual, POR_PAGINA, filtroEstado]);
 
   useEffect(() => {
-    listarCuponesMedico(1, 50).then((r) => setCupones(r ? r.items : []));
+    listarCuponesMedico(paginaActual, POR_PAGINA, filtroEstado).then((r) => {
+      setCupones(r ? r.items : []);
+      setTotalCupones(r ? r.count : 0);
+    });
     // D-32: propios por id_medico_alta o con Estudios del Médico, para el buscador y la tabla.
     pacientesService.buscar('')
       .then(setPacientes)
       .catch((e) => setErrorPacientes(e instanceof ApiError ? e.detail : 'No se pudieron cargar tus pacientes.'));
-  }, [listarCuponesMedico]);
+  }, [listarCuponesMedico, paginaActual, POR_PAGINA, filtroEstado]);
 
   const nombreDe = useMemo(() => {
     const porId = new Map(pacientes.map((p) => [p.id_paciente, p]));
@@ -80,6 +89,13 @@ export function Cupones() {
     }
   };
 
+  const cambiarPagina = (pagina: number) => setPaginaActual(pagina);
+
+  const cambiarFiltroEstado = (estado: string) => {
+    setFiltroEstado(estado === 'todos' ? undefined : estado);
+    setPaginaActual(1);
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -91,28 +107,56 @@ export function Cupones() {
       {errorPacientes && <Alert variant="warn">{errorPacientes} Igual podés ver tus cupones.</Alert>}
 
       <Card className="p-0">
+        <div className="px-4 pt-4 pb-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <SectionHeader title="Cupones" />
+          <div className="flex flex-col sm:flex-row gap-2 items-end">
+            <label className="text-sm text-muted-foreground">Estado</label>
+            <Combobox
+              value={filtroEstado ?? 'todos'}
+              onChange={cambiarFiltroEstado}
+              options={[
+                { value: 'todos', label: 'Todos' },
+                { value: 'disponible', label: 'Disponible' },
+                { value: 'medico', label: 'Asignado a médico' },
+                { value: 'paciente', label: 'Asignado a paciente' },
+                { value: 'usado', label: 'Usado' },
+              ]}
+              placeholder="Filtrar por estado"
+            />
+          </div>
+        </div>
         {cupones === null ? (
           <div className="p-4"><Skeleton etiqueta="Cargando cupones" lineas={4} /></div>
         ) : (
-          <Table<Cupon>
-            columns={[
-              { key: 'codigo', header: 'Cupón', render: (c) => <span className="font-mono">{c.codigo}</span> },
-              { key: 'porcentaje', header: 'Descuento', render: (c) => `${c.porcentaje_descuento}%` },
-              { key: 'paciente', header: 'Paciente', render: (c) => nombreDe(c) },
-              { key: 'estudio', header: 'Aplicado en', render: (c) => (c.id_estudio_uso ? <span className="font-mono">{codigoEstudio(c.id_estudio_uso)}</span> : '—') },
-              { key: 'estado', header: 'Estado', render: (c) => <EstadoCupon estado={c.estado} /> },
-              { key: 'vigencia', header: 'Vigencia', render: (c) => <VigenciaCupon cupon={c} /> },
-              {
-                key: 'acciones', header: 'Acciones', render: (c) =>
-                  c.estado === 'disponible' || c.estado === 'medico'
-                    ? <Button size="sm" variant="primary" onClick={() => abrirAsignar(c)}>Asignar a paciente</Button>
-                    : <Button size="sm" onClick={() => setDetalle(c)}>Ver detalle</Button>,
-              },
-            ]}
-            data={cupones}
-            keyExtractor={(c) => String(c.id_cupon || c.codigo)}
-            emptyMessage="Todavía no tenés cupones"
-          />
+          <>
+            <Table<Cupon>
+              columns={[
+                { key: 'codigo', header: 'Cupón', render: (c) => <span className="font-mono">{c.codigo}</span> },
+                { key: 'porcentaje', header: 'Descuento', render: (c) => `${c.porcentaje_descuento}%` },
+                { key: 'paciente', header: 'Paciente', render: (c) => nombreDe(c) },
+                { key: 'estudio', header: 'Aplicado en', render: (c) => (c.id_estudio_uso ? <span className="font-mono">{codigoEstudio(c.id_estudio_uso)}</span> : '—') },
+                { key: 'estado', header: 'Estado', render: (c) => <EstadoCupon estado={c.estado} /> },
+                { key: 'vigencia', header: 'Vigencia', render: (c) => <VigenciaCupon cupon={c} /> },
+                { key: 'creado', header: 'Creado', render: (c) => c.fecha_creacion ? formatearFechaCupon(c.fecha_creacion) : '—' },
+                {
+                  key: 'acciones', header: 'Acciones', render: (c) =>
+                    c.estado === 'disponible' || c.estado === 'medico'
+                      ? <Button size="sm" variant="primary" onClick={() => abrirAsignar(c)}>Asignar a paciente</Button>
+                      : <Button size="sm" onClick={() => setDetalle(c)}>Ver detalle</Button>,
+                },
+              ]}
+              data={cupones}
+              keyExtractor={(c) => String(c.id_cupon || c.codigo)}
+              emptyMessage="Todavía no tenés cupones"
+            />
+            <Paginador
+              pagina={paginaActual}
+              total={totalCupones}
+              tamanio={POR_PAGINA}
+              unidad="cupones"
+              onCambiar={cambiarPagina}
+            />
+          </>
         )}
       </Card>
 

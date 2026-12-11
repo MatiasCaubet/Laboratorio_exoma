@@ -34,8 +34,8 @@ from .pdf import generar_informe_pdf
 logger = logging.getLogger("resultados")
 
 CANAL_CORREO = "correo"
-EVENTO_DATOS_CRUDOS = "Datos crudos recibidos"
-EVENTO_INFORME = "Informe disponible"
+from notificaciones.catalogo import DATOS_CRUDOS as EVENTO_DATOS_CRUDOS  # noqa: E402
+from notificaciones.catalogo import INFORME_DISPONIBLE as EVENTO_INFORME  # noqa: E402
 
 
 def _obtener_estudio(id_estudio, *, bloquear=False):
@@ -86,13 +86,13 @@ def recibir_datos_crudos(*, id_estudio, cliente_facility=None):
     except Exception:
         estudio.archivo_datos_crudos.delete(save=False)     # sin archivo huérfano si la transacción falla
         raise
+    from notificaciones import catalogo
     bioinformaticos = list(Usuario.objects.select_related("id_persona").filter(id_rol__nombre=BIOINFORMATICO))
+    asunto, mensaje = catalogo.datos_crudos(estudio)
     transaction.on_commit(lambda: _avisar(
-        evento=EVENTO_DATOS_CRUDOS, usuarios=bioinformaticos,
-        asunto="Datos crudos disponibles para análisis",
-        mensaje=f"Se recibieron los datos crudos del estudio EST-{estudio.pk:04d}. Está disponible en la bandeja.",
+        evento=EVENTO_DATOS_CRUDOS, usuarios=bioinformaticos, asunto=asunto, mensaje=mensaje,
         clave=f"datos-crudos-{estudio.pk}", estudio=estudio,
-    ))
+    ), robust=True)
     return estudio
 
 
@@ -197,6 +197,14 @@ def registrar_variante_informada(*, actor, id_estudio, gen: str, identificador: 
 
 
 # ---------------------------------------------------------------- V18 / ESC-26 / ESC-27
+def pdf_del_informe(estudio) -> bytes:
+    """O39: arma el PDF del informe con los Genes incluidos, las Variantes registradas y el resultado del Estudio.
+    `estudio` viene de `queries.estudio_completo` (Paciente, Médico y Patologías precargados)."""
+    genes = [i.id_gen.nombre for i in queries.genes_incluidos(estudio)]
+    variantes = [(r.id_variante.nombre, r.clasificacion) for r in queries.variantes_registradas(estudio)]
+    return generar_informe_pdf(estudio=estudio, genes=genes, variantes=variantes, resultado=estudio.resultado or "")
+
+
 @transaction.atomic
 def emitir_informe(*, actor, id_estudio, resultado: str):
     """S06 I13, O38, O39, V18. El Bioinformático consigna el resultado; El sistema genera el PDF,
@@ -214,9 +222,7 @@ def emitir_informe(*, actor, id_estudio, resultado: str):
     estudio.resultado = resultado
     estudio.save(update_fields=["resultado", "fecha_actualizacion"])
     completo = queries.estudio_completo(estudio.pk)
-    genes = [i.id_gen.nombre for i in queries.genes_incluidos(estudio)]
-    variantes = [(r.id_variante.nombre, r.clasificacion) for r in queries.variantes_registradas(estudio)]
-    pdf = generar_informe_pdf(estudio=completo, genes=genes, variantes=variantes, resultado=resultado)
+    pdf = pdf_del_informe(completo)
     informe = Informe(id_estudio=estudio)
     informe.archivo_pdf.save(f"informe-estudio-{estudio.pk}.pdf", ContentFile(pdf), save=False)
     try:
@@ -226,14 +232,13 @@ def emitir_informe(*, actor, id_estudio, resultado: str):
     except Exception:
         informe.archivo_pdf.delete(save=False)              # sin PDF huérfano si la transacción falla
         raise
-    destinatarios = [completo.id_usuario, completo.id_paciente.id_usuario]
-    transaction.on_commit(lambda: _avisar(
-        evento=EVENTO_INFORME, usuarios=destinatarios,
-        asunto="Informe del estudio disponible",
-        mensaje=(f"El informe del estudio EST-{estudio.pk:04d} está disponible. "
-                 "Puede consultarlo ingresando al sistema."),
-        clave=f"informe-{estudio.pk}", estudio=estudio,
-    ))
+    from notificaciones import catalogo
+    from notificaciones.services import avisar_paciente_y_medico
+    asunto, mensaje = catalogo.informe_disponible(estudio)
+    # D-50: Paciente (con copia al Tutor) y Médico en pedidos separados. robust: el envío no rompe la operación.
+    transaction.on_commit(lambda: avisar_paciente_y_medico(
+        evento=EVENTO_INFORME, estudio=completo, asunto=asunto, mensaje=mensaje, clave=f"informe-{estudio.pk}",
+    ), robust=True)
     return informe
 
 
@@ -247,6 +252,17 @@ def historial(*, actor):
     """ESC-28/29 y D-26: Paciente (sus estudios) o Médico tratante (los que solicitó; D-15 amplio pendiente)."""
     requiere_rol(actor, PACIENTE, MEDICO_TRATANTE)
     return queries.historial_de(actor, como_paciente=_rol(actor) == PACIENTE)
+
+
+def historial_detalle(*, actor, id_estudio: int):
+    """ESC-28/29 y D-26: un estudio del historial del Paciente o del Médico tratante.
+    404 si no existe o no pertenece al actor (nunca 403)."""
+    requiere_rol(actor, PACIENTE, MEDICO_TRATANTE)
+    como_paciente = _rol(actor) == PACIENTE
+    try:
+        return queries.historial_de(actor, como_paciente=como_paciente).get(pk=id_estudio)
+    except Estudio.DoesNotExist as exc:
+        raise RecursoNoEncontrado("Estudio inexistente.") from exc
 
 
 def obtener_informe_pdf(*, actor, id_estudio) -> tuple[bytes, Estudio]:
@@ -263,5 +279,11 @@ def obtener_informe_pdf(*, actor, id_estudio) -> tuple[bytes, Estudio]:
     informe = Informe.objects.filter(id_estudio=estudio).first() if autorizado else None
     if informe is None or estudio.estado != EstadoEstudio.INFORMADO:
         raise RecursoNoEncontrado("Informe inexistente.")
-    with informe.archivo_pdf.open("rb") as archivo:
-        return archivo.read(), estudio
+    try:
+        with informe.archivo_pdf.open("rb") as archivo:
+            return archivo.read(), estudio
+    except (FileNotFoundError, ValueError) as exc:
+        # El registro existe pero el archivo no (borrado, almacenamiento mal montado o datos de demostración): se
+        # informa sin romper la descarga con un 500 y queda en el log para revisión. El informe no se regenera solo.
+        logger.error("Falta el archivo del informe del estudio %s (%s).", estudio.pk, informe.archivo_pdf.name)
+        raise RecursoNoEncontrado("El archivo del informe no está disponible por el momento.") from exc

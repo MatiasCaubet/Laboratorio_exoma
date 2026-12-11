@@ -12,6 +12,7 @@ export function useRol() {
     isTransportista: user?.rol === 'transportista',
     isBioinformatico: user?.rol === 'bioinformatico',
     isGerente: user?.rol === 'gerente',
+    isDirector: user?.rol === 'director',
     hasRole: (roles: string[]) => user ? roles.includes(user.rol) : false,
   };
 }

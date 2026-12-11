@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 from dotenv import load_dotenv
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -73,6 +74,9 @@ INSTALLED_APPS = [
     "extracciones",
     "resultados",
     "notificaciones",
+    "metricas",
+    "almacen",
+    "demo",     # seed funcional de la demo (solo comandos, sin modelos)
 ]
 
 MIDDLEWARE = [
@@ -128,6 +132,16 @@ else:
     }
 
 
+# Almacén de datos del tablero (D-41, CT 2026-12-06): base aparte opcional. Sin la variable, las tablas dw_* van a la
+# base por defecto. El ETL solo escribe en el almacén.
+_almacen_url = os.getenv("ALMACEN_DATABASE_URL", "").strip().strip("'\"")
+if _almacen_url:
+    DATABASES["almacen"] = dj_database_url.parse(_almacen_url)
+DATABASE_ROUTERS = ["almacen.router.RouterAlmacen"]
+# Minutos de vigencia de una carga: pasado ese tiempo el tablero avisa que los datos pueden estar desactualizados.
+ALMACEN_VIGENCIA_MINUTOS = int(os.getenv("ALMACEN_VIGENCIA_MINUTOS", "60"))
+
+
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
@@ -169,9 +183,18 @@ STATIC_URL = "static/"
 MEDIA_ROOT = Path(os.getenv("DJANGO_MEDIA_ROOT", str(BASE_DIR / "media")))
 MEDIA_URL = "media/"
 
-# Fase 09 (CT): feriados configurados por entorno (fechas ISO separadas por coma). No es una fuente
-# oficial: la fuente de feriados sigue pendiente. Por defecto, ninguno.
+# D-42: los feriados salen del calendario oficial de argentina.gob.ar (extracciones/calendario.py). Esta lista
+# (fechas ISO separadas por coma) suma fechas a mano, p. ej. un asueto no publicado. Por defecto, ninguna.
 FERIADOS = [d.strip() for d in os.getenv("DJANGO_FERIADOS", "").split(",") if d.strip()]
+
+# CT (P-26 provisorio): punto del laboratorio central de La Plata para ordenar las paradas de la Orden del día por
+# cercanía y dibujar el inicio y el fin del recorrido. No es un dato del dominio; se ajusta por entorno.
+LABORATORIO_CENTRAL = (float(os.getenv("DJANGO_LABORATORIO_LAT", "-34.9214")),
+                       float(os.getenv("DJANGO_LABORATORIO_LON", "-57.9545")))
+
+# CT (instrucción del usuario del 2026-12-08): botones de simulación para la demo (aviso del centro, inasistencias,
+# FedEx, Ministerio, Orden del día, plazos vencidos y feriados). Apagados, sus endpoints responden 404.
+SIMULACIONES_DEMO = os.getenv("DJANGO_SIMULACIONES_DEMO", str(DEBUG)) == "True"
 
 
 # Email
@@ -200,6 +223,15 @@ ARCA_CERT_PATH = os.getenv('ARCA_CERT_PATH', '')
 ARCA_KEY_PATH = os.getenv('ARCA_KEY_PATH', '')
 
 # -----------------------------------------------------------------------------
+# Django Ninja paginación: 25 ítems por página en todos los endpoints propios.
+# NINJA_PAGINATION_PER_PAGE es el default global; NINJA_MAX_PER_PAGE_SIZE el tope del cliente
+# cuando el paginador acepta page_size (PageNumberPagination lo permite).
+# Endpoints propios con @paginate(..., page_size=TAMANIO_PAGINA) sobrescriben el default por endpoint.
+# -----------------------------------------------------------------------------
+NINJA_PAGINATION_PER_PAGE = 25
+NINJA_MAX_PER_PAGE_SIZE = 25
+
+# -----------------------------------------------------------------------------
 # Segundo Factor (2FA) — t-3-12-5
 # -----------------------------------------------------------------------------
 def _env_bool(name: str, default: bool = False) -> bool:
@@ -219,6 +251,23 @@ def _env_int(name: str, default: int) -> int:
         return int(val.strip())
     except ValueError:
         raise ValueError(f"Variable de entorno {name}='{val}' no es un entero válido")
+
+
+def _env_int_positivo(name: str, default: int) -> int:
+    """Lee int desde entorno; debe ser >= 1."""
+    valor = _env_int(name, default)
+    if valor < 1:
+        raise ImproperlyConfigured(f"{name} debe ser >= 1, obtuvo {valor}")
+    return valor
+
+
+# -----------------------------------------------------------------------------
+# Plazo de pago del presupuesto (D-40 / D-43)
+# PLAZO_PAGO_DIAS: días calendario desde la emisión del presupuesto hasta
+# las 23:59:59 del último día. Configurable por variable de entorno; default 15.
+# No hay restricción por cercanía a turno o estudio.
+# -----------------------------------------------------------------------------
+PLAZO_PAGO_DIAS = _env_int_positivo("PLAZO_PAGO_DIAS", 15)
 
 
 # Feature flag global (default False). En test_settings se sobreescribe.

@@ -218,7 +218,10 @@ class InasistenciasTests(BaseExtracciones):
         self.assertTrue(Pago.objects.filter(id_estudio=e).exists())     # no se borra el Pago
         with self.assertRaises(TransicionInvalida):                       # la habilitación anterior no vale
             self.reservar(e)
-        Pago.objects.create(importe=Decimal("500"), origen="Particular", id_estudio=e)   # importe: P-10
+        retorno = CambioDeEstado.objects.filter(id_estudio=e, estado=EstadoEstudio.POR_PAGAR).latest('fecha_creacion')
+        # Evita un empate del reloj en Windows: D-16 exige un Pago posterior al retorno, no uno simultáneo.
+        with mock.patch('django.utils.timezone.now', return_value=retorno.fecha_creacion + timedelta(seconds=1)):
+            Pago.objects.create(importe=Decimal("500"), origen="Particular", id_estudio=e)   # importe: P-10
         self.reservar(e)
 
     def test_turno_cancelado_o_con_muestra_no_es_inasistencia(self):
@@ -339,6 +342,18 @@ class ApiExtraccionesTests(BaseExtracciones):
                                     {"id_centro": self.centro.pk}).status_code, 422)
 
 
+class MedicoTratanteTests(BaseExtracciones):
+    def _item(self, e, datos):
+        return next(d for d in datos if d["id_estudio"] == e.id_estudio)
+
+    def test_medico_tratante_presente_en_mis_estudios(self):
+        """mis_estudios devuelve medico_tratante con el nombre completo del médico tratante del estudio."""
+        e = self.estudio()
+        datos = services.mis_estudios(actor=self.paciente)
+        item = self._item(e, datos)
+        self.assertEqual(item["medico_tratante"], self.medico.nombre_completo)
+
+
 class HabilitacionEconomicaTests(BaseExtracciones):
     def _item(self, e, datos):
         return next(d for d in datos if d["id_estudio"] == e.id_estudio)
@@ -423,3 +438,37 @@ class HabilitacionEconomicaTests(BaseExtracciones):
         item = self._item(e, datos)
         self.assertFalse(item["habilitacion_economica"])
         self.assertFalse(item["habilitado"])
+
+
+class CentroDesactivadoTests(BaseExtracciones):
+    """D-48 (P-72 provisorio): reserva rechazada, aviso del Centro aceptado y Orden del día sin el Centro."""
+
+    def setUp(self):
+        super().setUp()
+        self.centro.fecha_desactivacion = timezone.now()
+        self.centro.save()
+
+    def test_reserva_en_centro_desactivado_se_rechaza_sin_cambiar_el_estudio(self):
+        e = self.estudio()
+        with mock.patch("extracciones.calendario.preparar"), self.assertRaises(ErrorDeDominio):
+            self.reservar(e)
+        e.refresh_from_db()
+        self.assertEqual(e.estado, EstadoEstudio.POR_PAGAR)
+        self.assertFalse(Turno.objects.filter(id_estudio=e).exists())
+
+    def test_aviso_del_centro_de_un_turno_existente_se_acepta(self):
+        e = self.estudio(EstadoEstudio.TURNO_SACADO)
+        turno = Turno.objects.create(id_estudio=e, id_centro_de_extraccion=self.centro,
+                                     fecha_hora=timezone.now() - timedelta(hours=1))
+        muestra = services.recibir_aviso_bot(id_turno=turno.pk, volumen_ml=Decimal("3"))
+        self.assertEqual(muestra.estado_logistico, Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+
+    def test_comando_de_orden_del_dia_rechaza_centro_desactivado_sin_muestras(self):
+        from django.core.management import CommandError
+        from usuarios.roles import TRANSPORTISTA
+        transportista = usuario("trans-x", TRANSPORTISTA)
+        Provincia.objects.filter(pk=self.centro.id_provincia_id).update(id_usuario=transportista)
+        fecha = proximo_habil(dias=3).date()
+        with self.assertRaisesMessage(CommandError, "desactivados"):
+            call_command("cargar_orden_del_dia", transportista="trans-x", fecha=fecha,
+                         centros=str(self.centro.pk), feriado="no", stdout=StringIO())

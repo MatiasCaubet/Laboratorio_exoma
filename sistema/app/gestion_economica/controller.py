@@ -1,4 +1,5 @@
 from ninja import File, Query, Router, UploadedFile
+from ninja.pagination import paginate, PageNumberPagination
 from ninja.security import django_auth
 from django.http import HttpRequest, HttpResponse
 from typing import List, Optional, Union
@@ -13,6 +14,9 @@ from usuarios.roles import ADMINISTRATIVO, PACIENTE
 
 router = Router(tags=["gestion_economica"], auth=django_auth)
 webhook_router = Router(tags=["gestion_economica"], auth=None)
+TAMANIO_PAGINA = 25  # CT: tamaño de página
+
+ESTADOS_CUPON_VALIDOS = {"disponible", "medico", "paciente", "usado"}
 
 
 # ==================== CUPONES ====================
@@ -78,19 +82,27 @@ def canjear_cupon(request: HttpRequest, codigo: str, payload: schemas.CuponCanje
 
 
 @router.get("/cupones/medico", response=schemas.CuponPageOut)
-def listar_cupones_medico(request: HttpRequest, pagina: int = Query(1, ge=1), por_pagina: int = Query(20, ge=1, le=100)):
+def listar_cupones_medico(request: HttpRequest, pagina: int = Query(1, ge=1), por_pagina: int = Query(20, ge=1, le=100), estado: Optional[str] = Query(None)):
     """Lista cupones asignados al médico. Solo MEDICO_TRATANTE."""
+    if estado is not None and estado not in ESTADOS_CUPON_VALIDOS:
+        raise ErrorDeDominio(
+            f"Estado inválido '{estado}'. Valores permitidos: {', '.join(sorted(ESTADOS_CUPON_VALIDOS))}."
+        )
     try:
-        return services.listar_cupones_medico(request.user, pagina, por_pagina)
+        return services.listar_cupones_medico(request.user, pagina, por_pagina, estado=estado)
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
 
 
 @router.get("/cupones/gerente", response=schemas.CuponPageOut)
-def listar_cupones_gerente(request: HttpRequest, pagina: int = Query(1, ge=1), por_pagina: int = Query(20, ge=1, le=100)):
+def listar_cupones_gerente(request: HttpRequest, pagina: int = Query(1, ge=1), por_pagina: int = Query(20, ge=1, le=100), estado: Optional[str] = Query(None)):
     """Lista cupones creados por el gerente. Solo GERENTE_MEDICO."""
+    if estado is not None and estado not in ESTADOS_CUPON_VALIDOS:
+        raise ErrorDeDominio(
+            f"Estado inválido '{estado}'. Valores permitidos: {', '.join(sorted(ESTADOS_CUPON_VALIDOS))}."
+        )
     try:
-        return services.listar_cupones_gerente(request.user, pagina, por_pagina)
+        return services.listar_cupones_gerente(request.user, pagina, por_pagina, estado=estado)
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
 
@@ -126,12 +138,30 @@ def obtener_presupuesto(request: HttpRequest, id_estudio: int):
         raise e
 
 
+@router.post("/presupuestos/{id_estudio}/plazo/renovacion", response=schemas.PresupuestoOut)
+def renovar_plazo_pago(request: HttpRequest, id_estudio: int):
+    """D-43: con el plazo de pago vencido, el Paciente dueño pide un plazo nuevo (una sola vez). 409 si no
+    venció, si ya lo usó o si desistió; 404 si el Estudio no es suyo."""
+    result = services.renovar_plazo_pago(request.user, id_estudio)
+    result.habilitacion_completa = habilitacion_vigente(Estudio.objects.get(pk=id_estudio))
+    return result
+
+
+@router.post("/presupuestos/{id_estudio}/desistimiento", response=schemas.PresupuestoOut)
+def desistir_estudio(request: HttpRequest, id_estudio: int):
+    """D-43: con el plazo de pago vencido, el Paciente dueño desiste del Estudio. 409 si no venció o si ya
+    desistió; 404 si el Estudio no es suyo."""
+    result = services.desistir_estudio(request.user, id_estudio)
+    result.habilitacion_completa = habilitacion_vigente(Estudio.objects.get(pk=id_estudio))
+    return result
+
+
 @router.get("/obras-sociales", response=schemas.ObraSocialPageOut)
 def listar_obras_sociales(
     request: HttpRequest,
     buscar: Optional[str] = None,
-    pagina: int = 1,
-    por_pagina: int = 20,
+    pagina: int = Query(1, ge=1),
+    por_pagina: int = Query(20, ge=1, le=100),
 ):
     """Lista el catálogo de obras sociales (proxy a integración). PACIENTE o ADMINISTRATIVO."""
     try:
@@ -424,6 +454,17 @@ def listar_autorizaciones(request: HttpRequest, id_estudio: Optional[int] = None
         return services.listar_autorizaciones(request.user, id_estudio)
     except (ErrorDeDominio, RecursoNoEncontrado, PermisoDenegado) as e:
         raise e
+
+
+@router.get("/autorizaciones/estudios", response=List[schemas.EstudioConDecisionesOut])
+@paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)
+def listar_estudios_con_decisiones_endpoint(request: HttpRequest):
+    """Estudios con sus decisiones de autorización, una fila por estudio.
+
+    Solo ADMINISTRATIVO. Paginación por estudio en el servidor.
+    No incluye estudios sin decisiones.
+    """
+    return services.listar_estudios_con_decisiones(request.user)
 
 
 # ==================== PAGOS ====================

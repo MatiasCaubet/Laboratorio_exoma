@@ -16,6 +16,7 @@ import type {
   SolicitudOut,
   SolicitudOutPaciente,
   EstadoSolicitud,
+  EstudioConDecisiones,
 } from '@/types';
 import {
   emitirPresupuesto,
@@ -43,6 +44,7 @@ import {
   descargarReclamoArchivo,
   obtenerSolicitudEstudio,
   listarSolicitudes,
+  listarEstudiosConDecisiones,
 } from '@/services/gestionEconomica';
 import { ApiError } from '@/services/api';
 
@@ -57,8 +59,8 @@ interface UseGestionEconomicaReturn {
   asignarCuponAPaciente: (codigo: string, payload: { medico_id: string, paciente_id: string }) => Promise<CuponValidarResponse | null>;
   validarCupon: (codigo: string, payload: CuponCanjearPayload) => Promise<CuponValidarResponse | null>;
   canjearCupon: (payload: CuponCanjearPayload) => Promise<CuponValidarResponse | null>;
-  listarCuponesGerente: (pagina?: number, por_pagina?: number) => Promise<CuponPage | null>;
-  listarCuponesMedico: (pagina?: number, por_pagina?: number) => Promise<CuponPage | null>;
+  listarCuponesGerente: (pagina?: number, por_pagina?: number, estado?: string) => Promise<CuponPage | null>;
+  listarCuponesMedico: (pagina?: number, por_pagina?: number, estado?: string) => Promise<CuponPage | null>;
   obtenerCuponPaciente: () => Promise<CuponAsignadoOut | null>;
   registrarPago: (payload: { id_estudio: number, cupon_codigo?: string, origen?: string, cuotas_totales?: 1 | 3 | 6 | 12 }) => Promise<Pago | null>;
   aplicarCuponAPago: (pagoId: number, cupon_codigo: string) => Promise<Pago | null>;
@@ -73,6 +75,7 @@ interface UseGestionEconomicaReturn {
   descargarReclamoArchivo: (idSolicitud: number, nombreArchivo: string) => Promise<void | null>;
   obtenerSolicitudEstudio: (idEstudio: number) => Promise<SolicitudOut | SolicitudOutPaciente | null>;
   listarSolicitudes: (params?: { estado?: EstadoSolicitud; pagina?: number; por_pagina?: number }) => Promise<SolicitudOut[] | null>;
+  listarEstudiosConDecisiones: (pagina?: number) => Promise<{ items: EstudioConDecisiones[]; count: number } | null>;
   loading: boolean;
   error: string | null;
   errorDetalleProveedor: string | null;
@@ -162,12 +165,12 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
   );
 
   const listarCuponesGerenteFn = useCallback(
-    (pagina?: number, por_pagina?: number) => handleRequest(() => listarCuponesGerente(pagina, por_pagina)),
+    (pagina?: number, por_pagina?: number, estado?: string) => handleRequest(() => listarCuponesGerente(pagina, por_pagina, estado)),
     [handleRequest]
   );
 
   const listarCuponesMedicoFn = useCallback(
-    (pagina?: number, por_pagina?: number) => handleRequest(() => listarCuponesMedico(pagina, por_pagina)),
+    (pagina?: number, por_pagina?: number, estado?: string) => handleRequest(() => listarCuponesMedico(pagina, por_pagina, estado)),
     [handleRequest]
   );
 
@@ -237,6 +240,11 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
     [handleRequest]
   );
 
+  const listarEstudiosConDecisionesFn = useCallback(
+    (pagina?: number) => handleRequest(() => listarEstudiosConDecisiones(pagina)),
+    [handleRequest]
+  );
+
   return {
     emitirPresupuesto: emitirPresupuestoFn,
     obtenerPresupuesto: obtenerPresupuestoFn,
@@ -264,6 +272,7 @@ export function useGestionEconomica(): UseGestionEconomicaReturn {
     descargarReclamoArchivo: descargarReclamoArchivoFn,
     obtenerSolicitudEstudio: obtenerSolicitudEstudioFn,
     listarSolicitudes: listarSolicitudesFn,
+    listarEstudiosConDecisiones: listarEstudiosConDecisionesFn,
     loading,
     error,
     errorDetalleProveedor,

@@ -11,7 +11,7 @@ import { codigoEstudio } from '@/lib/formato';
 import { LARGO } from '@/lib/validaciones';
 import type { EstudioListOut } from '@/types';
 
-const POR_PAGINA = 20;
+import { TAMANIO_PAGINA } from '@/lib/paginacion';
 
 export function MisEstudios() {
   const navigate = useNavigate();
@@ -24,7 +24,7 @@ export function MisEstudios() {
   const [total, setTotal] = useState(0);
 
   useEffect(() => {
-    listarEstudios({ estado: filtroEstado || undefined, patologia: patologia || undefined, pagina, por_pagina: POR_PAGINA })
+    listarEstudios({ estado: filtroEstado || undefined, patologia: patologia || undefined, pagina, por_pagina: TAMANIO_PAGINA })
       .then((resultado) => {
         if (resultado) {
           setEstudios(resultado.items);
@@ -98,7 +98,7 @@ export function MisEstudios() {
             emptyAction={hayFiltros ? undefined : nuevoEstudio}
           />
         )}
-        <Paginador pagina={pagina} total={total} tamanio={POR_PAGINA} cargando={loading} unidad="estudios" onCambiar={setPagina} />
+        <Paginador pagina={pagina} total={total} tamanio={TAMANIO_PAGINA} cargando={loading} unidad="estudios" onCambiar={setPagina} />
       </Card>
       <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
         <Search className="size-3.5" aria-hidden="true" /> Los filtros se aplican mientras escribís.

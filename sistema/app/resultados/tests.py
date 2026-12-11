@@ -26,6 +26,7 @@ from notificaciones.models import Aviso
 from usuarios.roles import ADMINISTRATIVO, BIOINFORMATICO, MEDICO_TRATANTE, PACIENTE
 
 from . import services
+from .controller import TAMANIO_PAGINA
 from .models import Informe
 
 MEDIA_TMP = tempfile.mkdtemp(prefix="exoma-tests-")
@@ -207,7 +208,10 @@ class InformeTests(BaseResultados):
             self.emitir(e)
         e.refresh_from_db()
         self.assertEqual(e.estado, EstadoEstudio.INFORMADO)
-        self.assertFalse(Aviso.objects.filter(id_estudio=e, evento=services.EVENTO_INFORME).exists())
+        # CT 2026-12-09: la falla queda registrada como fallida (para reintentar), sin revertir el informe.
+        avisos = Aviso.objects.filter(id_estudio=e, evento=services.EVENTO_INFORME)
+        self.assertTrue(avisos.exists())
+        self.assertEqual(set(avisos.values_list("estado", flat=True)), {Aviso.Estado.FALLIDO})
 
 
 class AccesoInformeTests(BaseResultados):
@@ -230,6 +234,47 @@ class AccesoInformeTests(BaseResultados):
         for actor in ajenos:
             with self.assertRaises(RecursoNoEncontrado):
                 services.obtener_informe_pdf(actor=actor, id_estudio=self.e.pk)
+
+    def test_archivo_faltante_da_404_claro_y_queda_en_el_log(self):
+        """Un Informe sin su archivo (borrado o datos de demostración) no rompe la descarga con un 500."""
+        from resultados.models import Informe
+        informe = Informe.objects.get(id_estudio=self.e)
+        informe.archivo_pdf.delete(save=False)
+        with self.assertLogs("resultados", level="ERROR"), \
+                self.assertRaisesMessage(RecursoNoEncontrado, "no está disponible"):
+            services.obtener_informe_pdf(actor=self.paciente, id_estudio=self.e.pk)
+        c = Client()
+        c.force_login(self.paciente)
+        with self.assertLogs("resultados", level="ERROR"):
+            r = c.get(f"/api/resultados/estudios/{self.e.pk}/informe.pdf")
+        self.assertEqual(r.status_code, 404)
+        self.assertIn("no está disponible", r.json()["detail"])
+
+    def test_demo_genera_solo_los_pdf_faltantes_de_la_demo(self):
+        """cargar_demo_metricas --solo-pdfs: genera el PDF de los informes de la demo sin archivo y no toca los reales."""
+        from django.core.management import call_command
+        from resultados.models import Informe
+        informe = Informe.objects.get(id_estudio=self.e)
+        real_sin_archivo = informe.archivo_pdf.name
+        informe.archivo_pdf.delete(save=False)
+        Informe.objects.filter(pk=informe.pk).update(archivo_pdf=f"informes/demo-{self.e.pk}.pdf")
+        salida = StringIO()
+        with self.settings(DEBUG=True):
+            call_command("cargar_demo_metricas", base_local=True, solo_pdfs=True, stdout=salida)
+        self.assertIn("generados: 1", salida.getvalue())
+        pdf, _ = services.obtener_informe_pdf(actor=self.paciente, id_estudio=self.e.pk)
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        # Un informe real (no demo) sin archivo no se regenera.
+        Informe.objects.filter(pk=informe.pk).update(archivo_pdf=real_sin_archivo)
+        segunda = StringIO()
+        with self.settings(DEBUG=True):
+            call_command("cargar_demo_metricas", base_local=True, solo_pdfs=True, stdout=segunda)
+        self.assertIn("generados: 0", segunda.getvalue())
+
+    def test_pdf_del_informe_reutiliza_el_armado_del_emitido(self):
+        from resultados import queries
+        pdf = services.pdf_del_informe(queries.estudio_completo(self.e.pk))
+        self.assertTrue(pdf.startswith(b"%PDF"))
 
     def test_historial_por_rol(self):
         self.assertEqual([e.pk for e in services.historial(actor=self.paciente)], [self.e.pk])
@@ -272,11 +317,85 @@ class ApiResultadosTests(BaseResultados):
         self.assertEqual(r.status_code, 201)
         self.assertEqual(bio.get("/api/resultados/informados").json()["items"][0]["id_estudio"], e.pk)
         historial = self.cliente(self.paciente).get("/api/resultados/historial").json()
-        self.assertTrue(historial[0]["informe_disponible"])
-        self.assertNotIn("bioinformatico", str(historial[0]))
+        self.assertTrue(historial["items"][0]["informe_disponible"])
+        self.assertNotIn("bioinformatico", str(historial["items"][0]))
         r = self.cliente(self.paciente).get(f"/api/resultados/estudios/{e.pk}/informe.pdf")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r["Content-Type"], "application/pdf")
+
+    def test_historial_paginado(self):
+        # Página 1: TAMANIO_PAGINA ítems en orden descendente; página 2 con el sobrante.
+        creados = []
+        for _ in range(TAMANIO_PAGINA + 1):
+            creados.append(self.nuevo_estudio(paciente=self.paciente).pk)
+        esperado = sorted(creados, reverse=True)
+        r = self.cliente(self.paciente).get("/api/resultados/historial")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["count"], TAMANIO_PAGINA + 1)
+        self.assertEqual(len(data["items"]), TAMANIO_PAGINA)
+        self.assertEqual([e["id_estudio"] for e in data["items"]], esperado[:TAMANIO_PAGINA])
+        r2 = self.cliente(self.paciente).get("/api/resultados/historial?page=2")
+        self.assertEqual(r2.status_code, 200)
+        data2 = r2.json()
+        self.assertEqual(len(data2["items"]), 1)
+        self.assertEqual(data2["items"][0]["id_estudio"], esperado[TAMANIO_PAGINA])
+        self.assertEqual(data2["count"], TAMANIO_PAGINA + 1)
+        r3 = self.cliente(self.paciente).get("/api/resultados/historial?page=999")
+        self.assertEqual(r3.status_code, 200)
+        self.assertEqual(r3.json()["items"], [])
+        self.assertEqual(r3.json()["count"], TAMANIO_PAGINA + 1)
+
+    def test_historial_page_size_tope(self):
+        # page_size=100 excede NINJA_MAX_PER_PAGE_SIZE (25): debe devolver exactamente TAMANIO_PAGINA.
+        creados = []
+        for _ in range(TAMANIO_PAGINA + 1):
+            creados.append(self.nuevo_estudio(paciente=self.paciente).pk)
+        esperado = sorted(creados, reverse=True)
+        r = self.cliente(self.paciente).get("/api/resultados/historial?page=1&page_size=100")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(len(data["items"]), TAMANIO_PAGINA)
+        self.assertEqual(data["count"], TAMANIO_PAGINA + 1)
+        self.assertEqual([e["id_estudio"] for e in data["items"]], esperado[:TAMANIO_PAGINA])
+
+    def test_historial_detalle_paciente_dueno_200(self):
+        e = self.nuevo_estudio(paciente=self.paciente, estado=EstadoEstudio.INFORMADO)
+        r = self.cliente(self.paciente).get(f"/api/resultados/historial/{e.pk}")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["id_estudio"], e.pk)
+        self.assertEqual(data["medico_tratante"], self.medico.nombre_completo)
+
+    def test_historial_detalle_estudio_otro_paciente_404(self):
+        e = self.nuevo_estudio(paciente=usuario("pac-otro", PACIENTE))
+        self.assertEqual(self.cliente(self.paciente).get(f"/api/resultados/historial/{e.pk}").status_code, 404)
+
+    def test_historial_detalle_id_inexistente_404(self):
+        self.assertEqual(self.cliente(self.paciente).get("/api/resultados/historial/99999").status_code, 404)
+
+    def test_historial_detalle_sin_sesion_401(self):
+        e = self.nuevo_estudio(paciente=self.paciente)
+        self.assertEqual(self.cliente().get(f"/api/resultados/historial/{e.pk}").status_code, 401)
+
+    def test_historial_detalle_rol_sin_acceso_403(self):
+        e = self.nuevo_estudio(paciente=self.paciente)
+        self.assertEqual(self.cliente(self.bio).get(f"/api/resultados/historial/{e.pk}").status_code, 403)
+        admin = usuario("admin-r", ADMINISTRATIVO)
+        self.assertEqual(self.cliente(admin).get(f"/api/resultados/historial/{e.pk}").status_code, 403)
+
+    def test_historial_detalle_medico_ve_su_estudio_200(self):
+        e = self.nuevo_estudio(medico=self.medico, estado=EstadoEstudio.INFORMADO)
+        r = self.cliente(self.medico).get(f"/api/resultados/historial/{e.pk}")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["id_estudio"], e.pk)
+        self.assertEqual(data["medico_tratante"], self.medico.nombre_completo)
+
+    def test_historial_detalle_medico_estudio_otro_medico_404(self):
+        otro_medico = usuario("medico-otro", MEDICO_TRATANTE)
+        e = self.nuevo_estudio(medico=otro_medico, estado=EstadoEstudio.INFORMADO)
+        self.assertEqual(self.cliente(self.medico).get(f"/api/resultados/historial/{e.pk}").status_code, 404)
 
     def test_401_403_404(self):
         e = self.en_analisis()
@@ -323,7 +442,7 @@ class MatrizEndpointsTests(BaseResultados):
         ]
 
     def test_401_sin_sesion_en_todos(self):
-        rutas = self.rutas_bio() + [("get", "/api/resultados/historial", None), ("get", f"{self.base}/informe.pdf", None)]
+        rutas = self.rutas_bio() + [("get", "/api/resultados/historial", None), ("get", f"/api/resultados/historial/{self.e.pk}", None), ("get", f"{self.base}/informe.pdf", None)]
         for metodo, ruta, datos in rutas:
             with self.subTest(ruta=ruta):
                 self.assertEqual(self.pedir(None, metodo, ruta, datos).status_code, 401)
@@ -333,6 +452,7 @@ class MatrizEndpointsTests(BaseResultados):
             with self.subTest(ruta=ruta):
                 self.assertEqual(self.pedir(self.paciente, metodo, ruta, datos).status_code, 403)
         self.assertEqual(self.pedir(self.bio, "get", "/api/resultados/historial").status_code, 403)
+        self.assertEqual(self.pedir(self.bio, "get", f"/api/resultados/historial/{self.e.pk}").status_code, 403)
 
     def test_404_bioinformatico_ajeno(self):
         rutas = [("get", self.base, None), ("get", f"{self.base}/datos-crudos", None),

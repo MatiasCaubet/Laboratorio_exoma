@@ -9,8 +9,8 @@ import {
 import { avisarExito } from '@/lib/toast';
 import { aIsoDia } from '@/lib/formato';
 import {
-  LARGO, sinEspacios, soloDigitos, soloNombre, soloTelefono, validarDni, validarEmail, validarNombre, validarTelefono,
-  validarTexto,
+  EDAD_MAYORIA, LARGO, esMenorDeEdad, sinEspacios, soloDigitos, soloNombre, soloTelefono, validarDni, validarEmail,
+  validarNombre, validarTelefono, validarTexto,
 } from '@/lib/validaciones';
 import { useDictado } from '@/hooks/useDictado';
 import { BuscadorSintomas, type SintomaElegido } from '@/components/sintomas/BuscadorSintomas';
@@ -23,6 +23,7 @@ import type {
   AltaPacientePayload,
   AltaPacienteResultado,
   PatologiasSugeridasResultado,
+  ReenvioCredenciales,
   TipoSospecha,
 } from '@/types';
 
@@ -40,7 +41,7 @@ const FORMULARIO_VACIO = {
   email: '',
 };
 
-type CampoValidado = keyof typeof FORMULARIO_VACIO | 'resumen';
+type CampoValidado = keyof typeof FORMULARIO_VACIO | 'resumen' | 'correoTutor';
 type ErroresCampo = Partial<Record<CampoValidado, string>>;
 
 /** Prevalidación del cliente (ESC-36), por campo. El backend es la fuente de verdad y repite todas las reglas. */
@@ -53,7 +54,15 @@ const REGLAS: Record<keyof typeof FORMULARIO_VACIO, (v: string) => string | null
   email: (v) => validarEmail(v),
 };
 
-function validar(f: typeof FORMULARIO_VACIO, resumen: string): ErroresCampo {
+/**
+ * Feature 10 (S04, P-29 provisorio): el correo del padre, madre o tutor es obligatorio si el paciente es menor. El
+ * backend vuelve a calcular la edad con su fecha y es quien decide.
+ */
+function validarCorreoTutor(valor: string): string | null {
+  return valor.trim() ? validarEmail(valor) : 'Ingresá el email del padre, madre o tutor.';
+}
+
+function validar(f: typeof FORMULARIO_VACIO, resumen: string, correoTutor: string, esMenor: boolean): ErroresCampo {
   const e: ErroresCampo = {};
   (Object.keys(REGLAS) as Array<keyof typeof FORMULARIO_VACIO>).forEach((campo) => {
     const error = REGLAS[campo](f[campo]);
@@ -61,6 +70,10 @@ function validar(f: typeof FORMULARIO_VACIO, resumen: string): ErroresCampo {
   });
   const errorResumen = validarTexto(resumen, 'el resumen de la historia clínica');
   if (errorResumen) e.resumen = errorResumen;
+  if (esMenor) {
+    const errorTutor = validarCorreoTutor(correoTutor);
+    if (errorTutor) e.correoTutor = errorTutor;
+  }
   return e;
 }
 
@@ -77,7 +90,15 @@ export function AltaPaciente() {
   const [errores, setErrores] = useState<ErroresCampo>({});
   const [intentoGuardar, setIntentoGuardar] = useState(false);
   const [creado, setCreado] = useState<AltaPacienteResultado | null>(null);
-
+  // Feature 10 (S04, P-29 provisorio): solo el correo del Tutor, sin cuenta. Se pide si el paciente es menor.
+  const [correoTutor, setCorreoTutor] = useState('');
+  const esMenor = form.fechaNacimiento ? esMenorDeEdad(form.fechaNacimiento) : false;
+  // Si el alta creada incluyó al Tutor, el aviso de éxito lo menciona (el formulario ya se vació).
+  const [copiaTutor, setCopiaTutor] = useState(false);
+  // Reenvío de credenciales iniciales (plan-reenvio-credenciales.md): solo para Pacientes dados de alta aquí.
+  const [reenviando, setReenviando] = useState(false);
+  const [reenvio, setReenvio] = useState<ReenvioCredenciales | null>(null);
+  const [errorReenvio, setErrorReenvio] = useState<string | null>(null);
   // Dictado por voz del resumen (t-3-12-4, Deseable): agrega al texto actual, que sigue editable.
   const [resumen, setResumen] = useState('');
   const agregarDictado = useCallback(
@@ -100,6 +121,9 @@ export function AltaPaciente() {
   const [errorCdss, setErrorCdss] = useState<string | null>(null);
   const [patologiasElegidas, setPatologiasElegidas] = useState<number[]>([]);
   const solicitud = useRef(0);
+  // Feature 6 (P-01 provisorio, ESC-37/ESC-38): la sospecha Clínica exige síntomas; la Familiar puede no tenerlos.
+  const [errorSintomas, setErrorSintomas] = useState<string | null>(null);
+  const seccionSintomas = useRef<HTMLDivElement>(null);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const consultarPatologias = (elegidos: SintomaElegido[]) => {
@@ -133,6 +157,7 @@ export function AltaPaciente() {
   const agregarSintoma = (s: SintomaElegido) => {
     if (sintomas.some((x) => x.sctid === s.sctid)) return;
     const nuevos = [...sintomas, s];
+    setErrorSintomas(null);
     setSintomas(nuevos);
     consultarPatologias(nuevos);
   };
@@ -144,9 +169,18 @@ export function AltaPaciente() {
   };
 
 
+  const cambiarTipoSospecha = (valor: string) => {
+    setTipoSospecha(valor as TipoSospecha);
+    setErrorSintomas(null);
+    setCreado(null);
+  };
+
   const cambiarValor = (campo: keyof typeof FORMULARIO_VACIO, valor: string) => {
     setForm((actual) => ({ ...actual, [campo]: valor }));
-    setErrores((actual) => ({ ...actual, [campo]: undefined }));
+    // Cambiar la fecha puede ocultar el correo del Tutor: su error deja de aplicar.
+    setErrores((actual) => ({
+      ...actual, [campo]: undefined, ...(campo === 'fechaNacimiento' ? { correoTutor: undefined } : {}),
+    }));
 
     setCreado(null);
   };
@@ -162,11 +196,25 @@ export function AltaPaciente() {
   const guardar = async (): Promise<AltaPacienteResultado | null> => {
     setError(null);
     setCreado(null);
-    const faltan = validar(form, resumen);
+    setReenvio(null);
+    setErrorReenvio(null);
+    const faltan = validar(form, resumen, correoTutor, esMenor);    // ESC-37: la sospecha Clínica sin síntomas no se puede registrar; la familiar asintomática sí (ESC-38, P-01
+    // provisorio). El backend vuelve a validarlo.
+    const faltaSintomas = tipoSospecha === 'Clínica' && sintomas.length === 0;
     setIntentoGuardar(true);
     setErrores(faltan);
+    setErrorSintomas(faltaSintomas
+      ? 'Elegí al menos un síntoma para evaluar la sospecha clínica. Si la persona no tiene síntomas, elegí «Sospecha familiar».'
+      : null);
     if (Object.keys(faltan).length) {
       enfocarPrimerError();
+      return null;
+    }
+    if (faltaSintomas) {
+      window.setTimeout(() => {
+        seccionSintomas.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        seccionSintomas.current?.focus();
+      }, 0);
       return null;
     }
     if (sintomas.length > 0) {
@@ -200,11 +248,14 @@ export function AltaPaciente() {
       sintomas: sintomas.map((s) => ({ sctid: s.sctid, termino_preferido: s.termino_preferido })),
       familiares: familiares.map(familiarAPayload),
       patologias: sintomas.length > 0 ? patologiasElegidas : undefined,
+      // Feature 10: solo para el menor; para el mayor el backend lo rechaza (422).
+      correo_tutor: esMenor ? correoTutor.trim() : undefined,
     };
     setGuardando(true);
     try {
       const paciente = await pacientesService.alta(payload);
       setFamiliaDescartada(paciente.existente && familiares.length > 0);
+      setCopiaTutor(!paciente.existente && esMenor);
       setCreado(paciente);
       return paciente;
     } catch (e) {
@@ -225,6 +276,7 @@ export function AltaPaciente() {
         `${paciente.apellido}, ${paciente.nombre} · DNI ${paciente.dni}`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       setForm(FORMULARIO_VACIO);
+      setCorreoTutor('');
       setResumen('');
       setTipoSospecha('Clínica');
       setSintomas([]);
@@ -237,7 +289,12 @@ export function AltaPaciente() {
   const guardarYCrearEstudio = async () => {
     const paciente = await guardar();
     if (paciente) {
-      avisarExito('Paciente guardado', 'Ahora completá el estudio.');
+      // Feature 9 (ESC-03 ep. 13): al navegar no se ve el aviso de éxito, así que el toast menciona el correo.
+      avisarExito('Paciente guardado', paciente.existente
+        ? 'Ahora completá el estudio.'
+        : esMenor
+          ? 'Las credenciales iniciales se envían a su correo y al del padre, madre o tutor. Ahora completá el estudio.'
+          : 'Las credenciales iniciales se envían a su correo. Ahora completá el estudio.');
       navigate('/medico/estudios/alta', {
         state: {
           idPaciente: paciente.id_paciente,
@@ -252,8 +309,23 @@ export function AltaPaciente() {
     }
   };
 
-  const familiograma = creado?.familiograma ?? null;
+  const reenviarCredenciales = async () => {
+    if (!creado || creado.existente) return;
+    setReenviando(true);
+    setReenvio(null);
+    setErrorReenvio(null);
+    try {
+      setReenvio(await pacientesService.reenviarCredenciales(creado.id_paciente));
+    } catch (e) {
+      // 409: el Paciente ya cambió su contraseña inicial; 404: no fue dado de alta por este médico.
+      setErrorReenvio(e instanceof ApiError ? e.detail : 'No se pudieron reenviar las credenciales.');
+    } finally {
+      setReenviando(false);
+    }
+  };
 
+  const familiograma = creado?.familiograma ?? null;
+  
   return (
     <form onSubmit={guardarPaciente} className="flex flex-col gap-4" noValidate>
       <PageHeader
@@ -270,8 +342,20 @@ export function AltaPaciente() {
         <Alert variant="success">
           {creado.existente
             ? `El paciente ya estaba registrado: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Se lo seleccionó sin crear uno nuevo y no se modificaron sus datos${familiaDescartada ? ': la información familiar cargada no se guardó' : ''}.`
-            : `Paciente dado de alta: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Su usuario es el DNI. El envío de las credenciales por correo todavía no está disponible.`}
+            : `Paciente dado de alta: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Su usuario es el DNI. El envío de las credenciales iniciales por correo${copiaTutor ? ', con copia al padre, madre o tutor,' : ''} quedó programado.`}
         </Alert>
+      )}
+
+      {creado && !creado.existente && (
+        <div className="flex flex-col gap-3">
+          <div>
+            <Button size="sm" type="button" isLoading={reenviando} disabled={reenviando} onClick={reenviarCredenciales}>
+              Reenviar credenciales
+            </Button>
+          </div>
+          {reenvio && <Alert variant={reenvio.enviado ? 'success' : 'warn'}>{reenvio.mensaje}</Alert>}
+          {errorReenvio && <Alert variant="danger">{errorReenvio}</Alert>}
+        </div>
       )}
 
       <Card>
@@ -290,6 +374,30 @@ export function AltaPaciente() {
           <Input label="Email" type="email" placeholder="nombre@ejemplo.com" required value={form.email} maxLength={LARGO.email}
             onChange={cambiar('email', (v) => sinEspacios(v, LARGO.email))} onBlur={alSalir('email')} error={errores.email}
             helperText="Ahí recibe sus credenciales y los avisos." />
+        </div>
+        {/* Feature 10 (S04, P-29 provisorio): aparece al elegir una fecha de nacimiento de un menor. */}
+        <div aria-live="polite">
+          {esMenor && (
+            <div className="mt-4 border-t border-border pt-4">
+              <p className="text-sm text-muted" style={{ marginTop: 0 }}>
+                El paciente es menor de {EDAD_MAYORIA} años: su padre, madre o tutor recibe una copia de las
+                credenciales iniciales para operar por él.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input label="Email del padre, madre o tutor" type="email" placeholder="nombre@ejemplo.com" required
+                  value={correoTutor} maxLength={LARGO.email} error={errores.correoTutor} autoComplete="off"
+                  onChange={(e) => {
+                    setCorreoTutor(sinEspacios(e.target.value, LARGO.email));
+                    setErrores((a) => ({ ...a, correoTutor: undefined }));
+                    setCreado(null);
+                  }}
+                  onBlur={() => {
+                    if (!correoTutor.trim()) return;
+                    setErrores((a) => ({ ...a, correoTutor: validarCorreoTutor(correoTutor) ?? undefined }));
+                  }} />
+              </div>
+            </div>
+          )}
         </div>
       </Card>
 
@@ -316,16 +424,25 @@ export function AltaPaciente() {
           )}
           {dictado.error && <Alert variant="warn">{dictado.error}</Alert>}
         </div>
-        <div className="form-group">
+        <div className="form-group" ref={seccionSintomas} tabIndex={-1}>
           <BuscadorSintomas
             seleccionados={sintomas}
             onAgregar={agregarSintoma}
             onQuitar={quitarSintoma}
             mostrarAyuda={false}
           />
+          {errorSintomas && <Alert variant="danger">{errorSintomas}</Alert>}
         </div>
         <div aria-live="polite" aria-busy={consultandoCdss}>
-          {sintomas.length === 0 ? null : consultandoCdss ? (
+          {sintomas.length === 0 ? (
+            // ESC-38 (P-01 provisorio): sin síntomas no se consulta al CDSS ni se asigna una patología sospechada.
+            tipoSospecha === 'Familiar' && (
+              <p className="text-sm text-muted">
+                Sin síntomas, el paciente se registra con su sospecha familiar y la información familiar, sin
+                patología sospechada. Las patologías se podrán elegir al crear el estudio.
+              </p>
+            )
+          ) : consultandoCdss ? (
             <p className="text-sm text-muted">Buscando la patología sospechada según los síntomas…</p>
           ) : errorCdss ? (
             <Alert variant="warn">{errorCdss}</Alert>
@@ -358,7 +475,12 @@ export function AltaPaciente() {
         <div style={{ marginTop: '12px' }}>
           <Label>Tipo de sospecha</Label>
           <SegmentedControl ariaLabel="Tipo de sospecha" value={tipoSospecha} options={OPCIONES_SOSPECHA}
-            onChange={(valor) => setTipoSospecha(valor as TipoSospecha)} />
+            onChange={cambiarTipoSospecha} />
+          <p className="text-sm text-muted" style={{ marginTop: '6px' }}>
+            {tipoSospecha === 'Clínica'
+              ? 'La sospecha clínica requiere al menos un síntoma.'
+              : 'La sospecha familiar admite registrar al paciente sin síntomas. Cargá la información familiar en la sección 3.'}
+          </p>
         </div>
       </Card>
 
@@ -398,4 +520,4 @@ export function AltaPaciente() {
       </div>
     </form>
   );
-}
+}

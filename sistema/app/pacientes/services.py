@@ -1,3 +1,4 @@
+import logging
 import re
 import secrets
 import unicodedata
@@ -16,11 +17,16 @@ from usuarios.models import Persona, Rol, Usuario
 from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE
 from usuarios.services import normalizar_email, requiere_rol, validar_formato_email
 
+from . import tutor
 from .models import Paciente
+
+logger = logging.getLogger("pacientes")
 
 # O21, V01 p.7: el tipo de sospecha es clínica o familiar y es obligatorio. CT (decisión del usuario, 2026-11-28):
 # sigue siendo CharField en la base y se valida acá y no con TextChoices (sin migración).
-TIPOS_SOSPECHA = ("Clínica", "Familiar")
+TIPO_SOSPECHA_CLINICA = "Clínica"
+TIPO_SOSPECHA_FAMILIAR = "Familiar"
+TIPOS_SOSPECHA = (TIPO_SOSPECHA_CLINICA, TIPO_SOSPECHA_FAMILIAR)
 
 # CT: el mensaje de conflicto no distingue qué dato choca ni muestra datos del existente (privacidad; zona 25 y
 # P-43 abiertas).
@@ -323,7 +329,7 @@ def _sintomas_validados(datos) -> list:
     """Feature 2 (S02 I12, D-09, ESC-03 ep. 3): Síntomas que el Médico eligió en el buscador de SNOMED.
 
     Son opcionales: este servicio no exige un mínimo. V01 (un cardinal o dos secundarios) se evalúa en
-    `_patologias_que_cumplen_v01` (D-31) y solo cuando hay Síntomas; qué hacer sin ellos es P-01 (feature 6). Se descartan los repetidos (gana el primero). Cada `sctid` es texto numérico (integraciones.md §4).
+    `_patologias_que_cumplen_v01` (D-31) y solo cuando hay Síntomas; sin ellos solo se admite la sospecha familiar (P-01, feature 6: `_es_sospecha_familiar_asintomatica`). Se descartan los repetidos (gana el primero). Cada `sctid` es texto numérico (integraciones.md §4).
     Devuelve una lista de objetos con `sctid` y `termino_preferido`.
     """
     vistos = {}
@@ -340,6 +346,19 @@ def _sintomas_validados(datos) -> list:
     if len(vistos) > MAX_SINTOMAS_ALTA:
         raise DatosInvalidos(f"Se admiten hasta {MAX_SINTOMAS_ALTA} síntomas por alta.")
     return list(vistos.values())
+
+
+def _es_sospecha_familiar_asintomatica(tipo_sospecha, sintomas) -> bool:
+    """Feature 6 (P-01, ESC-38): sospecha familiar sin Síntomas. Única excepción provisoria a la exigencia de Síntomas.
+
+    Criterio provisorio del usuario (2026-11-28; del proyecto, no del PO; P-01 y P-19 siguen abiertos). Con esta
+    combinación el alta solo conserva los datos del caso (O21, O46): no exige V01, no consulta al CDSS ni a Apigen y
+    no crea Diagnóstico presuntivo (D-10: la Patología nunca se escribe a mano). La excepción NO alcanza a:
+    - la sospecha Clínica sin Síntomas (ESC-37, D-31: 422);
+    - la sospecha Familiar con Síntomas, que sigue la regla general V01 ∩ CDSS ∩ D-01 (D-31);
+    - un Paciente existente, que se selecciona sin revalidar nada.
+    """
+    return tipo_sospecha == TIPO_SOSPECHA_FAMILIAR and not sintomas
 
 
 def _asegurar_sintomas_en_catalogo(sintomas, cliente=None) -> None:
@@ -364,9 +383,74 @@ def _asegurar_sintomas_en_catalogo(sintomas, cliente=None) -> None:
         _registrar_sintomas_snomed(sintomas, [s.sctid for s in faltantes], cliente=cliente)
 
 
+# ---------------------------------------------------------------- Feature 9: credenciales iniciales por correo
+ASUNTO_CREDENCIALES = "Credenciales iniciales de GenomIT"
+
+
+def _clave_credenciales(usuario) -> str:
+    """Clave de idempotencia del aviso (GenLab §13.5): una por cuenta del Paciente. El alta crea la cuenta una sola
+    vez, así que un reintento del mismo envío no duplica el correo."""
+    return f"credenciales-paciente-{usuario.pk}"
+
+
+from notificaciones.catalogo import NOTA_TUTOR as MENSAJE_COPIA_TUTOR  # noqa: E402  (un solo texto, D-50)
+
+
+def _mensaje_credenciales(usuario, password: str, con_tutor: bool = False) -> str:
+    """Texto del correo (ESC-03 ep. 13, ESC-05 ep. 1–4): login, contraseña inicial y cambio obligatorio.
+
+    Feature 10: con `con_tutor`, una línea final aclara que el Tutor recibe la misma copia (S04, P-29 provisorio).
+    """
+    mensaje = (
+        f"Hola {usuario.id_persona.nombre}:\n\n"
+        f"Tu usuario para ingresar a GenomIT es tu DNI: {usuario.login}.\n"
+        f"Tu contraseña inicial es: {password}.\n\n"
+        "Ingresá a la plataforma y cambiá la contraseña en tu primer acceso. Después de cambiarla, "
+        "vas a poder acceder a tu perfil. Por seguridad, no compartas este correo."
+    )
+    return f"{mensaje}\n\n{MENSAJE_COPIA_TUTOR}" if con_tutor else mensaje
+
+
+def _enviar_credenciales_iniciales(usuario, password: str, correos_en_copia=()) -> bool:
+    """Envía las credenciales iniciales del Paciente por correo (V01 p.11, ESC-03 ep. 13; solo correo, P-30).
+
+    Se invoca con `transaction.on_commit` desde `dar_alta_paciente`. Devuelve True si el módulo de avisos aceptó el
+    pedido («aceptado» no es «entregado», GenLab §13). Criterios técnicos (plan-credenciales-iniciales.md):
+    - Sin Estudio: `avisar(estudio=None)`; el `Aviso` local queda con `id_estudio` nulo (ajuste 13).
+    - La contraseña solo viaja en el cuerpo del correo: no se guarda en `Aviso` ni se escribe en el log.
+    - Una falla del envío, esperada (`avisar` devuelve False) o inesperada (cualquier excepción), no revierte el
+      alta ya confirmada ni convierte la respuesta en un error: se registra en el log con el id de la cuenta y la
+      clase del error. Reenvío: plan-reenvio-credenciales.md.
+    - Feature 10 (plan-tutor.md): `correos_en_copia` lleva el correo del Tutor del Paciente menor. Va en el mismo
+      pedido, con la misma clave, y no crea otro `Aviso`. El log no registra ese correo.
+    """
+    from notificaciones.services import EVENTO_CREDENCIALES, avisar
+    try:
+        aceptado = avisar(
+            evento=EVENTO_CREDENCIALES,
+            usuarios=[usuario],
+            asunto=ASUNTO_CREDENCIALES,
+            mensaje=_mensaje_credenciales(usuario, password, con_tutor=bool(correos_en_copia)),
+            clave=_clave_credenciales(usuario),
+            estudio=None,
+            correos_adicionales=correos_en_copia,
+            guardar_contenido=False,            # lleva la contraseña inicial: no se guarda ni se reintenta
+        )
+    except Exception as exc:  # noqa: BLE001 — el alta ya se confirmó; ningún error del envío debe revertirla.
+        logger.error("Falló el envío de las credenciales iniciales de la cuenta %s (error=%s).",
+                     usuario.pk, exc.__class__.__name__)
+        return False
+    if not aceptado:
+        logger.warning("Las credenciales iniciales de la cuenta %s no se enviaron: el Paciente no puede ingresar "
+                       "hasta recibirlas.", usuario.pk)
+    return aceptado
+
+
 def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, cliente_apigen=None,
                       cliente_familiograma=None):
-    """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36). Fase 06, features 1 a 3; V01 según D-31.
+    """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-35, ESC-36).
+
+    Fase 06, features 1 a 10; V01 según D-31.
 
     Crea Persona + Usuario (rol Paciente) + Paciente + Síntomas presentados en una sola transacción.
     - Solo Médico tratante (403 para el resto).
@@ -378,9 +462,12 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     - Un DNI de una persona que no es Paciente, o un correo o login que ya usa otra persona o cuenta: 409
       (ConflictoDeDominio) con un mensaje único, sin datos del existente.
     - CT (decisión del usuario, 2026-11-28): el `login` del Paciente es su DNI.
-    - La contraseña inicial es aleatoria y `debe_cambiar_contrasena=True` (ESC-05). Se devuelve solo al llamador
-      para que la feature 9 la envíe por correo; no se guarda en claro, no se registra en el log y el controller no
-      la expone. Hasta la feature 9 el Paciente no puede ingresar.
+    - La contraseña inicial es aleatoria y `debe_cambiar_contrasena=True` (ESC-05). Solo se guarda hasheada.
+    - Feature 9 (plans/features/pacientes/plan-credenciales-iniciales.md; V01 p.11–12, ESC-03 ep. 13, P-30): después
+      del commit, `_enviar_credenciales_iniciales` manda el login (DNI) y la contraseña inicial al correo del Paciente,
+      sin Estudio (`avisar(estudio=None)`). Si el envío falla, el alta no se revierte (CT): queda en el log, sin la
+      contraseña, y como `Aviso` fallido sin contenido (CT 2026-12-09); un reenvío exitoso lo marca reemplazado. El Paciente existente no recibe credenciales nuevas. `contrasena_inicial`
+      se devuelve en `ResultadoAlta` solo para los tests del servicio: el controller no la expone.
     - Feature 2: los Síntomas (opcionales) se guardan como `Presentar`; los que faltan en el catálogo local se
       confirman en SNOMED antes de la transacción (`_asegurar_sintomas_en_catalogo`). SNOMED caído: 503, sin alta.
 
@@ -395,7 +482,15 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
       (ESC-04, P-20 a); si el módulo falla, el alta no falla (ESC-36) y `familiograma` informa el motivo.
 
     D-31/V01: con sospecha Clínica se exigen Síntomas; se autoincluye la intersección V01 local ∩ CDSS ∩ D-01.
-    La sospecha familiar asintomática conserva la exención provisoria de P-01. P-19/P-21/P-28/P-33 siguen abiertos.
+    Feature 6 (P-01 provisorio, ESC-38): la sospecha familiar asintomática (`_es_sospecha_familiar_asintomatica`) es
+    la única que se registra sin Síntomas: se guardan los datos personales, el resumen, el tipo de sospecha y la
+    Información familiar, sin consultar al CDSS ni a Apigen y sin Diagnóstico presuntivo. P-01/P-19/P-21/P-28/P-33
+    siguen abiertos.
+
+    Feature 10 (plans/features/pacientes/plan-tutor.md; S04, Análisis §2.2, P-29 provisorio): si el Paciente es menor
+    de 18 años en la fecha del alta, `correo_tutor` es obligatorio y se guarda en el Paciente; si es mayor, enviarlo da
+    422 (`pacientes/tutor.py`). Se valida solo en el alta nueva: con el Paciente existente se ignora, como los demás
+    datos. Las credenciales iniciales van al Paciente y, en copia, al Tutor (CT provisorio).
 
     D-30: las Patologías incluidas también tienen sus Genes obligatorios obtenidos con Apigen y persistidos como
     instantánea del Diagnóstico presuntivo para precargar futuros Estudios.
@@ -421,9 +516,13 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     if (Persona.objects.filter(correo__iexact=valores["email"]).exists()
             or Usuario.objects.filter(login=dni).exists()):
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
-    if not sintomas and valores["tipo_sospecha"] == "Clínica":
-        # V01/ESC-37 se aplica al alta nueva, nunca a la selección de un Paciente existente.
-        raise DatosInvalidos("Ingresá síntomas para evaluar la sospecha clínica.")
+    # Feature 10: dato personal del alta nueva; va antes de las reglas clínicas y de las consultas externas.
+    correo_tutor = tutor.correo_tutor_validado(datos, valores["fecha_nacimiento"])
+    if not sintomas and not _es_sospecha_familiar_asintomatica(valores["tipo_sospecha"], sintomas):
+        # V01/ESC-37 se aplica al alta nueva, nunca a la selección de un Paciente existente. La única alta sin
+        # Síntomas es la sospecha familiar asintomática (feature 6, P-01 provisorio, ESC-38).
+        raise DatosInvalidos("Ingresá síntomas para evaluar la sospecha clínica. Sin síntomas solo se admite la "
+                             "sospecha familiar.")
     familiares = familia.validar_familiares(getattr(datos, "familiares", None))
 
     rol = Rol.objects.filter(nombre=PACIENTE).first()
@@ -465,6 +564,7 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
             paciente = Paciente.objects.create(
                 id_usuario=usuario, id_medico_alta=actor, fecha_nacimiento=valores["fecha_nacimiento"],
                 resumen_historia_clinica=valores["resumen_historia_clinica"], tipo_sospecha=valores["tipo_sospecha"],
+                correo_tutor=correo_tutor,
             )
             Presentar.objects.bulk_create([
                 Presentar(id_paciente=paciente, id_sintoma_id=s.sctid) for s in sintomas
@@ -482,5 +582,12 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     except IntegrityError:
         # Carrera entre dos altas con el mismo DNI o correo: el rollback ya dejó la base intacta.
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
+
+    # Feature 9 (ESC-03 ep. 13, ESC-05): el aviso sale solo después del commit. Si la transacción se revierte, el
+    # callback no llega a registrarse y no se envía nada.
+    # Feature 10: el Tutor del Paciente menor recibe la misma copia (pacientes/tutor.py).
+    copia = [correo_tutor] if correo_tutor else []
+    transaction.on_commit(lambda: _enviar_credenciales_iniciales(usuario, password, copia))
+
     generacion = familia.generar_familiograma(paciente.pk, cliente=cliente_familiograma) if familiares else None
     return ResultadoAlta(paciente, password, True, generacion)

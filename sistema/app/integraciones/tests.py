@@ -75,10 +75,15 @@ class FabricaTests(SimpleTestCase):
         limpio = {k: v for k, v in os.environ.items() if not k.startswith("INTEGRACION_")}
         with mock.patch.dict(os.environ, limpio, clear=True):
             for nombre in INTEGRACIONES:
-                if nombre == "snomed":
+                if nombre in ("snomed", "feriados"):   # http por defecto: SNOMED (D-09) y el sitio público (D-42)
                     continue
                 clase = type(obtener_cliente(nombre)).__name__
                 self.assertTrue(clase.startswith(("Stub", "Simulador")), clase)
+
+    def test_feriados_por_defecto_es_http_d42(self):
+        limpio = {k: v for k, v in os.environ.items() if not k.startswith("INTEGRACION_")}
+        with mock.patch.dict(os.environ, limpio, clear=True):
+            self.assertEqual(type(obtener_cliente("feriados")).__name__, "ClienteHttpFeriados")
 
     @skip("SNOMED module moved to separate repo")
     def test_snomed_por_defecto_es_http_d09(self):

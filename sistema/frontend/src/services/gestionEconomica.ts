@@ -4,6 +4,7 @@ import type {
   EmitirPresupuestoPayload,
   ObraSocialPage,
   Autorizacion,
+  EstudioConDecisiones,
   CuponLotePayload,
   CuponLoteResponse,
   CuponAsignarMedicoPayload,
@@ -27,6 +28,16 @@ export async function emitirPresupuesto(payload: EmitirPresupuestoPayload): Prom
 
 export async function obtenerPresupuesto(estudioId: number): Promise<Presupuesto> {
   return api.get<Presupuesto>(`${BASE}/presupuestos/${estudioId}`);
+}
+
+/** D-43: plazo nuevo para pagar, una sola vez y con el plazo vencido. */
+export async function renovarPlazoPago(estudioId: number): Promise<Presupuesto> {
+  return api.post<Presupuesto>(`${BASE}/presupuestos/${estudioId}/plazo/renovacion`, {});
+}
+
+/** D-43: desistir del estudio con el plazo vencido. No se revierte. */
+export async function desistirEstudio(estudioId: number): Promise<Presupuesto> {
+  return api.post<Presupuesto>(`${BASE}/presupuestos/${estudioId}/desistimiento`, {});
 }
 
 export async function listarObrasSociales(params?: {
@@ -54,6 +65,18 @@ export async function listarAutorizaciones(estudioId?: number): Promise<Autoriza
   return api.get<Autorizacion[]>(`${BASE}/autorizaciones${query}`);
 }
 
+/** GET /autorizaciones/estudios - Estudios con sus decisiones de autorización (paginado, servidor). */
+export async function listarEstudiosConDecisiones(pagina: number = 1): Promise<{
+  items: EstudioConDecisiones[];
+  count: number;
+}> {
+  const query = new URLSearchParams();
+  query.append('pagina', pagina.toString());
+  return api.get<{ items: EstudioConDecisiones[]; count: number }>(
+    `${BASE}/autorizaciones/estudios?${query.toString()}`
+  );
+}
+
 // ============================================================
 // Cupones
 // ============================================================
@@ -78,12 +101,20 @@ export async function canjearCupon(payload: CuponCanjearPayload): Promise<CuponV
   return api.post<CuponValidarResponse>(`${BASE}/cupones/${payload.codigo}/canjear`, { paciente_id: payload.paciente_id });
 }
 
-export async function listarCuponesGerente(pagina: number = 1, por_pagina: number = 20): Promise<CuponPage> {
-  return api.get<CuponPage>(`${BASE}/cupones/gerente?pagina=${pagina}&por_pagina=${por_pagina}`);
+export async function listarCuponesGerente(pagina: number = 1, por_pagina: number = 20, estado?: string): Promise<CuponPage> {
+  const query = new URLSearchParams();
+  query.append('pagina', pagina.toString());
+  query.append('por_pagina', por_pagina.toString());
+  if (estado) query.append('estado', estado);
+  return api.get<CuponPage>(`${BASE}/cupones/gerente?${query.toString()}`);
 }
 
-export async function listarCuponesMedico(pagina: number = 1, por_pagina: number = 20): Promise<CuponPage> {
-  return api.get<CuponPage>(`${BASE}/cupones/medico?pagina=${pagina}&por_pagina=${por_pagina}`);
+export async function listarCuponesMedico(pagina: number = 1, por_pagina: number = 20, estado?: string): Promise<CuponPage> {
+  const query = new URLSearchParams();
+  query.append('pagina', pagina.toString());
+  query.append('por_pagina', por_pagina.toString());
+  if (estado) query.append('estado', estado);
+  return api.get<CuponPage>(`${BASE}/cupones/medico?${query.toString()}`);
 }
 
 export async function obtenerCuponPaciente(): Promise<CuponAsignadoOut | null> {
@@ -164,8 +195,8 @@ export async function listarSolicitudes(params?: {
 }
 
 /** POST /solicitudes/{id_solicitud}/autorizar - Administrativo autoriza solicitud. */
-export async function autorizarSolicitud(idSolicitud: number): Promise<SolicitudOut> {
-  return api.post<SolicitudOut>(`${BASE}/solicitudes/${idSolicitud}/autorizar`, {});
+export async function autorizarSolicitud(idSolicitud: number, porcentaje?: number | null): Promise<SolicitudOut> {
+  return api.post<SolicitudOut>(`${BASE}/solicitudes/${idSolicitud}/autorizar`, { porcentaje });
 }
 
 /** POST /solicitudes/{id_solicitud}/rechazar - Administrativo rechaza solicitud con motivo. */

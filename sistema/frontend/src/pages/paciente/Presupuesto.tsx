@@ -1,21 +1,20 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
-import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { CreditCard, FileText } from 'lucide-react';
 import {
-  Alert, Button, Card, Checkbox, Input, Modal, PageHeader, SectionHeader, SegmentedControl, Select, Skeleton, Table, Tag, Label, useConfirmar,
+  Alert, Button, Card, Checkbox, Input, Modal, PageHeader, SectionHeader, SegmentedControl, Select, Skeleton, Table, useConfirmar,
 } from '@/components/ui';
 import { useGestionEconomica } from '@/hooks/useGestionEconomica';
 import { useAuth } from '@/hooks/useAuth';
 import { extraccionesService } from '@/services/extracciones';
-import { obtenerSolicitudEstudio } from '@/services/gestionEconomica';
+import { desistirEstudio, obtenerSolicitudEstudio, renovarPlazoPago } from '@/services/gestionEconomica';
+import { avisarExito } from '@/lib/toast';
 import { ApiError } from '@/services/api';
-import { resultadosService } from '@/services/resultados';
 import { codigoEstudio, fecha, moneda } from '@/lib/formato';
 import { LARGO, soloDigitos, soloNombre } from '@/lib/validaciones';
 import type { Presupuesto, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut, SolicitudOutPaciente, EstadoSolicitud } from '@/types';
-import styles from './Presupuesto.module.css';
 // Presupuesto y pago del Paciente (ESC-11 a ESC-13). Una sola forma de elegir el estudio, resumen y confirmación antes
 // de ir a Mercado Pago, errores visibles, diálogo de tarjeta accesible y el médico real del estudio (antes figuraba
 // un nombre de ejemplo). La factura imprimible conserva su maquetación para la impresión.
@@ -31,6 +30,17 @@ const MEDIO_PAGO: Record<string, string> = {
   mercadopago: 'Mercado Pago',
   particular: 'Pago particular',
 };
+
+/**
+ * Devuelve el texto del plazo en días para mostrar en la UI ("1 día" / "N días").
+ * Solo si el valor es un entero >= 1; si no, devuelve '' para no inventar un número.
+ */
+function textoDiasPlazo(dias: number | null): string {
+  if (dias === null || dias === undefined || !Number.isInteger(dias) || dias < 1) {
+    return '';
+  }
+  return dias === 1 ? '1 día' : `${dias} días`;
+}
 
 export function Presupuesto() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -51,13 +61,13 @@ export function Presupuesto() {
 
   const [estudios, setEstudios] = useState<EstudioTurno[]>([]);
   const [estudio, setEstudio] = useState<EstudioInfo>({ id_estudio: estudioQuery || 0 });
-  const [medicos, setMedicos] = useState<Record<number, string>>({});
   const [errorPago, setErrorPago] = useState<string | null>(null);
   const [redirigiendoMP, setRedirigiendoMP] = useState(false);
   const confirmar = useConfirmar();
   const { user } = useAuth();
   const [filtroEstudios, setFiltroEstudios] = useState<'todos' | 'pendientes'>('pendientes');
   const [presupuesto, setPresupuesto] = useState<Presupuesto | null>(null);
+  const [accionPlazo, setAccionPlazo] = useState<'renovar' | 'desistir' | null>(null);
   const [cargandoPresupuesto, setCargandoPresupuesto] = useState(false);
   const [autorizacion, setAutorizacion] = useState<Autorizacion | null>(null);
   const [cuponAsignado, setCuponAsignado] = useState<CuponAsignadoOut | null>(null);
@@ -86,13 +96,6 @@ export function Presupuesto() {
   const [erroresTarjeta, setErroresTarjeta] = useState<Record<string, string | undefined>>({});
   const [cuotasSeleccionadas, setCuotasSeleccionadas] = useState<1 | 3 | 6 | 12>(1);
   const [procesandoTarjeta, setProcesandoTarjeta] = useState(false);
-
-  // Médico tratante de cada estudio, para mostrar quién lo solicitó.
-  useEffect(() => {
-    resultadosService.historial()
-      .then((h) => setMedicos(Object.fromEntries(h.map((e) => [e.id_estudio, e.medico_tratante ?? '']))))
-      .catch(() => undefined);
-  }, []);
 
   const cargarDatos = useCallback(async () => {
     const estudioId = estudio.id_estudio;
@@ -152,6 +155,8 @@ export function Presupuesto() {
   useEffect(() => {
     // Cargar estudios del paciente logueado una sola vez
     if (estudios.length === 0) {
+      // La carga es asíncrona: setEstudios se llama después del await, no dentro del cuerpo del efecto.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       cargarEstudios();
     }
   }, [estudios.length, cargarEstudios]);
@@ -193,6 +198,7 @@ export function Presupuesto() {
       pago_de_otro_estudio: 'No pudimos asociar el cobro de Mercado Pago a este estudio. Comunicate con el laboratorio.',
       preferencia_no_encontrada: 'No pudimos asociar el cobro de Mercado Pago a este estudio. Comunicate con el laboratorio.',
       estado_no_permite_pago: 'El estudio no está en un estado que permita pagar. Comunicate con el laboratorio.',
+      estudio_desistido: 'Desististe de este estudio, así que el cobro de Mercado Pago no lo habilita. Comunicate con el laboratorio por ese cobro.',
     };
     const sinVerificar = 'No se pudo verificar el pago con Mercado Pago. Recargá la página en unos minutos.';
     const cuerpo = JSON.stringify({
@@ -440,7 +446,7 @@ export function Presupuesto() {
   const isPagoRegistrado = pagos && pagos.some(p => Number(p.id_estudio) === Number(estudio.id_estudio));
   const solicitudActual = solicitudesPorEstudio[estudio.id_estudio];
   const solicitudBloqueante = solicitudActual?.estado === 'pendiente' || solicitudActual?.estado === 'en_reclamo';
-  const bloqueaPago = isPagoRegistrado || presupuesto?.habilitacion_completa === true || presupuesto?.vencido === true || solicitudBloqueante;
+  const bloqueaPago = isPagoRegistrado || presupuesto?.habilitacion_completa === true || presupuesto?.vencido === true || presupuesto?.desistido === true || solicitudBloqueante;
 
   function armarPayloadQR(comp: ComprobanteARCAOut | undefined, fechaEmision: string): string {
     const cuitDigits = (comp?.emisor_cuit || CUIT_EMISOR).replace(/-/g, '');
@@ -480,6 +486,55 @@ export function Presupuesto() {
       document.title = tituloOriginal;
     }, { once: true });
   }
+
+  // D-43: con el plazo vencido, plazo nuevo (una vez) o desistir del estudio.
+  // plazo_pago_dias viene del backend (configurable, default 15); si no está disponible no se inventa un número.
+  const textoPlazoDias = textoDiasPlazo(
+    typeof presupuesto?.plazo_pago_dias === 'number' ? presupuesto.plazo_pago_dias : null);
+
+  const handleRenovarPlazo = async () => {
+    const ok = await confirmar({
+      titulo: textoPlazoDias ? `Pedir ${textoPlazoDias} más para pagar` : 'Pedir más tiempo para pagar',
+      descripcion: textoPlazoDias
+        ? `Vas a tener ${textoPlazoDias} más para pagar el estudio ${codigoEstudio(estudio.id_estudio)}. Solo podés pedirlo una vez.`
+        : `Vas a tener más tiempo para pagar el estudio ${codigoEstudio(estudio.id_estudio)}. Solo podés pedirlo una vez.`,
+      confirmar: textoPlazoDias ? `Pedir ${textoPlazoDias} más` : 'Pedir más tiempo',
+    });
+    if (!ok) return;
+    setErrorPago(null);
+    setAccionPlazo('renovar');
+    try {
+      const actualizado = await renovarPlazoPago(estudio.id_estudio);
+      setPresupuesto(actualizado);
+      const textoPlazoDiasRenovado = textoDiasPlazo(
+        typeof actualizado.plazo_pago_dias === 'number' ? actualizado.plazo_pago_dias : null);
+      avisarExito(actualizado.vence_en ? `Tenés tiempo para pagar hasta el ${formatearVencimiento(actualizado.vence_en)}.` : `Listo, tenés ${textoPlazoDiasRenovado || 'más tiempo'} para pagar.`);
+    } catch (err) {
+      setErrorPago(err instanceof Error ? err.message : 'No se pudo pedir el plazo nuevo.');
+    } finally {
+      setAccionPlazo(null);
+    }
+  };
+
+  const handleDesistir = async () => {
+    const ok = await confirmar({
+      titulo: 'Desistir del estudio',
+      descripcion: `El estudio ${codigoEstudio(estudio.id_estudio)} queda sin efecto: ya no vas a poder pagarlo ni pedir cobertura, y no se puede deshacer. Si más adelante querés hacerte el estudio, hablalo con tu médico: tiene que solicitar uno nuevo.`,
+      confirmar: 'Desistir del estudio',
+      peligro: true,
+    });
+    if (!ok) return;
+    setErrorPago(null);
+    setAccionPlazo('desistir');
+    try {
+      setPresupuesto(await desistirEstudio(estudio.id_estudio));
+      avisarExito('Desististe del estudio.');
+    } catch (err) {
+      setErrorPago(err instanceof Error ? err.message : 'No se pudo desistir del estudio.');
+    } finally {
+      setAccionPlazo(null);
+    }
+  };
 
   const handlePagarMP = async () => {
     if (bloqueaPago) return;
@@ -524,7 +579,16 @@ export function Presupuesto() {
 
   const estudiosVisibles = estudios.filter((e) => filtroEstudios === 'todos' || getEstadoEconomico(e).label === 'Pendiente de pago'
     || e.id_estudio === estudio.id_estudio);
-  const medicoDelEstudio = medicos[estudio.id_estudio];
+  const medicosPorEstudio = useMemo<Record<number, string>>(() => {
+    const mapa: Record<number, string> = {};
+    for (const e of estudios) {
+      const nombre = e.medico_tratante;
+      if (nombre) mapa[e.id_estudio] = nombre;
+    }
+    return mapa;
+  }, [estudios]);
+
+  const medicoDelEstudio = medicosPorEstudio[estudio.id_estudio];
 
   const handleChangeEstudio = (id: number) => {
     clearError();
@@ -566,15 +630,15 @@ export function Presupuesto() {
       <Modal isOpen={mostrarModalTarjeta} onClose={() => setMostrarModalTarjeta(false)} title="Pago con tarjeta"
         description={`Estudio ${codigoEstudio(estudio.id_estudio)} · ${moneda(importeTotal, 'USD')}. Es un pago simulado: la tarjeta no se envía a ningún banco.`}>
         <form className="flex flex-col gap-4" noValidate onSubmit={(e) => { e.preventDefault(); void handlePagarTarjeta(); }}>
-          <Input label="Número de tarjeta" inputMode="numeric" autoComplete="off" placeholder="4532 0151 1234 5678" maxLength={19}
+          <Input label="Número de tarjeta" inputMode="numeric" autoComplete="cc-number" placeholder="4532 0151 1234 5678" maxLength={19}
             value={tarjetaNumero} error={erroresTarjeta.numero}
             onChange={(e) => { setTarjetaNumero(soloDigitos(e.target.value, 16).replace(/(\d{4})(?=\d)/g, '$1 ')); setErroresTarjeta((p) => ({ ...p, numero: undefined as unknown as string })); }} />
-          <Input label="Titular" autoComplete="off" placeholder="Como figura en la tarjeta" value={tarjetaTitular} error={erroresTarjeta.titular}
+          <Input label="Titular" autoComplete="cc-name" placeholder="Como figura en la tarjeta" value={tarjetaTitular} error={erroresTarjeta.titular}
             maxLength={LARGO.nombre} onChange={(e) => { setTarjetaTitular(soloNombre(e.target.value).toUpperCase()); setErroresTarjeta((p) => ({ ...p, titular: undefined as unknown as string })); }} />
           <div className="grid grid-cols-2 gap-3">
-            <Input label="Vencimiento (MM/AA)" autoComplete="off" placeholder="12/30" maxLength={5} value={tarjetaVencimiento} error={erroresTarjeta.vencimiento}
+            <Input label="Vencimiento (MM/AA)" autoComplete="cc-exp" placeholder="12/30" maxLength={5} value={tarjetaVencimiento} error={erroresTarjeta.vencimiento}
               onChange={(e) => { const d = soloDigitos(e.target.value, 4); setTarjetaVencimiento(d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d); setErroresTarjeta((p) => ({ ...p, vencimiento: undefined as unknown as string })); }} />
-            <Input label="Código de seguridad" autoComplete="off" inputMode="numeric" placeholder="123" maxLength={4} value={tarjetaCVV} error={erroresTarjeta.cvv}
+            <Input label="Código de seguridad" autoComplete="cc-csc" inputMode="numeric" placeholder="123" maxLength={4} value={tarjetaCVV} error={erroresTarjeta.cvv}
               onChange={(e) => { setTarjetaCVV(soloDigitos(e.target.value, 4)); setErroresTarjeta((p) => ({ ...p, cvv: undefined as unknown as string })); }} />
           </div>
           <Button variant="ghost" size="sm" onClick={autocompletarTarjetaPrueba} className="self-start">Usar una tarjeta de prueba</Button>
@@ -589,7 +653,7 @@ export function Presupuesto() {
           {(errorPago || error) && <Alert variant="danger">{errorPago || error}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setMostrarModalTarjeta(false)} disabled={procesandoTarjeta}>Cancelar</Button>
-            <Button variant="primary" type="submit" isLoading={procesandoTarjeta} disabled={cargandoPresupuesto || !presupuesto}>
+            <Button variant="primary" type="submit" isLoading={procesandoTarjeta} disabled={cargandoPresupuesto || !presupuesto || bloqueaPago}>
               Pagar {moneda(importeTotal, 'USD')}
             </Button>
           </div>
@@ -653,12 +717,34 @@ export function Presupuesto() {
         </Alert>
       )}
 
+      {presupuesto?.desistido === true && (
+        <Alert variant="warn" style={{ marginBottom: '16px' }}>
+          <strong>Desististe de este estudio</strong>
+          <br />
+          {presupuesto.fecha_desistimiento ? `Lo hiciste el ${formatearVencimiento(presupuesto.fecha_desistimiento)}. ` : ''}
+          Ya no se puede pagar ni pedir cobertura. Si más adelante querés hacerte el estudio, hablalo con tu médico: tiene que solicitar uno nuevo.
+        </Alert>
+      )}
       {presupuesto?.vencido === true && (
         <Alert variant="danger" style={{ marginBottom: '16px' }}>
           <strong>El plazo para pagar venció</strong>
           <br />
           {presupuesto?.vence_en != null ? `Venció el ${formatearVencimiento(presupuesto.vence_en)}. ` : ''}
-          Si el estudio se pierde por vencimiento no hay devolución.
+          {presupuesto.puede_renovar_plazo
+            ? `Podés pedir ${textoPlazoDias ? `${textoPlazoDias} más` : 'más tiempo'} para pagar, una sola vez, o desistir del estudio.`
+            : 'Ya usaste el plazo adicional. Si no vas a pagar, podés desistir del estudio.'}
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
+            {presupuesto.puede_renovar_plazo && (
+              <Button variant="primary" onClick={() => void handleRenovarPlazo()} isLoading={accionPlazo === 'renovar'}
+                disabled={accionPlazo !== null}>
+                {textoPlazoDias ? `Pedir ${textoPlazoDias} más` : 'Pedir más tiempo'}
+              </Button>
+            )}
+            <Button variant="ghost" onClick={() => void handleDesistir()} isLoading={accionPlazo === 'desistir'}
+              disabled={accionPlazo !== null}>
+              Desistir del estudio
+            </Button>
+          </div>
         </Alert>
       )}
       {presupuesto?.vencido !== true && typeof presupuesto?.vence_en === 'string' && !bloqueaPago && (
@@ -688,6 +774,12 @@ export function Presupuesto() {
             </div>
             <div className="flex justify-between border-b border-[var(--color-divider)] py-2"><dt>Hallazgos secundarios</dt><dd className="m-0">{presupuesto.hallazgos_secundarios_registrados ? 'Incluidos' : 'No solicitados'}</dd></div>
             <div className="flex justify-between py-2 text-base font-semibold"><dt>Total</dt><dd className="m-0 tabular-nums">{moneda(presupuesto.total_usd, 'USD')}</dd></div>
+            {presupuesto.saldo_a_pagar != null && Number(presupuesto.saldo_a_pagar) < presupuesto.total_usd ? (
+              <>
+                <div className="flex justify-between border-b border-[var(--color-divider)] py-2"><dt>Cobertura obra social</dt><dd className="m-0 tabular-nums">{moneda(presupuesto.total_usd - Number(presupuesto.saldo_a_pagar), 'USD')}{presupuesto.porcentaje_cobertura != null ? ` · ${Number(presupuesto.porcentaje_cobertura)}%` : ''}</dd></div>
+                <div className="flex justify-between py-2 text-base font-semibold"><dt>Saldo a pagar</dt><dd className="m-0 tabular-nums">{moneda(Number(presupuesto.saldo_a_pagar), 'USD')}</dd></div>
+              </>
+            ) : null}
           </dl>
         ) : (
           <p className="m-0 text-sm text-muted-foreground">Todavía no hay presupuesto para este estudio. El laboratorio lo emite y te avisamos.</p>
@@ -718,12 +810,19 @@ export function Presupuesto() {
             );
           })()}
           <div className="mt-4 flex flex-col gap-2">
-            <Button variant="primary" block onClick={() => setMostrarModalTarjeta(true)} disabled={cargandoPresupuesto || confirmandoPago}>
+            <Button variant="primary" block onClick={() => setMostrarModalTarjeta(true)} disabled={cargandoPresupuesto || confirmandoPago || bloqueaPago}>
               <CreditCard aria-hidden="true" /> Pagar con tarjeta
             </Button>
-            <Button block onClick={() => void handlePagarMP()} isLoading={redirigiendoMP} disabled={cargandoPresupuesto || confirmandoPago}>
+            <Button block onClick={() => void handlePagarMP()} isLoading={redirigiendoMP} disabled={cargandoPresupuesto || confirmandoPago || bloqueaPago}>
               {confirmandoPago ? 'Confirmando el pago con Mercado Pago…' : 'Pagar con Mercado Pago'}
             </Button>
+            {presupuesto?.vencido === true && !presupuesto?.desistido && (
+              <p className="text-sm text-muted-foreground mt-2">
+                {presupuesto.puede_renovar_plazo
+                  ? 'El plazo para pagar venció. Podés pedir un plazo adicional o desistir del estudio.'
+                  : 'El plazo para pagar venció y ya usaste el plazo adicional. Podés desistir del estudio.'}
+              </p>
+            )}
           </div>
         </Card>
 
@@ -779,6 +878,8 @@ export function Presupuesto() {
                             </Button>
                           );
                         case 'rechazada':
+                          // D-43: un estudio desistido no admite reclamo.
+                          if (presupuesto?.desistido === true) return null;
                           return (
                             <Button variant="primary" type="button" onClick={() => navigate(`/paciente/reclamo-obra-social/${solicitud.id_solicitud}?estudio=${idEstudio}`)}>
                               Reclamar
@@ -835,7 +936,7 @@ export function Presupuesto() {
                     variant="primary"
                     type="button"
                     onClick={() => navigate(`/paciente/solicitud-obra-social?estudio=${idEstudio}`)}
-                    disabled={cargandoPresupuesto || !presupuesto}
+                    disabled={cargandoPresupuesto || !presupuesto || presupuesto.desistido === true}
                   >
                     Solicitar cobertura
                   </Button>

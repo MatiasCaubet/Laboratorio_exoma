@@ -27,6 +27,36 @@ export interface RegistroMedicoPayload {
   password: string;
 }
 
+/** D-47: roles que el Administrativo puede dar de alta (espejo de usuarios/schemas.py AltaUsuarioIn.rol). */
+export type RolAltaUsuario = 'Gerente médico' | 'Transportista' | 'Bioinformático' | 'Director/a del laboratorio';
+
+/** Espejo de usuarios/schemas.py AltaUsuarioIn. La provincia solo corresponde al Transportista. */
+export interface AltaUsuarioPayload {
+  rol: RolAltaUsuario;
+  login: string;
+  password: string;
+  nombre: string;
+  apellido: string;
+  telefono: string;
+  email: string;
+  id_provincia: number | null;
+}
+
+export interface RegistroTransportistaPayload {
+  login: string;
+  password: string;
+  nombre: string;
+  apellido: string;
+  telefono: string;
+  email: string;
+  id_provincia: number;
+}
+
+export interface ProvinciaOut {
+  id_provincia: number;
+  nombre: string;
+}
+
 export interface PerfilPaciente {
   dni: string;
   nombre: string;
@@ -48,7 +78,8 @@ export type Rol =
   | 'administrativo'
   | 'transportista'
   | 'bioinformatico'
-  | 'gerente';
+  | 'gerente'
+  | 'director';
 
 export interface Estudio {
   id: number;
@@ -121,7 +152,17 @@ export type EtapaLote =
   | 'autorizado'
   | 'sellado'
   | 'retiro_programado'
-  | 'en_viaje';
+  | 'en_viaje'
+  | 'en_secuenciacion';
+
+/** Espejo de logistica/schemas.py EstudioDeLoteOut: Estudio de un lote, para registrar la entrega de la Facility. */
+export interface EstudioDeLote {
+  id_estudio: number;
+  estudio: string;
+  estado: string;
+  patologias: string[];
+  muestra_inutilizable: boolean;
+}
 
 /** Espejo de logistica/schemas.py ResumenSampleSetsOut. */
 export type ResumenSampleSets = Record<EtapaLote, number>;
@@ -198,12 +239,18 @@ export interface Presupuesto {
   /** D-40: lo calcula el backend; null = no corre plazo */
   vence_en?: string | null;
   vencido?: boolean;
+  /** D-40: días calendario del plazo para pagar (configurable, default 15). */
+  plazo_pago_dias?: number;
+  /** D-43: con el plazo vencido, el Paciente pide un plazo nuevo (una vez) o desiste del estudio */
+  puede_renovar_plazo?: boolean;
+  plazo_renovado?: boolean;
+  desistido?: boolean;
+  fecha_desistimiento?: string | null;
 }
 
 export interface EmitirPresupuestoPayload {
   id_estudio: number;
   cantidad_genes_adicionales: number;
-  hallazgos_secundarios: boolean;
 }
 
 export interface ObraSocialCatalogo {
@@ -235,6 +282,23 @@ export interface AutorizacionIn {
   id_estudio: number;
   id_obra_social: number;
   resultado: 'Autorizada' | 'Rechazada';
+}
+
+export interface Decision {
+  id_autorizacion: number;
+  resultado: 'Autorizada' | 'Rechazada';
+  fecha_creacion: string;
+  obra_social_nombre: string | null;
+  porcentaje_cobertura: number | string | null;
+  motivo_rechazo: string | null;
+}
+
+export interface EstudioConDecisiones {
+  id_estudio: number;
+  ultima_decision: string;
+  ultima_decision_fecha: string;
+  obra_social_nombre: string | null;
+  decisiones: Decision[];
 }
 
 export interface RegistroFinancieroOut {
@@ -424,17 +488,58 @@ export interface RegistroFinanciero {
 
 export interface CentroExtraccion {
   id_centro: number;
+  nombre: string;
   ubicacion: string;
+  id_provincia: number;
   provincia: string;
+  /** Coordenadas opcionales para el mapa; sin ellas el Centro solo aparece en la lista. */
+  lat: number | null;
+  lon: number | null;
+}
+
+/** Espejo de extracciones/schemas.py CentroAdminOut: vista del Administrativo (D-45/D-48). */
+export interface CentroAdmin extends CentroExtraccion {
+  /** Falso si el centro está desactivado: no da turnos nuevos, pero conserva los reservados. */
   activo: boolean;
+  fecha_desactivacion: string | null;
+  /** Transportista de la provincia del centro; null si la provincia todavía no tiene. */
+  transportista: string | null;
+  /** Turnos futuros reservados y no cancelados. */
+  turnos_futuros: number;
+}
+
+/** Espejo de extracciones/schemas.py CentroIn (alta y edición del Administrativo). */
+export interface CentroIn {
+  nombre: string;
+  ubicacion: string;
+  id_provincia: number;
+  lat: number | null;
+  lon: number | null;
+}
+
+/** Simulación de la demo: turno todavía sin aviso del centro de extracción. */
+export interface TurnoSinAviso {
+  id_turno: number;
+  fecha_hora: string;
+  estudio: string;
+  centro: string;
+}
+
+/** Día sin turnos por feriado (calendario oficial de feriados nacionales). */
+export interface FeriadoTurno {
+  fecha: string;
+  nombre: string;
 }
 
 export interface EstudioTurno {
   id_estudio: number;
   patologias: string[];
   estado: string;
+  medico_tratante: string | null;
   inasistencias: number;
   remuestreo: boolean;
+  /** Causa del remuestreo: menos de 2 ml o muestra que la Facility informó inutilizable. */
+  motivo_remuestreo?: 'insuficiente' | 'inutilizable' | null;
   turno_activo: {
     id_turno: number;
     fecha_hora: string;
@@ -479,6 +584,80 @@ export interface RecorridoHistorial {
   muestras_con_llegada: number;
 }
 
+/** Espejos de logistica/schemas.py (D-49): revisión de las Órdenes del próximo día hábil por el Administrativo. */
+export interface ParadaRevision {
+  posicion: number;
+  id_centro: number;
+  centro: string;
+  lat: number | null;
+  lon: number | null;
+  muestras_para_retirar: number;
+}
+
+export interface ParadaRegistrada {
+  posicion: number;
+  id_centro: number;
+  centro: string;
+}
+
+export interface CambioOrden {
+  fecha: string;
+  usuario: string;
+  motivo: string;
+  antes: ParadaRegistrada[];
+  despues: ParadaRegistrada[];
+}
+
+export interface OrdenRevision {
+  id_orden: number;
+  paradas: ParadaRevision[];
+  /** Se puede editar hasta el día anterior; desde las 00:00 de su día queda fija. */
+  editable: boolean;
+  orden_por_cercania: boolean;
+  cambios: CambioOrden[];
+}
+
+export interface CentroDisponible {
+  id_centro: number;
+  centro: string;
+  lat: number | null;
+  lon: number | null;
+  muestras_para_retirar: number;
+}
+
+export interface ProvinciaOrden {
+  id_provincia: number;
+  provincia: string;
+  transportista: string;
+  orden: OrdenRevision | null;
+  centros_disponibles: CentroDisponible[];
+}
+
+export interface OrdenesRevision {
+  fecha: string;
+  editable: boolean;
+  provincias: ProvinciaOrden[];
+  laboratorio_lat: number;
+  laboratorio_lon: number;
+}
+
+export interface ResultadoArmadoProvincia {
+  provincia: string;
+  armada: boolean;
+  paradas: number;
+  detalle: string;
+}
+
+export interface ArmadoOrdenes {
+  fecha: string;
+  provincias: ResultadoArmadoProvincia[];
+}
+
+export interface EdicionOrdenIn {
+  centros: number[];
+  motivo: string;
+}
+
 export interface OrdenDelDia {
   id_orden: number;
   fecha: string;
@@ -486,6 +665,13 @@ export interface OrdenDelDia {
   en_transporte: number;
   /** null = no aplicada; true = stub; false = respuesta HTTP de optimización previa. */
   optimizacion_simulada: boolean | null;
+  /** Orden estimado en el sistema por cercanía desde el laboratorio central. */
+  orden_por_cercania: boolean;
+  /** El laboratorio cambió la Orden antes de que quedara fija (con motivo registrado). */
+  ajustada_por_laboratorio: boolean;
+  /** Laboratorio central: inicio y fin del recorrido en el mapa. */
+  laboratorio_lat: number;
+  laboratorio_lon: number;
 }
 
 export interface LoteResumen {
@@ -628,6 +814,17 @@ export interface EstudioListOut {
   estado: string;
 }
 
+export interface EstudioAdministrativoOut extends EstudioListOut {
+  genes_requeridos: string[];
+  genes_adicionales: string[];
+  genes_hallazgos_exclusivos: string[];
+  cantidad_genes_requeridos: number;
+  cantidad_genes_manuales: number;
+  cantidad_genes_hallazgos_exclusivos: number;
+  cantidad_genes_considerados: number;
+  cantidad_genes_adicionales_sugerida: number;
+}
+
 export interface PatologiaOut {
   id_patologia: number;
   nombre: string;
@@ -696,6 +893,10 @@ export interface AvisoInterno {
   fecha_envio: string;
   id_estudio: number | null;
   codigo_estudio: string | null;
+  /** El módulo de correo aceptó el aviso. */
+  correo_enviado: boolean;
+  /** Si no se envió, si el laboratorio puede volver a enviarlo (guardó el contenido y quedan intentos). */
+  reenviable: boolean;
 }
 
 // ============================================================
@@ -769,6 +970,13 @@ export interface AltaPacientePayload {
 
   /** Features 7 y 8: Información familiar opcional (O46). Se ignora si el DNI ya existe. */
   familiares?: FamiliarPayload[];
+
+  /**
+   * Feature 10 (S04, P-29 provisorio): correo del padre, madre o tutor. Obligatorio si el paciente es menor de
+   * `EDAD_MAYORIA` años (`lib/validaciones.ts`); enviarlo para un mayor da 422. Recibe copia de las credenciales
+   * iniciales. Se ignora si el DNI ya existe. La respuesta no lo devuelve.
+   */
+  correo_tutor?: string;
 }
 
 /** Estado de la sugerencia del CDSS (P-19 provisorio): con `una` o `varias` el alta es posible. */
@@ -786,6 +994,10 @@ export interface PacienteResumen {
   dni: string | null;
   nombre: string | null;
   apellido: string | null;
+  /** Solo en el detalle: el Paciente todavía no hizo su primer acceso (se pueden reenviar las credenciales). */
+  credenciales_reenviables?: boolean;
+  /** Solo en el detalle: lo dio de alta el Médico que consulta. */
+  alta_propia?: boolean;
 }
 
 export interface PreconfiguracionEstudio {
@@ -958,3 +1170,10 @@ export interface SolicitudOutPaciente {
   fecha_creacion: string;
   fecha_actualizacion: string;
 }
+
+// Fase 06, feature 9 (reenvío de credenciales; espejo de pacientes/schemas.py)
+export interface ReenvioCredenciales {
+  enviado: boolean;
+  mensaje: string;
+}
+

@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { Shell } from '@/layout';
 import { RequireAuth, PublicOnly, IrAlInicio } from './guards';
 import { NoEncontrada, ErrorDePagina } from '@/pages/NoEncontrada';
@@ -46,6 +46,10 @@ import { Variantes } from '@/pages/bioinformatico/Variantes';
 // Gerente pages
 import { Catalogo } from '@/pages/gerente/Catalogo';
 import { Cupones as GerenteCupones } from '@/pages/gerente/Cupones';
+import { AltaUsuario } from '@/pages/admin/AltaUsuario';
+import { Centros } from '@/pages/admin/Centros';
+import { OrdenesDelDia } from '@/pages/admin/OrdenesDelDia';
+import { TareasSistema } from '@/pages/admin/TareasSistema';
 
 export const router = createBrowserRouter([
   {
@@ -102,6 +106,12 @@ export const router = createBrowserRouter([
               { path: 'presupuestos', element: <Presupuestos /> },
               { path: 'muestras', element: <Muestras /> },
               { path: 'envios', element: <Envios /> },
+              { path: 'usuarios/alta', element: <AltaUsuario /> },
+              // Ruta anterior (D-33): sigue funcionando y lleva al alta de usuario.
+              { path: 'transportistas/alta', element: <Navigate to="/admin/usuarios/alta" replace /> },
+              { path: 'centros', element: <Centros /> },
+              { path: 'ordenes-del-dia', element: <OrdenesDelDia /> },
+              { path: 'tareas', element: <TareasSistema /> },
             ],
           },
           // Transportista
@@ -139,6 +149,16 @@ export const router = createBrowserRouter([
               { path: 'catalogo', element: <Catalogo /> },
               { path: 'cupones', element: <GerenteCupones /> },
             ],
+          },
+          // Director/a del laboratorio (D-41): solo el tablero de métricas. Carga diferida: los charts (Recharts) no
+          // entran en el paquete de los demás roles.
+          {
+            path: 'director',
+            element: <RequireAuth allowedRoles={['director']} />,
+            children: [{
+              path: 'tablero',
+              lazy: async () => ({ Component: (await import('@/pages/director/Tablero')).Tablero }),
+            }],
           },
           { path: '*', element: <NoEncontrada /> },
         ],

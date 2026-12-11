@@ -9,6 +9,7 @@ export const INICIO_POR_ROL: Record<string, string> = {
   transportista: '/transportista/recorrido',
   bioinformatico: '/bioinformatico/bandeja',
   gerente: '/gerente/catalogo',
+  director: '/director/tablero',
 };
 
 /** Inicio del usuario; sin sesión, el login. */

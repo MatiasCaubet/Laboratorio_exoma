@@ -1,31 +1,35 @@
 // Turno de extracción del Paciente (O30, V07): centros tercerizados, bloques de 15 minutos de lunes a viernes de 9 a
-// 18 sin feriados. El calendario no deja elegir fines de semana; la reserva y la cancelación se confirman y se
-// avisan; si el estudio no está habilitado se explica por qué y se ofrece ir al Presupuesto (Nielsen N5, N9; Mandel 1).
+// 18 sin feriados. El mapa permite elegir el Centro (V07 paso 1, ESC-15). El calendario no deja elegir fines de semana
+// ni feriados nacionales (calendario oficial); la reserva y la cancelación se confirman y se avisan; si el estudio no
+// está habilitado se explica por qué y se ofrece ir al Presupuesto (Nielsen N5, N9; Mandel 1).
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download } from 'lucide-react';
 import {
   Alert, Button, Card, DatePicker, EmptyState, PageHeader, SectionHeader, Select, Skeleton, StatePill, useConfirmar,
 } from '@/components/ui';
-import { extraccionesService, horaLocal } from '@/services/extracciones';
+import { MapaCentros } from '@/components/extracciones/MapaCentros';
+import { extraccionesService, horaLocal, nombreCentro } from '@/services/extracciones';
 import { avisarExito } from '@/lib/toast';
 import { aIsoDia, codigoEstudio, esFinDeSemana, fechaHora, fechaLarga } from '@/lib/formato';
 import { cn } from '@/lib/utils';
-import type { CentroExtraccion, EstudioTurno } from '@/types';
+import type { CentroExtraccion, EstudioTurno, FeriadoTurno } from '@/types';
+
+const DIAS_DE_AGENDA = 365;   // días hacia adelante en los que se buscan feriados para el calendario
 
 // Primer día hábil desde hoy (el backend acepta franjas de hoy posteriores a la hora actual).
-const primerDiaHabil = () => {
+const primerDiaHabil = (feriados: Map<string, string>) => {
   const d = new Date();
-  while (esFinDeSemana(d)) d.setDate(d.getDate() + 1);
+  while (esFinDeSemana(d) || feriados.has(aIsoDia(d))) d.setDate(d.getDate() + 1);
   return aIsoDia(d);
 };
 
-function ReservaForm({ estudio, centros, alReservar }: {
-  estudio: EstudioTurno; centros: CentroExtraccion[]; alReservar: () => Promise<void>;
+function ReservaForm({ estudio, centros, feriados, alReservar }: {
+  estudio: EstudioTurno; centros: CentroExtraccion[]; feriados: Map<string, string>; alReservar: () => Promise<void>;
 }) {
   const confirmar = useConfirmar();
   const [idCentro, setIdCentro] = useState(centros[0]?.id_centro ?? 0);
-  const [fecha, setFecha] = useState(primerDiaHabil());
+  const [fecha, setFecha] = useState(() => primerDiaHabil(feriados));
   const [recarga, setRecarga] = useState(0);
   const [franjas, setFranjas] = useState<string[] | null>(null);
   const [franja, setFranja] = useState('');
@@ -55,11 +59,13 @@ function ReservaForm({ estudio, centros, alReservar }: {
   }, [idCentro, fecha, recarga]);
 
   const centro = centros.find((c) => c.id_centro === idCentro);
+  const elegirCentro = useCallback((id: number) => { setIdCentro(id); setFranjas(null); }, []);
+  const feriadoElegido = feriados.get(fecha);
 
   const reservar = async () => {
     const ok = await confirmar({
       titulo: '¿Confirmás el turno?',
-      descripcion: `${fechaLarga(fecha)} a las ${horaLocal(franja)} en ${centro?.ubicacion ?? 'el centro elegido'}. Si después no podés ir, podés cancelarlo sin penalidad.`,
+      descripcion: `${fechaLarga(fecha)} a las ${horaLocal(franja)} en ${centro ? nombreCentro(centro) : 'el centro elegido'}. Si después no podés ir, podés cancelarlo sin penalidad.`,
       confirmar: 'Reservar turno',
     });
     if (!ok) return;
@@ -84,20 +90,22 @@ function ReservaForm({ estudio, centros, alReservar }: {
   return (
     <div className="flex flex-col gap-4">
       {error && <Alert variant="danger">{error}</Alert>}
+      <MapaCentros centros={centros} seleccionado={idCentro} onElegir={elegirCentro} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Select
           label="Centro de extracción"
           value={String(idCentro)}
-          options={centros.map((c) => ({ value: String(c.id_centro), label: `${c.ubicacion} · ${c.provincia}` }))}
-          onValueChange={(v) => { setIdCentro(Number(v)); setFranjas(null); }}
+          options={centros.map((c) => ({ value: String(c.id_centro), label: `${nombreCentro(c)} · ${c.provincia}` }))}
+          onValueChange={(v) => elegirCentro(Number(v))}
         />
         <DatePicker
           label="Día"
           value={fecha}
           min={aIsoDia(new Date())}
-          deshabilitar={esFinDeSemana}
+          deshabilitar={(dia) => esFinDeSemana(dia) || feriados.has(aIsoDia(dia))}
           onChange={(v) => { setFecha(v); setFranjas(null); }}
           helperText="De lunes a viernes. Los feriados no tienen turnos."
+          error={feriadoElegido ? `Es feriado: ${feriadoElegido}. Elegí otro día.` : undefined}
         />
       </div>
       <div className="flex flex-col gap-2">
@@ -132,18 +140,26 @@ export function Turno() {
   const confirmar = useConfirmar();
   const [estudios, setEstudios] = useState<EstudioTurno[]>([]);
   const [centros, setCentros] = useState<CentroExtraccion[]>([]);
+  const [feriados, setFeriados] = useState<Map<string, string>>(new Map());
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [descargando, setDescargando] = useState<string | null>(null);
 
-  const cargar = useCallback(() =>
-    Promise.all([extraccionesService.misEstudios(), extraccionesService.centros()])
-      .then(([e, c]) => {
+  const cargar = useCallback(() => {
+    const hoy = new Date();
+    const hasta = new Date(hoy);
+    hasta.setDate(hasta.getDate() + DIAS_DE_AGENDA);
+    // Si el calendario no responde, la pantalla sigue: el servidor igual rechaza los feriados al reservar.
+    const pedidoFeriados = extraccionesService.feriados(aIsoDia(hoy), aIsoDia(hasta)).catch((): FeriadoTurno[] => []);
+    return Promise.all([extraccionesService.misEstudios(), extraccionesService.centros(), pedidoFeriados])
+      .then(([e, c, f]) => {
         setEstudios(e);
         setCentros(c);
+        setFeriados(new Map(f.map((d) => [d.fecha, d.nombre])));
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar tus estudios.'))
-      .finally(() => setCargando(false)), []);
+      .finally(() => setCargando(false));
+  }, []);
 
   useEffect(() => {
     void cargar();
@@ -200,7 +216,11 @@ export function Turno() {
               </Alert>
             )}
             {estudio.remuestreo && (
-              <Alert variant="warn">La muestra no alcanzó el volumen necesario: reservá un nuevo turno, sin costo adicional.</Alert>
+              <Alert variant="warn">
+                {estudio.motivo_remuestreo === 'inutilizable'
+                  ? 'El laboratorio que hace la secuenciación informó que la muestra no se pudo usar para el análisis: reservá un nuevo turno, sin costo adicional.'
+                  : 'La muestra no alcanzó el volumen necesario: reservá un nuevo turno, sin costo adicional.'}
+              </Alert>
             )}
 
             {turno ? (
@@ -224,7 +244,7 @@ export function Turno() {
                 </p>
               </div>
             ) : estudio.habilitado ? (
-              <ReservaForm estudio={estudio} centros={centros} alReservar={cargar} />
+              <ReservaForm estudio={estudio} centros={centros} feriados={feriados} alReservar={cargar} />
             ) : (
               <Alert variant="info">
                 {estudio.motivo} <Link to="/paciente/presupuesto">Ver presupuesto y pago</Link>

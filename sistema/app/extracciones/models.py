@@ -20,13 +20,18 @@ class Provincia(Auditable):
 
 
 class CentroDeExtraccion(Auditable):
-    """Alta, mantenimiento y dirección: P-27."""
+    """D-45 (P-27 provisorio): el Administrativo los da de alta y los edita. D-48: no se borran (los Turnos los
+    referencian); se desactivan con una marca con fecha, no un estado (el LEL, S10, no define estados del Centro).
+    El nombre es CT para distinguirlos en las pantallas; el LEL (S10) no define atributos."""
     id_centro = models.AutoField(primary_key=True)
+    nombre = models.CharField(max_length=150, default="")
     ubicacion = models.CharField(max_length=255)
     # CT de mapa (P-27 sigue abierto): par opcional; nunca se deriva de `ubicacion` ni se geocodifica.
     lat = models.FloatField(null=True, blank=True)
     lon = models.FloatField(null=True, blank=True)
     id_provincia = models.ForeignKey('extracciones.Provincia', db_column='id_provincia', on_delete=models.PROTECT)
+    # D-48 (P-72 provisorio): con fecha, el Centro no se ofrece para Turnos nuevos; se conserva con su historial.
+    fecha_desactivacion = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = 'centro_de_extraccion'
@@ -42,6 +47,13 @@ class CentroDeExtraccion(Auditable):
         ]
 
     def __str__(self):
+        return self.etiqueta
+
+    @property
+    def etiqueta(self):
+        """Cómo se muestra en pantallas y documentos: nombre y dirección (o solo la dirección si no hay nombre)."""
+        if self.nombre and self.nombre != self.ubicacion:
+            return f"{self.nombre} - {self.ubicacion}"
         return self.ubicacion
 
 
@@ -110,6 +122,9 @@ class Muestra(Auditable):
     estado_logistico = models.CharField(max_length=100, choices=EstadoLogistico.choices)
     fecha_recogida = models.DateTimeField(null=True, blank=True)
     fecha_llegada_central = models.DateTimeField(null=True, blank=True)
+    # ESC-50 / D-46 (P-17 provisorio): la Facility informa que la Muestra es inutilizable y el Administrativo lo
+    # registra. Es una marca, no un estado logístico: la Muestra conserva dónde estaba.
+    fecha_inutilizable = models.DateTimeField(null=True, blank=True)
     # 'se obtiene'. Una muestra inutilizable se resuelve con un nuevo Turno y una nueva Muestra (V19).
     id_turno = models.ForeignKey(Turno, db_column='id_turno', on_delete=models.PROTECT)
     # 'traslada': FK nula, obligatoria al registrar la recogida (ajuste 9; D-18, ESC-72).
@@ -142,3 +157,22 @@ class CambioEstadoMuestra(RegistroInmutable):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(estado__in=Muestra.EstadoLogistico.values), name='historial_muestra_estado_valido')]
+
+
+class CalendarioFeriados(Auditable):
+    """Copia local del calendario oficial de feriados por año (argentina.gob.ar; 2026-12-07, instrucción del
+    usuario). Conserva lo último descargado para seguir funcionando si el sitio no responde.
+    `feriados`: lista de {"fecha": aaaa-mm-dd, "nombre", "tipo"}; qué tipos bloquean turnos está en calendario.py.
+    `publicado=False`: el sitio todavía no publicó ese año."""
+    anio = models.PositiveSmallIntegerField(primary_key=True)
+    feriados = models.JSONField(default=list)
+    publicado = models.BooleanField(default=False)
+    simulado = models.BooleanField(default=False)
+    actualizado_en = models.DateTimeField(null=True, blank=True)   # última descarga exitosa
+    ultimo_intento = models.DateTimeField(null=True, blank=True)   # último intento, exitoso o no
+
+    class Meta:
+        db_table = 'calendario_feriados'
+
+    def __str__(self):
+        return f"Feriados {self.anio}"

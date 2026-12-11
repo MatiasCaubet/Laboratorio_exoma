@@ -2,8 +2,28 @@ import { useState, useEffect, useCallback } from 'react';
 import { Alert, Button, Card, SectionHeader, StatePill, Skeleton } from '@/components/ui';
 import { listarObrasSociales, crearSolicitud, desistirSolicitud, obtenerSolicitudEstudio } from '@/services/gestionEconomica';
 import { ApiError } from '@/services/api';
-import type { ObraSocialCatalogo, SolicitudOutPaciente, EstadoSolicitud } from '@/types';
+import type { ObraSocialCatalogo, SolicitudOut, SolicitudOutPaciente, EstadoSolicitud } from '@/types';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+
+/** `crearSolicitud` tipa su respuesta como `SolicitudOut` (porcentaje numérico, con URLs de administración); esta
+ *  pantalla trabaja con la vista del Paciente (`SolicitudOutPaciente`, porcentaje como texto y sin URLs). Se copian solo
+ *  los campos del Paciente y se convierte el porcentaje, sin aserciones de tipo. */
+function aSolicitudPaciente(s: SolicitudOut): SolicitudOutPaciente {
+  return {
+    id_solicitud: s.id_solicitud,
+    referencia_externa: s.referencia_externa,
+    id_solicitud_externa: s.id_solicitud_externa,
+    id_obra_social: s.id_obra_social,
+    numero_afiliado: s.numero_afiliado,
+    estado: s.estado,
+    porcentaje_cobertura: s.porcentaje_cobertura == null ? null : String(s.porcentaje_cobertura),
+    motivo_rechazo: s.motivo_rechazo,
+    reclamo_cargado: s.reclamo_cargado,
+    demanda_presentada_en: s.demanda_presentada_en,
+    fecha_creacion: s.fecha_creacion,
+    fecha_actualizacion: s.fecha_actualizacion,
+  };
+}
 
 export function SolicitudObraSocial() {
   const [searchParams] = useSearchParams();
@@ -26,19 +46,31 @@ export function SolicitudObraSocial() {
   // Validación de estudioId
   const estudioIdValido = Number.isInteger(estudioId) && estudioId > 0;
 
-  // Cargar catálogo de obras sociales
+  // Cargar catálogo de obras sociales (paginado hasta completar todas las páginas).
   useEffect(() => {
     let vigente = true;
-    listarObrasSociales()
-      .then((data) => {
-        if (vigente) setObrasSociales(data.items);
-      })
-      .catch((e) => {
+    const cargarTodas = async () => {
+      setCargandoOS(true);
+      setError(null);
+      let pagina = 1;
+      const porPagina = 100; // máximo aceptado por el endpoint (Query le=100)
+      const acumulado: ObraSocialCatalogo[] = [];
+      try {
+        for (;;) {
+          const data = await listarObrasSociales({ pagina, por_pagina: porPagina });
+          if (!vigente) return;
+          acumulado.push(...data.items);
+          if (data.count <= acumulado.length || data.items.length === 0) break;
+          pagina += 1;
+        }
+        if (vigente) setObrasSociales(acumulado);
+      } catch (e) {
         if (vigente) setError(e instanceof ApiError ? e.detail : 'No se pudo cargar el catálogo de obras sociales.');
-      })
-      .finally(() => {
+      } finally {
         if (vigente) setCargandoOS(false);
-      });
+      }
+    };
+    void cargarTodas();
     return () => { vigente = false; };
   }, []);
 
@@ -76,7 +108,7 @@ export function SolicitudObraSocial() {
         id_obra_social: idObraSocial,
         numero_afiliado: numeroAfiliado.trim(),
       });
-      setSolicitud(nueva);
+      setSolicitud(aSolicitudPaciente(nueva));
       setIdObraSocial('');
       setNumeroAfiliado('');
     } catch (e) {

@@ -3,26 +3,30 @@ pendiente; este comando no lo resuelve. No ejecutar contra la base PostgreSQL co
 from datetime import date
 
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
 
+from config.errores import TransicionInvalida
+from extracciones import calendario
+from extracciones import queries as extracciones_queries
 from extracciones.models import CentroDeExtraccion
 from integraciones.recorridos.protocolo import Coordenada
 from logistica import services
-from logistica.models import OrdenDelDia, Recorre
+from logistica.models import OrdenDelDia
 from usuarios.models import Usuario
 from usuarios.roles import TRANSPORTISTA
 
 
 class Command(BaseCommand):
     help = ("SIMULACIÓN (P-26 abierto): carga la Orden del día de un Transportista con Centros de su provincia, "
-            "en el orden indicado, para un día de lunes a viernes. Exige declarar --feriado si|no: no hay fuente de feriados.")
+            "en el orden indicado, para un día de lunes a viernes que no sea feriado. Los feriados salen del calendario "
+            "oficial (D-42); --feriado si|no lo declara a mano, p. ej. sin conexión.")
 
     def add_arguments(self, parser):
         parser.add_argument("--transportista", required=True, help="Login del Transportista.")
         parser.add_argument("--fecha", required=True, type=date.fromisoformat, help="aaaa-mm-dd")
         parser.add_argument("--centros", required=True, help="Ids de Centros separados por coma, en orden.")
-        parser.add_argument("--feriado", required=True, choices=["si", "no"],
-                            help="Declaración explícita: no hay fuente de feriados configurada (ESC-19, O34).")
+        parser.add_argument("--feriado", choices=["si", "no"],
+                            help="Opcional: declara a mano si es feriado en lugar de consultar el calendario oficial "
+                                 "(ESC-19, O34, D-42).")
         parser.add_argument("--optimizar", action="store_true",
                             help="CT P-11/P-26: optimiza antes de crear; exige coordenadas de origen y destino.")
         for extremo in ("origen", "destino"):
@@ -37,7 +41,8 @@ class Command(BaseCommand):
         fecha = opciones["fecha"]
         if fecha.weekday() >= 5:
             raise CommandError("La Orden del día se emite de lunes a viernes (ESC-19).")
-        if opciones["feriado"] == "si":
+        feriado = (opciones["feriado"] == "si") if opciones["feriado"] else calendario.es_feriado(fecha)
+        if feriado:
             raise CommandError("La Orden del día no se emite en feriados (ESC-19).")
         extremos = [opciones[f"{extremo}_{eje}"] for extremo in ("origen", "destino") for eje in ("lat", "lon")]
         if not opciones["optimizar"] and any(valor is not None for valor in extremos):
@@ -54,6 +59,10 @@ class Command(BaseCommand):
             pk__in=ids, id_provincia__id_usuario=transportista)}
         if len(centros) != len(ids):
             raise CommandError("Todos los Centros deben ser de la provincia del Transportista (S07).")
+        validos = set(extracciones_queries.centros_para_orden_del_dia(transportista.provincias_cubiertas.first().pk)
+                      .filter(pk__in=ids).values_list("pk", flat=True))
+        if validos != set(ids):
+            raise CommandError("Hay Centros desactivados sin Muestras por recoger (D-48).")
         if OrdenDelDia.objects.filter(id_usuario=transportista, fecha=fecha).exists():
             raise CommandError("Ya existe una Orden del día para esa fecha: queda fija (ESC-19).")
         optimizacion_simulada = None
@@ -64,15 +73,12 @@ class Command(BaseCommand):
                 origen=Coordenada(opciones["origen_lat"], opciones["origen_lon"]),
                 destino=Coordenada(opciones["destino_lat"], opciones["destino_lon"]),
             )
-        with transaction.atomic():
-            if OrdenDelDia.objects.filter(id_usuario=transportista, fecha=fecha).exists():
-                raise CommandError("Ya existe una Orden del día para esa fecha: queda fija (ESC-19).")
-            orden = OrdenDelDia.objects.create(
-                id_usuario=transportista, fecha=fecha, optimizacion_simulada=optimizacion_simulada)
-            Recorre.objects.bulk_create([
-                Recorre(id_orden_del_dia=orden, id_centro_de_extraccion=centros[pk], posicion=posicion)
-                for posicion, pk in enumerate(ids, start=1)
-            ])
+        try:
+            orden = services._persistir_orden_del_dia(transportista=transportista, fecha=fecha,
+                                                      centros=[centros[pk] for pk in ids],
+                                                      optimizacion_simulada=optimizacion_simulada)
+        except TransicionInvalida as exc:
+            raise CommandError(str(exc)) from exc
         salida = f"Orden del día {orden.pk} cargada (simulación) con {len(ids)} paradas."
         if optimizacion_simulada is not None:
             salida += f" Optimización previa simulada={optimizacion_simulada}."

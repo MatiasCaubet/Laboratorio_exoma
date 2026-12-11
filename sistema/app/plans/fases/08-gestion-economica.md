@@ -15,12 +15,14 @@
 7. **Bloqueo de pagos** (tarjeta y Mercado Pago) mientras la solicitud esté pendiente o haya un reclamo en curso (D-32).
 8. **Exclusividad de habilitación económica**: un Estudio no puede tener a la vez un Pago y una Autorizada; el backend lo valida (D-35).
 9. **Cálculo del importe**: primero el % de cobertura de la obra social sobre el importe, y sobre el resto se aplica el cupón. Vale para tarjeta y Mercado Pago (D-36).
-10. **Vencimiento de la habilitación económica**: límite hasta 2 días antes de la fecha de referencia, inclusive, hasta 23:59:59 en America/Argentina/Buenos_Aires; se evalúa al consultar (sin cron), sin estado nuevo del Estudio ("vencido" se calcula al leer y bloquea pagos y reservas); con Pago validado o Autorizada no aplica; sin devolución si se pierde por vencimiento (D-37, P-54 abierto para la fecha de referencia).
+10. **Vencimiento de la habilitación económica**: límite hasta PLAZO_PAGO_DIAS días (default 15) después de la fecha de referencia (emisión del presupuesto), hasta las 23:59:59 en America/Argentina/Buenos_Aires del último día; se evalúa al consultar (sin cron), sin estado nuevo del Estudio ("vencido" se calcula al leer y bloquea pagos y reservas); con Pago validado o Autorizada no aplica; sin devolución si se pierde por vencimiento (D-37, P-54 abierto para la fecha de referencia; ajustado por D-40 y decisión del equipo 2026-12-11).
 11. **Pago particular simulado** en una operación con canje opcional de cupón, instancias de pago posteriores a >5 inasistencias (D-16, P-10), persistencia inmutable de operación y fuente en RegistroFinanciero (O26).
 12. **Cupones** por Gerente → Médico → Paciente con integración real al módulo Grupo 4 (D-19, CT-06/07, P-07).
 13. **Extensiones desacopladas**: Mercado Pago Checkout Pro Sandbox + ARCA Homologación (HU-ECO-01, HU-ECO-02) y pago con tarjeta simulada en cuotas (Feature 6).
 
 Conectar las 4 pantallas frontend existentes (`Admin_Presupuestos`, `Paciente_Presupuesto`, `Gerente_Cupones`, `Medico_Cupones`) a endpoints reales, más las pantallas nuevas de solicitud/reclamo/desistimiento de obra social.
+
+**Actualización D-13 (2026-12-07):** `emitir_presupuesto` conserva `solicita_hallazgos_secundarios` y no consulta Apigen. `EmitirPresupuestoIn` ya no acepta esa elección como dato editable del Administrativo y la UI la elimina del diálogo. El conteo administrativo incluye solo Genes requeridos por Patologías, con R+H una vez, para no inflar el precálculo; no cambia la fórmula económica ni cierra P-04. Detalle: `plans/features/estudios/plan-hallazgos-secundarios-conjunto.md`.
 
 **Análisis:** La documentación de nivel 0 (LEL v3.2, Escenarios v1.1, ACLARACIONES PO-20261021, DECISIONES.md, CONTEXTO_DOMINIO v1.6) y el prototipo en `sistema/Documentación de requerimientos/Prototipo/` definen los requisitos. Fases 1–5 implementadas y testeadas: autenticación sesión+CSRF, roles, modelos conciliados v1.3 (incluye `gestion_economica` con `ObraSocial`, `Presupuesto`, `Cupon`, `Pago`, `Autorizacion`, `RegistroFinanciero`), primitivas de integridad `_registrar_pago()` y `_registrar_cobertura()` en `integridad.py`. Fase 3 (integraciones) aprobada: fábrica `integraciones.obtener_cliente()`, stub/HTTP, SNOMED real, `ObrasSociales` solo catálogo (D-25), `Vouchers` solo stub. Fase 4 (frontend) aprobada: 22 pantallas base, tokens CSS, TypeScript, guards, proxy `/api`. Fase 6–7 pendientes (pacientes, estudios). Fase 9 aprobada (extracciones), Fase 10 en curso (logística), Fase 11 aprobada (resultados). Reglas de actualización 2026-11-15: contratos técnicos subordinados al dominio; Vouchers no incluido en conciliación; no copiar credenciales ni activar flujos incompatibles.
 
@@ -33,7 +35,7 @@ Decisiones clave aplicadas (DECISIONES.md, decisión del usuario del 2026-12-03,
 - D-34: tras rechazo sin reclamo, se habilita pagar o volver a reclamar.
 - D-35: un Estudio no puede tener a la vez un Pago y una Autorizada; backend lo valida. "Habilitación económica completa" también con Autorizada. Consistente con D-28.
 - D-36: cálculo primero % de obra social, luego cupón sobre el resto. Cierra P-06.
-- D-37: vencimiento de habilitación económica (2 días antes de fecha de referencia, 23:59:59 America/Argentina/Buenos_Aires; sin cron; sin estado nuevo de Estudio); Pago o Autorizada eximen; sin devolución por vencimiento (D-16, P-10). P-54 abierto: fecha de referencia del plazo.
+- D-37: vencimiento de habilitación económica (ajustado por D-40 y decisión del equipo 2026-12-11: PLAZO_PAGO_DIAS días, default 15, después de la emisión del presupuesto; sin cron; sin estado nuevo de Estudio); Pago o Autorizada eximen; sin devolución por vencimiento (D-16, P-10). P-54 abierto: fecha de referencia del plazo.
 
 **Estado:** aprobado (pendiente de actualizar por el flujo de obras sociales D-20/D-25/D-31 a D-37)
 
@@ -52,6 +54,7 @@ Decisiones clave aplicadas (DECISIONES.md, decisión del usuario del 2026-12-03,
 | Feature 7 — Solicitud de obra social, reclamo con PDF y desistimiento (`D-20`, `D-25`, `D-31`, `D-33`, `D-34`) | `plans/features/gestion_economica/07-solicitud-obra-social-reclamo-desistimiento.md` | **NUEVA (por planificar)** |
 | Feature 8 — Validaciones transversales de habilitación económica (bloqueo pagos D-32, exclusividad Pago/Autorizada D-35, cálculo importe D-36) | `plans/features/gestion_economica/08-validaciones-habilitacion-economica.md` | **NUEVA (por planificar)** |
 | Feature 9 — Vencimiento de la habilitación económica (D-37) — **BLOQUEADA por P-54** | `plans/features/gestion_economica/09-vencimiento-habilitacion-economica.md` | **BLOQUEADA** |
+| Feature 10 — Plazo de pago vencido: aviso, plazo nuevo una vez o desistir del Estudio (D-43; P-64 a P-68) | `plans/features/gestion_economica/10-plazo-pago-vencido.md` | **implementada** |
 
 ---
 
@@ -150,7 +153,7 @@ Dependencias: Feature 1, Feature 3, Feature 5, Feature 6, Feature 8, D-37, P-54.
 - **D-33:** desistimiento cierra la solicitud localmente (sin endpoint de cancelar en la API).
 - **D-34:** tras rechazo sin reclamo, se habilita pagar o volver a reclamar.
 - **D-35:** exclusividad Pago XOR Autorizada por estudio; "Habilitación económica completa" también con Autorizada. Consistente con D-28.
-- **D-37 / P-54 (abierto):** vencimiento de habilitación económica (2 días antes de fecha de referencia, 23:59:59 America/Argentina/Buenos_Aires; sin cron); P-54 abierto: fecha de referencia del plazo.
+- **D-37 / P-54 (abierto):** vencimiento de habilitación económica (ajustado por D-40 y decisión del equipo 2026-12-11: PLAZO_PAGO_DIAS días, default 15, después de la emisión del presupuesto; sin cron); P-54 abierto: fecha de referencia del plazo.
 - **P-54 (abierto):** fecha de referencia del plazo. Opciones: (1) reserva condicionada al pago midiendo contra fecha de turno; (2) medir contra otra fecha. El PO prefiere lo más simple y todavía no eligió.
 - **TypeScript:** confirmado en Fase 4 → usar TypeScript estricto.
 - **Contratos API:** `ninja-react-contract`: schemas backend = fuente de verdad → `src/types/index.ts` espejo `camelCase`.

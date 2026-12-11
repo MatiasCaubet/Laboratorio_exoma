@@ -24,7 +24,7 @@
 | 9 | `traslada` (N:M muestra–transportista) | FK `muestra.transportista`, obligatoria al registrar la recogida. El centro de origen se deriva por turno → centro (CT). | D-18, ESC-72 |
 | 10 | `muestra.estado_logístico` | El dominio es exactamente O33 (ver §2). «Insuficiente» es una condición derivada de `volumen_ml < 2`. `volumen_ml` es nulo hasta que se carga (P-02). Falta una marca de muestra inutilizable; quién la comunica es P-17. | O33, E07–E09, E13, E14, E18, V19, ESC-50 |
 | 11 | Inasistencias | No se persiste un contador: se cuenta `turno.inasistencia`. `cancelado` e `inasistencia` son excluyentes; la cancelación no cuenta. El alcance (paciente o estudio) y el actor son P-10. | D-16, P-10, ESC-69 |
-| 12 | Tutor | No se modela la entidad (D-22), pero el modelo no debe impedir asociar un correo de tutor al paciente menor. Umbral de edad: P-29. | S04, D-22, P-29 |
+| 12 | Tutor | No se modela la entidad (D-22), pero el modelo no debe impedir asociar un correo de tutor al paciente menor. Umbral de edad: P-29. **2026-12-08 (fase 06, feature 10):** `paciente.correo_tutor` (nulo, no único), obligatorio para el menor de 18 años (criterio provisorio sobre P-29). | S04, D-22, P-29 |
 | 13 | `toma`, `queda_asociado`, `relacionado` (N:M) | FK nulas en estudio (`bioinformatico`, `obra_social`) y en aviso (`estudio`). La cardinalidad es 0..1. | Modelo v1.1 R23, R33, R39; V16; O41 |
 | 14 | `paciente.id_persona` | Se quita: repite `paciente.usuario → usuario.persona` (dependencia transitiva, 3FN, D-22). | D-22 |
 | 15 | `familiar.nombre` | Se usa `persona.nombre` del familiar. DNI y correo admiten nulo para familiares, porque O46 no los pide (CT). La política de privacidad familiar sigue pendiente (zona 25). | O46, Análisis zona 25 |
@@ -33,7 +33,7 @@
 | 18 | `usuario.matrícula?` y especialidades | Son obligatorias para el Médico tratante, por validación de servicio según el rol. No se exigen al Gerente sin decisión. | O43, ESC-01, ESC-07, P-09 |
 | 19 | `se_caracteriza.tipo` | Exactamente un síntoma Cardinal por Patología (restricción). Los demás son Secundarios. | O11, O18, S08 I3 |
 | 20 | `se_registran.clasificación` | Texto libre, no lista cerrada: P-08. Restricción: el gen de la variante debe estar incluido en el estudio. | O09, V17, P-08 |
-| 21 | `provincia.id_usuario` | Nulo, porque el alta del Transportista es P-09. Un Transportista por provincia (S07). Que un Transportista cubra a lo sumo una provincia (UNIQUE) es CT, no dominio. | S07, P-09 |
+| 21 | `provincia.id_usuario` | Nulo hasta que el Administrativo asigna una Provincia libre en el alta del Transportista (D-33). Un Transportista por provincia (S07). Que un Transportista cubra a lo sumo una provincia (UNIQUE) es CT, no dominio. | S07, D-33 |
 | 22 | `orden_del_día` | UNIQUE (transportista, fecha). Solo de lunes a viernes, sin feriados. Los centros deben ser de la provincia del transportista. El orden queda fijo una vez establecido. Quién la arma: P-26. | O34, ESC-19 |
 | 23 | Centros de extracción | Alta, mantenimiento y dirección: P-27. | O30, P-27 |
 | 24 | Sample set | Estados derivados en dimensiones independientes: cantidad (incompleto/completo), `sellado` y `localización`. Pompe urgente se deriva: paciente menor de 4 meses (E19, D-08). El momento de evaluar la edad está pendiente (Análisis §2.7, zona 10). | O35, E10–E13, E19, D-08, P-18, P-24 |
@@ -126,7 +126,7 @@ Sin valor documentado: costo de hallazgos secundarios (P-04), reanálisis (P-05)
 - Armado de la Orden del día: P-26.
 - Mantenimiento de centros y provincias: P-27.
 - Configuración de la estrategia del CDSS: P-28.
-- Alta de Transportistas, Bioinformáticos y Gerentes, y seguridad del autorregistro: P-09.
+- Alta de Bioinformáticos y Gerentes, y seguridad del autoregistro administrativo: P-09. El alta de Transportista por Administrativo está resuelta por D-33. **2026-12-08:** D-47 extiende el alta del Administrativo a Gerentes médicos, Bioinformáticos y Directores/as (sin tablas nuevas; criterio provisorio sobre P-09). Los Administrativos los crea el superusuario. Baja y edición: P-69.
 
 
 ## Actualización estructural 2026-11-15 — cierre fase 02
@@ -166,7 +166,7 @@ Estas ampliaciones completan los cinco entregables estructurales t-3-2, sin decl
 **Transiciones de D-24:**
 - Muestra: RECIBIDA → EN_VIAJE_FACILITY (`extracciones/integridad.py::_transicionar_muestra`).
 - Estudio: LISTO_PARA_RETIRAR → EN_VIAJE (`estudios/services.py::_TRANSICIONES`).
-- No se agrega EN_VIAJE → PROCESANDO (P-03).
+- ~~No se agrega EN_VIAJE → PROCESANDO (P-03).~~ **Actualización 2026-12-08 (D-44, P-03 provisorio):** EN_VIAJE → PROCESANDO (Estudio) y EN_VIAJE_FACILITY → PROCESANDO_FACILITY (Muestra), registrados por el Administrativo. D-46 agrega PROCESANDO → TURNO_SACADO al reservar el turno de remuestreo, y la marca `Muestra.fecha_inutilizable`. D-45 agrega `CentroDeExtraccion.nombre`.
 
 **Reglas y consultas:**
 - La URL de estado de FedEx se guarda solo si es https.
@@ -197,3 +197,11 @@ Sin migraciones: el Diagnóstico presuntivo usa `estudios.DiagnosticoPresuntivo`
 - **Los nombres sembrados son parte del contrato.** `Patologia.nombre` se relaciona por nombre con el código del CDSS (`pacientes.services._patologia_local`, alias `mps1`) y con el de Apigen (`estudios.services._CODIGOS_APIGEN`). Renombrar una de las cinco Patologías de D-01 rompe ambos mapeos; `estudios/tests_catalogo_clinico.py` lo comprueba con la semilla real. Agregar una columna de código a `Patologia` (migración) lo reemplazaría por una búsqueda exacta y requiere una decisión del equipo.
 - **P-33.** Los Síntomas cargados usan el SCTID de SNOMED como clave (`Sintoma.sctid`). Por defecto se confirman en SNOMED y se guardan el término y la publicación que devuelve; la equivalencia con el catálogo del CDSS sigue abierta (GenLab P04).
 - Guía de uso y formato del archivo: `docs/guias/catalogo_clinico.md`.
+
+## Nota fase 06, feature 10 (2026-12-08)
+
+- `paciente.correo_tutor`: EmailField de 254, nulo, no único (migración `pacientes/0004_paciente_correo_tutor`). Cumple el ajuste 12.
+- Es obligatorio si el Paciente es menor de 18 años en la fecha del alta y se rechaza para el mayor. La regla vive en el servicio (`pacientes/tutor.py`), no en la base, porque depende de la fecha actual.
+- No hay entidad Tutor, `Persona` ni Rol (D-22). Dos hermanos pueden compartir el mismo correo.
+- `aviso` no cambia: la copia de las credenciales al Tutor no tiene fila propia, porque `aviso.id_usuario` es obligatorio.
+- Criterio provisorio del proyecto, no del PO; P-29 sigue abierto. Detalle: `plans/features/pacientes/plan-tutor.md`.

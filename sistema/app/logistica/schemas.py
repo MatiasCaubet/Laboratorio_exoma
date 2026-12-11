@@ -11,7 +11,8 @@ from pydantic import field_validator
 from .reglas import en_franja_de_retiro, lote_pompe_urgente, muestra_pompe_urgente, origen_del_lote
 
 # CT: etapas del filtro de Sample sets (claves de `queries.FILTROS_ETAPA`).
-EtapaLote = Literal["pendiente_autorizacion", "autorizados", "autorizado", "sellado", "retiro_programado", "en_viaje"]
+EtapaLote = Literal["pendiente_autorizacion", "autorizados", "autorizado", "sellado", "retiro_programado", "en_viaje",
+                    "en_secuenciacion"]
 
 
 # ---------------------------------------------------------------- Transportista
@@ -33,6 +34,97 @@ class OrdenDelDiaOut(Schema):
     en_transporte: int
     # null = no se aplicó optimización previa; bool = marca de la integración utilizada.
     optimizacion_simulada: bool | None = None
+    # CT (P-26 provisorio): orden estimado en el core por cercanía desde el laboratorio central.
+    orden_por_cercania: bool = False
+    # D-49: el Administrativo cambió la Orden antes de que quedara fija.
+    ajustada_por_laboratorio: bool = False
+    # CT (P-26 provisorio): laboratorio central, inicio y fin del recorrido por cercanía en el mapa.
+    laboratorio_lat: float
+    laboratorio_lon: float
+
+    @staticmethod
+    def resolve_laboratorio_lat(obj):
+        from django.conf import settings
+        return settings.LABORATORIO_CENTRAL[0]
+
+    @staticmethod
+    def resolve_laboratorio_lon(obj):
+        from django.conf import settings
+        return settings.LABORATORIO_CENTRAL[1]
+
+
+# ---------------------------------------------------------------- D-49: revisión del Administrativo
+class ParadaRevisionOut(Schema):
+    posicion: int
+    id_centro: int
+    centro: str
+    lat: float | None = None
+    lon: float | None = None
+    muestras_para_retirar: int
+
+
+class ParadaRegistradaOut(Schema):
+    posicion: int
+    id_centro: int
+    centro: str
+
+
+class CambioOrdenOut(Schema):
+    fecha: datetime
+    usuario: str
+    motivo: str
+    antes: list[ParadaRegistradaOut]
+    despues: list[ParadaRegistradaOut]
+
+
+class OrdenRevisionOut(Schema):
+    id_orden: int
+    paradas: list[ParadaRevisionOut]
+    editable: bool
+    orden_por_cercania: bool
+    cambios: list[CambioOrdenOut]
+
+
+class CentroDisponibleOut(Schema):
+    id_centro: int
+    centro: str
+    lat: float | None = None
+    lon: float | None = None
+    muestras_para_retirar: int
+
+
+class ProvinciaOrdenOut(Schema):
+    id_provincia: int
+    provincia: str
+    transportista: str
+    orden: OrdenRevisionOut | None = None
+    centros_disponibles: list[CentroDisponibleOut]
+
+
+class OrdenesRevisionOut(Schema):
+    fecha: date
+    editable: bool
+    provincias: list[ProvinciaOrdenOut]
+    laboratorio_lat: float
+    laboratorio_lon: float
+
+
+class ResultadoArmadoProvinciaOut(Schema):
+    provincia: str
+    armada: bool
+    paradas: int
+    detalle: str
+
+
+class ArmadoOrdenesOut(Schema):
+    fecha: date
+    provincias: list[ResultadoArmadoProvinciaOut]
+
+
+class EdicionOrdenIn(Schema):
+    """D-49: paradas en el nuevo orden (ids de Centros) y motivo obligatorio."""
+    centros: list[int] = Field(..., max_length=100)
+    motivo: str = Field(..., max_length=500)
 
 
 class ParadaHistorialOut(Schema):
@@ -41,7 +133,7 @@ class ParadaHistorialOut(Schema):
 
     @staticmethod
     def resolve_centro(obj):
-        return obj.id_centro_de_extraccion.ubicacion
+        return obj.id_centro_de_extraccion.etiqueta
 
 
 class RecorridoHistorialOut(Schema):
@@ -107,7 +199,7 @@ class MuestraRecibidaOut(Schema):
 
     @staticmethod
     def resolve_centro(obj):
-        return obj.id_turno.id_centro_de_extraccion.ubicacion
+        return obj.id_turno.id_centro_de_extraccion.etiqueta
 
     @staticmethod
     def resolve_transportista(obj):
@@ -184,6 +276,37 @@ class ResumenSampleSetsOut(Schema):
     sellado: int
     retiro_programado: int
     en_viaje: int
+    en_secuenciacion: int
+
+
+class EstudioDeLoteOut(Schema):
+    """D-44: un Estudio del lote para registrar la entrega de la Facility. Solo código, estado y Patologías."""
+
+    id_estudio: int
+    estudio: str
+    estado: str
+    patologias: list[str]
+    muestra_inutilizable: bool
+
+    @staticmethod
+    def resolve_id_estudio(obj):
+        return obj.id_turno.id_estudio_id
+
+    @staticmethod
+    def resolve_estudio(obj):
+        return f"EST-{obj.id_turno.id_estudio_id:04d}"
+
+    @staticmethod
+    def resolve_estado(obj):
+        return obj.id_turno.id_estudio.estado
+
+    @staticmethod
+    def resolve_patologias(obj):
+        return [i.id_patologia.nombre for i in obj.id_turno.id_estudio.investiga_set.all()]
+
+    @staticmethod
+    def resolve_muestra_inutilizable(obj):
+        return obj.fecha_inutilizable is not None
 
 
 class ProgramarRetiroIn(Schema):

@@ -9,6 +9,9 @@ class OrdenDelDia(Auditable):
     fecha = models.DateField()
     # CT de optimización previa (P-11/P-26): null=no aplicada; true=stub; false=respuesta HTTP.
     optimizacion_simulada = models.BooleanField(null=True, blank=True)
+    # CT (P-26 provisorio, 2026-12-09): orden estimado en el core por cercanía desde el laboratorio central. Es
+    # independiente de la optimización del servicio de recorridos (que queda en optimizacion_simulada).
+    orden_por_cercania = models.BooleanField(default=False)
     # 'recibe': el Transportista.
     id_usuario = models.ForeignKey(
         'usuarios.Usuario', db_column='id_usuario', on_delete=models.PROTECT,
@@ -26,6 +29,22 @@ class OrdenDelDia(Auditable):
 
     def __str__(self):
         return f"Orden {self.id_orden} ({self.fecha})"
+
+
+class CambioOrdenDelDia(RegistroInmutable):
+    """D-49 (P-26 provisorio): cambio del Administrativo a una Orden del día todavía no fija, con su motivo. Guarda
+    las paradas antes y después ([{posicion, id_centro, centro}]). No se edita ni se borra."""
+    id = models.AutoField(primary_key=True)
+    id_orden = models.ForeignKey(OrdenDelDia, db_column='id_orden', on_delete=models.PROTECT, related_name='cambios')
+    id_usuario = models.ForeignKey('usuarios.Usuario', db_column='id_usuario', on_delete=models.PROTECT,
+                                   related_name='cambios_de_ordenes')
+    motivo = models.TextField()
+    antes = models.JSONField()
+    despues = models.JSONField()
+
+    class Meta:
+        db_table = 'cambio_orden_del_dia'
+        ordering = ['-fecha_creacion', '-id']
 
 
 class Recorre(models.Model):

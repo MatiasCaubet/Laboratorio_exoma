@@ -11,13 +11,33 @@ from ninja.security import django_auth
 from . import schemas, services
 
 router = Router(tags=["logistica"], auth=django_auth)
-TAMANIO_PAGINA = 20     # CT
+TAMANIO_PAGINA = 25     # CT
 
 
 @router.get("/orden-del-dia", response=schemas.OrdenDelDiaOut)
 def orden_del_dia(request, fecha: date | None = Query(None)):
     # O34 I3, ESC-19; quién la arma: P-26
     return services.orden_del_dia(actor=request.auth, fecha=fecha or timezone.localdate())
+
+
+@router.get("/admin/ordenes-del-dia", response=schemas.OrdenesRevisionOut)
+def ordenes_para_revisar(request, fecha: date | None = Query(None)):
+    # D-49: revisión del Administrativo de las Órdenes del próximo día hábil
+    return services.ordenes_para_revisar(actor=request.auth, fecha=fecha)
+
+
+@router.post("/admin/ordenes-del-dia/armar", response=schemas.ArmadoOrdenesOut)
+def armar_ordenes_del_dia(request):
+    # D-49 (P-26 provisorio): arma las que falten para el próximo día hábil
+    return services.armar_ordenes_del_dia(actor=request.auth)
+
+
+@router.put("/admin/ordenes-del-dia/{id_orden}", response=schemas.OrdenesRevisionOut)
+def editar_orden_del_dia(request, id_orden: int, payload: schemas.EdicionOrdenIn):
+    # D-49: cambio con motivo registrado, solo antes de que la Orden quede fija
+    orden = services.editar_orden_del_dia(actor=request.auth, id_orden=id_orden, centros=payload.centros,
+                                          motivo=payload.motivo)
+    return services.ordenes_para_revisar(actor=request.auth, fecha=orden.fecha)
 
 
 @router.get("/historial", response=list[schemas.RecorridoHistorialOut])
@@ -85,3 +105,33 @@ def programar_retiro(request, id_lote: int, payload: schemas.ProgramarRetiroIn):
     # ESC-21, V14, D-24
     return 201, services.programar_retiro(actor=request.auth, id_lote=id_lote, fecha_hora=payload.fecha_hora,
                                           lugar=payload.lugar)
+
+
+# ---------------------------------------------------------------- Facility (D-44, P-03 provisorio)
+@router.post("/sample-sets/{id_lote}/en-viaje", response=schemas.SampleSetOut)
+def marcar_en_viaje(request, id_lote: int):
+    # E13, ESC-22; D-44: lo registra el Administrativo sin consultar a FedEx
+    return services.marcar_lote_en_viaje(actor=request.auth, id_lote=id_lote)
+
+
+@router.post("/sample-sets/{id_lote}/en-secuenciacion", response=schemas.SampleSetOut)
+def marcar_en_secuenciacion(request, id_lote: int):
+    # E14, ESC-23; D-44 (P-03 provisorio)
+    return services.marcar_lote_en_secuenciacion(actor=request.auth, id_lote=id_lote)
+
+
+@router.get("/sample-sets/{id_lote}/estudios", response=list[schemas.EstudioDeLoteOut])
+def estudios_de_lote(request, id_lote: int):
+    return services.estudios_de_lote(actor=request.auth, id_lote=id_lote)
+
+
+@router.post("/estudios/{id_estudio}/datos-recibidos", response=schemas.EstudioDeLoteOut)
+def registrar_datos_recibidos(request, id_estudio: int):
+    # E15, ESC-24; D-44
+    return services.registrar_datos_recibidos(actor=request.auth, id_estudio=id_estudio)
+
+
+@router.post("/estudios/{id_estudio}/muestra-inutilizable", response=schemas.EstudioDeLoteOut)
+def registrar_muestra_inutilizable(request, id_estudio: int):
+    # ESC-50, V19; D-46 (P-17 provisorio)
+    return services.registrar_muestra_inutilizable(actor=request.auth, id_estudio=id_estudio)

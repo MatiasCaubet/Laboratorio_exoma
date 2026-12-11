@@ -80,14 +80,17 @@ def muestras_recibidas():
 # (ajuste 24) en el orden de V13–V14 y no agregan estados de dominio. «autorizados» agrupa todas las etapas
 # posteriores a la Autorización del Ministerio (vista de envíos del Administrativo).
 _EN_VIAJE = Muestra.EstadoLogistico.EN_VIAJE_FACILITY
+_EN_SECUENCIACION = Muestra.EstadoLogistico.PROCESANDO_FACILITY      # D-44 (P-03 provisorio)
+SALIDOS_DEL_LABORATORIO = (_EN_VIAJE, _EN_SECUENCIACION)
 _CON_AUTORIZACION = Q(fecha_autorizacion_ministerio__isnull=False)
 FILTROS_ETAPA = {
     "pendiente_autorizacion": Q(fecha_autorizacion_ministerio__isnull=True),
     "autorizados": _CON_AUTORIZACION,
     "autorizado": _CON_AUTORIZACION & Q(sellado=False),
     "sellado": Q(sellado=True, id_retiro_fedex__isnull=True),
-    "retiro_programado": Q(id_retiro_fedex__isnull=False) & ~Q(localizacion=_EN_VIAJE),
+    "retiro_programado": Q(id_retiro_fedex__isnull=False) & ~Q(localizacion__in=SALIDOS_DEL_LABORATORIO),
     "en_viaje": Q(localizacion=_EN_VIAJE),
+    "en_secuenciacion": Q(localizacion=_EN_SECUENCIACION),
 }
 
 
@@ -128,8 +131,16 @@ def lote_de_estudio(estudio):
 
 def lotes_con_retiro_pendiente():
     return (SampleSet.objects.filter(id_retiro_fedex__isnull=False)
-            .exclude(localizacion=Muestra.EstadoLogistico.EN_VIAJE_FACILITY).order_by("pk"))
+            .exclude(localizacion__in=SALIDOS_DEL_LABORATORIO).order_by("pk"))
 
 
 def muestras_de_lote(lote):
     return Muestra.objects.filter(id_sample_set=lote).select_related(*_MUESTRA_RELACIONES).order_by("id_muestra")
+
+
+def muestras_de_lote_con_estudio(lote):
+    """Muestras del lote con el Estudio y sus Patologías precargados (panel de la Facility del Administrativo)."""
+    return (Muestra.objects.filter(id_sample_set=lote)
+            .select_related("id_turno__id_estudio")
+            .prefetch_related("id_turno__id_estudio__investiga_set__id_patologia")
+            .order_by("id_muestra"))
