@@ -653,7 +653,7 @@ export function Presupuesto() {
           {(errorPago || error) && <Alert variant="danger">{errorPago || error}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setMostrarModalTarjeta(false)} disabled={procesandoTarjeta}>Cancelar</Button>
-            <Button variant="primary" type="submit" isLoading={procesandoTarjeta} disabled={cargandoPresupuesto || !presupuesto}>
+            <Button variant="primary" type="submit" isLoading={procesandoTarjeta} disabled={cargandoPresupuesto || !presupuesto || bloqueaPago}>
               Pagar {moneda(importeTotal, 'USD')}
             </Button>
           </div>
@@ -810,12 +810,19 @@ export function Presupuesto() {
             );
           })()}
           <div className="mt-4 flex flex-col gap-2">
-            <Button variant="primary" block onClick={() => setMostrarModalTarjeta(true)} disabled={cargandoPresupuesto || confirmandoPago}>
+            <Button variant="primary" block onClick={() => setMostrarModalTarjeta(true)} disabled={cargandoPresupuesto || confirmandoPago || bloqueaPago}>
               <CreditCard aria-hidden="true" /> Pagar con tarjeta
             </Button>
-            <Button block onClick={() => void handlePagarMP()} isLoading={redirigiendoMP} disabled={cargandoPresupuesto || confirmandoPago}>
+            <Button block onClick={() => void handlePagarMP()} isLoading={redirigiendoMP} disabled={cargandoPresupuesto || confirmandoPago || bloqueaPago}>
               {confirmandoPago ? 'Confirmando el pago con Mercado Pago…' : 'Pagar con Mercado Pago'}
             </Button>
+            {presupuesto?.vencido === true && !presupuesto?.desistido && (
+              <p className="text-sm text-muted-foreground mt-2">
+                {presupuesto.puede_renovar_plazo
+                  ? 'El plazo para pagar venció. Podés pedir un plazo adicional o desistir del estudio.'
+                  : 'El plazo para pagar venció y ya usaste el plazo adicional. Podés desistir del estudio.'}
+              </p>
+            )}
           </div>
         </Card>
 
