@@ -6,10 +6,10 @@
 
 **Motivo del bloqueo (resuelto):** P-54 (fecha de referencia del plazo de vencimiento) estaba abierto. Se resolvió por criterio del proyecto en D-40 (v1.20): la fecha de referencia es la más reciente entre `Presupuesto.fecha_creacion` y el último cierre (rechazada, desistida o autorizada) de una Solicitud del estudio, medido con `Solicitud.fecha_actualizacion`. Reemitir el presupuesto NO reinicia el plazo. Queda pendiente la confirmación del PO en P-62.
 
-**Objetivo:** Implementar el vencimiento de la habilitación económica: 2 días calendario desde la emisión del presupuesto, hasta las 23:59:59 `America/Argentina/Buenos_Aires` del segundo día. Se evalúa al consultar (sin cron), sin estado nuevo del Estudio ("vencido" se calcula al leer y solo bloquea pagos nuevos). No vence con habilitación vigente ni con Solicitud pendiente o en_reclamo (D-32). Solo bloquea pagos nuevos; NO bloquea reservas de turno (ajusta D-37). Sin devolución si se pierde por vencimiento (D-16, P-10).
+**Objetivo:** Implementar el vencimiento de la habilitación económica: PLAZO_PAGO_DIAS días calendario desde la emisión del presupuesto (default 15), hasta las 23:59:59 `America/Argentina/Buenos_Aires` del último día. Configurable por el setting `PLAZO_PAGO_DIAS` (entero >= 1, leído por `plazo_pago_dias()` en tiempo de llamada). Se evalúa al consultar (sin cron), sin estado nuevo del Estudio ("vencido" se calcula al leer y solo bloquea pagos nuevos). No vence con habilitación vigente ni con Solicitud pendiente o en_reclamo (D-32). Solo bloquea pagos nuevos; NO bloquea reservas de turno (ajusta D-37). Sin devolución si se pierde por vencimiento (D-16, P-10).
 
 **Análisis:** Decisión registrada en `DECISIONES.md`:
-- **D-40 (v1.20):** plazo de pago de la habilitación económica (2 días calendario desde la emisión del presupuesto, hasta 23:59:59 America/Argentina/Buenos_Aires del segundo día; referencia = lo más reciente entre `Presupuesto.fecha_creacion` y el último cierre de una Solicitud con `Solicitud.fecha_actualizacion`; reemitir no reinicia; no vence con habilitación vigente ni Solicitud pendiente/en_reclamo; solo bloquea pagos nuevos; no bloquea reservas de turno; sin cron, sin estado nuevo del Estudio, sin devolución).
+- **D-40 (v1.20, ajustado por decisión del equipo 2026-12-11):** plazo de pago de la habilitación económica (PLAZO_PAGO_DIAS días calendario desde la emisión del presupuesto, default 15, hasta las 23:59:59 America/Argentina/Buenos_Aires del último día; referencia = lo más reciente entre `Presupuesto.fecha_creacion` y el último cierre de una Solicitud con `Solicitud.fecha_actualizacion`; reemitir no reinicia; no vence con habilitación vigente ni Solicitud pendiente/en_reclamo; solo bloquea pagos nuevos; no bloquea reservas de turno; sin cron, sin estado nuevo del Estudio, sin devolución).
 - **P-54:** RESUELTO por criterio del proyecto (D-40), pendiente de confirmación del PO en P-62.
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/`, `ninja-react-contract`, `api-error-handling`, `pytest-ninja`
@@ -20,8 +20,8 @@
 
 | ID | Qué implementa |
 |----|----------------|
-| D-40 | Plazo de pago de la habilitación económica (2 días calendario desde la emisión del presupuesto, hasta 23:59:59 America/Argentina/Buenos_Aires del segundo día; referencia = lo más reciente entre `Presupuesto.fecha_creacion` y el último cierre de una Solicitud (rechazada, desistida o autorizada) medido con `Solicitud.fecha_actualizacion`; reemitir no reinicia; no vence con habilitación vigente ni Solicitud pendiente/en_reclamo; solo bloquea pagos nuevos; no bloquea reservas de turno; sin cron, sin estado nuevo del Estudio, sin devolución). |
-| D-37 (ajustado por D-40) | Vencimiento de la habilitación económica; la fecha de referencia pasa de "2 días antes de la fecha de referencia" a "2 días después de la emisión del presupuesto". Todo lo demás de D-37 se conserva. |
+| D-40 | Plazo de pago de la habilitación económica (PLAZO_PAGO_DIAS días calendario desde la emisión del presupuesto, default 15, hasta las 23:59:59 America/Argentina/Buenos_Aires del último día; referencia = lo más reciente entre `Presupuesto.fecha_creacion` y el último cierre de una Solicitud (rechazada, desistida o autorizada) medido con `Solicitud.fecha_actualizacion`; reemitir no reinicia; no vence con habilitación vigente ni Solicitud pendiente/en_reclamo; solo bloquea pagos nuevos; no bloquea reservas de turno; sin cron, sin estado nuevo del Estudio, sin devolución). |
+| D-37 (ajustado por D-40) | Vencimiento de la habilitación económica; la fecha de referencia pasa de "2 días antes de la fecha de referencia" a "PLAZO_PAGO_DIAS días (default 15) después de la emisión del presupuesto". Todo lo demás de D-37 se conserva. |
 
 ---
 
@@ -44,7 +44,7 @@
 - No se agregan modelos nuevos. No hay campos nuevos ni migraciones.
 
 ### Servicios (`gestion_economica/services.py`)
-- `PLAZO_PAGO_DIAS = 2`: constante de días calendario del plazo.
+- `PLAZO_PAGO_DIAS` (default 15): setting de días calendario del plazo, leído por la función `plazo_pago_dias()` en tiempo de llamada (entero >= 1, válido en `config/settings.py`).
 - `calcular_plazo_pago(estudio, ahora=None) -> SimpleNamespace(vence_en, vencido)`: calcula el datetime de vencimiento y si ya venció.
   - `vence_en`: datetime con zona horaria (`America/Argentina/Buenos_Aires`), null si no corre plazo (hay habilitación vigente, Solicitud pendiente/en_reclamo, o no hay presupuesto).
   - `vencido`: bool, True si `ahora > vence_en`.

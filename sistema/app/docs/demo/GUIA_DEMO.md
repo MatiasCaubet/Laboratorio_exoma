@@ -17,7 +17,7 @@ La demo se carga sobre una base **local vacía**. El comando se niega a correr s
 
 Conviene correrlo **el mismo día de la demo**, antes de empezar:
 - Los turnos «del día» y las Órdenes del día se arman para hoy o, si hoy no es día hábil, para el próximo día hábil; el comando lo avisa.
-- Los plazos de pago (2 días) se cuentan desde la carga.
+- Los plazos de pago (PLAZO_PAGO_DIAS días, default 15) se cuentan desde la carga.
 
 Tarda unos 2 o 3 minutos.
 
@@ -67,7 +67,7 @@ El número de Estudio y el usuario de cada Paciente salen en el resumen que impr
 | Estudios de mis pacientes | cualquier Médico | Estudios en todas las etapas; Joaquín Silva tiene un Estudio con hallazgos secundarios. |
 | Generar presupuesto | `admin.romero` | En la bandeja aparecen sin presupuesto el Estudio de Valentina Ríos y el de hallazgos secundarios de Joaquín Silva. |
 | Pagar | Tomás Herrera | Presupuesto vigente: pagar con tarjeta o Mercado Pago. |
-| Plazo vencido | Julieta Acosta | Pedir 2 días más o desistir. También tiene el aviso en «Mis avisos». |
+| Plazo vencido | Julieta Acosta | Pedir 15 días más (valor del setting) o desistir. También tiene el aviso en «Mis avisos». |
 | Desistido | Ramiro Gutiérrez | El Estudio desistido, con el pago bloqueado. |
 | Obra social pendiente | `admin.romero` | Autorizar o rechazar la Solicitud de Micaela Torres. Funciona con el stub de obras sociales. Si se autoriza, Micaela (`paciente5`) recibe el aviso con el próximo paso en «Mis avisos»; el rechazo no se avisa. |
 | Obra social rechazada | Agustín Molina | Rechazo con motivo; puede pagar como particular. El reclamo completo (cargarlo y presentarlo) se hace en vivo sobre una Solicitud nueva, porque el módulo de obras sociales tiene que conocerla. |

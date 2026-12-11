@@ -59,7 +59,7 @@ Instrucción del usuario del 2026-12-08. Decisiones del usuario:
   - la Muestra Pompe urgente llega después del `resto` de la historia y cierra ese lote; el lote de 9/10 se forma después;
   - `momentos_pompe` y `momento_autorizacion` (en `constructor.py`) mantienen el orden de esas llegadas y la autorización del Ministerio siempre antes de la carga, aunque el `resto` sea de hace minutos.
 - **Día de la demo:** con `dia_demo`, la historia pasa al día hábil siguiente los turnos que caerían entre la carga y el fin del día de la demo, así «Turnos sin aviso» muestra solo los de los escenarios.
-- **Plazos:** el Presupuesto vigente se fecha horas antes de la carga, así vale 2 días sea el día que sea (D-40).
+- **Plazos:** el Presupuesto vigente se fecha horas antes de la carga, así vale PLAZO_PAGO_DIAS días (default 15) sea el día que sea (D-40).
 - **`demo/management/commands/cargar_demo.py`:**
   - **Resguardos:** DEBUG, `--base-local`, base local y base sin Pacientes.
   - **Integraciones:** fuerza stubs (SNOMED, CDSS, Apigen, Familiograma, Vouchers, Obras sociales, Avisos, Chatbot, Recorridos, FedEx). Lee el calendario oficial de feriados antes de la transacción.
