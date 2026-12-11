@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 from dotenv import load_dotenv
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -250,6 +251,23 @@ def _env_int(name: str, default: int) -> int:
         return int(val.strip())
     except ValueError:
         raise ValueError(f"Variable de entorno {name}='{val}' no es un entero válido")
+
+
+def _env_int_positivo(name: str, default: int) -> int:
+    """Lee int desde entorno; debe ser >= 1."""
+    valor = _env_int(name, default)
+    if valor < 1:
+        raise ImproperlyConfigured(f"{name} debe ser >= 1, obtuvo {valor}")
+    return valor
+
+
+# -----------------------------------------------------------------------------
+# Plazo de pago del presupuesto (D-40 / D-43)
+# PLAZO_PAGO_DIAS: días calendario desde la emisión del presupuesto hasta
+# las 23:59:59 del último día. Configurable por variable de entorno; default 15.
+# No hay restricción por cercanía a turno o estudio.
+# -----------------------------------------------------------------------------
+PLAZO_PAGO_DIAS = _env_int_positivo("PLAZO_PAGO_DIAS", 15)
 
 
 # Feature flag global (default False). En test_settings se sobreescribe.

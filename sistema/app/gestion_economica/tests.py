@@ -53,10 +53,11 @@ from .services import (
     obtener_o_crear_obra_social_local,
     calcular_plazo_pago,
     validar_plazo_pago,
-    PLAZO_PAGO_DIAS,
+    desistir_estudio,
     listar_estudios_con_decisiones,
 )
 from . import services
+from .tests_helpers import _plazo_dias
 from .controller import (cargar_reclamo_endpoint, presentar_reclamo_endpoint,
                          descargar_reclamo_endpoint,
                          obtener_solicitud_estudio_endpoint,
@@ -4934,10 +4935,10 @@ class BloqueoPorSolicitudPagoTests(TestCase):
     # --- D-40: plazo para pagar vencido, canal tarjeta (registrar_pago_particular) ---
 
     def test_pago_particular_plazo_vencido_no_se_paga(self):
-        """Presupuesto de hace 10 días -> ConflictoDeDominio, sin Pago ni RegistroFinanciero."""
+        """Presupuesto de hace PLAZO_PAGO_DIAS + 5 días -> ConflictoDeDominio, sin Pago ni RegistroFinanciero."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         with self.assertRaises(ConflictoDeDominio) as cm:
             registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
         self.assertIn('plazo', str(cm.exception).lower())
@@ -4953,10 +4954,10 @@ class BloqueoPorSolicitudPagoTests(TestCase):
         self.assertIsNotNone(RegistroFinanciero.objects.filter(pago__id_estudio=e).first())
 
     def test_pago_particular_plazo_vencido_pero_solicitud_rechazada_ayer_se_paga(self):
-        """Presupuesto de 10 días + Solicitud RECHAZADA actualizada ayer -> plazo se reinició, se paga."""
+        """Presupuesto de PLAZO_PAGO_DIAS + 5 días + Solicitud RECHAZADA actualizada ayer -> plazo se reinició, se paga."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         s = self._crear_solicitud_directo(e, SolicitudEstado.RECHAZADA)
         Solicitud.objects.filter(pk=s.pk).update(
             fecha_actualizacion=timezone.now() - timedelta(days=1))
@@ -4966,10 +4967,10 @@ class BloqueoPorSolicitudPagoTests(TestCase):
         self.assertIsNotNone(RegistroFinanciero.objects.filter(pago__id_estudio=e).first())
 
     def test_pago_particular_plazo_vencido_pero_solicitud_pendiente_sigue_bloqueado(self):
-        """Presupuesto de 10 días + Solicitud PENDIENTE -> bloqueado por D-32 (mensaje de solicitud, no de plazo)."""
+        """Presupuesto de PLAZO_PAGO_DIAS + 5 días + Solicitud PENDIENTE -> bloqueado por D-32 (mensaje de solicitud, no de plazo)."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         self._crear_solicitud_directo(e, SolicitudEstado.PENDIENTE)
         with self.assertRaises(ConflictoDeDominio) as cm:
             registrar_pago_particular(self.paciente_user, self._payload_pago(e.id_estudio))
@@ -4980,12 +4981,12 @@ class BloqueoPorSolicitudPagoTests(TestCase):
     # --- D-40: plazo para pagar vencido, canal Mercado Pago (crear_preferencia_mp) ---
 
     def test_preferencia_mp_plazo_vencido_no_se_crea(self):
-        """Presupuesto de hace 10 días -> ConflictoDeDominio, sin MPPreference, adaptador no invocado."""
+        """Presupuesto de hace PLAZO_PAGO_DIAS + 5 días -> ConflictoDeDominio, sin MPPreference, adaptador no invocado."""
         from gestion_economica.services_mercadopago import crear_preferencia_mp
         from unittest.mock import patch, MagicMock
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         with patch('gestion_economica.services_mercadopago.obtener_cliente_mp') as mock_obtener:
             mock_cliente = MagicMock()
             mock_obtener.return_value = mock_cliente
@@ -5003,11 +5004,11 @@ class BloqueoPorSolicitudPagoTests(TestCase):
         self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
 
     def test_preferencia_mp_plazo_vencido_pero_solicitud_rechazada_ayer_se_paga(self):
-        """Presupuesto de 10 días + Solicitud RECHAZADA actualizada ayer -> plazo se reinició, se crea preferencia."""
+        """Presupuesto de PLAZO_PAGO_DIAS + 5 días + Solicitud RECHAZADA actualizada ayer -> plazo se reinició, se crea preferencia."""
         from gestion_economica.services_mercadopago import crear_preferencia_mp
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         s = self._crear_solicitud_directo(e, SolicitudEstado.RECHAZADA)
         Solicitud.objects.filter(pk=s.pk).update(
             fecha_actualizacion=timezone.now() - timedelta(days=1))
@@ -5016,11 +5017,11 @@ class BloqueoPorSolicitudPagoTests(TestCase):
         self.assertEqual(MPPreference.objects.filter(id_estudio=e).count(), 1)
 
     def test_preferencia_mp_plazo_vencido_pero_solicitud_pendiente_sigue_bloqueado(self):
-        """Presupuesto de 10 días + Solicitud PENDIENTE -> bloqueado por D-32 (mensaje de solicitud, no de plazo)."""
+        """Presupuesto de PLAZO_PAGO_DIAS + 5 días + Solicitud PENDIENTE -> bloqueado por D-32 (mensaje de solicitud, no de plazo)."""
         from gestion_economica.services_mercadopago import crear_preferencia_mp
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         self._crear_solicitud_directo(e, SolicitudEstado.PENDIENTE)
         with self.assertRaises(ConflictoDeDominio) as cm:
             crear_preferencia_mp(self.paciente_user, self._payload_mp(e.id_estudio))
@@ -5548,17 +5549,18 @@ class PresupuestoPlazoEndpointTests(TestCase):
         )
 
     def _vence_en_esperado(self, e):
-        """Fecha local de emisión + 2 días a las 23:59:59.999999 (BA)."""
+        """Fecha local de emisión + PLAZO_PAGO_DIAS días a las 23:59:59.999999 (BA)."""
         ba = ZoneInfo(settings.TIME_ZONE)
         fecha_presupuesto = Presupuesto.objects.get(id_estudio=e).fecha_creacion
         fecha_local = timezone.localtime(fecha_presupuesto).date()
         vence_en_naive = datetime.combine(
-            fecha_local + timedelta(days=2), time(23, 59, 59, 999999))
+            fecha_local + timedelta(days=_plazo_dias()),
+            time(23, 59, 59, 999999))
         return timezone.make_aware(vence_en_naive, ba)
 
-    def test_presupuesto_recien_emitido_vence_en_dos_dias(self):
+    def test_presupuesto_recien_emitido_vence_en_plazo_configurable(self):
         """Caso 1: presupuesto recién emitido, vence_en no null, vencido false,
-        vence_en = fecha local de emisión + 2 días a las 23:59:59."""
+        vence_en = fecha local de emisión + PLAZO_PAGO_DIAS días a las 23:59:59."""
         e = self._crear_estudio_con_presupuesto()
         cliente, csrf = self._cliente(self.paciente_user)
         resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
@@ -5572,18 +5574,18 @@ class PresupuestoPlazoEndpointTests(TestCase):
         recibido = recibido.astimezone(ZoneInfo(settings.TIME_ZONE))
         fecha_local = timezone.localtime(
             Presupuesto.objects.get(id_estudio=e).fecha_creacion).date()
-        self.assertEqual(recibido.date(), fecha_local + timedelta(days=2))
+        self.assertEqual(recibido.date(), fecha_local + timedelta(days=_plazo_dias()))
         self.assertEqual(recibido.hour, 23)
         self.assertEqual(recibido.minute, 59)
         self.assertEqual(recibido.second, 59)
         self.assertEqual(recibido.replace(microsecond=0),
                          esperado.replace(microsecond=0))
 
-    def test_presupuesto_de_hace_10_dias_sin_pago_esta_vencido(self):
-        """Caso 2: presupuesto de hace 10 días sin pago, vencido true y vence_en no null."""
+    def test_presupuesto_hace_mas_que_el_plazo_sin_pago_esta_vencido(self):
+        """Caso 2: presupuesto de hace más que el plazo sin pago, vencido true y vence_en no null."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=timezone.now() - timedelta(days=10))
+            fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         cliente, csrf = self._cliente(self.paciente_user)
         resp = self._get_presupuesto(cliente, csrf, e.id_estudio)
         self.assertEqual(resp.status_code, 200, resp.content)
@@ -5676,8 +5678,9 @@ class PlazoPagoTests(TestCase):
 
     # --- Caso 1: borde lunes 15:00 BA -> miércoles 23:59:59.999999 ---
 
+    @override_settings(PLAZO_PAGO_DIAS=2)
     def test_borde_lunes_15_ba_vence_miercoles_235959(self):
-        """Referencia lunes 15:00 BA; vence miércoles 23:59:59.999999 BA."""
+        """Referencia lunes 15:00 BA; vence miércoles 23:59:59.999999 BA (con PLAZO_PAGO_DIAS=2)."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
             fecha_creacion=datetime(2026, 12, 7, 15, 0, 0, tzinfo=self.BA))
@@ -5697,8 +5700,9 @@ class PlazoPagoTests(TestCase):
 
     # --- Caso 2: zona horaria ---
 
+    @override_settings(PLAZO_PAGO_DIAS=2)
     def test_zona_horaria_martes_02_utc_es_lunes_en_ba(self):
-        """fecha_creacion martes 02:00 UTC = lunes 23:00 BA; referencia es lunes."""
+        """fecha_creacion martes 02:00 UTC = lunes 23:00 BA; referencia es lunes (con PLAZO_PAGO_DIAS=2)."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
             fecha_creacion=datetime(2026, 12, 8, 2, 0, 0, tzinfo=ZoneInfo('UTC')))
@@ -5727,7 +5731,7 @@ class PlazoPagoTests(TestCase):
         """Con Pago registrado (habilitación vigente) no vence."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         Pago.objects.create(id_estudio=e, importe=Decimal('500'),
                             origen='particular_simulado')
         plazo = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=10))
@@ -5738,7 +5742,7 @@ class PlazoPagoTests(TestCase):
         """Con Autorizada de cobertura 100 no vence."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
         self._crear_solicitud(e, SolicitudEstado.AUTORIZADA,
                               porcentaje_cobertura=Decimal('100'))
@@ -5750,29 +5754,33 @@ class PlazoPagoTests(TestCase):
         """Con Autorizada de cobertura parcial SIN pago, sí vence."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
-        self._crear_solicitud(e, SolicitudEstado.AUTORIZADA,
-                              porcentaje_cobertura=Decimal('40'))
+        s = self._crear_solicitud(e, SolicitudEstado.AUTORIZADA,
+                                  porcentaje_cobertura=Decimal('40'))
+        # La fecha_actualizacion de la solicitud debe ser más antigua que la emisión,
+        # para que no reinicie la referencia.
+        Solicitud.objects.filter(pk=s.pk).update(
+            fecha_actualizacion=self.ahora - timedelta(days=_plazo_dias() + 6))
         plazo = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=10))
         self.assertIsNotNone(plazo.vence_en)
         self.assertTrue(plazo.vencido)
 
-    # --- Caso 5: solicitud pendiente / en_reclamo aunque hayan pasado 10 días ---
+    # --- Caso 5: solicitud pendiente / en_reclamo aunque hayan pasado más que el plazo ---
 
-    def test_solicitud_pendiente_despues_de_10_dias_no_vence(self):
+    def test_solicitud_pendiente_despues_de_el_plazo_no_vence(self):
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         self._crear_solicitud(e, SolicitudEstado.PENDIENTE)
         plazo = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=10))
         self.assertIsNone(plazo.vence_en)
         self.assertFalse(plazo.vencido)
 
-    def test_solicitud_en_reclamo_despues_de_10_dias_no_vence(self):
+    def test_solicitud_en_reclamo_despues_de_el_plazo_no_vence(self):
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         self._crear_solicitud(e, SolicitudEstado.EN_RECLAMO)
         plazo = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=10))
         self.assertIsNone(plazo.vence_en)
@@ -5785,7 +5793,7 @@ class PlazoPagoTests(TestCase):
         de ayer => referencia = ayer, no vence aún."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         s = self._crear_solicitud(e, SolicitudEstado.RECHAZADA)
         Solicitud.objects.filter(pk=s.pk).update(
             fecha_actualizacion=self.ahora - timedelta(days=1))
@@ -5799,12 +5807,12 @@ class PlazoPagoTests(TestCase):
         mueve la referencia; vence según el presupuesto."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         s = self._crear_solicitud(e, SolicitudEstado.RECHAZADA)
         Solicitud.objects.filter(pk=s.pk).update(
-            fecha_actualizacion=self.ahora - timedelta(days=15))
+            fecha_actualizacion=self.ahora - timedelta(days=_plazo_dias() + 10))
         plazo = calcular_plazo_pago(e, ahora=self.ahora)
-        # referencia = fecha_creacion del presupuesto (hace 10 días) => ya venció.
+        # referencia = fecha_creacion del presupuesto (hace más que el plazo) => ya venció.
         self.assertIsNotNone(plazo.vence_en)
         self.assertTrue(plazo.vencido)
 
@@ -5833,7 +5841,7 @@ class PlazoPagoTests(TestCase):
     def test_validar_plazo_pago_lanza_si_vencio(self):
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         with self.assertRaises(ConflictoDeDominio) as cm:
             validar_plazo_pago(e, ahora=self.ahora + timedelta(days=10))
         self.assertIn('venció', str(cm.exception).lower())
@@ -5852,7 +5860,7 @@ class PlazoPagoTests(TestCase):
         """Autorizada parcial (40) sin Pago, solicitud actualizada ayer: referencia = ayer."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         Autorizacion.objects.create(id_estudio=e, resultado='Autorizada')
         s = self._crear_solicitud(e, SolicitudEstado.AUTORIZADA,
                                   porcentaje_cobertura=Decimal('40'))
@@ -5863,14 +5871,14 @@ class PlazoPagoTests(TestCase):
         self.assertIsNotNone(plazo.vence_en)
         self.assertFalse(plazo.vencido)
 
-        plazo2 = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=3))
+        plazo2 = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=_plazo_dias() + 2))
         self.assertTrue(plazo2.vencido)
 
     def test_desistida_ayer_reinicia_plazo(self):
         """Solicitud desistida con fecha_actualizacion ayer: referencia = ayer."""
         e = self._crear_estudio_con_presupuesto()
         Presupuesto.objects.filter(id_estudio=e).update(
-            fecha_creacion=self.ahora - timedelta(days=10))
+            fecha_creacion=self.ahora - timedelta(days=_plazo_dias() + 5))
         s = self._crear_solicitud(e, SolicitudEstado.DESISTIDA)
         Solicitud.objects.filter(pk=s.pk).update(
             fecha_actualizacion=self.ahora - timedelta(days=1))
@@ -5878,11 +5886,12 @@ class PlazoPagoTests(TestCase):
         plazo = calcular_plazo_pago(e, ahora=self.ahora)
         self.assertFalse(plazo.vencido)
 
-        plazo2 = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=3))
+        plazo2 = calcular_plazo_pago(e, ahora=self.ahora + timedelta(days=_plazo_dias() + 2))
         self.assertTrue(plazo2.vencido)
 
-    def test_vence_en_usa_plazo_pago_dias(self):
-        """vence_en = fecha_creacion + PLAZO_PAGO_DIAS a las 23:59:59 BA."""
+    @override_settings(PLAZO_PAGO_DIAS=7)
+    def test_vence_en_usa_plazo_pago_dias_con_7(self):
+        """Con override_settings(PLAZO_PAGO_DIAS=7), vence_en = fecha local de emisión + 7 días a las 23:59:59.999999 (BA)."""
         e = self._crear_estudio_con_presupuesto()
         fecha_conocida = datetime(2026, 12, 1, 10, 0, 0, tzinfo=self.BA)
         Presupuesto.objects.filter(id_estudio=e).update(
@@ -5890,11 +5899,99 @@ class PlazoPagoTests(TestCase):
 
         plazo = calcular_plazo_pago(e, ahora=self.ahora)
         self.assertIsNotNone(plazo.vence_en)
-        fecha_esperada = fecha_conocida.date() + timedelta(days=PLAZO_PAGO_DIAS)
+        fecha_esperada = fecha_conocida.date() + timedelta(days=7)
         self.assertEqual(plazo.vence_en.date(), fecha_esperada)
         self.assertEqual(plazo.vence_en.hour, 23)
         self.assertEqual(plazo.vence_en.minute, 59)
         self.assertEqual(plazo.vence_en.second, 59)
+
+    @override_settings(PLAZO_PAGO_DIAS=1)
+    def test_vence_en_cambia_con_el_setting(self):
+        """Con override_settings(PLAZO_PAGO_DIAS=1), el vencimiento cambia a 1 día."""
+        e = self._crear_estudio_con_presupuesto()
+        fecha_conocida = datetime(2026, 12, 1, 10, 0, 0, tzinfo=self.BA)
+        Presupuesto.objects.filter(id_estudio=e).update(
+            fecha_creacion=fecha_conocida)
+
+        plazo = calcular_plazo_pago(e, ahora=self.ahora)
+        self.assertIsNotNone(plazo.vence_en)
+        fecha_esperada = fecha_conocida.date() + timedelta(days=1)
+        self.assertEqual(plazo.vence_en.date(), fecha_esperada)
+
+
+class PlazoConfigurableTests(TestCase):
+    """Nuevos tests para el plazo de pago configurable (setting PLAZO_PAGO_DIAS, default 15)."""
+
+    def setUp(self):
+        self.admin = usuario('admin_cfg2', rol=ADMINISTRATIVO)
+        self.paciente_user = usuario('paciente_cfg2', rol=PACIENTE)
+        self.medico = usuario('medico_cfg2', rol=MEDICO_TRATANTE)
+        self.estudio = estudio(estado=EstadoEstudio.POR_PAGAR, medico=self.medico,
+                               paciente_usuario=self.paciente_user)
+        emitir_presupuesto(self.admin, type('obj', (object,), {
+            'id_estudio': self.estudio.id_estudio,
+            'cantidad_genes_adicionales': 0,
+            'hallazgos_secundarios': False,
+        })())
+
+    def test_plazo_por_defecto_es_15_dias(self):
+        """Con el default real de producción (sin overrides), el presupuesto vence a las 23:59:59 del día 15."""
+        self.assertEqual(settings.PLAZO_PAGO_DIAS, 15)
+        fecha_creacion = timezone.now() - timedelta(days=1)
+        Presupuesto.objects.filter(id_estudio=self.estudio).update(
+            fecha_creacion=fecha_creacion)
+        plazo = calcular_plazo_pago(self.estudio)
+        self.assertFalse(plazo.vencido)
+        self.assertIsNotNone(plazo.vence_en)
+        fecha_local = timezone.localtime(fecha_creacion).date()
+        self.assertEqual(plazo.vence_en.date(),
+                         fecha_local + timedelta(days=settings.PLAZO_PAGO_DIAS))
+        self.assertEqual(plazo.vence_en.hour, 23)
+        self.assertEqual(plazo.vence_en.minute, 59)
+        self.assertEqual(plazo.vence_en.second, 59)
+
+    def test_override_settings_cambia_plazo(self):
+        """Cambiar el setting cambia el plazo de vencimiento."""
+        with override_settings(PLAZO_PAGO_DIAS=5):
+            fecha_creacion = timezone.now() - timedelta(days=1)
+            Presupuesto.objects.filter(id_estudio=self.estudio).update(
+                fecha_creacion=fecha_creacion)
+            plazo = calcular_plazo_pago(self.estudio)
+            self.assertFalse(plazo.vencido)
+            fecha_local = timezone.localtime(fecha_creacion).date()
+            esperado = fecha_local + timedelta(days=5)
+            self.assertEqual(plazo.vence_en.date(), esperado)
+
+    def test_presupuesto_vigente_un_dia_antes_del_limite(self):
+        """Emitido hace PLAZO_PAGO_DIAS - 1 días sigue vigente."""
+        with override_settings(PLAZO_PAGO_DIAS=15):
+            Presupuesto.objects.filter(id_estudio=self.estudio).update(
+                fecha_creacion=timezone.now() - timedelta(days=14))
+            plazo = calcular_plazo_pago(self.estudio)
+            self.assertFalse(plazo.vencido)
+
+    def test_presupuesto_vencido_un_dia_despues_del_limite(self):
+        """Con PLAZO_PAGO_DIAS=7: emitido hace 7 días sigue vigente hasta las 23:59:59 del límite; emitido hace 8 días, vencido."""
+        with override_settings(PLAZO_PAGO_DIAS=7):
+            Presupuesto.objects.filter(id_estudio=self.estudio).update(
+                fecha_creacion=timezone.now() - timedelta(days=7))
+            plazo = calcular_plazo_pago(self.estudio)
+            self.assertFalse(plazo.vencido)
+            self.assertEqual(plazo.vence_en.hour, 23)
+            self.assertEqual(plazo.vence_en.minute, 59)
+            self.assertEqual(plazo.vence_en.second, 59)
+
+            Presupuesto.objects.filter(id_estudio=self.estudio).update(
+                fecha_creacion=timezone.now() - timedelta(days=8))
+            plazo = calcular_plazo_pago(self.estudio)
+            self.assertTrue(plazo.vencido)
+            self.assertTrue(plazo.puede_renovar)
+
+    def test_respuesta_incluye_plazo_pago_dias(self):
+        """PresupuestoOut debe incluir plazo_pago_dias con el valor del setting."""
+        with override_settings(PLAZO_PAGO_DIAS=15):
+            datos = obtener_presupuesto(self.paciente_user, self.estudio.id_estudio)
+            self.assertEqual(datos.plazo_pago_dias, 15)
 
 
 class EstudiosConDecisionesTests(TestCase):

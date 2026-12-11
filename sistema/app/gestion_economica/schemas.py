@@ -48,6 +48,8 @@ class PresupuestoOut(Schema):
     # (habilitado, solicitud en curso o sin presupuesto).
     vence_en: Optional[datetime] = None
     vencido: bool = False
+    # D-40: días calendario del plazo para pagar (configurable, default 15).
+    plazo_pago_dias: int = 0
     # D-43: con el plazo vencido, plazo nuevo (una vez) o desistir del Estudio.
     puede_renovar_plazo: bool = False
     plazo_renovado: bool = False

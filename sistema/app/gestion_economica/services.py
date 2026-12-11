@@ -156,6 +156,7 @@ def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
         "saldo_a_pagar": saldo_a_pagar,
         "vence_en": plazo.vence_en,
         "vencido": plazo.vencido,
+        "plazo_pago_dias": plazo_pago_dias(),
         "puede_renovar_plazo": plazo.puede_renovar,
         "plazo_renovado": plazo.renovado,
         "desistido": plazo.desistido,
@@ -897,8 +898,15 @@ def validar_bloqueo_por_solicitud(id_estudio: int) -> None:
 
 # ==================== PLAZO DE PAGO (D-40, D-43) ====================
 
-PLAZO_PAGO_DIAS = 2  # D-40: 2 días calendario desde la referencia, hasta las
-                     # 23:59:59 America/Argentina/Buenos_Aires del segundo día.
+def plazo_pago_dias() -> int:
+    """D-40: días calendario del plazo para pagar el presupuesto.
+
+    Lee settings.PLAZO_PAGO_DIAS en tiempo de llamada (nunca al importar) para
+    que override_settings funcione en tests. Default 15, válido en settings.py
+    (entero >= 1). No hay restricción por cercanía a turno o estudio."""
+    return settings.PLAZO_PAGO_DIAS
+
+
 from notificaciones.catalogo import PLAZO_VENCIDO as EVENTO_PLAZO_VENCIDO  # noqa: E402  (D-43)
 
 
@@ -967,7 +975,7 @@ def calcular_plazo_pago(estudio, ahora=None) -> types.SimpleNamespace:
     # Hora local BA y solo la fecha local.
     fecha_local = timezone.localtime(referencia).date()
     vence_en_naive = datetime.combine(
-        fecha_local + timedelta(days=PLAZO_PAGO_DIAS), time(23, 59, 59, 999999))
+        fecha_local + timedelta(days=plazo_pago_dias()), time(23, 59, 59, 999999))
     vence_en = timezone.make_aware(vence_en_naive, ZoneInfo(settings.TIME_ZONE))
 
     vencido = ahora > vence_en
@@ -1014,7 +1022,7 @@ def _presupuesto_del_paciente(actor, id_estudio: int) -> Presupuesto:
 
 @transaction.atomic
 def renovar_plazo_pago(actor, id_estudio: int) -> types.SimpleNamespace:
-    """D-43: con el plazo vencido, el Paciente pide un plazo nuevo de PLAZO_PAGO_DIAS días, una sola vez."""
+    """D-43: con el plazo vencido, el Paciente pide un plazo nuevo de PLAZO_PAGO_DIAS días (setting, default 15), una sola vez."""
     presupuesto = _presupuesto_del_paciente(actor, id_estudio)
     plazo = calcular_plazo_pago(presupuesto.id_estudio)
     if plazo.desistido:
@@ -1066,7 +1074,7 @@ def avisar_plazo_vencido(estudio, plazo=None) -> bool:
                             fecha_envio__gt=plazo.vence_en).exists():
         return False
     if plazo.puede_renovar:
-        opciones = (f"Podés pedir un plazo nuevo de {PLAZO_PAGO_DIAS} días, una sola vez, o desistir del estudio "
+        opciones = (f"Podés pedir un plazo nuevo de {plazo_pago_dias()} días, una sola vez, o desistir del estudio "
                     "desde la pantalla del presupuesto.")
     else:
         opciones = ("Ya usaste el plazo adicional. Si no vas a pagar, podés desistir del estudio desde la pantalla "

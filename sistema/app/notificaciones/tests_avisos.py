@@ -17,6 +17,7 @@ from config.factories import estudio as crear_estudio, usuario
 from estudios.estados import EstadoEstudio
 from extracciones.models import CentroDeExtraccion, Provincia, Turno
 from gestion_economica.models import ObraSocial, Presupuesto
+from gestion_economica.tests_helpers import _plazo_dias
 from integraciones.avisos import stub as avisos_stub
 from resultados.tests import BaseResultados
 from usuarios.roles import ADMINISTRATIVO, MEDICO_TRATANTE, PACIENTE
@@ -162,7 +163,7 @@ class PlazoVencidoTutorTests(AvisosBase):
         e = crear_estudio(EstadoEstudio.POR_PAGAR, medico=self.medico, paciente_usuario=self.pac)
         menor(self.pac)
         presupuesto = Presupuesto.objects.create(id_estudio=e, importe=Decimal("500"))
-        Presupuesto.objects.filter(pk=presupuesto.pk).update(fecha_creacion=timezone.now() - timedelta(days=10))
+        Presupuesto.objects.filter(pk=presupuesto.pk).update(fecha_creacion=timezone.now() - timedelta(days=_plazo_dias() + 5))
         e = type(e).objects.get(pk=e.pk)                 # Paciente fresco, con el correo del Tutor
         with self.captureOnCommitCallbacks(execute=True):
             self.assertTrue(avisar_plazo_vencido(e))
