@@ -239,6 +239,8 @@ export interface Presupuesto {
   /** D-40: lo calcula el backend; null = no corre plazo */
   vence_en?: string | null;
   vencido?: boolean;
+  /** D-40: días calendario del plazo para pagar (configurable, default 15). */
+  plazo_pago_dias?: number;
   /** D-43: con el plazo vencido, el Paciente pide un plazo nuevo (una vez) o desiste del estudio */
   puede_renovar_plazo?: boolean;
   plazo_renovado?: boolean;

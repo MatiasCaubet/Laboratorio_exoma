@@ -31,6 +31,17 @@ const MEDIO_PAGO: Record<string, string> = {
   particular: 'Pago particular',
 };
 
+/**
+ * Devuelve el texto del plazo en días para mostrar en la UI ("1 día" / "N días").
+ * Solo si el valor es un entero >= 1; si no, devuelve '' para no inventar un número.
+ */
+function textoDiasPlazo(dias: number | null): string {
+  if (dias === null || dias === undefined || !Number.isInteger(dias) || dias < 1) {
+    return '';
+  }
+  return dias === 1 ? '1 día' : `${dias} días`;
+}
+
 export function Presupuesto() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -477,11 +488,17 @@ export function Presupuesto() {
   }
 
   // D-43: con el plazo vencido, plazo nuevo (una vez) o desistir del estudio.
+  // plazo_pago_dias viene del backend (configurable, default 15); si no está disponible no se inventa un número.
+  const textoPlazoDias = textoDiasPlazo(
+    typeof presupuesto?.plazo_pago_dias === 'number' ? presupuesto.plazo_pago_dias : null);
+
   const handleRenovarPlazo = async () => {
     const ok = await confirmar({
-      titulo: 'Pedir 2 días más para pagar',
-      descripcion: `Vas a tener 2 días más para pagar el estudio ${codigoEstudio(estudio.id_estudio)}. Solo podés pedirlo una vez.`,
-      confirmar: 'Pedir 2 días más',
+      titulo: textoPlazoDias ? `Pedir ${textoPlazoDias} más para pagar` : 'Pedir más tiempo para pagar',
+      descripcion: textoPlazoDias
+        ? `Vas a tener ${textoPlazoDias} más para pagar el estudio ${codigoEstudio(estudio.id_estudio)}. Solo podés pedirlo una vez.`
+        : `Vas a tener más tiempo para pagar el estudio ${codigoEstudio(estudio.id_estudio)}. Solo podés pedirlo una vez.`,
+      confirmar: textoPlazoDias ? `Pedir ${textoPlazoDias} más` : 'Pedir más tiempo',
     });
     if (!ok) return;
     setErrorPago(null);
@@ -489,7 +506,9 @@ export function Presupuesto() {
     try {
       const actualizado = await renovarPlazoPago(estudio.id_estudio);
       setPresupuesto(actualizado);
-      avisarExito(actualizado.vence_en ? `Tenés tiempo para pagar hasta el ${formatearVencimiento(actualizado.vence_en)}.` : 'Listo, tenés 2 días más para pagar.');
+      const textoPlazoDiasRenovado = textoDiasPlazo(
+        typeof actualizado.plazo_pago_dias === 'number' ? actualizado.plazo_pago_dias : null);
+      avisarExito(actualizado.vence_en ? `Tenés tiempo para pagar hasta el ${formatearVencimiento(actualizado.vence_en)}.` : `Listo, tenés ${textoPlazoDiasRenovado || 'más tiempo'} para pagar.`);
     } catch (err) {
       setErrorPago(err instanceof Error ? err.message : 'No se pudo pedir el plazo nuevo.');
     } finally {
@@ -712,13 +731,13 @@ export function Presupuesto() {
           <br />
           {presupuesto?.vence_en != null ? `Venció el ${formatearVencimiento(presupuesto.vence_en)}. ` : ''}
           {presupuesto.puede_renovar_plazo
-            ? 'Podés pedir 2 días más para pagar, una sola vez, o desistir del estudio.'
+            ? `Podés pedir ${textoPlazoDias ? `${textoPlazoDias} más` : 'más tiempo'} para pagar, una sola vez, o desistir del estudio.`
             : 'Ya usaste el plazo adicional. Si no vas a pagar, podés desistir del estudio.'}
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
             {presupuesto.puede_renovar_plazo && (
               <Button variant="primary" onClick={() => void handleRenovarPlazo()} isLoading={accionPlazo === 'renovar'}
                 disabled={accionPlazo !== null}>
-                Pedir 2 días más
+                {textoPlazoDias ? `Pedir ${textoPlazoDias} más` : 'Pedir más tiempo'}
               </Button>
             )}
             <Button variant="ghost" onClick={() => void handleDesistir()} isLoading={accionPlazo === 'desistir'}
