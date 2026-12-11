@@ -6,6 +6,7 @@ from io import StringIO
 from unittest import mock
 
 from django.contrib.auth import authenticate
+from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 
@@ -14,6 +15,8 @@ from estudios.models import Estudio, SeCaracteriza
 from extracciones.models import CentroDeExtraccion, Muestra
 from logistica.models import OrdenDelDia, SampleSet
 from resultados.models import Informe
+
+from gestion_economica.services import plazo_pago_dias
 
 from . import datos
 
@@ -80,7 +83,7 @@ class CargarDemoTests(TestCase):
 
     def test_plazos_de_pago_de_los_escenarios(self):
         """D-40/D-43: lo que la guía muestra como pagable está en plazo; lo vencido y lo desistido, como tal."""
-        from gestion_economica.models import Pago, Presupuesto
+        from gestion_economica.models import Pago, Presupuesto, Solicitud
         from gestion_economica.services import calcular_plazo_pago
         import re
         escenario = {clave: Estudio.objects.get(pk=int(numero)) for clave, numero in
@@ -93,11 +96,49 @@ class CargarDemoTests(TestCase):
         # Cada Pago de un escenario cae dentro de las 48 h desde el Presupuesto (o la decisión de la obra social).
         for pago in Pago.objects.filter(id_estudio__id_paciente__id_usuario__id_persona__dni__startswith=datos.MARCA_DNI):
             referencia = Presupuesto.objects.get(id_estudio=pago.id_estudio_id).fecha_creacion
-            from gestion_economica.models import Solicitud
             cierre = Solicitud.objects.filter(referencia_externa=pago.id_estudio_id).values_list(
                 "fecha_actualizacion", flat=True).first()
             desde = max(referencia, cierre) if cierre else referencia
             self.assertLessEqual((pago.fecha_creacion - desde).total_seconds(), 48 * 3600, pago.id_estudio_id)
+        # --- Flujo HTTP del paciente dueño del estudio plazo_vencido ---
+        from django.test import Client
+        Usuario = get_user_model()
+        paciente = escenario["plazo_vencido"].id_paciente
+        usuario = Usuario.objects.get(pk=paciente.id_usuario_id)
+        c = Client()
+        c.force_login(usuario)
+        base = f"/api/gestion-economica/presupuestos/{escenario['plazo_vencido'].pk}"
+        # Lectura: vencido=true, puede_renovar_plazo=true, plazo_pago_dias == setting.
+        r = c.get(base)
+        self.assertEqual(r.status_code, 200, r.content)
+        cuerpo = r.json()
+        self.assertTrue(cuerpo["vencido"])
+        self.assertTrue(cuerpo["puede_renovar_plazo"])
+        self.assertEqual(cuerpo["plazo_pago_dias"], plazo_pago_dias())
+        # Pagar con plazo vencido -> ConflictoDeDominio (409 en el endpoint).
+        from gestion_economica.services import registrar_pago_particular
+        from config.errores import ConflictoDeDominio
+        from types import SimpleNamespace as _SN
+        with self.assertRaises(ConflictoDeDominio):
+            registrar_pago_particular(usuario, _SN(id_estudio=escenario["plazo_vencido"].pk,
+                                                   cupon_codigo=None, origen='particular_simulado'))
+        # Renovar plazo -> plazo nuevo y permite pagar.
+        from gestion_economica.services import renovar_plazo_pago
+        actualizado = renovar_plazo_pago(usuario, escenario["plazo_vencido"].pk)
+        self.assertTrue(actualizado.plazo_renovado)
+        self.assertFalse(actualizado.vencido)
+        self.assertEqual(actualizado.plazo_pago_dias, plazo_pago_dias())
+        # Después de renovar, se puede pagar.
+        registrar_pago_particular(usuario, _SN(id_estudio=escenario["plazo_vencido"].pk,
+                                               cupon_codigo=None, origen='particular_simulado'))
+        self.assertEqual(Pago.objects.filter(id_estudio=escenario["plazo_vencido"].pk).count(), 1)
+
+        # Aviso no duplicado: ya hay un aviso de plazo vencido para este estudio (creado al cargar la demo).
+        from gestion_economica.services import avisar_plazo_vencido
+        estudio_vencido = escenario["plazo_vencido"]
+        with self.captureOnCommitCallbacks(execute=True):
+            creado = avisar_plazo_vencido(estudio_vencido)
+        self.assertFalse(creado, "avisar_plazo_vencido no debe crear un aviso nuevo cuando ya hay uno enviado después del vencimiento")
 
     def test_logistica_en_curso_lista_para_el_guion(self):
         from logistica import queries

@@ -16,6 +16,7 @@ from extracciones.models import Muestra
 from logistica.services import _persistir_orden_del_dia
 from metricas.demo_historia import nombre_al_azar
 from gestion_economica.models import Presupuesto
+from gestion_economica.services import plazo_pago_dias
 from pacientes.models import Paciente
 from usuarios.models import Persona, Usuario
 
@@ -178,8 +179,8 @@ class Escenarios:
 
         julieta = c.paciente("Julieta", "Acosta", "Mucopolisacaridosis I", medico=0, alta_n=8, edad_anios=12)
         e = c.estudio(julieta, 7)
-        self.c.presupuesto(e, self.t(6, 12))
-        self.c.aviso(julieta.id_usuario, "Plazo de pago vencido", e, self.t(3, 9))
+        self.c.presupuesto(e, self.t(plazo_pago_dias() + 5, 12))
+        self.c.aviso(julieta.id_usuario, "Plazo de pago vencido", e, self.t(4, 9))
         c.anotar("plazo_vencido", e)
 
         ramiro = c.paciente("Ramiro", "Gutiérrez", "ASMD", medico=2, alta_n=12)
