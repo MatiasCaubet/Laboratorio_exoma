@@ -125,6 +125,7 @@ export function TareasSistema() {
                   <span className="text-red-700 font-medium">Inactivo</span>
                 </>
               )}
+            </span>
             </div>
             {schedulerEstado?.proximo_fedex && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
