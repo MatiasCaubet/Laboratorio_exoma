@@ -15,27 +15,56 @@ export class ApiError extends Error {
   status: number;
   detail: string;
   detalleProveedor?: string;
+  /** Errores por campo del payload (snake_case del backend → mensaje), para mostrarlos junto a cada input. */
+  errores?: Record<string, string>;
 
-  constructor(status: number, detail: string, detalleProveedor?: string) {
+  constructor(status: number, detail: string, detalleProveedor?: string, errores?: Record<string, string>) {
     super(detail);
     this.name = 'ApiError';
     this.status = status;
     this.detail = detail;
     this.detalleProveedor = detalleProveedor;
+    this.errores = errores;
   }
 }
 
-function detalleDeError(cuerpo: unknown, status: number): { detail: string; detalleProveedor?: string } {
+/** `{campo: mensaje}` de un cuerpo de error: el `errores` propio del backend o el arreglo 422 de Ninja/Pydantic. */
+function erroresDe(cuerpo: unknown, detail: unknown): Record<string, string> | undefined {
+  const propios = (cuerpo as { errores?: unknown } | null)?.errores;
+  if (propios && typeof propios === 'object' && !Array.isArray(propios)) {
+    const mapa = Object.fromEntries(
+      Object.entries(propios).filter((par): par is [string, string] => typeof par[1] === 'string'),
+    );
+    if (Object.keys(mapa).length) return mapa;
+  }
+  if (Array.isArray(detail)) {
+    const mapa: Record<string, string> = {};
+    for (const e of detail) {
+      const loc = (e as { loc?: unknown[] })?.loc;
+      const msg = (e as { msg?: unknown })?.msg;
+      // loc trae el campo del payload como primer segmento útil (p. ej. ['body', 'familiares', 0, 'edad']).
+      const campo = Array.isArray(loc)
+        ? loc.find((x): x is string => typeof x === 'string' && !['body', 'query', 'path', 'payload'].includes(x))
+        : null;
+      if (campo && typeof msg === 'string' && !(campo in mapa)) mapa[campo] = msg;
+    }
+    if (Object.keys(mapa).length) return mapa;
+  }
+  return undefined;
+}
+
+function detalleDeError(cuerpo: unknown, status: number): { detail: string; detalleProveedor?: string; errores?: Record<string, string> } {
   const cuerpoObj = cuerpo as { detail?: unknown; detalle_proveedor?: string } | null;
   const detail = cuerpoObj?.detail;
   const detalleProveedor = cuerpoObj?.detalle_proveedor;
+  const errores = erroresDe(cuerpo, detail);
   if (typeof detail === 'string') {
-    return { detail, detalleProveedor };
+    return { detail, detalleProveedor, errores };
   }
   if (Array.isArray(detail)) {
-    return { detail: mensajeValidacion(detail), detalleProveedor };
+    return { detail: mensajeValidacion(detail), detalleProveedor, errores };
   }
-  return { detail: MENSAJE_POR_ESTADO[status] ?? MENSAJE_GENERICO, detalleProveedor };
+  return { detail: MENSAJE_POR_ESTADO[status] ?? MENSAJE_GENERICO, detalleProveedor, errores };
 }
 
 // Mensajes legibles cuando el servidor no manda un `detail` en texto (Nielsen N9: qué pasó y qué hacer).
@@ -120,8 +149,8 @@ async function request<T>(
 
   if (!response.ok) {
     const cuerpo = await response.json().catch(() => null);
-    const { detail, detalleProveedor } = detalleDeError(cuerpo, response.status);
-    throw new ApiError(response.status, detail, detalleProveedor);
+    const { detail, detalleProveedor, errores } = detalleDeError(cuerpo, response.status);
+    throw new ApiError(response.status, detail, detalleProveedor, errores);
   }
 
   if (response.status === 204) {
@@ -140,8 +169,8 @@ async function descargar(endpoint: string, nombreArchivo: string): Promise<void>
   }
   if (!response.ok) {
     const cuerpo = await response.json().catch(() => null);
-    const { detail, detalleProveedor } = detalleDeError(cuerpo, response.status);
-    throw new ApiError(response.status, detail, detalleProveedor);
+    const { detail, detalleProveedor, errores } = detalleDeError(cuerpo, response.status);
+    throw new ApiError(response.status, detail, detalleProveedor, errores);
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);

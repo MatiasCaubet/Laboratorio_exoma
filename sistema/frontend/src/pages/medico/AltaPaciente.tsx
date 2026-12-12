@@ -20,7 +20,7 @@ import { VistaFamiliograma } from '@/components/familia/VistaFamiliograma';
 import { ApiError } from '@/services/api';
 import { pacientesService } from '@/services/pacientes';
 import { listarPatologias } from '@/services/estudios';
-import { filtrarPatologiasDisponibles, fusionarPatologiasSeleccionadas } from './altaPacienteUtils';
+import { erroresDeApiAlta, filtrarPatologiasDisponibles, fusionarPatologiasSeleccionadas } from './altaPacienteUtils';
 import type {
   AltaPacientePayload,
   AltaPacienteResultado,
@@ -44,7 +44,7 @@ const FORMULARIO_VACIO = {
   email: '',
 };
 
-type CampoValidado = keyof typeof FORMULARIO_VACIO | 'resumen' | 'correoTutor';
+type CampoValidado = keyof typeof FORMULARIO_VACIO | 'resumen' | 'correoTutor' | 'patologias' | 'familiares' | 'tipoSospecha';
 type ErroresCampo = Partial<Record<CampoValidado, string>>;
 
 /** Prevalidación del cliente (ESC-36), por campo. El backend es la fuente de verdad y repite todas las reglas. */
@@ -191,6 +191,7 @@ export function AltaPaciente() {
 
   const agregarPatologiaManual = (valor: string) => {
     if (!valor) return;
+    setErrores((a) => ({ ...a, patologias: undefined }));
     const id = Number(valor);
     setPatologiasElegidas((actuales) => {
       const nuevos = [...new Set([...actuales, id])];
@@ -215,6 +216,7 @@ export function AltaPaciente() {
   const cambiarTipoSospecha = (valor: string) => {
     setTipoSospecha(valor as TipoSospecha);
     setErrorSintomas(null);
+    setErrores((a) => ({ ...a, tipoSospecha: undefined }));
     setCreado(null);
   };
 
@@ -229,9 +231,8 @@ export function AltaPaciente() {
   };
   const cambiar = (campo: keyof typeof FORMULARIO_VACIO, filtro: (v: string) => string = (v) => v) =>
     (e: React.ChangeEvent<HTMLInputElement>) => cambiarValor(campo, filtro(e.target.value));
-  // Al salir de un campo con algo escrito se valida ese campo (no se marca en rojo lo que todavía no se tocó).
+  // Al salir de un campo se valida ese campo, vacío o no: si quedó vacío muestra su mensaje de obligatorio.
   const alSalir = (campo: keyof typeof FORMULARIO_VACIO) => () => {
-    if (!form[campo].trim()) return;
     setErrores((actual) => ({ ...actual, [campo]: REGLAS[campo](form[campo]) ?? undefined }));
   };
 
@@ -302,8 +303,20 @@ export function AltaPaciente() {
       setCreado(paciente);
       return paciente;
     } catch (e) {
-      // 409: el DNI, correo o login chocan con otra persona o cuenta; 422: dato faltante o inválido (el `detail`
-      // ya lo nombra).
+      // 422: los errores por campo (`errores` del backend, o el arreglo de Ninja) se muestran junto a cada input
+      // en vez de un solo aviso general; lo que no tiene input propio queda en el aviso general. 409: el DNI,
+      // correo o login chocan con otra persona o cuenta (mensaje único, sin revelar cuál; no es un error de campo).
+      if (e instanceof ApiError && e.errores) {
+        const mapeados = erroresDeApiAlta(e.errores);
+        if (Object.keys(mapeados.campos).length || mapeados.sintomas) {
+          setErrores((actual) => ({ ...actual, ...mapeados.campos }));
+          if (mapeados.sintomas) setErrorSintomas(mapeados.sintomas);
+          setIntentoGuardar(true);
+          if (mapeados.sinMapear.length) setError(mapeados.sinMapear.join(' '));
+          enfocarPrimerError();
+          return null;
+        }
+      }
       setError(e instanceof ApiError ? e.detail : 'No se pudo dar de alta al paciente.');
       return null;
     } finally {
@@ -404,8 +417,8 @@ export function AltaPaciente() {
       <Card>
         <SectionHeader title="1. Datos personales" />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="DNI" placeholder="Sin puntos" required inputMode="numeric" value={form.dni} maxLength={10}
-            onChange={cambiar('dni', (v) => soloDigitos(v, 10))} onBlur={alSalir('dni')} error={errores.dni} autoComplete="off" />
+          <Input label="DNI" placeholder="Sin puntos" required inputMode="numeric" value={form.dni} maxLength={LARGO.dni}
+            onChange={cambiar('dni', (v) => soloDigitos(v, LARGO.dni))} onBlur={alSalir('dni')} error={errores.dni} autoComplete="off" />
           <DatePicker label="Fecha de nacimiento" required seleccionAnio value={form.fechaNacimiento}
             max={aIsoDia(new Date())} onChange={(v) => cambiarValor('fechaNacimiento', v)} error={errores.fechaNacimiento} />
           <Input label="Nombre" required value={form.nombre} maxLength={LARGO.nombre} autoComplete="off"
@@ -435,7 +448,6 @@ export function AltaPaciente() {
                     setCreado(null);
                   }}
                   onBlur={() => {
-                    if (!correoTutor.trim()) return;
                     setErrores((a) => ({ ...a, correoTutor: validarCorreoTutor(correoTutor) ?? undefined }));
                   }} />
               </div>
@@ -458,7 +470,8 @@ export function AltaPaciente() {
           </div>
           <Textarea id="resumen-historia" rows={4} required maxLength={LARGO.textoLargo} placeholder="Antecedentes y motivo de la consulta"
             value={resumen} error={errores.resumen}
-            onChange={(e) => { setResumen(e.target.value); setErrores((a) => ({ ...a, resumen: undefined })); }} />
+            onChange={(e) => { setResumen(e.target.value); setErrores((a) => ({ ...a, resumen: undefined })); }}
+            onBlur={() => setErrores((a) => ({ ...a, resumen: validarTexto(resumen, 'el resumen de la historia clínica') ?? undefined }))} />
           {dictado.soportado && (
             <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '6px' }} aria-live="polite">
               {dictado.dictando ? 'Escuchando… ' : ''}El dictado usa el reconocimiento de voz del navegador: el audio
@@ -485,6 +498,7 @@ export function AltaPaciente() {
             onChange={agregarPatologiaManual}
             placeholder="Elegí una patología para agregarla"
           />
+          {errores.patologias && <p className="text-sm text-destructive" role="alert">{errores.patologias}</p>}
           {patologiasElegidas.filter((id) => idsManuales.has(id)).length > 0 && (
             <div className="flex flex-wrap items-center gap-2" aria-label="Patologías adicionales elegidas manualmente">
               <span className="text-sm text-muted-foreground">Adicionales:</span>
@@ -537,6 +551,7 @@ export function AltaPaciente() {
           <Label>Tipo de sospecha</Label>
           <SegmentedControl ariaLabel="Tipo de sospecha" value={tipoSospecha} options={OPCIONES_SOSPECHA}
             onChange={cambiarTipoSospecha} />
+          {errores.tipoSospecha && <p className="text-sm text-destructive" role="alert">{errores.tipoSospecha}</p>}
           <p className="text-sm text-muted" style={{ marginTop: '6px' }}>
             {tipoSospecha === 'Clínica'
               ? 'La sospecha clínica requiere al menos un síntoma.'
@@ -548,7 +563,8 @@ export function AltaPaciente() {
       <Card>
         <SectionHeader title="3. Información familiar (opcional)" />
         <EditorInformacionFamiliar familiares={familiares} disabled={guardando}
-          onChange={(lista) => { setFamiliares(lista); setCreado(null); }} />
+          onChange={(lista) => { setFamiliares(lista); setErrores((a) => ({ ...a, familiares: undefined })); setCreado(null); }} />
+        {errores.familiares && <p className="mt-2 text-sm text-destructive" role="alert">{errores.familiares}</p>}
       </Card>
 
       {creado && familiograma && (
