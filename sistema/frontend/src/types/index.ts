@@ -962,7 +962,8 @@ export interface AltaPacientePayload {
   sintomas?: SintomaAltaPayload[];
   /**
    * IDs mostrados por la vista previa. D-31: el backend recalcula V01 ∩ CDSS ∩ D-01 y autoincluye todas las
-   * coincidencias, aunque el cliente omita alguna; una explícita ajena se rechaza. Se omiten si no hay síntomas.
+   * coincidencias, aunque el cliente omita alguna. Además se aceptan Patologías manuales de D-01,
+   * que se suman sin duplicar. Se omiten si no hay síntomas.
    */
   patologias?: number[];
 

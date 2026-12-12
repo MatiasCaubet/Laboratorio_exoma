@@ -1,6 +1,9 @@
 import type { PatologiaOut } from '@/types';
 
-/** Une sugeridas nuevas con manuales anteriores, sin duplicar ni conservar sugeridas que dejaron de ser válidas. */
+/**
+ * Une sugeridas nuevas con manuales inferidos (actuales - sugeridas_anteriores),
+ * sin duplicados. Mantiene la firma compatible con tests existentes.
+ */
 export function fusionarPatologiasSeleccionadas(
   nuevasSugeridas: number[],
   actuales: number[],

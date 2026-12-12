@@ -3,7 +3,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.db.models import Q, Exists, OuterRef
 from config.errores import DatosInvalidos, ErrorDeDominio, TransicionInvalida, RecursoNoEncontrado
 from usuarios.roles import BIOINFORMATICO, MEDICO_TRATANTE, GERENTE_MEDICO
@@ -332,12 +332,23 @@ def genes_de_patologia(*, actor, id_patologia: int, cliente=None) -> GenesPorPat
 
 
 def _registrar_genes_en_catalogo(patologia, simbolos) -> list[Gen]:
-    """Registra la relación R14 informada por Apigen y devuelve los Genes locales."""
+    """Registra la relación R14 informada por Apigen y devuelve los Genes locales.
+
+    Maneja concurrencia: si dos transacciones crean el mismo símbolo simultáneamente,
+    reintenta leyendo el Gen creado por la otra transacción.
+    """
     genes = []
     for simbolo in simbolos:
-        gen, _ = Gen.objects.get_or_create(nombre=simbolo)
-        SeAsocia.objects.get_or_create(id_patologia=patologia, id_gen=gen)
-        genes.append(gen)
+        while True:
+            try:
+                with transaction.atomic():
+                    gen, _ = Gen.objects.get_or_create(nombre=simbolo)
+                    SeAsocia.objects.get_or_create(id_patologia=patologia, id_gen=gen)
+                    genes.append(gen)
+                    break
+            except IntegrityError:
+                # Otro hilo creó el mismo Gen simultáneamente; reintentamos para obtenerlo.
+                continue
     return genes
 
 
@@ -394,14 +405,20 @@ def _simbolos_hallazgos_secundarios_apigen(cliente=None) -> list[str]:
 def _incorporar_hallazgos_secundarios(estudio, simbolos) -> None:
     """Sincroniza H sin duplicar y sin cambiar el motivo manual de las filas existentes."""
     for simbolo in simbolos:
-        gen, _ = Gen.objects.get_or_create(nombre=simbolo)
-        inclusion, creada = Incluye.objects.get_or_create(
-            id_estudio=estudio, id_gen=gen,
-            defaults={"agregado_por_medico": False, "es_hallazgo_secundario": True},
-        )
-        if not creada and not inclusion.es_hallazgo_secundario:
-            inclusion.es_hallazgo_secundario = True
-            inclusion.save(update_fields=["es_hallazgo_secundario"])
+        while True:
+            try:
+                with transaction.atomic():
+                    gen, _ = Gen.objects.get_or_create(nombre=simbolo)
+                    inclusion, creada = Incluye.objects.get_or_create(
+                        id_estudio=estudio, id_gen=gen,
+                        defaults={"agregado_por_medico": False, "es_hallazgo_secundario": True},
+                    )
+                    if not creada and not inclusion.es_hallazgo_secundario:
+                        inclusion.es_hallazgo_secundario = True
+                        inclusion.save(update_fields=["es_hallazgo_secundario"])
+                    break
+            except IntegrityError:
+                continue
 
 
 def _ids_genes_requeridos_por_patologias(estudio) -> set[int]:
@@ -526,13 +543,19 @@ def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
                     defaults={"agregado_por_medico": False, "es_hallazgo_secundario": False},
                 )
         for simbolo in adicionales:
-            gen, _ = Gen.objects.get_or_create(nombre=simbolo)
-            if Incluye.objects.filter(id_estudio=estudio, id_gen=gen, agregado_por_medico=False).exists():
-                raise ErrorDeDominio("Un gen adicional ya es obligatorio para una patología del estudio.")
-            Incluye.objects.get_or_create(
-                id_estudio=estudio, id_gen=gen,
-                defaults={"agregado_por_medico": True, "es_hallazgo_secundario": False},
-            )
+            while True:
+                try:
+                    with transaction.atomic():
+                        gen, _ = Gen.objects.get_or_create(nombre=simbolo)
+                        if Incluye.objects.filter(id_estudio=estudio, id_gen=gen, agregado_por_medico=False).exists():
+                            raise ErrorDeDominio("Un gen adicional ya es obligatorio para una patología del estudio.")
+                        Incluye.objects.get_or_create(
+                            id_estudio=estudio, id_gen=gen,
+                            defaults={"agregado_por_medico": True, "es_hallazgo_secundario": False},
+                        )
+                        break
+                except IntegrityError:
+                    continue
         _incorporar_hallazgos_secundarios(estudio, hallazgos)
     return estudio
 

@@ -125,8 +125,9 @@ export function AltaPaciente() {
   const [patologiasElegidas, setPatologiasElegidas] = useState<number[]>([]);
   const [patologiasDisponibles, setPatologiasDisponibles] = useState<PatologiaOut[]>([]);
   const [patologiaManual, setPatologiaManual] = useState('');
-  const sugeridasAnteriores = useRef<number[]>([]);
+  const [idsManuales, setIdsManuales] = useState<Set<number>>(new Set());
   const solicitud = useRef(0);
+  const sugeridasAnteriores = useRef<number[]>([]);
   // Feature 6 (P-01 provisorio, ESC-37/ESC-38): la sospecha Clínica exige síntomas; la Familiar puede no tenerlos.
   const [errorSintomas, setErrorSintomas] = useState<string | null>(null);
   const seccionSintomas = useRef<HTMLDivElement>(null);
@@ -146,7 +147,7 @@ export function AltaPaciente() {
     setSugerencia(null);
     setErrorCdss(null);
     if (elegidos.length === 0) {
-      sugeridasAnteriores.current = [];
+      setIdsManuales(new Set());
       setPatologiasElegidas([]);
       setPatologiaManual('');
       setConsultandoCdss(false);
@@ -161,10 +162,10 @@ export function AltaPaciente() {
         if (numero !== solicitud.current) return;
         setSugerencia(resultado);
         const nuevasSugeridas = resultado.patologias.map((p) => p.id_patologia);
-        setPatologiasElegidas((actuales) => fusionarPatologiasSeleccionadas(
-          nuevasSugeridas, actuales, sugeridasAnteriores.current,
-        ));
-        sugeridasAnteriores.current = nuevasSugeridas;
+        setPatologiasElegidas((actuales) =>
+          fusionarPatologiasSeleccionadas(nuevasSugeridas, actuales, sugeridasAnteriores.current),
+        );
+        sugeridasAnteriores.current = resultado.patologias.map((p) => p.id_patologia);
       } catch (e) {
         if (numero !== solicitud.current) return;
         setErrorCdss(e instanceof ApiError ? e.detail : 'No se pudo consultar la patología sospechada.');
@@ -191,12 +192,23 @@ export function AltaPaciente() {
   const agregarPatologiaManual = (valor: string) => {
     if (!valor) return;
     const id = Number(valor);
-    setPatologiasElegidas((actuales) => [...new Set([...actuales, id])]);
+    setPatologiasElegidas((actuales) => {
+      const nuevos = [...new Set([...actuales, id])];
+      setIdsManuales((prev) => new Set([...prev, id]));
+      return nuevos;
+    });
     setPatologiaManual('');
   };
 
   const quitarPatologiaManual = (id: number) => {
-    setPatologiasElegidas((actuales) => actuales.filter((actual) => actual !== id));
+    setPatologiasElegidas((actuales) => {
+      setIdsManuales((prev) => {
+        const nueva = new Set(prev);
+        nueva.delete(id);
+        return nueva;
+      });
+      return actuales.filter((actual) => actual !== id);
+    });
   };
 
 
@@ -473,11 +485,11 @@ export function AltaPaciente() {
             onChange={agregarPatologiaManual}
             placeholder="Elegí una patología para agregarla"
           />
-          {patologiasElegidas.filter((id) => !sugerencia?.patologias.some((p) => p.id_patologia === id)).length > 0 && (
-            <div className="flex flex-wrap items-center gap-2" aria-label="Patologías adicionales elegidas">
+          {patologiasElegidas.filter((id) => idsManuales.has(id)).length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" aria-label="Patologías adicionales elegidas manualmente">
               <span className="text-sm text-muted-foreground">Adicionales:</span>
               {patologiasElegidas
-                .filter((id) => !sugerencia?.patologias.some((p) => p.id_patologia === id))
+                .filter((id) => idsManuales.has(id))
                 .map((id) => {
                   const patologia = patologiasDisponibles.find((p) => p.id_patologia === id);
                   return patologia ? (
