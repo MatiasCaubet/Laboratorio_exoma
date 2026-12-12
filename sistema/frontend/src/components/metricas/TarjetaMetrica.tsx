@@ -3,7 +3,7 @@
 // fijarla en Inicio y, en los gráficos, bajar el dato agregado en CSV (Nielsen N1, N2, N10; Mandel 1).
 import { useState, type ReactNode } from 'react';
 import {
-  ArrowDown, ArrowUp, ChevronDown, ChevronUp, Download, EyeOff, Info, Minus, Pin, PinOff, Sparkles, X,
+  ArrowDown, ArrowUp, ChevronDown, ChevronUp, ChevronsDown, Download, EyeOff, Info, Minus, Pin, PinOff, Sparkles, X,
 } from 'lucide-react';
 import { PolarAngleAxis, RadialBar, RadialBarChart } from 'recharts';
 import { Badge } from '@/components/ui/shadcn/badge';
@@ -15,8 +15,11 @@ import { ChartContainer, type ChartConfig } from '@/components/ui/shadcn/chart';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/shadcn/tooltip';
 import { cn } from '@/lib/utils';
 import { SegmentedControl, Select } from '@/components/ui';
-import type { GraficoMetrica as Grafico, IndicadorMetrica, NivelTiempo } from '@/types/metricas';
-import { GraficoMetrica } from './GraficoMetrica';
+import type {
+  ConsultaNavegacion, DesgloseMetrica, GraficoMetrica as Grafico, IndicadorMetrica, NivelTiempo,
+} from '@/types/metricas';
+import { ControlJerarquia, bajar, irA, subir, vistaDe, type VistaCategoria } from './ControlJerarquia';
+import { GraficoMetrica, type Apertura } from './GraficoMetrica';
 import { descargarCsv, formatearValor } from './formato';
 
 export interface ControlesInicio {
@@ -103,8 +106,95 @@ function Medidor({ valor }: { valor: number }) {
   );
 }
 
-export function TarjetaIndicador({ indicador, controles, className }: {
+/** Desglose de un indicador (roll-up y drill-down): su valor repartido por el nivel elegido de una jerarquía. Un clic
+ * en una fila baja dentro de ese miembro; ▲ y la miga de pan vuelven a un nivel más agregado. */
+function DesgloseIndicador({ indicador, desglosar }: {
+  indicador: IndicadorMetrica; desglosar: (q: ConsultaNavegacion) => Promise<DesgloseMetrica>;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const [desglose, setDesglose] = useState<DesgloseMetrica | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [fallo, setFallo] = useState(false);
+
+  const pedir = async (vista?: VistaCategoria) => {
+    setOcupado(true);
+    setFallo(false);
+    try {
+      setDesglose(await desglosar(vista
+        ? { jerarquia: vista.jerarquia, nivel_cat: vista.nivel, filtros: vista.filtros } : {}));
+    } catch {
+      setFallo(true);
+    } finally {
+      setOcupado(false);
+    }
+  };
+  const alternar = () => {
+    const siguiente = !abierto;
+    setAbierto(siguiente);
+    if (siguiente && !desglose) void pedir();
+  };
+  const cat = desglose?.categoria;
+  const maximo = Math.max(1, ...(desglose?.filas ?? []).map((f) => f.valor ?? 0));
+  return (
+    <div className="px-5" data-no-imprimir>
+      <Button type="button" variant="ghost" size="sm" className="-ml-2 h-7 gap-1 px-2 text-xs text-muted-foreground"
+        aria-expanded={abierto} onClick={alternar}>
+        {abierto ? <ChevronUp aria-hidden="true" /> : <ChevronsDown aria-hidden="true" />}
+        {abierto ? 'Ocultar el detalle' : 'Ver el detalle'}
+      </Button>
+      {abierto && (
+        <div className="mt-2 flex flex-col gap-2" aria-live="polite">
+          {cat && (
+            <ControlJerarquia categoria={cat} jerarquias={indicador.jerarquias} ocupado={ocupado}
+              acciones={{
+                alSubir: () => void pedir(subir(cat)), alBajar: () => void pedir(bajar(cat)),
+                alIrA: (i) => void pedir(irA(cat, i)),
+                alElegirJerarquia: (j) => void pedir({ jerarquia: j, nivel: '', filtros: [] }),
+              }} />
+          )}
+          {fallo && <p className="m-0 text-xs text-destructive">No se pudo cargar el detalle. Probá de nuevo.</p>}
+          {desglose && (
+            <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+              {desglose.filas.map((f) => {
+                const bajable = Boolean(cat?.puede_bajar) && f.categoria !== 'Total';
+                const ancho = f.valor === null ? 0 : Math.max(2, (100 * f.valor) / maximo);
+                return (
+                  <li key={f.categoria}>
+                    <button type="button" disabled={!bajable || ocupado}
+                      className="flex w-full flex-col gap-0.5 rounded px-1 py-0.5 text-left enabled:hover:bg-muted disabled:cursor-default"
+                      onClick={() => cat && void pedir(bajar(cat, f.categoria))}
+                      aria-label={bajable ? `${f.categoria}: ver más detalle` : undefined}>
+                      <span className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className="min-w-0 truncate">{f.categoria}</span>
+                        <span className="font-medium tabular-nums">
+                          {formatearValor(f.valor, desglose.formato, 'Oculto')}
+                        </span>
+                      </span>
+                      <span className="h-1.5 rounded-full bg-muted" aria-hidden="true">
+                        <span className="block h-full rounded-full" style={{ width: `${ancho}%`, background: 'var(--chart-1)' }} />
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {desglose?.suprimido && (
+            <p className="m-0 flex items-center gap-1 text-xs text-muted-foreground">
+              <EyeOff className="size-3" aria-hidden="true" /> Los valores de menos de 5 casos se ocultan.
+            </p>
+          )}
+          {desglose?.nota && <p className="m-0 text-xs text-muted-foreground">{desglose.nota}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function TarjetaIndicador({ indicador, controles, className, desglosar }: {
   indicador: IndicadorMetrica; controles?: ControlesInicio; className?: string;
+  /** Con esta función y jerarquías disponibles, la tarjeta ofrece el detalle (roll-up y drill-down). */
+  desglosar?: (q: ConsultaNavegacion) => Promise<DesgloseMetrica>;
 }) {
   const vacio = indicador.no_medible ? 'No medible' : indicador.suprimido ? '< 5' : 'Sin datos';
   return (
@@ -130,90 +220,149 @@ export function TarjetaIndicador({ indicador, controles, className }: {
         <span>{indicador.pregunta}</span>
         {indicador.nota && <span>{indicador.nota}</span>}
       </CardFooter>
+      {desglosar && !indicador.no_medible && indicador.jerarquias.length > 0 && (
+        <DesgloseIndicador indicador={indicador} desglosar={desglosar} />
+      )}
     </Card>
   );
 }
 
 const ETIQUETA_NIVEL: Record<NivelTiempo, string> = {
-  dia: 'Día', semana: 'Semana', mes: 'Mes', trimestre: 'Trimestre', anio: 'Año',
+  dia: 'Día', semana: 'Semana', mes: 'Mes', trimestre: 'Trimestre', semestre: 'Semestre', anio: 'Año',
+  periodo: 'Todo el período',
 };
 
 export interface EleccionNivel {
   tiempo?: NivelTiempo | null;
-  dimension?: string | null;
+  jerarquia?: string | null;
+  nivel_cat?: string | null;
   circular?: 'dona' | 'torta' | null;
 }
 
-/** Selectores del nivel de agregación propio del gráfico (shadcn Select): tiempo y categoría, si los admite. */
-function SelectoresNivel({ grafico, validos, alCambiar }: {
-  grafico: Grafico; validos: NivelTiempo[]; alCambiar: (eleccion: EleccionNivel) => Promise<void>;
-}) {
-  const [cambiando, setCambiando] = useState(false);
-  const { niveles } = grafico;
-  if (!niveles.tiempo && niveles.dimensiones.length === 0 && !niveles.circular) return null;
-  const elegir = async (eleccion: EleccionNivel) => {
-    setCambiando(true);
-    await alCambiar(eleccion);
-    setCambiando(false);
-  };
-  const tiempoPropio = niveles.tiempo_propio ? niveles.tiempo_actual : null;
-  const actuales: EleccionNivel = { tiempo: tiempoPropio, dimension: niveles.dimension_actual, circular: niveles.circular };
-  return (
-    <div className="mb-2 flex flex-wrap items-end gap-3" data-no-imprimir aria-busy={cambiando}>
-      {niveles.tiempo && (
-        <div className="w-52">
-          <Select label="Agrupar por" value={tiempoPropio ?? ''} disabled={cambiando}
-            options={[{ value: '', label: 'Igual que la pestaña' },
-              ...validos.map((n) => ({ value: n, label: ETIQUETA_NIVEL[n] }))]}
-            onValueChange={(v) => void elegir({ ...actuales, tiempo: (v || null) as NivelTiempo | null })} />
-        </div>
-      )}
-      {niveles.dimensiones.length > 0 && (
-        <div className="w-44">
-          <Select label="Ver por" value={niveles.dimension_actual ?? niveles.dimensiones[0].valor} disabled={cambiando}
-            options={niveles.dimensiones.map((d) => ({ value: d.valor, label: d.etiqueta }))}
-            onValueChange={(v) => void elegir({ ...actuales, dimension: v })} />
-        </div>
-      )}
-      {niveles.circular && (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium" id={`forma-${grafico.clave}`}>Forma</span>
-          <SegmentedControl ariaLabel={`Forma del gráfico «${grafico.titulo}»`} value={niveles.circular}
-            options={[{ value: 'dona', label: 'Dona' }, { value: 'torta', label: 'Torta' }]}
-            onChange={(v) => void elegir({ ...actuales, circular: v })} />
-        </div>
-      )}
-    </div>
-  );
-}
+const fechaCorta = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('es-AR');
 
-export function TarjetaGrafico({ grafico, controles, className, nivelesValidos, alCambiarNivel }: {
+export function TarjetaGrafico({ grafico, controles, className, nivelesValidos, alCambiarNivel, navegar }: {
   grafico: Grafico; controles?: ControlesInicio; className?: string;
   /** Niveles de tiempo válidos para el período; con `alCambiarNivel`, la tarjeta ofrece sus selectores. */
   nivelesValidos?: NivelTiempo[];
+  /** Guarda la elección de nivel (persiste entre sesiones) y reemplaza el gráfico. */
   alCambiarNivel?: (eleccion: EleccionNivel) => Promise<void>;
+  /** Recalcula el gráfico para navegarlo (subir, bajar, clic, período acotado) sin guardar nada. */
+  navegar?: (q: ConsultaNavegacion) => Promise<Grafico>;
 }) {
-  const exportable = !grafico.no_medible && grafico.datos.length > 0;
+  // Lo navegado se asocia al gráfico base: si la pestaña se recarga (otro período, nivel guardado), se descarta.
+  const [nav, setNav] = useState<{ base: Grafico; local: Grafico | null; acotado: { desde: string; hasta: string } | null }>(
+    { base: grafico, local: null, acotado: null });
+  const vigente = nav.base === grafico;
+  const local = vigente ? nav.local : null;
+  const acotado = vigente ? nav.acotado : null;
+  const setLocal = (l: Grafico | null) => setNav((n) => ({ base: grafico, local: l, acotado: n.base === grafico ? n.acotado : null }));
+  const setAcotado = (a: { desde: string; hasta: string } | null) =>
+    setNav((n) => ({ base: grafico, local: n.base === grafico ? n.local : null, acotado: a }));
+  const [ocupado, setOcupado] = useState(false);
+
+  const g = local ?? grafico;
+  const { niveles } = g;
+  const cat = niveles.categoria;
+  const validos = niveles.validos.length > 0 ? niveles.validos : (nivelesValidos ?? []);
+  const exportable = !g.no_medible && g.datos.length > 0;
+  const navegable = Boolean(alCambiarNivel || navegar) && !g.no_medible;
+  const tiempoPropio = niveles.tiempo_propio ? niveles.tiempo_actual : null;
+
+  /** Navega a una vista de categorías (y, opcional, a un período y un nivel de tiempo). Sin elegir ningún miembro ni
+   * acotar el período, la elección se guarda (es una preferencia); si no, es una exploración pasajera. */
+  const ir = async (vista: VistaCategoria | null, periodo = acotado, tiempo?: NivelTiempo | null) => {
+    setOcupado(true);
+    try {
+      const sinFiltros = (vista?.filtros.length ?? 0) === 0 && !periodo;
+      if (sinFiltros && alCambiarNivel) {
+        await alCambiarNivel({
+          tiempo: tiempo !== undefined ? tiempo : tiempoPropio, jerarquia: vista?.jerarquia, nivel_cat: vista?.nivel,
+          circular: niveles.circular,
+        });
+        setLocal(null);
+        setAcotado(null);
+      } else if (navegar) {
+        setLocal(await navegar({
+          jerarquia: vista?.jerarquia, nivel_cat: vista?.nivel, filtros: vista?.filtros,
+          tiempo: tiempo ?? niveles.tiempo_actual, desde: periodo?.desde, hasta: periodo?.hasta,
+        }));
+        setAcotado(periodo);
+      }
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const abrir = (a: Apertura) => {
+    if (a.periodo) {
+      const i = validos.findIndex((n) => n === niveles.tiempo_actual);
+      const masFino = i > 0 ? validos[i - 1] : niveles.tiempo_actual;
+      void ir(cat ? vistaDe(cat) : null, a.periodo, masFino);
+    } else if (cat) {
+      void ir(bajar(cat, a.categoria ?? a.serie));
+    }
+  };
+
   return (
     <Card className={cn('gap-4 py-5', className)}>
       <CardHeader className="px-5">
-        <CardTitle className="text-base">{grafico.titulo}</CardTitle>
-        <CardDescription>{grafico.pregunta}</CardDescription>
-        <Acciones titulo={grafico.titulo} controles={controles} csv={exportable ? () => descargarCsv(grafico) : undefined} />
+        <CardTitle className="text-base">{g.titulo}</CardTitle>
+        <CardDescription>{g.pregunta}</CardDescription>
+        <Acciones titulo={g.titulo} controles={controles} csv={exportable ? () => descargarCsv(g) : undefined} />
       </CardHeader>
       <CardContent className="px-5">
-        {alCambiarNivel && !grafico.no_medible && (
-          <SelectoresNivel grafico={grafico} validos={nivelesValidos ?? []} alCambiar={alCambiarNivel} />
+        {navegable && (niveles.tiempo || niveles.circular) && (
+          <div className="mb-2 flex flex-wrap items-end gap-3" data-no-imprimir aria-busy={ocupado}>
+            {niveles.tiempo && validos.length > 0 && (
+              <div className="w-52">
+                <Select label="Agrupar por" value={tiempoPropio ?? ''} disabled={ocupado}
+                  options={[...(alCambiarNivel ? [{ value: '', label: 'Igual que la pestaña' }] : []),
+                    ...validos.map((n) => ({ value: n, label: ETIQUETA_NIVEL[n] }))]}
+                  onValueChange={(v) => void ir(cat ? vistaDe(cat) : null, null, (v || null) as NivelTiempo | null)} />
+              </div>
+            )}
+            {niveles.circular && alCambiarNivel && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium">Forma</span>
+                <SegmentedControl ariaLabel={`Forma del gráfico «${g.titulo}»`} value={niveles.circular}
+                  options={[{ value: 'dona', label: 'Dona' }, { value: 'torta', label: 'Torta' }]}
+                  onChange={(v) => void alCambiarNivel({ tiempo: tiempoPropio, jerarquia: cat?.jerarquia, nivel_cat: cat?.nivel, circular: v })} />
+              </div>
+            )}
+          </div>
         )}
-        <Marcas estimacion={grafico.estimacion} suprimido={grafico.hay_suprimidos} noMedible={grafico.no_medible} />
-        {grafico.no_medible ? (
-          <p className="m-0 mt-3 rounded-md border border-dashed px-4 py-6 text-sm text-muted-foreground">{grafico.nota}</p>
+        {navegable && cat && (
+          <ControlJerarquia categoria={cat} jerarquias={niveles.jerarquias} ocupado={ocupado}
+            acciones={{
+              alSubir: () => void ir(subir(cat)), alBajar: () => void ir(bajar(cat)),
+              alIrA: (i) => void ir(irA(cat, i)),
+              alElegirJerarquia: (j) => void ir({ jerarquia: j, nivel: '', filtros: [] }),
+            }} />
+        )}
+        {acotado && (
+          <div className="mb-2 flex items-center gap-2 text-sm" data-no-imprimir>
+            <Badge variant="secondary">Período: {fechaCorta(acotado.desde)} – {fechaCorta(acotado.hasta)}</Badge>
+            <Button type="button" variant="ghost" size="sm" className="h-7 px-2" disabled={ocupado}
+              onClick={() => void ir(cat ? vistaDe(cat) : null, null, null)}>
+              Volver al período completo
+            </Button>
+          </div>
+        )}
+        <Marcas estimacion={g.estimacion} suprimido={g.hay_suprimidos} noMedible={g.no_medible} />
+        {g.no_medible ? (
+          <p className="m-0 mt-3 rounded-md border border-dashed px-4 py-6 text-sm text-muted-foreground">{g.nota}</p>
         ) : (
-          <div className="mt-2"><GraficoMetrica grafico={grafico} /></div>
+          <div className="mt-2"><GraficoMetrica grafico={g} alAbrir={navegable ? abrir : undefined} /></div>
+        )}
+        {navegable && niveles.drill && (
+          <p className="m-0 mt-1 text-xs text-muted-foreground" data-no-imprimir>
+            Hacé clic en {niveles.drill === 'periodo' ? 'un período' : niveles.drill === 'serie' ? 'una serie' : 'una categoría'} para ver su detalle.
+          </p>
         )}
       </CardContent>
-      {!grafico.no_medible && grafico.nota && (
-        <CardFooter className="px-5 text-xs text-muted-foreground">{grafico.nota}</CardFooter>
+      {!g.no_medible && g.nota && (
+        <CardFooter className="px-5 text-xs text-muted-foreground">{g.nota}</CardFooter>
       )}
     </Card>
   );

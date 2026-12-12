@@ -19,11 +19,13 @@ from django.db.models import Count, Q, Sum
 from almacen import consultas as c
 from almacen import models as dw
 
+from .jerarquias import JERARQUIAS, Eje, seleccion
+from .pestanas import SENSIBLES, ordenar, por_miembro
 from .privacidad import MINIMO, suprimir_desglose, suprimir_tabla
 
 VISUALES = ("numero", "linea")
 PERIODOS_FIJOS = (7, 30, 90, 180, 365)
-NIVELES_CLINICOS = ("mes", "trimestre", "anio")
+NIVELES_CLINICOS = ("mes", "trimestre", "semestre", "anio")
 LIMITE_TARJETAS = 8
 DIMENSIONES = {"patologia": "Patología", "centro": "Centro", "provincia": "Provincia", "medio": "Medio de pago"}
 CLINICAS = {"patologia"}
@@ -38,30 +40,48 @@ class Medida:
     formato: str = "entero"
     filtros: dict = None          # dimensión → campo del hecho
     base: Q = Q()
+    ejes: tuple = ()              # jerarquías por las que se desglosa la tarjeta (roll-up y drill-down)
 
 
 MEDIDAS: dict[str, Medida] = {
     "estudios_solicitados": Medida("Estudios solicitados", dw.HechoEstudio, "fecha_alta", Count("pk", distinct=True),
                                    filtros={"patologia": "patologias__patologia__nombre", "centro": "centro__nombre",
-                                            "provincia": "centro__provincia"}),
+                                            "provincia": "centro__provincia"},
+                                   ejes=(Eje("patologia", "patologias__patologia"), Eje("geografia", "centro"),
+                                         Eje("edad", "edad"), Eje("medico", "medico"), Eje("tiempo", "fecha_alta", "anio"))),
     "estudios_informados": Medida("Estudios informados", dw.HechoEstudio, "fecha_informe", Count("pk", distinct=True),
                                   filtros={"patologia": "patologias__patologia__nombre", "centro": "centro__nombre",
-                                           "provincia": "centro__provincia"}),
+                                           "provincia": "centro__provincia"},
+                                  ejes=(Eje("patologia", "patologias__patologia"), Eje("geografia", "centro"),
+                                        Eje("edad", "edad"), Eje("medico", "medico"),
+                                        Eje("tiempo", "fecha_informe", "anio"))),
     "recaudacion": Medida("Dinero recaudado (USD)", dw.HechoPago, "fecha", Sum("importe_neto"), formato="dinero",
-                          filtros={"medio": "medio"}),
-    "pagos": Medida("Pagos registrados", dw.HechoPago, "fecha", Count("pk"), filtros={"medio": "medio"}),
+                          filtros={"medio": "medio"},
+                          ejes=(Eje("medio"), Eje("cuotas"), Eje("medico", "medico"), Eje("tiempo", "fecha", "anio"))),
+    "pagos": Medida("Pagos registrados", dw.HechoPago, "fecha", Count("pk"), filtros={"medio": "medio"},
+                    ejes=(Eje("medio"), Eje("cuotas"), Eje("medico", "medico"), Eje("tiempo", "fecha", "anio"))),
     "muestras": Medida("Muestras tomadas", dw.HechoMuestra, "fecha_toma", Count("pk"),
-                       filtros={"centro": "centro__nombre", "provincia": "centro__provincia"}),
+                       filtros={"centro": "centro__nombre", "provincia": "centro__provincia"},
+                       ejes=(Eje("geografia", "centro"), Eje("transportista", "transportista"),
+                             Eje("tiempo", "fecha_toma", "anio"))),
     "muestras_insuficientes": Medida("Muestras con menos de 2 ml", dw.HechoMuestra, "fecha_toma", Count("pk"),
                                      filtros={"centro": "centro__nombre", "provincia": "centro__provincia"},
-                                     base=Q(insuficiente=True)),
+                                     base=Q(insuficiente=True),
+                                     ejes=(Eje("geografia", "centro"), Eje("tiempo", "fecha_toma", "anio"))),
     "turnos": Medida("Turnos tomados", dw.HechoTurno, "fecha", Count("pk"),
-                     filtros={"centro": "centro__nombre", "provincia": "centro__provincia"}, base=Q(cancelado=False)),
+                     filtros={"centro": "centro__nombre", "provincia": "centro__provincia"}, base=Q(cancelado=False),
+                     ejes=(Eje("geografia", "centro"), Eje("hora", "", "franja"), Eje("tiempo", "fecha", "anio"))),
     "inasistencias": Medida("Inasistencias", dw.HechoTurno, "fecha", Count("pk"),
                             filtros={"centro": "centro__nombre", "provincia": "centro__provincia"},
-                            base=Q(inasistencia=True)),
-    "pacientes_nuevos": Medida("Pacientes nuevos", dw.HechoPaciente, "fecha_alta", Count("pk"), filtros={}),
-    "lotes_enviados": Medida("Lotes enviados a la Facility", dw.HechoLote, "fecha_listo", Count("pk"), filtros={}),
+                            base=Q(inasistencia=True),
+                            ejes=(Eje("geografia", "centro"), Eje("hora", "", "franja"),
+                                  Eje("tiempo", "fecha", "anio"))),
+    "pacientes_nuevos": Medida("Pacientes nuevos", dw.HechoPaciente, "fecha_alta", Count("pk"), filtros={},
+                               ejes=(Eje("edad", "edad"), Eje("geografia", "centro"),
+                                     Eje("medico", "medico_alta"), Eje("sospecha"),
+                                     Eje("tiempo", "fecha_alta", "anio"))),
+    "lotes_enviados": Medida("Lotes enviados a la Facility", dw.HechoLote, "fecha_listo", Count("pk"), filtros={},
+                             ejes=(Eje("completitud"), Eje("lote"), Eje("tiempo", "fecha_listo", "anio"))),
 }
 
 
@@ -74,13 +94,14 @@ def valores_de(dimension: str) -> list[str]:
     if dimension == "provincia":
         return sorted(set(dw.DimCentro.objects.values_list("provincia", flat=True)))
     if dimension == "medio":
-        return ["Mercado Pago", "Otros pagos particulares"]
+        return sorted(set(dw.HechoPago.objects.values_list("medio", flat=True))) or ["Mercado Pago"]
     return []
 
 
 def opciones() -> dict:
     return {
-        "medidas": [{"valor": k, "etiqueta": m.titulo, "filtros": list(m.filtros or {})} for k, m in MEDIDAS.items()],
+        "medidas": [{"valor": k, "etiqueta": m.titulo, "filtros": list(m.filtros or {}),
+                     "jerarquias": [e.jerarquia for e in m.ejes]} for k, m in MEDIDAS.items()],
         "dimensiones": [{"valor": k, "etiqueta": e, "clinica": k in CLINICAS, "valores": valores_de(k)}
                         for k, e in DIMENSIONES.items()],
         "periodos": list(PERIODOS_FIJOS),
@@ -152,8 +173,29 @@ def _total(consulta, medida, rango) -> float:
     return float(valor or 0)
 
 
-def calcular(tarjeta, rango_tablero: c.Rango, hoy) -> dict:
-    """Arma la tarjeta como indicador (número) o como gráfico (línea de tiempo), con la supresión que corresponde."""
+def desglosar(tarjeta, rango_tablero: c.Rango, hoy, jerarquia=None, nivel=None, filtros=None) -> dict:
+    """Roll-up y drill-down de una tarjeta propia: su valor repartido por el nivel elegido de una jerarquía. Respeta el
+    filtro propio de la tarjeta y la supresión (siempre con filtro clínico o con una jerarquía sensible)."""
+    from .desglose import finalizar
+    medida, consulta = _consulta(tarjeta)
+    rango = (c.Rango(hoy - timedelta(days=tarjeta.periodo_dias - 1), hoy) if tarjeta.periodo_dias
+             else rango_tablero)
+    ejes = tuple(Eje(e.jerarquia, e.prefijo, e.defecto or JERARQUIAS[e.jerarquia].niveles[1].clave)
+                 for e in medida.ejes)
+    sel = seleccion(ejes, jerarquia, nivel, filtros, estricto=True)
+    datos = por_miembro(sel, consulta.filter(rango.filtro(medida.fecha)),
+                        {"v": medida.agregado, "n": Count("pk", distinct=True)})
+    valores = {k: round(float(d["v"] or 0), 2) for k, d in datos.items()}
+    casos = {k: d["n"] or 0 for k, d in datos.items()}
+    return finalizar(sel, valores, casos, cuenta=medida.formato == "entero",
+                     siempre=tarjeta.filtro_dimension in CLINICAS, formato=medida.formato,
+                     titulo=tarjeta.titulo, clave=f"tarjeta.{tarjeta.id_tarjeta}",
+                     pregunta=f"{medida.titulo}, según la jerarquía elegida.")
+
+
+def calcular(tarjeta, rango_tablero: c.Rango, hoy, tiempo: str | None = None) -> dict:
+    """Arma la tarjeta como indicador (número) o como gráfico (línea de tiempo), con la supresión que corresponde.
+    `tiempo`: nivel pedido para la línea (roll-up o drill-down de tiempo); si no vale, el automático."""
     medida, consulta = _consulta(tarjeta)
     clinica = tarjeta.filtro_dimension in CLINICAS
     rango = (c.Rango(hoy - timedelta(days=tarjeta.periodo_dias - 1), hoy) if tarjeta.periodo_dias
@@ -185,13 +227,15 @@ def calcular(tarjeta, rango_tablero: c.Rango, hoy) -> dict:
             "suprimido": bool(oculto), "no_medible": False,
             "nota": (f"Los valores con menos de {MINIMO} casos se ocultan para proteger la privacidad."
                      if oculto else None),
+            "jerarquias": [{"valor": e.jerarquia, "etiqueta": e.def_jerarquia.etiqueta} for e in medida.ejes],
         }
         return base
+    permitidos = [n for n in c.niveles_validos(rango) if not clinica or n in NIVELES_CLINICOS]
     nivel = c.nivel_automatico(rango)
-    if clinica and nivel not in NIVELES_CLINICOS:
-        nivel = "mes"
-    elif nivel not in c.niveles_validos(rango):
-        nivel = c.niveles_validos(rango)[0]
+    if tiempo in permitidos:
+        nivel = tiempo
+    elif nivel not in permitidos:
+        nivel = "mes" if "mes" in permitidos else permitidos[0]
     cubetas = c.cubetas(rango, nivel)
     suprimidos = False
     if clinica:
@@ -210,7 +254,7 @@ def calcular(tarjeta, rango_tablero: c.Rango, hoy) -> dict:
         "formato": medida.formato, "hay_suprimidos": suprimidos, "no_medible": False, "estimacion": False,
         "nota": (f"Los valores con menos de {MINIMO} casos se ocultan para proteger la privacidad."
                  if suprimidos else None),
-        "niveles": {"tiempo": False, "tiempo_actual": nivel, "validos": [], "tiempo_propio": False,
-                    "dimensiones": [], "dimension_actual": None, "circular": None},
+        "niveles": {"tiempo": True, "tiempo_actual": nivel, "validos": permitidos, "tiempo_propio": False,
+                    "jerarquias": [], "categoria": None, "drill": None, "circular": None},
     }
     return base

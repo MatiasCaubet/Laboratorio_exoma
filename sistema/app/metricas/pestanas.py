@@ -1,11 +1,14 @@
 """Armado de cada pestaña del tablero de la Dirección (D-41) leyendo **solo el almacén de datos** (esquema estrella,
 `almacen/`). Solo agregados, con supresión de valores chicos.
 
-Cada gráfico se declara en `GRAFICOS` con su pestaña, su función y los niveles de agregación que admite:
-- `tiempo`: la serie se puede ver por día, semana, mes, trimestre o año (jerarquía de DimFecha). La pestaña fija un
-  nivel para todos sus gráficos de tiempo y cada gráfico puede tener el suyo.
-- `dimensiones`: categorías alternativas sobre la misma medida (centro → provincia, estado → etapa, médico →
-  especialidad, total → medio de pago).
+Cada gráfico se declara en `GRAFICOS` con su pestaña, su función y los niveles de agregación que admite (roll-up y
+drill-down, CT del 2026-12-10):
+- `tiempo`: la serie se puede ver por día, semana, mes, trimestre, semestre, año o todo el período (jerarquía de
+  DimFecha). La pestaña fija un nivel para todos sus gráficos de tiempo y cada gráfico puede tener el suyo.
+- `ejes`: jerarquías de categorías (`metricas/jerarquias.py`), p. ej. centro → provincia → región → total. El
+  Director/a sube o baja de nivel con botones y baja dentro de una categoría con un clic.
+Todo gráfico admite al menos una de las dos. Un nivel superior se recalcula desde el hecho (nunca se suman valores
+ya publicados), así medianas, porcentajes y supresión son correctos en cada nivel.
 Las métricas de estado («foto actual») son las de la última carga del almacén."""
 from __future__ import annotations
 
@@ -17,15 +20,17 @@ from statistics import median
 from django.db.models import Count, Max, Q, Sum
 
 from almacen import consultas as c
+from almacen import jerarquias as ref
 from almacen import models as dw
+from almacen.extraccion import percentil
 
 from .armado import grafico, indicador, no_medible
 from .catalogo import UMBRAL_ESTANCADO_DIAS
+from .jerarquias import CAMPOS_TIEMPO, Eje, Seleccion, clave_tiempo, seleccion, texto_tiempo
 from .privacidad import (
     MINIMO, hubo_supresion, porcentaje_protegido, suprimir, suprimir_desglose, suprimir_tabla, tasa_clinica_protegida,
 )
 from .proyecciones import tendencia_lineal
-from almacen.extraccion import percentil
 
 BLOQUES_POR_DIA = 36          # Firme: de 9 a 18, bloques de 15 minutos (O30, V07)
 HORAS_AGENDA = range(9, 18)
@@ -33,6 +38,10 @@ DIAS_SEMANA = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", 
 ESTADOS_ACTIVOS = ~Q(estado_id="Informado")
 DATOS_CRUDOS = "Datos crudos recibidos desde la Facility de secuenciación"
 EN_ANALISIS = "En análisis de un bioinformático"
+MAXIMO_SERIES = 5             # en series por categoría: las 5 principales y «Otros»
+TOTAL = "Total"
+# Jerarquías clínicas, demográficas o por médico: sus conteos de personas se protegen en todo nivel (D-41, CT).
+SENSIBLES = {"patologia", "presuntivo", "edad", "medico", "sospecha", "sintoma", "variante", "resultado"}
 
 
 @dataclass
@@ -41,9 +50,13 @@ class Contexto:
     nivel: str                                         # nivel de tiempo de la pestaña
     ahora_carga: date                                  # día de la última carga (foto actual)
     umbrales: dict = field(default_factory=dict)
-    propios: dict = field(default_factory=dict)        # {clave: {"tiempo", "dimension", "circular"}} del Director/a
+    propios: dict = field(default_factory=dict)        # {clave: {"tiempo", "jerarquia", "nivel_cat", "circular"}}
     ocultos: list = field(default_factory=list)        # ocultas en su pestaña y no fijadas en Inicio (no se calculan)
     validos: list = field(default_factory=list)        # niveles de tiempo válidos para el rango (se calcula una vez)
+    pedido: dict = field(default_factory=dict)         # {clave: {...}} pedido puntual (drill-down), no se guarda
+
+    def _eleccion(self, clave: str) -> dict:
+        return {**(self.propios.get(clave) or {}), **(self.pedido.get(clave) or {})}
 
     def validos_de(self, clave: str) -> list[str]:
         """Niveles de tiempo que admite un gráfico: los propios de su definición (p. ej. proyecciones: semana o mes)
@@ -52,8 +65,8 @@ class Contexto:
         return list(propios) if propios else (self.validos or c.niveles_validos(self.rango))
 
     def tiempo_propio(self, clave: str) -> str | None:
-        """El nivel guardado del gráfico, solo si es válido para él en el rango actual."""
-        propio = (self.propios.get(clave) or {}).get("tiempo")
+        """El nivel guardado (o pedido) del gráfico, solo si es válido para él en el rango actual."""
+        propio = self._eleccion(clave).get("tiempo")
         return propio if propio in self.validos_de(clave) else None
 
     def tiempo(self, clave: str) -> str:
@@ -61,10 +74,10 @@ class Contexto:
         return self.tiempo_propio(clave) or (self.nivel if self.nivel in validos else
                                              ("mes" if "mes" in validos else validos[0]))
 
-    def dimension(self, clave: str) -> str:
-        opciones = [v for v, _ in GRAFICOS[clave].dimensiones]
-        propia = (self.propios.get(clave) or {}).get("dimension")
-        return propia if propia in opciones else opciones[0]
+    def cat(self, clave: str) -> Seleccion | None:
+        eleccion = self._eleccion(clave)
+        return seleccion(GRAFICOS[clave].ejes, eleccion.get("jerarquia"), eleccion.get("nivel_cat"),
+                         eleccion.get("filtros"))
 
 
 @dataclass(frozen=True)
@@ -72,10 +85,11 @@ class DefGrafico:
     pestana: str
     funcion: object
     tiempo: bool = False
-    dimensiones: tuple = ()
+    ejes: tuple = ()                    # jerarquías de categorías que admite (la primera es la inicial)
     niveles: tuple | None = None        # niveles de tiempo fijos del gráfico (None: los válidos para el rango)
     distribucion: bool = False    # partes excluyentes de un total (cada caso en una sola categoría)
     temporal: bool = False        # eje temporal no calendario (día de la semana, hora del día)
+    personas: bool = False        # cuenta Pacientes: se protege en cualquier nivel con categorías
 
 
 def _numero(valor: float, decimales: int = 1) -> str:
@@ -95,17 +109,174 @@ def _redondear(valor):
     return 0 if valor is None else round(float(valor), 2)
 
 
+def _conteo(consulta, campo) -> dict:
+    return dict(consulta.order_by().values(campo).annotate(n=Count("pk")).values_list(campo, "n"))
+
+
+# =================================================================== Ayudas de jerarquías
+def texto_miembro(sel: Seleccion | None, valor) -> str:
+    """Etiqueta visible de un miembro (es también el valor que vuelve en un clic de drill-down)."""
+    if sel is None or sel.nivel.campo is None:
+        return TOTAL
+    campo = sel.nivel.campo
+    if campo in CAMPOS_TIEMPO:
+        return texto_tiempo(campo, valor)
+    if campo == "hora":
+        return f"{valor}:00"
+    if campo == "completo":
+        return "Completos (10)" if valor else "Incompletos (Pompe urgente)"
+    if campo == "habilitado":
+        return "Pagados o autorizados" if valor else "Sin pagar ni autorizar"
+    if campo == "especialidad" and not valor:
+        return "Sin especialidad declarada"
+    if valor in (None, ""):
+        return "Sin dato"
+    return str(valor)
+
+
+# Dimensión de donde salen todos los miembros posibles (incluidos los que no tienen casos): así una categoría en cero
+# también se ve y la supresión no revela cuál faltaba.
+_UNIVERSOS = {
+    "geografia": (dw.DimCentro, "nombre"), "patologia": (dw.DimPatologia, "id_patologia"),
+    "presuntivo": (dw.DimPatologia, "id_patologia"), "circuito": (dw.DimEstado, "orden"),
+    "edad": (dw.DimEdad, "orden"), "rol": (dw.DimRol, "rol"),
+}
+_ORDENES_FIJOS = {
+    ("sospecha", "tipo"): ["Clínica", "Familiar"],
+    ("hora", "hora"): [f"{h}:00" for h in HORAS_AGENDA],
+    ("hora", "franja"): [ref.franja_horaria(9), ref.franja_horaria(13)],
+    ("lote", "fase"): ["Armado del lote", "Autorización", "Despacho"],
+    ("lote", "etapa"): list(ref.FASE_LOTE),
+    ("muestra", "ubicacion"): [u for u, _ in dict.fromkeys(ref.UBICACION_MUESTRA.values())],
+    ("muestra", "estado"): list(ref.UBICACION_MUESTRA),
+    ("completitud", "tipo"): ["Completos (10)", "Incompletos (Pompe urgente)"],
+    ("cupon", "situacion"): ["Vigente sin usar", "Vencido sin usar", "Usado"],
+    ("cupon", "estado"): list(ref.ESTADOS_CUPON.values()),
+}
+
+
+def universo(sel: Seleccion) -> list[str] | None:
+    """Miembros posibles del nivel elegido, en su orden natural y respetando los filtros del drill-down."""
+    if sel.es_total:
+        return [TOTAL]
+    fijo = _ORDENES_FIJOS.get((sel.jerarquia.clave, sel.nivel.clave))
+    if fijo is not None:
+        return fijo
+    origen = _UNIVERSOS.get(sel.jerarquia.clave)
+    if origen is None:
+        return None
+    modelo, orden = origen
+    filas = modelo.objects.filter(Seleccion(Eje(sel.eje.jerarquia), sel.indice, sel.filtros).q()).order_by(orden)
+    return [texto_miembro(sel, v) for v in dict.fromkeys(filas.values_list(sel.nivel.campo, flat=True))]
+
+
+def proteger(definicion: DefGrafico, sel: Seleccion | None) -> bool:
+    if sel is None or sel.es_total:
+        return False
+    return sel.jerarquia.clave in SENSIBLES or definicion.personas
+
+
+def por_miembro(sel: Seleccion | None, consulta, medidas: dict, prefijo: str | None = None) -> dict[str, dict]:
+    """{miembro: {medida: valor}} agrupando el hecho por la columna del nivel elegido (con los filtros del clic)."""
+    campo = sel.campo_con(prefijo) if (sel and prefijo is not None) else (sel.campo if sel else None)
+    filtro = (sel.q_con(prefijo) if prefijo is not None else sel.q()) if sel else Q()
+    qs = consulta.filter(filtro).order_by()
+    if campo is None:
+        return {TOTAL: qs.aggregate(**medidas)}
+    salida = {}
+    for fila in qs.values(campo).annotate(**medidas):
+        miembro = texto_miembro(sel, fila[campo])
+        actual = salida.setdefault(miembro, {k: 0 for k in medidas})
+        for k in medidas:
+            actual[k] = (actual[k] or 0) + (fila[k] or 0)
+    return salida
+
+
+def ordenar(sel: Seleccion | None, valores: dict[str, float], *, completar=True) -> list[str]:
+    """Orden de los miembros: el natural de la dimensión si lo hay (con ceros), si no de mayor a menor."""
+    if sel is None:
+        return list(valores)
+    base = universo(sel) if completar else None
+    if sel.jerarquia.clave == "tiempo" and not sel.es_total:   # cronológico, no por valor
+        return sorted(valores, key=lambda k: str(clave_tiempo(sel.nivel.campo, k)))
+    if base:
+        return base + sorted(k for k in valores if k not in base)
+    return sorted(valores, key=lambda k: (-(valores[k] or 0), k))
+
+
+def filas_categoria(ctx, clave, consulta, medidas: dict, nombres: dict, *, prefijo=None, top=None) -> tuple:
+    """Gráfico de categorías: una fila por miembro del nivel elegido, con supresión si corresponde."""
+    sel = ctx.cat(clave)
+    datos = por_miembro(sel, consulta, medidas, prefijo)
+    primera = next(iter(medidas))
+    orden = ordenar(sel, {k: v[primera] for k, v in datos.items()})
+    if top:
+        orden = sorted(orden, key=lambda k: -(datos.get(k, {}).get(primera) or 0))[:top]
+    columnas = {m: {k: _redondear(datos.get(k, {}).get(m)) for k in orden} for m in medidas}
+    suprimidos = False
+    if proteger(GRAFICOS[clave], sel):
+        for m in medidas:
+            columnas[m] = suprimir_desglose({k: int(v) for k, v in columnas[m].items()})
+        suprimidos = hubo_supresion(*columnas.values())
+    filas = [{"categoria": k, **{nombres[m]: columnas[m][k] for m in medidas}} for k in orden]
+    return filas, suprimidos
+
+
+def periodo_fila(cub, nivel, rango) -> dict:
+    """Etiqueta y límites de un período (los límites permiten bajar de nivel dentro de él con un clic)."""
+    desde, hasta = c.limites_cubeta(cub, nivel, rango)
+    return {"periodo": c.etiqueta_cubeta(cub, nivel), "_desde": desde.isoformat(), "_hasta": hasta.isoformat()}
+
+
 def _serie_filas(ctx, clave, consulta, fecha_fk, medidas, nombres):
     """Filas de una serie de tiempo al nivel elegido para el gráfico, con todas las cubetas del período."""
     nivel = ctx.tiempo(clave)
     datos = c.serie(consulta, fecha_fk, ctx.rango, nivel, medidas)
-    return [{"periodo": c.etiqueta_cubeta(cub, nivel),
+    return [{**periodo_fila(cub, nivel, ctx.rango),
              **{n: _redondear(datos.get(cub, {}).get(m)) for m, n in nombres.items()}}
             for cub in c.cubetas(ctx.rango, nivel)]
 
 
-def _conteo(consulta, campo) -> dict:
-    return dict(consulta.order_by().values(campo).annotate(n=Count("pk")).values_list(campo, "n"))
+def serie_por_categoria(ctx, clave, consulta, fecha_fk, medida, *, prefijo=None, etiqueta_total="Total",
+                        total=None) -> tuple[list, list, bool]:
+    """Serie de tiempo partida por los miembros del nivel elegido (las 5 principales y «Otros»). En «Total» es una
+    sola serie; `total` permite tomarla de un agregado diario. Con una jerarquía sensible, la tabla períodos ×
+    miembros se protege en filas y columnas (como «Estudios por patología en el tiempo»)."""
+    sel = ctx.cat(clave)
+    nivel = ctx.tiempo(clave)
+    cubetas = c.cubetas(ctx.rango, nivel)
+    if sel is None or sel.es_total:
+        consulta_total, fecha_total, medida_total = total or (consulta, fecha_fk, medida)
+        datos = c.serie(consulta_total, fecha_total, ctx.rango, nivel, {"n": medida_total})
+        filas = [{**periodo_fila(cub, nivel, ctx.rango), "total": _redondear(datos.get(cub, {}).get("n"))}
+                 for cub in cubetas]
+        return filas, [("total", etiqueta_total)], False
+    campo = sel.campo_con(prefijo) if prefijo is not None else sel.campo
+    filtro = sel.q_con(prefijo) if prefijo is not None else sel.q()
+    crudos = c.serie(consulta.filter(filtro), fecha_fk, ctx.rango, nivel, {"n": medida}, por=campo)
+    datos = defaultdict(float)
+    totales = Counter()
+    for (cub, valor), v in crudos.items():
+        miembro = texto_miembro(sel, valor)
+        datos[(cub, miembro)] += float(v["n"] or 0)
+        totales[miembro] += float(v["n"] or 0)
+    principales = [k for k, _ in totales.most_common(MAXIMO_SERIES)]
+    claves = {k: f"s{i}" for i, k in enumerate(principales)}
+    hay_otros = len(totales) > len(principales)
+    tabla = [[datos.get((cub, k), 0) + (sum(datos.get((cub, o), 0) for o in totales if o not in claves)
+                                        if k == "Otros" else 0)
+              for k in principales + (["Otros"] if hay_otros else [])] for cub in cubetas]
+    suprimidos = False
+    if proteger(GRAFICOS[clave], sel):
+        protegida = suprimir_tabla([[int(v) for v in fila] for fila in tabla])
+        suprimidos = any(p is None and v > 0 for fp, fv in zip(protegida, tabla) for p, v in zip(fp, fv))
+        tabla = protegida
+    series_claves = [claves[k] for k in principales] + (["otros"] if hay_otros else [])
+    filas = [{**periodo_fila(cub, nivel, ctx.rango),
+              **{sk: (_redondear(v) if v is not None else None) for sk, v in zip(series_claves, fila)}}
+             for cub, fila in zip(cubetas, tabla)]
+    series = [(claves[k], k, k) for k in principales] + ([("otros", "Otros")] if hay_otros else [])
+    return filas, series, suprimidos
 
 
 # =================================================================== Estudios y circuito
@@ -136,68 +307,80 @@ def indicadores_estudios(ctx: Contexto):
 
 
 def g_estudios_serie(ctx, clave):
-    filas = _serie_filas(ctx, clave, dw.AgregadoEstudiosDia.objects, "fecha",
-                         {"a": Sum("solicitados"), "i": Sum("informados")}, {"a": "solicitados", "i": "informados"})
-    return grafico(clave, "¿Cuántos estudios se solicitan e informan, y cuándo hay más actividad?", "linea", "periodo",
-                   [("solicitados", "Solicitados"), ("informados", "Informados")], filas)
-
-
-def _orden_etapas() -> list[str]:
-    return list(dict.fromkeys(dw.DimEstado.objects.order_by("orden").values_list("etapa", flat=True)))
+    sel = ctx.cat(clave)
+    if sel is None or sel.es_total:
+        filas = _serie_filas(ctx, clave, dw.AgregadoEstudiosDia.objects, "fecha",
+                             {"a": Sum("solicitados"), "i": Sum("informados")}, {"a": "solicitados", "i": "informados"})
+        return grafico(clave, "¿Cuántos estudios se solicitan e informan, y cuándo hay más actividad?", "linea",
+                       "periodo", [("solicitados", "Solicitados"), ("informados", "Informados")], filas)
+    filas, series, suprimidos = serie_por_categoria(ctx, clave, dw.HechoEstudio.objects, "fecha_alta",
+                                                    Count("pk", distinct=True))
+    return grafico(clave, "¿Cuántos estudios se solicitan en cada categoría y cuándo?", "barras_apiladas", "periodo",
+                   series, filas, hay_suprimidos=suprimidos,
+                   nota="Estudios solicitados por período. Un estudio con varias patologías cuenta en cada una.")
 
 
 def g_estudios_por_estado(ctx, clave):
-    if ctx.dimension(clave) == "etapa":
-        conteo = _conteo(dw.HechoEstudio.objects, "estado__etapa")
-        datos = [{"estado": e, "cantidad": conteo.get(e, 0)} for e in _orden_etapas()]
-    else:
-        conteo = _conteo(dw.HechoEstudio.objects, "estado")
-        datos = [{"estado": e, "cantidad": conteo.get(e, 0)}
-                 for e in dw.DimEstado.objects.order_by("orden").values_list("estado", flat=True)]
-    return grafico(clave, "¿Dónde está hoy cada estudio?", "barras", "estado", [("cantidad", "Estudios")], datos,
-                   nota="A la fecha de la última carga. En «Etapa», Facility agrupa En viaje y Siendo procesado; por "
-                        "«Estado» se ven por separado.")
+    filas, suprimidos = filas_categoria(ctx, clave, dw.HechoEstudio.objects, {"n": Count("pk", distinct=True)},
+                                        {"n": "cantidad"})
+    return grafico(clave, "¿Dónde está hoy cada estudio?", "barras", "categoria", [("cantidad", "Estudios")], filas,
+                   hay_suprimidos=suprimidos,
+                   nota="A la fecha de la última carga. Estado → etapa → fase: Facility agrupa En viaje y Siendo "
+                        "procesado; la fase sigue el vocabulario de calidad de laboratorio (pre, analítica y post).")
 
 
 def g_estudios_por_etapa(ctx, clave):
-    conteo = _conteo(dw.HechoEstudio.objects, "estado__etapa")
-    return grafico(clave, "¿En qué etapa del circuito se concentran los estudios?", "dona", "etapa",
-                   [("cantidad", "Estudios")], [{"etapa": e, "cantidad": conteo.get(e, 0)} for e in _orden_etapas()],
-                   nota="A la fecha de la última carga.")
+    filas, suprimidos = filas_categoria(ctx, clave, dw.HechoEstudio.objects, {"n": Count("pk", distinct=True)},
+                                        {"n": "cantidad"})
+    return grafico(clave, "¿En qué etapa del circuito se concentran los estudios?", "dona", "categoria",
+                   [("cantidad", "Estudios")], filas, hay_suprimidos=suprimidos, nota="A la fecha de la última carga.")
 
 
 def g_proxima_accion(ctx, clave):
-    filas = list(dw.HechoEstudio.objects.filter(ESTADOS_ACTIVOS).order_by().values("accion", "responsable")
-                 .annotate(cantidad=Count("pk")).order_by("-cantidad"))
+    filas, _ = filas_categoria(ctx, clave, dw.HechoEstudio.objects.filter(ESTADOS_ACTIVOS), {"n": Count("pk")},
+                               {"n": "cantidad"})
     return grafico(clave, "¿Qué hace falta para que avance cada estudio y quién lo hace?", "barras_horizontales",
-                   "accion", [("cantidad", "Estudios")], filas,
-                   nota="Estudios no informados, a la fecha de la última carga. Criterio derivado del estado, el pago, "
-                        "la autorización, el turno, la muestra y el lote.")
+                   "categoria", [("cantidad", "Estudios")], filas,
+                   nota="Estudios no informados, a la fecha de la última carga. Acción → responsable: criterio derivado "
+                        "del estado, el pago, la autorización, el turno, la muestra y el lote.")
 
 
 def g_pendiente_mas_antiguo(ctx, clave):
-    filas = [{**f, "dias_max": round(f["dias_max"] or 0)} for f in
-             dw.HechoEstudio.objects.filter(ESTADOS_ACTIVOS).order_by().values("accion", "responsable")
-             .annotate(cantidad=Count("pk"), dias_max=Max("dias_en_estado")).order_by("-dias_max")]
-    return grafico(clave, "¿Qué actividad tiene el pendiente más viejo?", "tabla", "accion",
-                   [("responsable", "Responsable"), ("cantidad", "Estudios"), ("dias_max", "Días del más antiguo")],
-                   filas, nota="Días desde que el estudio entró en su estado actual, a la fecha de la última carga.")
+    sel = ctx.cat(clave)
+    datos = por_miembro(sel, dw.HechoEstudio.objects.filter(ESTADOS_ACTIVOS),
+                        {"cantidad": Count("pk"), "dias_max": Max("dias_en_estado")})
+    orden = sorted(datos, key=lambda k: -(datos[k]["dias_max"] or 0))
+    responsable = {}
+    if sel and sel.nivel.clave == "accion":
+        responsable = dict(dw.HechoEstudio.objects.filter(ESTADOS_ACTIVOS).values_list("accion", "responsable"))
+    filas = [{"categoria": k, **({"responsable": responsable.get(k, "")} if responsable else {}),
+              "cantidad": datos[k]["cantidad"], "dias_max": round(datos[k]["dias_max"] or 0)} for k in orden]
+    series = ([("responsable", "Responsable")] if responsable else []) + [
+        ("cantidad", "Estudios"), ("dias_max", "Días del más antiguo")]
+    return grafico(clave, "¿Qué actividad tiene el pendiente más viejo?", "tabla", "categoria", series, filas,
+                   nota="Días desde que el estudio entró en su estado actual, a la fecha de la última carga.")
 
 
 def g_tramos(ctx, clave):
-    por_orden, nombres = defaultdict(list), {}
-    for tramo, orden in dw.HechoTramo.objects.order_by("orden").values_list("tramo", "orden").distinct():
-        nombres[orden] = tramo
-    for orden, dias in dw.HechoTramo.objects.filter(ctx.rango.filtro("fecha_fin")).values_list("orden", "dias"):
-        por_orden[orden].append(dias)
+    sel = ctx.cat(clave)
+    consulta = dw.HechoTramo.objects.filter(ctx.rango.filtro("fecha_fin")).filter(sel.q())
+    por, orden = defaultdict(list), {}
+    for tramo, fase, n, dias in consulta.values_list("tramo", "fase", "orden", "dias"):
+        miembro = {"tramo": tramo, "fase": fase}.get(sel.nivel.clave, TOTAL)
+        por[miembro].append(dias)
+        orden[miembro] = min(orden.get(miembro, 99), n)
+    if sel.nivel.clave == "tramo":                # todos los tramos, aunque no tengan casos en el período
+        for tramo, n in dw.HechoTramo.objects.filter(sel.q()).values_list("tramo", "orden").distinct():
+            orden.setdefault(tramo, n)
     filas, suprimidos = [], False
-    for orden, nombre in sorted(nombres.items()):
-        r = _duraciones(por_orden.get(orden, []))
+    for miembro in sorted(orden, key=lambda k: orden[k]):
+        r = _duraciones(por.get(miembro, []))
         suprimidos |= r["suprimido"]
-        filas.append({"tramo": nombre, "mediana": r["mediana"], "p90": r["p90"], "casos": r["n"]})
-    return grafico(clave, "¿Qué tramo del circuito demora más?", "barras", "tramo", [("mediana", "Mediana"), ("p90", "p90")],
-                   filas, formato="dias", hay_suprimidos=suprimidos,
-                   nota="Tramos terminados en el período. No se miden los pasos administrativos ni En viaje → Siendo "
+        filas.append({"categoria": miembro, "mediana": r["mediana"], "p90": r["p90"], "casos": r["n"]})
+    return grafico(clave, "¿Qué tramo del circuito demora más?", "barras", "categoria",
+                   [("mediana", "Mediana"), ("p90", "p90")], filas, formato="dias", hay_suprimidos=suprimidos,
+                   nota="Tramos terminados en el período; al subir de nivel la mediana se recalcula con todos los casos "
+                        "(no se promedian medianas). No se miden los pasos administrativos ni En viaje → Siendo "
                         "procesado (no quedan registrados).")
 
 
@@ -228,56 +411,77 @@ def indicadores_ingresos(ctx: Contexto):
 
 
 def g_ingresos_serie(ctx, clave):
-    if ctx.dimension(clave) == "medio":
-        nivel = ctx.tiempo(clave)
-        datos = c.serie(dw.AgregadoIngresosDia.objects, "fecha", ctx.rango, nivel, {"m": Sum("monto")}, por="medio")
-        medios = sorted({medio for _, medio in datos})
-        claves = {medio: f"m{i}" for i, medio in enumerate(medios)}
-        filas = [{"periodo": c.etiqueta_cubeta(cub, nivel),
-                  **{claves[medio]: _redondear(datos.get((cub, medio), {}).get("m")) for medio in medios}}
-                 for cub in c.cubetas(ctx.rango, nivel)]
-        return grafico(clave, "¿Cómo evoluciona lo recaudado?", "barras_apiladas", "periodo",
-                       [(claves[medio], medio) for medio in medios], filas, formato="dinero")
-    filas = _serie_filas(ctx, clave, dw.AgregadoIngresosDia.objects, "fecha", {"m": Sum("monto")}, {"m": "monto"})
-    return grafico(clave, "¿Cómo evoluciona lo recaudado?", "barras", "periodo", [("monto", "USD")], filas,
-                   formato="dinero")
+    sel = ctx.cat(clave)
+    if sel is not None and sel.jerarquia.clave == "medio":
+        # Medio y vía están en el agregado diario: el roll-up sale de ahí, sin volver al hecho.
+        filas, series, _ = serie_por_categoria(ctx, clave, dw.AgregadoIngresosDia.objects, "fecha", Sum("monto"),
+                                               etiqueta_total="USD")
+    else:
+        filas, series, _ = serie_por_categoria(
+            ctx, clave, dw.HechoPago.objects, "fecha", Sum("importe_neto"), etiqueta_total="USD",
+            total=(dw.AgregadoIngresosDia.objects, "fecha", Sum("monto")))
+    apiladas = len(series) > 1
+    return grafico(clave, "¿Cómo evoluciona lo recaudado?", "barras_apiladas" if apiladas else "barras", "periodo",
+                   series, filas, formato="dinero",
+                   nota="USD netos de cupones. Las obras sociales no se cobran en el laboratorio.")
 
 
 def g_medios_pago(ctx, clave):
-    medios = _conteo(dw.HechoPago.objects.filter(ctx.rango.filtro("fecha")), "medio")
-    autorizadas = dw.HechoAutorizacion.objects.filter(ctx.rango.filtro("fecha"), es_ultima=True,
-                                                      resultado="Autorizada").count()
-    return grafico(clave, "¿Por qué vía se habilitan económicamente los estudios?", "dona", "medio",
-                   [("cantidad", "Pagos y autorizaciones")],
-                   [{"medio": "Mercado Pago", "cantidad": medios.get("Mercado Pago", 0)},
-                    {"medio": "Otros pagos particulares", "cantidad": medios.get("Otros pagos particulares", 0)},
-                    {"medio": "Obras sociales autorizadas", "cantidad": autorizadas}])
+    sel = ctx.cat(clave)
+    pagos = por_miembro(sel, dw.HechoPago.objects.filter(ctx.rango.filtro("fecha")), {"n": Count("pk")})
+    filas = {k: v["n"] or 0 for k, v in pagos.items()}
+    nota = "Pagos particulares y autorizaciones favorables de obra social del período."
+    if sel.jerarquia.clave == "medio":
+        autorizadas = dw.HechoAutorizacion.objects.filter(ctx.rango.filtro("fecha"), es_ultima=True,
+                                                          resultado="Autorizada").count()
+        via_elegida = sel.filtro_de("via")
+        if via_elegida in (None, ref.VIA_OBRA_SOCIAL):
+            miembro = {"total": TOTAL, "via": ref.VIA_OBRA_SOCIAL, "medio": "Obra social autorizada"}[sel.nivel.clave]
+            if via_elegida == ref.VIA_OBRA_SOCIAL:
+                filas = {}
+            filas[miembro] = filas.get(miembro, 0) + autorizadas
+    else:
+        nota = "Solo pagos particulares: una obra social no paga en cuotas."
+    orden = sorted(filas, key=lambda k: -filas[k])
+    return grafico(clave, "¿Por qué vía se habilitan económicamente los estudios?", "dona", "categoria",
+                   [("cantidad", "Pagos y autorizaciones")], [{"categoria": k, "cantidad": filas[k]} for k in orden],
+                   nota=nota)
 
 
 def g_decisiones_os(ctx, clave):
+    sel = ctx.cat(clave)
     ultimas = dw.HechoAutorizacion.objects.filter(ctx.rango.filtro("fecha"), es_ultima=True)
     sin_decision = dw.HechoEstudio.objects.filter(accion="Registrar la decisión de la obra social").count()
-    return grafico(clave, "¿Cómo se resuelven las autorizaciones de obra social?", "barras", "decision",
-                   [("cantidad", "Estudios")],
-                   [{"decision": "Autorizadas", "cantidad": ultimas.filter(resultado="Autorizada").count()},
-                    {"decision": "Rechazadas", "cantidad": ultimas.filter(resultado="Rechazada").count()},
-                    {"decision": "En Pendiente de autorización sin decisión", "cantidad": sin_decision}],
+    if sel.es_total:
+        filas = [{"categoria": "Decisiones y pendientes", "cantidad": ultimas.count() + sin_decision}]
+    else:
+        filas = [{"categoria": "Autorizadas", "cantidad": ultimas.filter(resultado="Autorizada").count()},
+                 {"categoria": "Rechazadas", "cantidad": ultimas.filter(resultado="Rechazada").count()},
+                 {"categoria": "En Pendiente de autorización sin decisión", "cantidad": sin_decision}]
+    return grafico(clave, "¿Cómo se resuelven las autorizaciones de obra social?", "barras", "categoria",
+                   [("cantidad", "Estudios")], filas,
                    nota="Las decisiones son del período; los estudios sin decisión, de la última carga.")
 
 
 def g_conversion(ctx, clave):
-    emitidos = dw.HechoPresupuesto.objects.filter(ctx.rango.filtro("fecha"))
-    return grafico(clave, "¿Cuántos presupuestos emitidos terminan pagados o autorizados?", "barras", "etapa",
-                   [("cantidad", "Presupuestos")],
-                   [{"etapa": "Presupuestos emitidos", "cantidad": emitidos.count()},
-                    {"etapa": "Pagados o autorizados", "cantidad": emitidos.filter(habilitado=True).count()}],
-                   nota="Presupuestos emitidos en el período y su situación a la fecha de la última carga.")
+    filas, _ = filas_categoria(ctx, clave, dw.HechoPresupuesto.objects.filter(ctx.rango.filtro("fecha")),
+                               {"n": Count("pk")}, {"n": "cantidad"})
+    for fila in filas:
+        if fila["categoria"] == TOTAL:
+            fila["categoria"] = "Presupuestos emitidos"
+    return grafico(clave, "¿Cuántos presupuestos emitidos terminan pagados o autorizados?", "barras", "categoria",
+                   [("cantidad", "Presupuestos")], filas,
+                   nota="Presupuestos emitidos en el período y su situación a la fecha de la última carga. El total "
+                        "(emitidos) es la suma de las dos situaciones.")
 
 
 def g_cuotas(ctx, clave):
-    cuotas = _conteo(dw.HechoPago.objects.filter(ctx.rango.filtro("fecha")), "cuotas")
-    return grafico(clave, "¿En cuántas cuotas se paga?", "barras", "cuotas", [("cantidad", "Pagos")],
-                   [{"cuotas": f"{k} cuota{'s' if k != 1 else ''}", "cantidad": v} for k, v in sorted(cuotas.items())])
+    filas, _ = filas_categoria(ctx, clave, dw.HechoPago.objects.filter(ctx.rango.filtro("fecha")), {"n": Count("pk")},
+                               {"n": "cantidad"})
+    orden_cuotas = {"1 pago": 1, "3 cuotas": 3, "6 cuotas": 6, "12 cuotas": 12}
+    filas.sort(key=lambda f: orden_cuotas.get(f["categoria"], 0) or -f["cantidad"])
+    return grafico(clave, "¿En cuántas cuotas se paga?", "barras", "categoria", [("cantidad", "Pagos")], filas,
+                   nota="Cuotas → plazo (contado, financiado corto o largo) → modalidad (contado o financiado).")
 
 
 def g_tasa_por_os(ctx, clave):
@@ -303,50 +507,46 @@ def indicadores_clinica(ctx: Contexto):
     ]
 
 
-def _nombres_patologias() -> list[str]:
-    return list(dw.DimPatologia.objects.order_by("id_patologia").values_list("nombre", flat=True))
-
-
 def g_por_patologia(ctx, clave):
-    nombres = _nombres_patologias()
+    sel = ctx.cat(clave)
+    presuntivos = por_miembro(sel, dw.HechoPresuntivo.objects.filter(ctx.rango.filtro("fecha_alta")),
+                              {"n": Count("pk")}, prefijo="patologia")
     puente = dw.PuenteEstudioPatologia.objects.filter(ctx.rango.filtro("estudio__fecha_alta"))
-    presuntivos = _conteo(dw.HechoPresuntivo.objects.filter(ctx.rango.filtro("fecha_alta")), "patologia__nombre")
-    investigados = _conteo(puente, "patologia__nombre")
-    positivos = _conteo(puente.filter(estudio__resultado="Positivo"), "patologia__nombre")
-    pre = suprimir_desglose({n: presuntivos.get(n, 0) for n in nombres})
-    inv = suprimir_desglose({n: investigados.get(n, 0) for n in nombres})
-    pos = suprimir_desglose({n: positivos.get(n, 0) for n in nombres})
-    return grafico(clave, "¿Qué patologías se sospechan, se investigan y dan resultado positivo?", "barras", "patologia",
-                   [("presuntivos", "Presuntivos"), ("investigados", "Investigados"),
-                    ("positivos", "Con resultado positivo")],
-                   [{"patologia": n, "presuntivos": pre[n], "investigados": inv[n], "positivos": pos[n]} for n in nombres],
+    investigados = por_miembro(sel, puente, {"n": Count("estudio", distinct=True)}, prefijo="patologia")
+    positivos = por_miembro(sel, puente.filter(estudio__resultado="Positivo"), {"n": Count("estudio", distinct=True)},
+                            prefijo="patologia")
+    nombres = universo(sel) or sorted(set(presuntivos) | set(investigados))
+    pre = {n: presuntivos.get(n, {}).get("n") or 0 for n in nombres}
+    inv = {n: investigados.get(n, {}).get("n") or 0 for n in nombres}
+    pos = {n: positivos.get(n, {}).get("n") or 0 for n in nombres}
+    if not sel.es_total:
+        pre, inv, pos = suprimir_desglose(pre), suprimir_desglose(inv), suprimir_desglose(pos)
+    else:
+        pre, inv, pos = ({n: suprimir(v) for n, v in d.items()} for d in (pre, inv, pos))
+    return grafico(clave, "¿Qué patologías se sospechan, se investigan y dan resultado positivo?", "barras",
+                   "categoria", [("presuntivos", "Presuntivos"), ("investigados", "Investigados"),
+                                 ("positivos", "Con resultado positivo")],
+                   [{"categoria": n, "presuntivos": pre[n], "investigados": inv[n], "positivos": pos[n]}
+                    for n in nombres],
                    hay_suprimidos=hubo_supresion(pre, inv, pos),
-                   nota="Un estudio con varias patologías cuenta en cada una; «con resultado positivo» no es un "
-                        "diagnóstico confirmado de esa patología.")
+                   nota="Un estudio con varias patologías cuenta en cada una, y una sola vez en su grupo o familia; "
+                        "«con resultado positivo» no es un diagnóstico confirmado de esa patología.")
 
 
 def g_evolucion_patologias(ctx, clave):
     """Estudios investigados (o diagnósticos presuntivos) por patología en cada período. Cruce clínico × tiempo:
-    supresión de valores chicos dentro de cada período (con complementaria)."""
-    nivel = ctx.tiempo(clave)
-    if ctx.dimension(clave) == "presuntivos":
-        consulta, fecha_fk, campo = dw.HechoPresuntivo.objects, "fecha_alta", "patologia__nombre"
+    supresión de valores chicos en la tabla completa períodos × miembros (con complementaria)."""
+    sel = ctx.cat(clave)
+    if sel.jerarquia.clave == "presuntivo":
+        consulta, fecha_fk, medida = dw.HechoPresuntivo.objects, "fecha_alta", Count("pk")
     else:
-        consulta, fecha_fk, campo = dw.PuenteEstudioPatologia.objects, "estudio__fecha_alta", "patologia__nombre"
-    datos = c.serie(consulta, fecha_fk, ctx.rango, nivel, {"n": Count("pk")}, por=campo)
-    nombres = _nombres_patologias()
-    claves = {n: f"p{i}" for i, n in enumerate(nombres)}
-    cubetas = c.cubetas(ctx.rango, nivel)
-    # Supresión sobre la tabla completa (períodos × Patologías): el total por Patología se ve en «Estudios por
-    # patología», así que la complementaria tiene que cubrir también las columnas.
-    tabla = suprimir_tabla([[datos.get((cub, n), {}).get("n", 0) for n in nombres] for cub in cubetas])
-    suprimidos = any(v is None and datos.get((cub, n), {}).get("n", 0) > 0
-                     for cub, fila in zip(cubetas, tabla) for n, v in zip(nombres, fila))
-    sin_publicar = suprimidos and all(v is None for fila in tabla for v in fila)
-    filas = [{"periodo": c.etiqueta_cubeta(cub, nivel), **{claves[n]: v for n, v in zip(nombres, fila)}}
-             for cub, fila in zip(cubetas, tabla)]
-    return grafico(clave, "¿Cómo cambia en el tiempo lo que se estudia?", "barras_apiladas", "periodo",
-                   [(claves[n], n) for n in nombres], filas, hay_suprimidos=suprimidos,
+        consulta, fecha_fk, medida = dw.PuenteEstudioPatologia.objects, "estudio__fecha_alta", Count("estudio",
+                                                                                                    distinct=True)
+    filas, series, suprimidos = serie_por_categoria(ctx, clave, consulta, fecha_fk, medida, prefijo="patologia",
+                                                    etiqueta_total="Estudios")
+    sin_publicar = suprimidos and all(v is None for f in filas for k, v in f.items() if not k.startswith(("_", "per")))
+    return grafico(clave, "¿Cómo cambia en el tiempo lo que se estudia?", "barras_apiladas", "periodo", series, filas,
+                   hay_suprimidos=suprimidos,
                    nota=("Pocos casos en el período: no se pueden mostrar sin permitir deducir valores, así que se "
                          "ocultan todos. Probá un período más largo o un nivel mayor." if sin_publicar
                          else "Un estudio con varias patologías cuenta en cada una." + (
@@ -355,57 +555,59 @@ def g_evolucion_patologias(ctx, clave):
 
 
 def g_positivos_por_patologia(ctx, clave):
-    puente = dw.PuenteEstudioPatologia.objects.filter(ctx.rango.filtro("estudio__fecha_alta")).exclude(
-        estudio__resultado="")
-    total = _conteo(puente, "patologia__nombre")
-    positivos = _conteo(puente.filter(estudio__resultado="Positivo"), "patologia__nombre")
-    tasas = [{"patologia": n, "porcentaje": tasa_clinica_protegida(positivos.get(n, 0), total.get(n, 0))}
-             for n in _nombres_patologias()]
-    return grafico(clave, "¿Qué porcentaje de los estudios de cada patología dio positivo?", "barras", "patologia",
+    sel = ctx.cat(clave)
+    if sel.jerarquia.clave == "edad":
+        consulta, prefijo, contar = dw.HechoEstudio.objects.filter(ctx.rango.filtro("fecha_alta")), "edad", "pk"
+        positivos_q = Q(resultado="Positivo")
+        consulta = consulta.exclude(resultado="")
+    else:
+        consulta = dw.PuenteEstudioPatologia.objects.filter(ctx.rango.filtro("estudio__fecha_alta")).exclude(
+            estudio__resultado="")
+        prefijo, contar, positivos_q = "patologia", "estudio", Q(estudio__resultado="Positivo")
+    total = por_miembro(sel, consulta, {"n": Count(contar, distinct=True)}, prefijo=prefijo)
+    positivos = por_miembro(sel, consulta.filter(positivos_q), {"n": Count(contar, distinct=True)}, prefijo=prefijo)
+    nombres = universo(sel) or sorted(total)
+    tasas = [{"categoria": n, "porcentaje": tasa_clinica_protegida(positivos.get(n, {}).get("n") or 0,
+                                                                     total.get(n, {}).get("n") or 0)}
+             for n in nombres]
+    return grafico(clave, "¿Qué porcentaje de los estudios dio positivo en cada categoría?", "barras", "categoria",
                    [("porcentaje", "% positivo")], tasas, formato="porcentaje",
-                   hay_suprimidos=any(f["porcentaje"] is None and total.get(f["patologia"], 0) for f in tasas))
+                   hay_suprimidos=any(f["porcentaje"] is None and (total.get(f["categoria"], {}).get("n") or 0)
+                                      for f in tasas),
+                   nota="La tasa de cada nivel se recalcula con sus estudios (no se promedian porcentajes).")
 
 
 def g_clasificacion_variantes(ctx, clave):
-    conteo = suprimir_desglose(_conteo(dw.HechoVariante.objects.filter(ctx.rango.filtro("fecha")), "clasificacion"))
-    return grafico(clave, "¿Cómo se clasifican las variantes registradas?", "barras", "clasificacion",
-                   [("cantidad", "Variantes")], [{"clasificacion": k, "cantidad": v} for k, v in sorted(conteo.items())],
-                   hay_suprimidos=hubo_supresion(conteo),
-                   nota="Variantes de los informes publicados en el período. Puede faltar la clasificación cuando la API "
-                        "no la informa.")
+    filas, suprimidos = filas_categoria(ctx, clave, dw.HechoVariante.objects.filter(ctx.rango.filtro("fecha")),
+                                        {"n": Count("pk")}, {"n": "cantidad"})
+    return grafico(clave, "¿Cómo se clasifican las variantes registradas?", "barras", "categoria",
+                   [("cantidad", "Variantes")], filas, hay_suprimidos=suprimidos,
+                   nota="Variantes de los informes publicados en el período, agrupadas según ACMG (patogénicas, de "
+                        "significado incierto y benignas). Puede faltar la clasificación cuando la API no la informa.")
 
 
 def g_tipo_sospecha(ctx, clave):
-    # Las dos categorías válidas (Clínica y Familiar, fase 06) siempre presentes, con 0 si faltan: así una retención
-    # por pocos casos no revela cuál de las dos tenía todos los Pacientes.
-    crudo = {"Clínica": 0, "Familiar": 0}
-    for k, v in _conteo(dw.HechoPaciente.objects.filter(ctx.rango.filtro("fecha_alta")), "tipo_sospecha").items():
-        crudo[k or "Sin dato"] = crudo.get(k or "Sin dato", 0) + v
-    conteo = suprimir_desglose(crudo)
-    return grafico(clave, "¿La sospecha es clínica o familiar?", "dona", "tipo", [("cantidad", "Pacientes")],
-                   [{"tipo": k, "cantidad": v} for k, v in conteo.items()], hay_suprimidos=hubo_supresion(conteo))
+    filas, suprimidos = filas_categoria(ctx, clave, dw.HechoPaciente.objects.filter(ctx.rango.filtro("fecha_alta")),
+                                        {"n": Count("pk")}, {"n": "cantidad"})
+    return grafico(clave, "¿Cómo son los pacientes que se dan de alta?", "dona", "categoria",
+                   [("cantidad", "Pacientes")], filas, hay_suprimidos=suprimidos,
+                   nota="Por tipo de sospecha (clínica o familiar) o por edad al alta, en rangos. No se guarda la fecha "
+                        "de nacimiento.")
 
 
 def g_sintomas(ctx, clave):
-    top = list(dw.HechoSintoma.objects.filter(ctx.rango.filtro("fecha_alta")).order_by().values("sintoma")
-               .annotate(n=Count("pk")).order_by("-n")[:10])
-    datos = {f["sintoma"]: suprimir(f["n"]) for f in top}
-    return grafico(clave, "¿Qué síntomas se registran más al dar de alta pacientes?", "barras_horizontales", "sintoma",
-                   [("cantidad", "Pacientes")], [{"sintoma": k, "cantidad": v} for k, v in datos.items()],
-                   hay_suprimidos=hubo_supresion(datos))
+    filas, suprimidos = filas_categoria(ctx, clave, dw.HechoSintoma.objects.filter(ctx.rango.filtro("fecha_alta")),
+                                        {"n": Count("pk")}, {"n": "cantidad"}, top=10)
+    return grafico(clave, "¿Qué síntomas se registran más al dar de alta pacientes?", "barras_horizontales",
+                   "categoria", [("cantidad", "Pacientes")], filas, hay_suprimidos=suprimidos,
+                   nota="Diez principales. Al subir de nivel se agrupan según su rol en el catálogo clínico: cardinal "
+                        "de alguna patología, solo secundario o fuera del catálogo.")
 
 
 # =================================================================== Extracciones
-CENTRO_O_PROVINCIA = (("centro", "Centro"), ("provincia", "Provincia"))
-
-
 def _capacidad_por_centro(rango: c.Rango) -> int:
     dias = dw.DimFecha.objects.filter(fecha__gte=rango.desde, fecha__lte=rango.hasta, es_habil=True).count()
     return dias * BLOQUES_POR_DIA
-
-
-def _campo_centro(ctx, clave, prefijo="centro"):
-    return f"{prefijo}__provincia" if ctx.dimension(clave) == "provincia" else f"{prefijo}__nombre"
 
 
 def indicadores_extracciones(ctx: Contexto):
@@ -432,93 +634,93 @@ def indicadores_extracciones(ctx: Contexto):
 
 
 def g_muestras_por_centro(ctx, clave):
-    nivel = ctx.tiempo(clave)
-    campo = _campo_centro(ctx, clave)
-    datos = c.serie(dw.AgregadoMuestrasDia.objects, "fecha", ctx.rango, nivel, {"n": Sum("muestras")}, por=campo)
-    totales = Counter()
-    for (_, categoria), valores in datos.items():
-        totales[categoria] += valores["n"]
-    principales = [k for k, _ in totales.most_common(5)]
-    claves = {k: f"c{i}" for i, k in enumerate(principales)}
-    hay_otros = len(totales) > len(principales)
-    filas = []
-    for cub in c.cubetas(ctx.rango, nivel):
-        fila = {"periodo": c.etiqueta_cubeta(cub, nivel), **{claves[k]: 0 for k in principales}}
-        if hay_otros:
-            fila["otros"] = 0
-        for categoria in totales:
-            n = datos.get((cub, categoria), {}).get("n", 0)
-            fila[claves.get(categoria, "otros")] += n
-        filas.append(fila)
-    series = [(claves[k], k) for k in principales] + ([("otros", "Otros")] if hay_otros else [])
-    return grafico(clave, "¿Cuántas muestras se toman en cada centro o provincia?", "barras_apiladas", "periodo",
-                   series, filas)
+    filas, series, _ = serie_por_categoria(ctx, clave, dw.AgregadoMuestrasDia.objects, "fecha", Sum("muestras"),
+                                           etiqueta_total="Muestras")
+    return grafico(clave, "¿Cuántas muestras se toman en cada lugar y cuándo?", "barras_apiladas", "periodo",
+                   series, filas, nota="Centro → provincia → región (INDEC) → total.")
 
 
 def g_turnos_proximos(ctx, clave):
     hoy = ctx.ahora_carga
-    conteo = _conteo(dw.HechoTurno.objects.filter(cancelado=False, fecha__fecha__gte=hoy,
-                                                  fecha__fecha__lt=hoy + timedelta(days=7)), "centro__nombre")
-    return grafico(clave, "¿Cuántos turnos hay reservados en los próximos 7 días?", "barras", "centro",
-                   [("cantidad", "Turnos")],
-                   [{"centro": n, "cantidad": conteo.get(n, 0)}
-                    for n in dw.DimCentro.objects.order_by("nombre").values_list("nombre", flat=True)],
-                   nota="Desde el día de la última carga y por 7 días.")
+    filas, _ = filas_categoria(ctx, clave, dw.HechoTurno.objects.filter(
+        cancelado=False, fecha__fecha__gte=hoy, fecha__fecha__lt=hoy + timedelta(days=7)), {"n": Count("pk")},
+        {"n": "cantidad"})
+    return grafico(clave, "¿Cuántos turnos hay reservados en los próximos 7 días?", "barras", "categoria",
+                   [("cantidad", "Turnos")], filas, nota="Desde el día de la última carga y por 7 días.")
 
 
 def g_menos_2ml_por_centro(ctx, clave):
-    campo = _campo_centro(ctx, clave)
-    filas = (dw.AgregadoMuestrasDia.objects.filter(ctx.rango.filtro("fecha")).order_by().values(campo)
-             .annotate(v=Sum("con_volumen"), i=Sum("insuficientes")).order_by(campo))
-    return grafico(clave, "¿Dónde hay más muestras insuficientes?", "barras", "centro",
-                   [("porcentaje", "% con menos de 2 ml")],
-                   [{"centro": f[campo], "porcentaje": round(100 * f["i"] / f["v"], 1)} for f in filas if f["v"]],
-                   formato="porcentaje")
+    sel = ctx.cat(clave)
+    datos = por_miembro(sel, dw.AgregadoMuestrasDia.objects.filter(ctx.rango.filtro("fecha")),
+                        {"v": Sum("con_volumen"), "i": Sum("insuficientes")})
+    filas = [{"categoria": k, "porcentaje": round(100 * (d["i"] or 0) / d["v"], 1)}
+             for k in ordenar(sel, {k: d["v"] for k, d in datos.items()}, completar=False)
+             if (d := datos[k])["v"]]
+    return grafico(clave, "¿Dónde hay más muestras insuficientes?", "barras", "categoria",
+                   [("porcentaje", "% con menos de 2 ml")], filas, formato="porcentaje",
+                   nota="El porcentaje de cada nivel se recalcula con sus muestras (no se promedian porcentajes).")
 
 
 def g_ocupacion_por_centro(ctx, clave):
-    campo = _campo_centro(ctx, clave)
+    sel = ctx.cat(clave)
     capacidad = _capacidad_por_centro(ctx.rango)
-    centros = Counter(dw.DimCentro.objects.values_list(campo.split("__")[1], flat=True))
-    tomados = dict(dw.AgregadoTurnosDia.objects.filter(ctx.rango.filtro("fecha")).order_by().values(campo)
-                   .annotate(t=Sum("turnos")).values_list(campo, "t"))
-    return grafico(clave, "¿Qué centros o provincias tienen la agenda más ocupada?", "barras", "centro",
+    centros = Counter(texto_miembro(sel, v) for v in dw.DimCentro.objects.filter(
+        Seleccion(Eje("geografia"), sel.indice, sel.filtros).q()).values_list(sel.nivel.campo or "pk", flat=True))
+    if sel.es_total:
+        centros = Counter({TOTAL: sum(centros.values())})
+    tomados = por_miembro(sel, dw.AgregadoTurnosDia.objects.filter(ctx.rango.filtro("fecha")), {"t": Sum("turnos")})
+    return grafico(clave, "¿Qué lugares tienen la agenda más ocupada?", "barras", "categoria",
                    [("porcentaje", "% de ocupación")],
-                   [{"centro": k, "porcentaje": round(100 * (tomados.get(k) or 0) / (capacidad * n), 1)
-                     if capacidad else None} for k, n in sorted(centros.items())], formato="porcentaje")
+                   [{"categoria": k, "porcentaje": round(100 * (tomados.get(k, {}).get("t") or 0) / (capacidad * n), 1)
+                     if capacidad and n else None} for k, n in sorted(centros.items())], formato="porcentaje",
+                   nota="Turnos no cancelados sobre los bloques posibles de los centros de cada lugar.")
 
 
 def g_ausentismo_por_centro(ctx, clave):
-    campo = _campo_centro(ctx, clave)
-    datos = []
-    for f in (dw.AgregadoTurnosDia.objects.filter(ctx.rango.filtro("fecha")).order_by().values(campo)
-              .annotate(t=Sum("turnos"), ca=Sum("cancelados"), ina=Sum("inasistencias")).order_by(campo)):
-        total = (f["t"] or 0) + (f["ca"] or 0)
-        datos.append({"centro": f[campo], "inasistencia": round(100 * (f["ina"] or 0) / total, 1) if total else 0,
-                      "cancelacion": round(100 * (f["ca"] or 0) / total, 1) if total else 0})
-    return grafico(clave, "¿Dónde se pierden más turnos?", "barras", "centro",
-                   [("inasistencia", "% inasistencia"), ("cancelacion", "% cancelación")], datos, formato="porcentaje")
+    sel = ctx.cat(clave)
+    datos = por_miembro(sel, dw.HechoTurno.objects.filter(ctx.rango.filtro("fecha")),
+                        {"t": Count("pk", filter=Q(cancelado=False)), "ca": Count("pk", filter=Q(cancelado=True)),
+                         "ina": Count("pk", filter=Q(inasistencia=True))})
+    filas = []
+    for k in ordenar(sel, {k: d["t"] for k, d in datos.items()}, completar=False):
+        d = datos[k]
+        total = (d["t"] or 0) + (d["ca"] or 0)
+        filas.append({"categoria": k, "inasistencia": round(100 * (d["ina"] or 0) / total, 1) if total else 0,
+                      "cancelacion": round(100 * (d["ca"] or 0) / total, 1) if total else 0})
+    return grafico(clave, "¿Dónde y cuándo se pierden más turnos?", "barras", "categoria",
+                   [("inasistencia", "% inasistencia"), ("cancelacion", "% cancelación")], filas, formato="porcentaje")
 
 
 def g_demanda_dia(ctx, clave):
-    conteo = _conteo(dw.HechoTurno.objects.filter(ctx.rango.filtro("fecha"), cancelado=False), "fecha__dia_semana")
-    return grafico(clave, "¿Qué días de la semana se piden más turnos?", "radar", "dia", [("cantidad", "Turnos")],
-                   [{"dia": DIAS_SEMANA[d], "cantidad": conteo.get(d, 0)} for d in range(5)])
+    """Eje fijo (día hábil de la semana); la jerarquía elegida parte la demanda en series (total → región → …)."""
+    sel = ctx.cat(clave)
+    consulta = dw.HechoTurno.objects.filter(ctx.rango.filtro("fecha"), cancelado=False).filter(sel.q())
+    if sel.es_total:
+        conteo = _conteo(consulta, "fecha__dia_semana")
+        return grafico(clave, "¿Qué días de la semana se piden más turnos?", "radar", "dia", [("cantidad", "Turnos")],
+                       [{"dia": DIAS_SEMANA[d], "cantidad": conteo.get(d, 0)} for d in range(5)])
+    datos = defaultdict(int)
+    totales = Counter()
+    for dia, valor, n in consulta.order_by().values_list("fecha__dia_semana", sel.campo).annotate(n=Count("pk")):
+        miembro = texto_miembro(sel, valor)
+        datos[(dia, miembro)] += n
+        totales[miembro] += n
+    principales = [k for k, _ in totales.most_common(MAXIMO_SERIES)]
+    claves = {k: f"s{i}" for i, k in enumerate(principales)}
+    filas = [{"dia": DIAS_SEMANA[d], **{claves[k]: datos.get((d, k), 0) for k in principales}} for d in range(5)]
+    return grafico(clave, "¿Qué días de la semana se piden más turnos, y dónde?", "barras", "dia",
+                   [(claves[k], k, k) for k in principales], filas,
+                   nota="Las cinco categorías con más turnos.")
 
 
 def g_demanda_hora(ctx, clave):
-    conteo = _conteo(dw.HechoTurno.objects.filter(ctx.rango.filtro("fecha"), cancelado=False), "hora")
-    return grafico(clave, "¿Qué franjas horarias tienen más demanda?", "barras", "hora", [("cantidad", "Turnos")],
-                   [{"hora": f"{h}:00", "cantidad": conteo.get(h, 0)} for h in HORAS_AGENDA])
+    filas, _ = filas_categoria(ctx, clave, dw.HechoTurno.objects.filter(ctx.rango.filtro("fecha"), cancelado=False),
+                               {"n": Count("pk")}, {"n": "cantidad"})
+    return grafico(clave, "¿Qué franjas horarias tienen más demanda?", "barras", "categoria", [("cantidad", "Turnos")],
+                   filas, nota="Hora → franja (mañana o tarde) → total.")
 
 
 # =================================================================== Logística
-ESTADOS_LOGISTICOS = ("Listo para retirar", "En transporte al laboratorio central", "Recibida en laboratorio central",
-                      "En viaje a la Facility de secuenciación", "Siendo procesado en la Facility de secuenciación")
-ETAPAS_LOTE = ("Sin autorización del Ministerio", "Autorizado sin sellar", "Sellado sin retiro", "Retiro programado",
-               "En viaje a la Facility")
-
-
 def indicadores_logistica(ctx: Contexto):
     abiertos = dw.HechoLote.objects.filter(abierto=True)
     mas_viejo = max(abiertos.values_list("dias_abierto", flat=True), default=None)
@@ -532,62 +734,61 @@ def indicadores_logistica(ctx: Contexto):
 
 
 def g_muestras_por_estado(ctx, clave):
-    conteo = _conteo(dw.HechoMuestra.objects, "estado_logistico")
-    return grafico(clave, "¿Dónde están hoy las muestras?", "barras", "estado", [("cantidad", "Muestras")],
-                   [{"estado": e, "cantidad": conteo.get(e, 0)} for e in ESTADOS_LOGISTICOS],
-                   nota="A la fecha de la última carga.")
+    filas, _ = filas_categoria(ctx, clave, dw.HechoMuestra.objects, {"n": Count("pk")}, {"n": "cantidad"})
+    return grafico(clave, "¿Dónde están hoy las muestras?", "barras", "categoria", [("cantidad", "Muestras")], filas,
+                   nota="A la fecha de la última carga. Estado logístico → ubicación física.")
 
 
 def g_lotes_por_etapa(ctx, clave):
-    conteo = _conteo(dw.HechoLote.objects, "etapa")
-    return grafico(clave, "¿En qué paso se acumulan los lotes?", "barras", "etapa", [("cantidad", "Lotes")],
-                   [{"etapa": e, "cantidad": conteo.get(e, 0)} for e in ETAPAS_LOTE],
-                   nota=f"A la fecha de la última carga. Además hay {conteo.get('Abierto (llenándose)', 0)} lotes "
-                        "abiertos que todavía se están llenando.")
+    filas, _ = filas_categoria(ctx, clave, dw.HechoLote.objects, {"n": Count("pk")}, {"n": "cantidad"})
+    return grafico(clave, "¿En qué paso se acumulan los lotes?", "barras", "categoria", [("cantidad", "Lotes")], filas,
+                   nota="A la fecha de la última carga. Etapa → fase del envío (armado, autorización, despacho).")
 
 
 def g_completos(ctx, clave):
-    listos = dw.HechoLote.objects.filter(ctx.rango.filtro("fecha_listo"))
-    return grafico(clave, "¿Cuántos lotes salen completos?", "dona", "tipo", [("cantidad", "Lotes")],
-                   [{"tipo": "Completos (10)", "cantidad": listos.filter(completo=True).count()},
-                    {"tipo": "Incompletos (Pompe urgente)", "cantidad": listos.filter(completo=False).count()}],
+    filas, _ = filas_categoria(ctx, clave, dw.HechoLote.objects.filter(ctx.rango.filtro("fecha_listo")),
+                               {"n": Count("pk")}, {"n": "cantidad"})
+    for fila in filas:
+        if fila["categoria"] == TOTAL:
+            fila["categoria"] = "Lotes listos para envío"
+    return grafico(clave, "¿Cuántos lotes salen completos?", "dona", "categoria", [("cantidad", "Lotes")], filas,
                    nota="Lotes que quedaron listos para envío en el período. Un lote sale incompleto solo por Pompe "
                         "urgente (se deduce de la cantidad: no queda registrado el motivo).")
 
 
 def g_lotes_en_el_tiempo(ctx, clave):
-    nivel = ctx.tiempo(clave)
-    datos = c.serie(dw.HechoLote.objects, "fecha_listo", ctx.rango, nivel, {"n": Count("pk")}, por="completo")
-    filas = [{"periodo": c.etiqueta_cubeta(cub, nivel), "completos": datos.get((cub, True), {}).get("n", 0),
-              "incompletos": datos.get((cub, False), {}).get("n", 0)} for cub in c.cubetas(ctx.rango, nivel)]
+    filas, series, _ = serie_por_categoria(ctx, clave, dw.HechoLote.objects, "fecha_listo", Count("pk"),
+                                           etiqueta_total="Lotes")
     return grafico(clave, "¿Cuántos lotes salen hacia la Facility en cada período?", "barras_apiladas", "periodo",
-                   [("completos", "Completos (10)"), ("incompletos", "Incompletos (Pompe urgente)")], filas,
-                   nota="Lotes que quedaron listos para envío en cada período.")
+                   series, filas, nota="Lotes que quedaron listos para envío en cada período.")
 
 
 def g_avance_ordenes(ctx, clave):
-    filas = [{"transportista": f["transportista__nombre"] or "Sin asignar", "centros": f["centros"],
-              "recogidas": f["recogidas"], "entregadas": f["entregadas"]}
-             for f in dw.HechoOrden.objects.filter(fecha__fecha=ctx.ahora_carga).order_by("transportista__nombre")
-             .values("transportista__nombre", "centros", "recogidas", "entregadas")]
-    return grafico(clave, "¿Cómo avanzan los recorridos del día?", "tabla", "transportista",
+    sel = ctx.cat(clave)
+    datos = por_miembro(sel, dw.HechoOrden.objects.filter(fecha__fecha=ctx.ahora_carga),
+                        {"centros": Sum("centros"), "recogidas": Sum("recogidas"), "entregadas": Sum("entregadas")})
+    filas = [{"categoria": k, **{m: d[m] or 0 for m in ("centros", "recogidas", "entregadas")}}
+             for k, d in sorted(datos.items()) if any(d.values())]
+    return grafico(clave, "¿Cómo avanzan los recorridos del día?", "tabla", "categoria",
                    [("centros", "Centros"), ("recogidas", "Muestras recogidas"), ("entregadas", "Entregadas al central")],
-                   filas, nota="Órdenes del día de la última carga. No se registra la visita a cada parada.")
+                   filas, nota="Órdenes del día de la última carga. Transportista → provincia que cubre → región. No se "
+                               "registra la visita a cada parada.")
 
 
 def g_traslado(ctx, clave):
-    campo = _campo_centro(ctx, clave)
+    sel = ctx.cat(clave)
     por = defaultdict(list)
-    for categoria, dias in dw.HechoMuestra.objects.filter(ctx.rango.filtro("fecha_llegada")).values_list(
-            campo, "dias_traslado"):
-        por[categoria].append(dias)
+    consulta = dw.HechoMuestra.objects.filter(ctx.rango.filtro("fecha_llegada")).filter(sel.q())
+    for valor, dias in consulta.values_list(sel.campo or "pk", "dias_traslado"):
+        por[texto_miembro(sel, valor) if sel.campo else TOTAL].append(dias)
     filas, suprimidos = [], False
     for categoria, dias in sorted(por.items()):
         r = _duraciones(dias)
         suprimidos |= r["suprimido"]
-        filas.append({"provincia": categoria, "mediana": r["mediana"], "p90": r["p90"]})
-    return grafico(clave, "¿Cuánto tarda una muestra en llegar al central?", "barras", "provincia",
-                   [("mediana", "Mediana"), ("p90", "p90")], filas, formato="dias", hay_suprimidos=suprimidos)
+        filas.append({"categoria": categoria, "mediana": r["mediana"], "p90": r["p90"]})
+    return grafico(clave, "¿Cuánto tarda una muestra en llegar al central?", "barras", "categoria",
+                   [("mediana", "Mediana"), ("p90", "p90")], filas, formato="dias", hay_suprimidos=suprimidos,
+                   nota="La mediana de cada nivel se recalcula con todas sus muestras.")
 
 
 # =================================================================== Bioinformática
@@ -607,20 +808,37 @@ def indicadores_bioinformatica(ctx: Contexto):
     ]
 
 
+RANGOS_ANTIGUEDAD = (("0 a 7 días", 0, 7), ("8 a 14 días", 8, 14), ("15 a 30 días", 15, 30),
+                     ("Más de 30 días", 31, 10**6))
+
+
 def g_antiguedad_backlog(ctx, clave):
-    edades = list(dw.HechoEstudio.objects.filter(estado_id=DATOS_CRUDOS).values_list("dias_en_estado", flat=True))
-    rangos = (("0 a 7 días", 0, 7), ("8 a 14 días", 8, 14), ("15 a 30 días", 15, 30), ("Más de 30 días", 31, 10**6))
-    return grafico(clave, "¿Hace cuánto esperan los estudios sin tomar?", "barras", "antiguedad",
-                   [("cantidad", "Estudios")],
-                   [{"antiguedad": n, "cantidad": sum(1 for e in edades if a <= (e or 0) <= b)} for n, a, b in rangos])
+    sel = ctx.cat(clave)
+    umbral = ctx.umbrales.get("umbral_estancado_dias", UMBRAL_ESTANCADO_DIAS)
+    edades = [e or 0 for e in dw.HechoEstudio.objects.filter(estado_id=DATOS_CRUDOS).values_list("dias_en_estado",
+                                                                                                flat=True)]
+    dentro, fuera = f"Hasta {umbral} días", f"Más de {umbral} días (estancados)"
+    elegido = sel.filtro_de("umbral")
+    if elegido:
+        edades = [e for e in edades if (e <= umbral) == (elegido == dentro)]
+    if sel.nivel.clave == "total":
+        filas = [{"categoria": "Estudios sin tomar", "cantidad": len(edades)}]
+    elif sel.nivel.clave == "umbral":
+        filas = [{"categoria": dentro, "cantidad": sum(1 for e in edades if e <= umbral)},
+                 {"categoria": fuera, "cantidad": sum(1 for e in edades if e > umbral)}]
+    else:
+        filas = [{"categoria": n, "cantidad": sum(1 for e in edades if a <= e <= b)} for n, a, b in RANGOS_ANTIGUEDAD]
+    return grafico(clave, "¿Hace cuánto esperan los estudios sin tomar?", "barras", "categoria",
+                   [("cantidad", "Estudios")], filas,
+                   nota="Rangos de días → respecto del umbral de estancado (configurable) → total.")
 
 
 def g_carga_bio(ctx, clave):
-    filas = (dw.HechoEstudio.objects.filter(estado_id=EN_ANALISIS, bioinformatico__isnull=False).order_by()
-             .values("bioinformatico__nombre").annotate(n=Count("pk")).order_by("-n"))
+    filas, _ = filas_categoria(ctx, clave, dw.HechoEstudio.objects.filter(estado_id=EN_ANALISIS,
+                                                                          bioinformatico__isnull=False),
+                               {"n": Count("pk")}, {"n": "cantidad"})
     return grafico(clave, "¿Cuántos estudios tiene en análisis cada bioinformático?", "barras_horizontales",
-                   "bioinformatico", [("cantidad", "Estudios")],
-                   [{"bioinformatico": f["bioinformatico__nombre"], "cantidad": f["n"]} for f in filas])
+                   "categoria", [("cantidad", "Estudios")], filas)
 
 
 def g_flujo_bio(ctx, clave):
@@ -632,13 +850,11 @@ def g_flujo_bio(ctx, clave):
 
 
 # =================================================================== Médicos y catálogo
-MEDICO_O_ESPECIALIDAD = (("medico", "Médico"), ("especialidad", "Especialidad"))
-
-
 def indicadores_medicos(ctx: Contexto):
     r, ant = ctx.rango, ctx.rango.anterior()
     cupones = _conteo(dw.HechoCupon.objects, "estado")
-    entregados = cupones.get("paciente", 0) + cupones.get("usado", 0)
+    usados = cupones.get(ref.ESTADOS_CUPON["usado"], 0)
+    entregados = cupones.get(ref.ESTADOS_CUPON["paciente"], 0) + usados
     return [
         indicador("medicos.activos", "¿Cuántos médicos solicitaron estudios en el período?",
                   dw.HechoEstudio.objects.filter(r.filtro("fecha_alta"), medico__isnull=False)
@@ -648,62 +864,56 @@ def indicadores_medicos(ctx: Contexto):
         indicador("medicos.nuevos", "¿Cuántos médicos se registraron en el período?",
                   dw.DimPersonal.objects.filter(r.filtro("fecha_alta"), rol="Médico tratante").count()),
         indicador("medicos.pct_cupones_usados", "De los cupones entregados a pacientes, ¿cuántos se usaron?",
-                  round(100 * cupones.get("usado", 0) / entregados, 1) if entregados else None, formato="porcentaje",
+                  round(100 * usados / entregados, 1) if entregados else None, formato="porcentaje",
                   nota="A la fecha de la última carga."),
     ]
 
 
 def g_pacientes_nuevos(ctx, clave):
-    filas = _serie_filas(ctx, clave, dw.HechoPaciente.objects, "fecha_alta", {"n": Count("pk")}, {"n": "cantidad"})
-    return grafico(clave, "¿Cuántos pacientes nuevos se dan de alta?", "area", "periodo", [("cantidad", "Pacientes")],
-                   filas)
+    sel = ctx.cat(clave)
+    filas, series, suprimidos = serie_por_categoria(ctx, clave, dw.HechoPaciente.objects, "fecha_alta", Count("pk"),
+                                                    etiqueta_total="Pacientes")
+    nota = None
+    if sel and sel.jerarquia.clave == "geografia":
+        nota = "El core no guarda el domicilio: el lugar es el del centro de extracción del primer turno del paciente."
+    return grafico(clave, "¿Cuántos pacientes nuevos se dan de alta, y cómo son?", "area" if len(series) == 1
+                   else "barras_apiladas", "periodo", series, filas, hay_suprimidos=suprimidos, nota=nota)
 
 
 def g_ranking(ctx, clave):
-    estudios = dw.HechoEstudio.objects.filter(ctx.rango.filtro("fecha_alta"), medico__isnull=False)
-    if ctx.dimension(clave) == "especialidad":
-        especialidades = defaultdict(list)
-        for pk, esp in dw.PuenteMedicoEspecialidad.objects.values_list("personal_id", "especialidad"):
-            especialidades[pk].append(esp)
-        conteo = Counter()
-        for medico in estudios.values_list("medico_id", flat=True):
-            for esp in especialidades.get(medico) or ["Sin especialidad declarada"]:
-                conteo[esp] += 1
-        oculto = suprimir_desglose(dict(conteo))
-        return grafico(clave, "¿Desde qué especialidades llegan los estudios?", "barras_horizontales", "especialidad",
-                       [("cantidad", "Estudios")],
-                       [{"especialidad": k, "cantidad": oculto[k]} for k, _ in conteo.most_common(10)],
-                       hay_suprimidos=hubo_supresion(oculto),
-                       nota="Un médico con varias especialidades cuenta en cada una.")
-    conteo = _conteo(estudios, "medico")
-    nombres = dict(dw.DimPersonal.objects.filter(pk__in=list(conteo)).values_list("pk", "nombre"))
-    oculto = suprimir_desglose(conteo)
-    top = sorted(conteo, key=lambda k: -conteo[k])[:10]
-    return grafico(clave, "¿Qué médicos solicitan más estudios?", "barras_horizontales", "medico",
-                   [("cantidad", "Estudios")], [{"medico": nombres.get(k, "Médico"), "cantidad": oculto[k]} for k in top],
-                   hay_suprimidos=hubo_supresion(oculto), nota="Diez principales del período.")
+    filas, suprimidos = filas_categoria(ctx, clave, dw.HechoEstudio.objects.filter(ctx.rango.filtro("fecha_alta"),
+                                                                                   medico__isnull=False),
+                                        {"n": Count("pk")}, {"n": "cantidad"}, top=10)
+    return grafico(clave, "¿Qué médicos o especialidades solicitan más estudios?", "barras_horizontales", "categoria",
+                   [("cantidad", "Estudios")], filas, hay_suprimidos=suprimidos,
+                   nota="Diez principales del período. Médico → especialidad principal (la primera declarada) → total.")
 
 
 def g_catalogo(ctx, clave):
-    filas = []
-    for f in dw.HechoCatalogo.objects.order_by("patologia_id").values("patologia__nombre", "cardinales", "secundarios",
-                                                                        "genes"):
-        completa = f["cardinales"] == 1 and f["secundarios"] >= 2 and f["genes"] > 0
-        filas.append({"patologia": f["patologia__nombre"], "cardinal": "Sí" if f["cardinales"] else "No",
-                      "secundarios": f["secundarios"], "genes": f["genes"],
-                      "estado": "Completa" if completa else "Incompleta"})
-    return grafico(clave, "¿Está completo el catálogo de cada patología?", "tabla", "patologia",
-                   [("cardinal", "Síntoma cardinal"), ("secundarios", "Secundarios"), ("genes", "Genes"),
-                    ("estado", "Estado")], filas,
+    sel = ctx.cat(clave)
+    filas_hecho = list(dw.HechoCatalogo.objects.filter(sel.q()).values(
+        "cardinales", "secundarios", "genes", *([sel.campo] if sel.campo else [])))
+    grupos = defaultdict(lambda: {"patologias": 0, "completas": 0, "secundarios": 0, "genes": 0})
+    for f in filas_hecho:
+        miembro = texto_miembro(sel, f[sel.campo]) if sel.campo else TOTAL
+        g = grupos[miembro]
+        g["patologias"] += 1
+        g["completas"] += f["cardinales"] == 1 and f["secundarios"] >= 2 and f["genes"] > 0
+        g["secundarios"] += f["secundarios"]
+        g["genes"] += f["genes"]
+    filas = [{"categoria": k, "completas": f"{g['completas']} de {g['patologias']}", "secundarios": g["secundarios"],
+              "genes": g["genes"]} for k, g in sorted(grupos.items())]
+    return grafico(clave, "¿Está completo el catálogo de cada patología?", "tabla", "categoria",
+                   [("completas", "Patologías completas"), ("secundarios", "Síntomas secundarios"),
+                    ("genes", "Genes")], filas,
                    nota="Completa: un síntoma cardinal, al menos dos secundarios y genes asociados.")
 
 
 def g_cupones(ctx, clave):
-    conteo = _conteo(dw.HechoCupon.objects, "estado")
-    etiquetas = (("disponible", "Disponible"), ("medico", "Médico"), ("paciente", "Paciente"), ("usado", "Usado"))
-    return grafico(clave, "¿En qué situación están los cupones?", "barras", "estado", [("cantidad", "Cupones")],
-                   [{"estado": e, "cantidad": conteo.get(v, 0)} for v, e in etiquetas],
-                   nota="A la fecha de la última carga.")
+    filas, _ = filas_categoria(ctx, clave, dw.HechoCupon.objects, {"n": Count("pk")}, {"n": "cantidad"})
+    return grafico(clave, "¿En qué situación están los cupones?", "barras", "categoria", [("cantidad", "Cupones")],
+                   filas, nota="A la fecha de la última carga. Estado → situación (vigente, vencido o usado); también "
+                               "por banda de descuento o por médico → especialidad.")
 
 
 # =================================================================== Sistema e integraciones
@@ -721,45 +931,30 @@ def indicadores_sistema(ctx: Contexto):
 
 
 def g_usuarios_por_rol(ctx, clave):
-    from usuarios.roles import ROLES
-    por_rol = {f["rol"]: f for f in dw.HechoUsuario.objects.order_by().values("rol").annotate(
-        total=Count("pk"), activos_30=Count("pk", filter=Q(dias_desde_ultimo_acceso__lte=30)),
-        activos_7=Count("pk", filter=Q(dias_desde_ultimo_acceso__lte=7)))}
-    filas = [{"rol": rol, "total": por_rol.get(rol, {}).get("total", 0),
-              "activos_30": por_rol.get(rol, {}).get("activos_30", 0),
-              "activos_7": por_rol.get(rol, {}).get("activos_7", 0)} for rol in ROLES]
-    return grafico(clave, "¿Cuántos usuarios hay y cuántos usan el sistema?", "barras", "rol",
+    filas, _ = filas_categoria(
+        ctx, clave, dw.HechoUsuario.objects,
+        {"total": Count("pk"), "a30": Count("pk", filter=Q(dias_desde_ultimo_acceso__lte=30)),
+         "a7": Count("pk", filter=Q(dias_desde_ultimo_acceso__lte=7))},
+        {"total": "total", "a30": "activos_30", "a7": "activos_7"})
+    filas = [f for f in filas if f["categoria"] != "Sin rol"]
+    return grafico(clave, "¿Cuántos usuarios hay y cuántos usan el sistema?", "barras", "categoria",
                    [("total", "Total"), ("activos_30", "Activos 30 días"), ("activos_7", "Activos 7 días")], filas,
-                   nota="A la fecha de la última carga.")
+                   nota="A la fecha de la última carga. Rol → tipo de usuario (pacientes, médicos tratantes, personal).")
 
 
 def g_bandeja(ctx, clave):
-    return grafico(clave, "¿Qué tiene pendiente el Administrativo?", "barras_horizontales", "grupo",
-                   [("cantidad", "Elementos")],
-                   [{"grupo": g, "cantidad": n} for g, n in dw.HechoBandeja.objects.values_list("grupo", "cantidad")],
-                   nota="Grupos de la bandeja a la fecha de la última carga.")
+    filas, _ = filas_categoria(ctx, clave, dw.HechoBandeja.objects, {"n": Sum("cantidad")}, {"n": "cantidad"})
+    return grafico(clave, "¿Qué tiene pendiente el Administrativo?", "barras_horizontales", "categoria",
+                   [("cantidad", "Elementos")], filas,
+                   nota="Grupos de la bandeja a la fecha de la última carga, agrupables por área de trabajo.")
 
 
 def g_avisos(ctx, clave):
-    nivel = ctx.tiempo(clave)
-    campo = {"evento": "evento", "canal": "canal", "rol": "rol_destinatario"}[ctx.dimension(clave)]
-    datos = c.serie(dw.HechoAviso.objects, "fecha", ctx.rango, nivel, {"n": Count("pk")}, por=campo)
-    totales = Counter()
-    for (_, categoria), valores in datos.items():
-        totales[categoria] += valores["n"]
-    principales = [k for k, _ in totales.most_common(5)]
-    claves = {k: f"a{i}" for i, k in enumerate(principales)}
-    hay_otros = len(totales) > len(principales)
-    filas = []
-    for cub in c.cubetas(ctx.rango, nivel):
-        fila = {"periodo": c.etiqueta_cubeta(cub, nivel), **{claves[k]: 0 for k in principales}}
-        if hay_otros:
-            fila["otros"] = 0
-        for categoria in totales:
-            fila[claves.get(categoria, "otros")] += datos.get((cub, categoria), {}).get("n", 0)
-        filas.append(fila)
-    return grafico(clave, "¿Qué avisos envía el sistema y cuándo?", "barras_apiladas", "periodo",
-                   [(claves[k], k) for k in principales] + ([("otros", "Otros")] if hay_otros else []), filas)
+    filas, series, _ = serie_por_categoria(ctx, clave, dw.HechoAviso.objects, "fecha", Count("pk"),
+                                           etiqueta_total="Avisos")
+    return grafico(clave, "¿Qué avisos envía el sistema y cuándo?", "barras_apiladas", "periodo", series, filas,
+                   nota="Solo los avisos aceptados por el módulo de avisos. Evento → proceso; o por rol → tipo de "
+                        "destinatario; o por canal.")
 
 
 def g_fallos(ctx, clave):
@@ -796,7 +991,7 @@ def _siguiente(clave, nivel):
     return (anio + 1, 1) if mes == 12 else (anio, mes + 1)
 
 
-def _grafico_proyeccion(clave, pregunta, cubetas, valores, formato="entero", nivel="mes"):
+def _grafico_proyeccion(clave, pregunta, cubetas, valores, formato="entero", nivel="mes", nota_extra=""):
     """Real del historial y, con datos suficientes, los períodos estimados con su rango probable. El período en curso
     está incompleto: no entra en el ajuste."""
     periodos = HORIZONTE[nivel][1]
@@ -806,8 +1001,8 @@ def _grafico_proyeccion(clave, pregunta, cubetas, valores, formato="entero", niv
              for k, v in zip(cubetas, valores)]
     if proy is None:
         return grafico(clave, pregunta, "proyeccion", "periodo", [("real", "Real")], datos, formato=formato,
-                       estimacion=True, nota=f"Sin datos suficientes para estimar (hacen falta al menos 4 {unidad} "
-                                             "con actividad).")
+                       estimacion=True, nota=(f"Sin datos suficientes para estimar (hacen falta al menos 4 {unidad} "
+                                              "con actividad). " + nota_extra).strip())
     datos[-1].update(estimado=proy.valores[0], rango=[proy.minimos[0], proy.maximos[0]])
     siguiente = cubetas[-1]
     for i in range(1, periodos + 1):
@@ -817,7 +1012,8 @@ def _grafico_proyeccion(clave, pregunta, cubetas, valores, formato="entero", niv
     return grafico(clave, pregunta, "proyeccion", "periodo",
                    [("real", "Real"), ("estimado", "Estimado"), ("rango", "Rango probable")], datos, formato=formato,
                    estimacion=True,
-                   nota=f"Tendencia lineal sobre {proy.puntos_usados} {unidad} completos; rango de ±1 desvío.")
+                   nota=(f"Tendencia lineal sobre {proy.puntos_usados} {unidad} completos; rango de ±1 desvío. "
+                         + nota_extra).strip())
 
 
 def indicadores_proyecciones(ctx: Contexto):
@@ -852,7 +1048,8 @@ def g_proy_ingresos(ctx, clave):
     nivel = ctx.tiempo(clave)
     cubetas, valores = _historia(ctx, dw.AgregadoIngresosDia.objects, Sum("monto"), nivel)
     return _grafico_proyeccion(clave, "¿Cómo seguiría la recaudación si se mantiene la tendencia?", cubetas, valores,
-                               formato="dinero", nivel=nivel)
+                               formato="dinero", nivel=nivel,
+                               nota_extra="Se estima sobre el total: partirla por categoría dejaría pocos puntos por serie.")
 
 
 def g_proy_informados(ctx, clave):
@@ -870,36 +1067,31 @@ def g_proy_altas(ctx, clave):
 
 
 def g_proy_turnos(ctx, clave):
+    nivel = ctx.tiempo(clave)
+    cubetas, valores = _historia(ctx, dw.AgregadoTurnosDia.objects, Sum("turnos"), nivel)
     hoy = ctx.ahora_carga
-    rango = c.Rango(hoy - timedelta(days=hoy.weekday()) - timedelta(weeks=SEMANAS_HISTORIA - 1), hoy)
-    datos = c.serie(dw.AgregadoTurnosDia.objects, "fecha", rango, "semana", {"t": Sum("turnos")})
-    semanas = [s[0] for s in c.cubetas(rango, "semana")]
-    valores = [float(datos.get((s,), {}).get("t") or 0) for s in semanas]
-    filas = [{"periodo": c.etiqueta_cubeta((s,), "semana"), "real": v, "estimado": None, "rango": None}
-             for s, v in zip(semanas, valores)]
-    proy = tendencia_lineal(valores[:-1], SEMANAS_PROYECCION + 1)
-    series = [("real", "Turnos tomados")]
-    if proy:
-        filas[-1].update(estimado=proy.valores[0], rango=[proy.minimos[0], proy.maximos[0]])
-        semana = semanas[-1]
-        for i in range(1, SEMANAS_PROYECCION + 1):
-            semana += timedelta(days=7)
-            filas.append({"periodo": c.etiqueta_cubeta((semana,), "semana"), "real": None, "estimado": proy.valores[i],
-                          "rango": [proy.minimos[i], proy.maximos[i]]})
-        series += [("estimado", "Estimado"), ("rango", "Rango probable")]
-    proxima = (semanas[-1] if semanas else hoy) + timedelta(days=7)
-    tope = _capacidad_por_centro(c.Rango(proxima, proxima + timedelta(days=4))) * dw.DimCentro.objects.count()
-    maximo = max(proy.maximos if proy else valores, default=0)
+    if nivel == "semana":
+        proximo = hoy - timedelta(days=hoy.weekday()) + timedelta(days=7)
+        rango_cap, unidad = c.Rango(proximo, proximo + timedelta(days=4)), "semana"
+    else:
+        inicio = (hoy.replace(day=1) + timedelta(days=32)).replace(day=1)
+        rango_cap, unidad = c.Rango(inicio, (inicio + timedelta(days=32)).replace(day=1) - timedelta(days=1)), "mes"
+    tope = _capacidad_por_centro(rango_cap) * dw.DimCentro.objects.count()
+    resultado = _grafico_proyeccion(clave, "¿Alcanza la agenda para la demanda que viene?", cubetas, valores,
+                                    nivel=nivel)
+    proy = [f["rango"][1] for f in resultado["datos"] if f.get("rango")]
+    maximo = max(proy or valores or [0])
     uso = _numero(100 * maximo / tope) if tope else "0"
-    detalle = (f"El máximo estimado usa el {uso} % de esa capacidad." if proy
-               else f"La semana con más turnos usó el {uso} % de esa capacidad. Sin datos suficientes para estimar.")
-    return grafico(clave, "¿Alcanza la agenda para la demanda que viene?", "proyeccion", "periodo", series, filas,
-                   estimacion=True,
-                   nota=f"Capacidad de la próxima semana: {tope} turnos (bloques de 15 minutos de lunes a viernes de 9 a "
-                        f"18, sin feriados, en todos los centros). {detalle}")
+    resultado["series"] = [{**s, "etiqueta": "Turnos tomados" if s["clave"] == "real" else s["etiqueta"]}
+                           for s in resultado["series"]]
+    resultado["nota"] = (f"Capacidad del próximo {unidad} en todos los centros: {tope} turnos (bloques de 15 minutos "
+                         f"de lunes a viernes de 9 a 18, sin feriados). El máximo usa el {uso} % de esa capacidad. "
+                         + (resultado["nota"] or ""))
+    return resultado
 
 
 def g_proy_lotes(ctx, clave):
+    sel = ctx.cat(clave)
     hoy = ctx.ahora_carga
     llegadas = dw.HechoMuestra.objects.filter(c.Rango(hoy - timedelta(days=27), hoy).filtro("fecha_llegada")).count() / 28
     filas, acumulado = [], 0
@@ -907,12 +1099,15 @@ def g_proy_lotes(ctx, clave):
                               .values_list("cantidad", flat=True), start=1):
         faltan = max(0, 10 - n)
         acumulado += faltan                               # P-24 provisorio: se llena primero el más antiguo
-        filas.append({"lote": f"Lote abierto {orden}{' (más antiguo)' if orden == 1 else ''}", "muestras": n,
+        filas.append({"categoria": f"Lote abierto {orden}{' (más antiguo)' if orden == 1 else ''}", "muestras": n,
                       "faltan": faltan, "dias": round(acumulado / llegadas, 1) if llegadas else None})
-    return grafico(clave, "¿Cuándo se completarían los lotes abiertos?", "tabla", "lote",
+    if sel.es_total and filas:
+        filas = [{"categoria": f"{len(filas)} lotes abiertos", "muestras": sum(f["muestras"] for f in filas),
+                  "faltan": sum(f["faltan"] for f in filas), "dias": filas[-1]["dias"]}]
+    return grafico(clave, "¿Cuándo se completarían los lotes abiertos?", "tabla", "categoria",
                    [("muestras", "Muestras"), ("faltan", "Faltan"), ("dias", "Días estimados")], filas, estimacion=True,
                    nota=f"Ritmo de llegadas de las últimas 4 semanas: {_numero(llegadas)} muestras por día. Se llena "
-                        "primero el lote más antiguo.")
+                        "primero el lote más antiguo; en el total, los días son los del último lote.")
 
 
 # =================================================================== Registro
@@ -923,66 +1118,87 @@ INDICADORES = {
     "proyecciones": indicadores_proyecciones,
 }
 
+GEO = Eje("geografia", "centro")
+GEO_PROVINCIA = Eje("geografia", "centro", "provincia")
+PAT_ESTUDIO = Eje("patologia", "patologias__patologia")
+EDAD = Eje("edad", "edad")
+MEDICO = Eje("medico", "medico")
+TOTAL_GEO = Eje("geografia", "centro", "total")
+
 GRAFICOS: dict[str, DefGrafico] = {
-    "estudios.serie": DefGrafico("estudios", g_estudios_serie, tiempo=True),
+    "estudios.serie": DefGrafico("estudios", g_estudios_serie, tiempo=True,
+                                 ejes=(Eje("patologia", "patologias__patologia", "total"), Eje("geografia", "centro"),
+                                       Eje("edad", "edad"), Eje("medico", "medico"))),
     "estudios.por_estado": DefGrafico("estudios", g_estudios_por_estado,
-                                      dimensiones=(("estado", "Estado"), ("etapa", "Etapa")), distribucion=True),
-    "estudios.por_etapa": DefGrafico("estudios", g_estudios_por_etapa, distribucion=True),
-    "estudios.proxima_accion": DefGrafico("estudios", g_proxima_accion, distribucion=True),
-    "estudios.pendiente_mas_antiguo": DefGrafico("estudios", g_pendiente_mas_antiguo),
-    "estudios.tramos": DefGrafico("estudios", g_tramos),
+                                      ejes=(Eje("circuito", "estado", "estado"), GEO_PROVINCIA, PAT_ESTUDIO, EDAD),
+                                      distribucion=True),
+    "estudios.por_etapa": DefGrafico("estudios", g_estudios_por_etapa, ejes=(Eje("circuito", "estado", "etapa"),),
+                                     distribucion=True),
+    "estudios.proxima_accion": DefGrafico("estudios", g_proxima_accion, ejes=(Eje("accion"),), distribucion=True),
+    "estudios.pendiente_mas_antiguo": DefGrafico("estudios", g_pendiente_mas_antiguo, ejes=(Eje("accion"),)),
+    "estudios.tramos": DefGrafico("estudios", g_tramos, ejes=(Eje("tramo"),)),
     "estudios.flujo": DefGrafico("estudios", g_flujo),
     "ingresos.serie": DefGrafico("ingresos", g_ingresos_serie, tiempo=True,
-                                 dimensiones=(("total", "Total"), ("medio", "Medio de pago"))),
-    "ingresos.medios_pago": DefGrafico("ingresos", g_medios_pago, distribucion=True),
-    "ingresos.decisiones_os": DefGrafico("ingresos", g_decisiones_os),
-    "ingresos.conversion": DefGrafico("ingresos", g_conversion),
-    "ingresos.cuotas": DefGrafico("ingresos", g_cuotas, distribucion=True),
+                                 ejes=(Eje("medio", "", "total"), Eje("cuotas"), Eje("medico", "medico"))),
+    "ingresos.medios_pago": DefGrafico("ingresos", g_medios_pago, ejes=(Eje("medio"), Eje("cuotas")),
+                                       distribucion=True),
+    "ingresos.decisiones_os": DefGrafico("ingresos", g_decisiones_os, ejes=(Eje("decision"),)),
+    "ingresos.conversion": DefGrafico("ingresos", g_conversion, ejes=(Eje("presupuesto"),)),
+    "ingresos.cuotas": DefGrafico("ingresos", g_cuotas, ejes=(Eje("cuotas"), Eje("medio")), distribucion=True),
     "ingresos.tasa_por_os": DefGrafico("ingresos", g_tasa_por_os),
-    "clinica.por_patologia": DefGrafico("clinica", g_por_patologia),
-    # Cruce clínico × tiempo: solo mes, trimestre y año (cubetas más grandes reducen la diferenciación entre niveles).
-    "clinica.evolucion": DefGrafico("clinica", g_evolucion_patologias, tiempo=True, niveles=("mes", "trimestre", "anio"),
-                                    dimensiones=(("investigados", "Estudios investigados"),
-                                                 ("presuntivos", "Diagnósticos presuntivos"))),
-    "clinica.positivos_por_patologia": DefGrafico("clinica", g_positivos_por_patologia),
-    "clinica.clasificacion_variantes": DefGrafico("clinica", g_clasificacion_variantes, distribucion=True),
-    "clinica.tipo_sospecha": DefGrafico("clinica", g_tipo_sospecha, distribucion=True),
-    "clinica.sintomas": DefGrafico("clinica", g_sintomas),
-    "extracciones.muestras_por_centro": DefGrafico("extracciones", g_muestras_por_centro, tiempo=True,
-                                                   dimensiones=CENTRO_O_PROVINCIA),
-    "extracciones.turnos_proximos": DefGrafico("extracciones", g_turnos_proximos, distribucion=True),
-    "extracciones.menos_2ml_por_centro": DefGrafico("extracciones", g_menos_2ml_por_centro,
-                                                    dimensiones=CENTRO_O_PROVINCIA),
-    "extracciones.ocupacion_por_centro": DefGrafico("extracciones", g_ocupacion_por_centro,
-                                                    dimensiones=CENTRO_O_PROVINCIA),
+    "clinica.por_patologia": DefGrafico("clinica", g_por_patologia, ejes=(Eje("patologia", "patologia"),)),
+    "clinica.evolucion": DefGrafico("clinica", g_evolucion_patologias, tiempo=True, niveles=("mes", "trimestre",
+                                                                                             "semestre", "anio"),
+                                    ejes=(Eje("patologia", "patologia"), Eje("presuntivo", "patologia"))),
+    "clinica.positivos_por_patologia": DefGrafico("clinica", g_positivos_por_patologia,
+                                                  ejes=(Eje("patologia", "patologia"), Eje("edad", "edad"))),
+    "clinica.clasificacion_variantes": DefGrafico("clinica", g_clasificacion_variantes, ejes=(Eje("variante"),),
+                                                  distribucion=True),
+    "clinica.tipo_sospecha": DefGrafico("clinica", g_tipo_sospecha, ejes=(Eje("sospecha"), Eje("edad", "edad")),
+                                        distribucion=True, personas=True),
+    "clinica.sintomas": DefGrafico("clinica", g_sintomas, ejes=(Eje("sintoma"),)),
+    "extracciones.muestras_por_centro": DefGrafico("extracciones", g_muestras_por_centro, tiempo=True, ejes=(GEO,)),
+    "extracciones.turnos_proximos": DefGrafico("extracciones", g_turnos_proximos,
+                                               ejes=(GEO, Eje("hora", "", "franja")), distribucion=True),
+    "extracciones.menos_2ml_por_centro": DefGrafico("extracciones", g_menos_2ml_por_centro, ejes=(GEO,)),
+    "extracciones.ocupacion_por_centro": DefGrafico("extracciones", g_ocupacion_por_centro, ejes=(GEO,)),
     "extracciones.ausentismo_por_centro": DefGrafico("extracciones", g_ausentismo_por_centro,
-                                                     dimensiones=CENTRO_O_PROVINCIA),
-    "extracciones.demanda_dia": DefGrafico("extracciones", g_demanda_dia, temporal=True),
-    "extracciones.demanda_hora": DefGrafico("extracciones", g_demanda_hora, temporal=True),
-    "logistica.muestras_por_estado": DefGrafico("logistica", g_muestras_por_estado, distribucion=True),
-    "logistica.lotes_por_etapa": DefGrafico("logistica", g_lotes_por_etapa, distribucion=True),
-    "logistica.completos": DefGrafico("logistica", g_completos, distribucion=True),
-    "logistica.lotes_en_el_tiempo": DefGrafico("logistica", g_lotes_en_el_tiempo, tiempo=True),
-    "logistica.avance_ordenes": DefGrafico("logistica", g_avance_ordenes),
+                                                     ejes=(GEO, Eje("hora", "", "franja"))),
+    "extracciones.demanda_dia": DefGrafico("extracciones", g_demanda_dia, ejes=(TOTAL_GEO,), temporal=True),
+    "extracciones.demanda_hora": DefGrafico("extracciones", g_demanda_hora, ejes=(Eje("hora"), GEO), temporal=True),
+    "logistica.muestras_por_estado": DefGrafico("logistica", g_muestras_por_estado,
+                                                ejes=(Eje("muestra"), GEO_PROVINCIA,
+                                                      Eje("transportista", "transportista")),
+                                                distribucion=True),
+    "logistica.lotes_por_etapa": DefGrafico("logistica", g_lotes_por_etapa, ejes=(Eje("lote"),), distribucion=True),
+    "logistica.completos": DefGrafico("logistica", g_completos, ejes=(Eje("completitud"),), distribucion=True),
+    "logistica.lotes_en_el_tiempo": DefGrafico("logistica", g_lotes_en_el_tiempo, tiempo=True,
+                                               ejes=(Eje("completitud", "", "tipo"),)),
+    "logistica.avance_ordenes": DefGrafico("logistica", g_avance_ordenes, ejes=(Eje("transportista", "transportista"),)),
     "logistica.traslado": DefGrafico("logistica", g_traslado,
-                                     dimensiones=(("provincia", "Provincia"), ("centro", "Centro"))),
-    "bioinformatica.antiguedad_backlog": DefGrafico("bioinformatica", g_antiguedad_backlog, distribucion=True),
-    "bioinformatica.carga": DefGrafico("bioinformatica", g_carga_bio, distribucion=True),
+                                     ejes=(GEO_PROVINCIA, Eje("transportista", "transportista"))),
+    "bioinformatica.antiguedad_backlog": DefGrafico("bioinformatica", g_antiguedad_backlog, ejes=(Eje("antiguedad"),),
+                                                    distribucion=True),
+    "bioinformatica.carga": DefGrafico("bioinformatica", g_carga_bio, ejes=(Eje("bioinformatico", "bioinformatico"),),
+                                       distribucion=True),
     "bioinformatica.flujo_semanal": DefGrafico("bioinformatica", g_flujo_bio, tiempo=True),
-    "medicos.pacientes_nuevos": DefGrafico("medicos", g_pacientes_nuevos, tiempo=True),
-    "medicos.ranking": DefGrafico("medicos", g_ranking, dimensiones=MEDICO_O_ESPECIALIDAD),
-    "medicos.catalogo": DefGrafico("medicos", g_catalogo),
-    "medicos.cupones": DefGrafico("medicos", g_cupones, distribucion=True),
-    "sistema.usuarios_por_rol": DefGrafico("sistema", g_usuarios_por_rol),
-    "sistema.bandeja": DefGrafico("sistema", g_bandeja, distribucion=True),
+    "medicos.pacientes_nuevos": DefGrafico("medicos", g_pacientes_nuevos, tiempo=True, personas=True,
+                                           ejes=(Eje("edad", "edad", "total"), Eje("geografia", "centro"),
+                                                 Eje("medico", "medico_alta"), Eje("sospecha"))),
+    "medicos.ranking": DefGrafico("medicos", g_ranking, ejes=(MEDICO,)),
+    "medicos.catalogo": DefGrafico("medicos", g_catalogo, ejes=(Eje("patologia", "patologia"),)),
+    "medicos.cupones": DefGrafico("medicos", g_cupones, ejes=(Eje("cupon"), Eje("descuento"), MEDICO),
+                                  distribucion=True),
+    "sistema.usuarios_por_rol": DefGrafico("sistema", g_usuarios_por_rol, ejes=(Eje("rol", "rol"),)),
+    "sistema.bandeja": DefGrafico("sistema", g_bandeja, ejes=(Eje("bandeja"),), distribucion=True),
     "sistema.avisos": DefGrafico("sistema", g_avisos, tiempo=True,
-                                 dimensiones=(("evento", "Evento"), ("canal", "Canal"), ("rol", "Rol destinatario"))),
+                                 ejes=(Eje("aviso", "", "proceso"), Eje("rol", "rol"), Eje("canal"))),
     "sistema.fallos_integracion": DefGrafico("sistema", g_fallos),
     "proyecciones.ingresos": DefGrafico("proyecciones", g_proy_ingresos, tiempo=True, niveles=("semana", "mes")),
     "proyecciones.informados": DefGrafico("proyecciones", g_proy_informados, tiempo=True, niveles=("semana", "mes")),
     "proyecciones.altas": DefGrafico("proyecciones", g_proy_altas, tiempo=True, niveles=("semana", "mes")),
-    "proyecciones.turnos": DefGrafico("proyecciones", g_proy_turnos),
-    "proyecciones.lotes": DefGrafico("proyecciones", g_proy_lotes),
+    "proyecciones.turnos": DefGrafico("proyecciones", g_proy_turnos, tiempo=True, niveles=("semana", "mes")),
+    "proyecciones.lotes": DefGrafico("proyecciones", g_proy_lotes, ejes=(Eje("lote_abierto"),)),
 }
 
 
@@ -998,14 +1214,20 @@ def _forma_visual(ctx: Contexto, clave: str, definicion: DefGrafico, resultado: 
     if resultado["no_medible"] or resultado["tipo"] in ("tabla", "proyeccion"):
         return None
     # Lo temporal va en línea: series por período y también el día de la semana o la hora del día (ordenados).
-    if definicion.temporal or (resultado["eje"] == "periodo" and resultado["tipo"] in TIPOS_TEMPORALES):
+    sel = ctx.cat(clave) if definicion.ejes else None
+    temporal = definicion.temporal and (sel is None or sel.jerarquia.clave != "hora" or sel.nivel.clave == "hora")
+    if temporal or (resultado["eje"] == "periodo" and resultado["tipo"] in TIPOS_TEMPORALES):
         resultado["tipo"] = "linea"
         return None
-    if definicion.distribucion:
+    if definicion.distribucion and resultado["series"]:
         serie = resultado["series"][0]["clave"]
         categorias = [f for f in resultado["datos"] if f.get(serie) is None or f.get(serie)]
         if len(categorias) > MAXIMO_CIRCULAR:
             resultado["tipo"] = "treemap"
+            return None
+        sel = ctx.cat(clave) if definicion.ejes else None
+        if sel is not None and sel.es_total:        # un solo total: una barra, no una dona de una porción
+            resultado["tipo"] = "barras"
             return None
         circular = (ctx.propios.get(clave) or {}).get("circular")
         resultado["tipo"] = "torta" if circular == "torta" else "dona"
@@ -1014,17 +1236,36 @@ def _forma_visual(ctx: Contexto, clave: str, definicion: DefGrafico, resultado: 
 
 
 def armar_grafico(ctx: Contexto, clave: str) -> dict:
-    """Un gráfico con los niveles que admite y los elegidos, para que la interfaz ofrezca los selectores."""
+    """Un gráfico con los niveles que admite y los elegidos, para que la interfaz ofrezca subir, bajar y el clic."""
     definicion = GRAFICOS[clave]
     resultado = definicion.funcion(ctx, clave)
     circular = _forma_visual(ctx, clave, definicion, resultado)
+    sel = ctx.cat(clave) if definicion.ejes else None
+    if sel is not None and resultado["eje"] == "categoria":
+        resultado["eje_etiqueta"] = sel.nivel.etiqueta
+    tiempo_actual = ctx.tiempo(clave) if definicion.tiempo else None
+    validos = ctx.validos_de(clave) if definicion.tiempo else []
+    # Qué hace un clic: bajar dentro de una categoría (barra, porción o serie) o dentro de un período.
+    puede_bajar = sel is not None and sel.indice < len(sel.jerarquia.niveles) - 1
+    tiempo_baja = (definicion.tiempo and tiempo_actual in validos and validos.index(tiempo_actual) > 0
+                   and resultado["eje"] == "periodo" and resultado["tipo"] != "proyeccion")
+    if resultado["eje"] in ("periodo", "dia"):
+        if puede_bajar and not sel.es_total:
+            drill = "serie"
+        elif tiempo_baja:
+            drill = "periodo"
+        else:
+            drill = "serie" if puede_bajar else None
+    else:
+        drill = "categoria" if puede_bajar else None
     resultado["niveles"] = {
         "tiempo": definicion.tiempo,
-        "tiempo_actual": ctx.tiempo(clave) if definicion.tiempo else None,
-        "validos": ctx.validos_de(clave) if definicion.tiempo else [],
+        "tiempo_actual": tiempo_actual,
+        "validos": validos,
         "tiempo_propio": bool(definicion.tiempo and ctx.tiempo_propio(clave)),
-        "dimensiones": [{"valor": v, "etiqueta": e} for v, e in definicion.dimensiones],
-        "dimension_actual": ctx.dimension(clave) if definicion.dimensiones else None,
+        "jerarquias": [{"valor": e.jerarquia, "etiqueta": e.def_jerarquia.etiqueta} for e in definicion.ejes],
+        "categoria": sel.salida() if sel else None,
+        "drill": drill,
         "circular": circular,
     }
     return resultado
@@ -1032,8 +1273,13 @@ def armar_grafico(ctx: Contexto, clave: str) -> dict:
 
 def armar_pestana(ctx: Contexto, pestana: str) -> tuple[list, list]:
     """Indicadores y gráficos visibles de la pestaña. Lo que el Director/a ocultó no se calcula."""
+    from .desglose import DESGLOSES
     graficos = [armar_grafico(ctx, k) for k, d in GRAFICOS.items() if d.pestana == pestana and k not in ctx.ocultos]
     indicadores = [i for i in INDICADORES[pestana](ctx) if i["clave"] not in ctx.ocultos]
+    for i in indicadores:
+        definicion = DESGLOSES.get(i["clave"])
+        i["jerarquias"] = ([{"valor": e.jerarquia, "etiqueta": e.def_jerarquia.etiqueta} for e in definicion.ejes]
+                           if definicion else [])
     return indicadores, graficos
 
 

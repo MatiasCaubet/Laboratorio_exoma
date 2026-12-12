@@ -1,5 +1,7 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.44 · **Fecha:** 2026-12-12 · v1.44 agrega el criterio técnico de las jerarquías, el roll-up y el drill-down del almacén y del tablero (D-41). No cambia reglas de dominio. Se conserva v1.43.
+
 **Versión:** 1.43 · **Fecha:** 2026-12-09 · v1.43 agrega el criterio técnico de los avisos completos (catálogo, estado de envío, reintento, aviso de autorización favorable y copia al Tutor, D-50). No cambia reglas de dominio. Se conserva v1.42.
 
 **Versión:** 1.42 · **Fecha:** 2026-12-09 · v1.42 agrega el criterio técnico de D-49 (Órdenes del próximo día hábil revisables por el Administrativo). No cambia reglas de dominio. Se conserva v1.41.
@@ -158,6 +160,13 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
+- **Jerarquías, roll-up y drill-down del tablero y del almacén (2026-12-12, instrucción del usuario; D-41):**
+  - Almacén: esquema estrella con jerarquías desnormalizadas en cada dimensión. Fecha (hasta semestre y año, con claves `clave_mes/trimestre/semestre` que no mezclan años), centro (centro → provincia → región INDEC), patología (patología → grupo → familia), estado (estado → etapa → fase), `DimEdad` (rango → grupo) y `DimRol` (rol → tipo) como tablas nuevas. Una dimensión que comparten dos o más hechos es tabla `dw_dim_*`; un atributo de un solo hecho queda como columna degenerada con sus niveles (`medio` → `via`, `cuotas_etiqueta` → `plazo` → `modalidad`). Las clasificaciones de referencia (INDEC, grupos bioquímicos, fases, rangos etarios, ACMG) están en `almacen/jerarquias.py` y son criterio técnico, no del PO.
+  - La edad se guarda como rango (no la fecha de nacimiento). «Provincia del Paciente» es la del centro de su primer turno: el core no guarda el domicilio.
+  - Migración `almacen/0002_jerarquias_rollup`: vacía el almacén y lo recrea; después hay que correr `actualizar_almacen`.
+  - API: `metricas/jerarquias.py` (niveles y selección), `DefGrafico.ejes` en `pestanas.py` y `DESGLOSES` en `desglose.py`. `GET /api/metricas/graficos/{clave}` y `/indicadores/{clave}/desglose` (y los de tarjetas propias) navegan sin guardar; `PUT /graficos/{clave}/nivel` guarda `jerarquia` y `nivel_cat` (reemplaza `dimension`). Un nivel superior se recalcula desde el hecho (medianas y porcentajes no se promedian) y la supresión de menos de 5 casos se aplica después de agregar; las jerarquías clínicas, demográficas o por médico se protegen en todo nivel.
+  - Frontend: `ControlJerarquia.tsx` (miga de pan, ▲/▼, «Ver por»), clic en categoría, serie o período, y «Ver el detalle» en las tarjetas.
+  Detalle: `plans/features/metricas/plan-jerarquias-rollup-drilldown.md` e informe `docs/tableros y visualizaciones/INFORME_TABLERO_ALMACEN.md`.
 - **Avisos completos (2026-12-09, instrucción del usuario; D-50):**
   - Textos en `notificaciones/catalogo.py` (eventos y una función por aviso, sin identificadores internos); los emisores lo usan sin cambiar a quién ni cuándo avisan.
   - `Aviso` (migración `notificaciones/0002`) registra `estado` (`enviado`/`fallido`), `clave`, `asunto`, `mensaje`, `correos_copia`, `error` (clase), `intentos` y `fecha_ultimo_intento`. `avisar` siempre registra el resultado y un nuevo intento con una clave fallida actualiza el mismo registro; con `guardar_contenido=False` (credenciales: llevan la contraseña) no guarda el contenido ni se reintenta (se usa el reenvío de credenciales).

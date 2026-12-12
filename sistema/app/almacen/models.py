@@ -4,9 +4,15 @@ CT: se llena solo con el ETL de `almacen/etl.py`, que lee la base operativa y re
 escribe acá y el tablero no lee la base operativa. Las tablas `dw_*` viven en la misma base o, si se configura
 `ALMACEN_DATABASE_URL`, en una base aparte (`almacen/router.py`).
 
-- Dimensiones (`Dim*`): fecha (día → semana → mes → trimestre → año), patología, centro (centro → provincia),
-  personal (médico → especialidad; bioinformático; transportista) y estado (estado → etapa). Las jerarquías son los
-  niveles de agregación que elige el tablero.
+- Dimensiones (`Dim*`): fecha (día → semana → mes → trimestre → semestre → año), patología (patología → grupo
+  bioquímico → familia), centro (centro → provincia → región), personal (médico → especialidad; transportista →
+  provincia → región; bioinformático), estado (estado → etapa → fase), edad (rango → grupo) y rol (rol → tipo). Las
+  jerarquías se guardan **desnormalizadas** en cada dimensión (estrella, no copo de nieve): subir de nivel es un
+  GROUP BY sobre otra columna de la misma tabla, sin joins extra. Las clasificaciones de los niveles superiores
+  están en `almacen/jerarquias.py`.
+- Criterio de tabla propia (CT 2026-12-10): una dimensión que comparten dos o más hechos (dimensión conformada) es
+  una tabla `dw_dim_*`; un atributo que usa un solo hecho queda como columna de ese hecho (dimensión degenerada), con
+  sus niveles al lado (p. ej. `HechoPago.medio` → `via`, `cuotas` → `plazo` → `modalidad`).
 - Hechos (`Hecho*`): una fila por evento o entidad del core (grano indicado en cada uno), con claves a las
   dimensiones y medidas ya calculadas (duraciones en días, importes netos, banderas). No guardan la clave natural del
   core: con la carga completa no hace falta y así la copia por fila no se puede cruzar con la base operativa.
@@ -27,8 +33,13 @@ class DimFecha(models.Model):
     id_fecha = models.IntegerField(primary_key=True)
     fecha = models.DateField(unique=True)
     anio = models.SmallIntegerField()
+    semestre = models.SmallIntegerField()
     trimestre = models.SmallIntegerField()
     mes = models.SmallIntegerField()
+    # Claves que no mezclan años al agrupar («2026-S1», «2026-T2», «2026-03»): ordenan cronológicamente como texto.
+    clave_semestre = models.CharField(max_length=8)
+    clave_trimestre = models.CharField(max_length=8)
+    clave_mes = models.CharField(max_length=8)
     semana_inicio = models.DateField()          # lunes de la semana
     dia_semana = models.SmallIntegerField()     # 0 = lunes
     es_habil = models.BooleanField()            # lunes a viernes, sin feriado
@@ -39,8 +50,11 @@ class DimFecha(models.Model):
 
 
 class DimPatologia(models.Model):
+    """Patología → grupo bioquímico → familia (clasificación de referencia, `almacen/jerarquias.py`)."""
     id_patologia = models.IntegerField(primary_key=True)
     nombre = models.CharField(max_length=255)
+    grupo = models.CharField(max_length=100)
+    familia = models.CharField(max_length=100)
 
     class Meta:
         db_table = "dw_dim_patologia"
@@ -50,6 +64,7 @@ class DimCentro(models.Model):
     id_centro = models.IntegerField(primary_key=True)
     nombre = models.CharField(max_length=255)       # nombre corto, sin dirección
     provincia = models.CharField(max_length=150)
+    region = models.CharField(max_length=60)        # región del INDEC de la provincia
 
     class Meta:
         db_table = "dw_dim_centro"
@@ -62,6 +77,9 @@ class DimPersonal(models.Model):
     nombre = models.CharField(max_length=310)       # «Apellido, Nombre»
     rol = models.CharField(max_length=100)
     especialidad = models.CharField(max_length=150, blank=True)
+    # Solo Transportistas: la Provincia que cubre (S07) y su región; vacío para el resto.
+    provincia = models.CharField(max_length=150, blank=True)
+    region = models.CharField(max_length=60, blank=True)
     fecha_alta = models.ForeignKey(DimFecha, on_delete=models.PROTECT, related_name="+")
 
     class Meta:
@@ -77,13 +95,34 @@ class PuenteMedicoEspecialidad(models.Model):
 
 
 class DimEstado(models.Model):
-    """Estado del Estudio (valores exactos de EstadoEstudio) con su etapa de la vista agrupada."""
+    """Estado del Estudio (valores exactos de EstadoEstudio, N-01) → etapa del circuito → fase del laboratorio."""
     estado = models.CharField(max_length=100, primary_key=True)
     etapa = models.CharField(max_length=50)
+    fase = models.CharField(max_length=30)
     orden = models.SmallIntegerField()
 
     class Meta:
         db_table = "dw_dim_estado"
+
+
+class DimEdad(models.Model):
+    """Rango etario → grupo (pediátrico / adulto). La edad se calcula al cargar y nunca se guarda la fecha de
+    nacimiento: solo el rango, para no agregar un dato identificatorio."""
+    rango = models.CharField(max_length=40, primary_key=True)
+    grupo = models.CharField(max_length=20)
+    orden = models.SmallIntegerField()
+
+    class Meta:
+        db_table = "dw_dim_edad"
+
+
+class DimRol(models.Model):
+    """Rol del usuario → tipo (Pacientes, Médicos tratantes, Personal del laboratorio)."""
+    rol = models.CharField(max_length=100, primary_key=True)
+    tipo = models.CharField(max_length=40)
+
+    class Meta:
+        db_table = "dw_dim_rol"
 
 
 def _fecha(related, nula=True):
@@ -105,6 +144,7 @@ class HechoEstudio(models.Model):
     medico = models.ForeignKey(DimPersonal, null=True, on_delete=models.PROTECT, related_name="+")
     bioinformatico = models.ForeignKey(DimPersonal, null=True, on_delete=models.PROTECT, related_name="+")
     centro = models.ForeignKey(DimCentro, null=True, on_delete=models.PROTECT, related_name="+")
+    edad = models.ForeignKey(DimEdad, on_delete=models.PROTECT, related_name="+")        # al alta del Estudio
     resultado = models.CharField(max_length=20, blank=True)            # Positivo / Negativo / vacío
     modalidad = models.CharField(max_length=50, blank=True)
     tipo_sospecha = models.CharField(max_length=50, blank=True)
@@ -142,6 +182,7 @@ class HechoTramo(models.Model):
     """Grano: un tramo terminado del circuito para un Estudio, Muestra o lote (§3.1.2 de la propuesta)."""
     tramo = models.CharField(max_length=80)
     orden = models.SmallIntegerField()
+    fase = models.CharField(max_length=30)                 # fase del laboratorio en la que termina el tramo
     fecha_fin = _fecha("+", nula=False)
     dias = models.FloatField()
 
@@ -153,6 +194,9 @@ class HechoPaciente(models.Model):
     """Grano: un Paciente dado de alta (sin datos identificatorios)."""
     fecha_alta = _fecha("+", nula=False)
     medico_alta = models.ForeignKey(DimPersonal, null=True, on_delete=models.PROTECT, related_name="+")
+    edad = models.ForeignKey(DimEdad, on_delete=models.PROTECT, related_name="+")        # al alta del Paciente
+    # Centro del primer Turno del Paciente: el core no guarda su domicilio, así que la provincia es la de ese Centro.
+    centro = models.ForeignKey(DimCentro, null=True, on_delete=models.PROTECT, related_name="+")
     tipo_sospecha = models.CharField(max_length=50, blank=True)
 
     class Meta:
@@ -173,6 +217,8 @@ class HechoSintoma(models.Model):
     """Grano: un Síntoma registrado en el alta de un Paciente. Sin clave del Paciente (zona 25, P-43)."""
     fecha_alta = _fecha("+", nula=False)
     sintoma = models.CharField(max_length=255)
+    # Rol del Síntoma en el catálogo clínico (V01): cardinal de alguna Patología, solo secundario o fuera del catálogo.
+    tipo_catalogo = models.CharField(max_length=40)
 
     class Meta:
         db_table = "dw_hecho_sintoma"
@@ -194,9 +240,13 @@ class HechoPago(models.Model):
     """Grano: un Pago. `importe_neto` en USD (el particular con cupón se descuenta; Mercado Pago ya es neto)."""
     fecha = _fecha("+", nula=False)
     medico = models.ForeignKey(DimPersonal, null=True, on_delete=models.PROTECT, related_name="+")
-    medio = models.CharField(max_length=50)               # «Mercado Pago» / «Otros pagos particulares»
+    medio = models.CharField(max_length=50)               # Mercado Pago / Tarjeta / Pago directo
+    via = models.CharField(max_length=30)                 # medio → vía (aquí siempre «Pago particular»)
     importe_neto = models.DecimalField(max_digits=12, decimal_places=2)
     cuotas = models.SmallIntegerField()
+    cuotas_etiqueta = models.CharField(max_length=20)     # cuotas → plazo → modalidad
+    plazo = models.CharField(max_length=60)
+    modalidad = models.CharField(max_length=20)
     con_cupon = models.BooleanField()
 
     class Meta:
@@ -219,6 +269,7 @@ class HechoTurno(models.Model):
     fecha_reserva = _fecha("+", nula=False)
     centro = models.ForeignKey(DimCentro, on_delete=models.PROTECT, related_name="+")
     hora = models.SmallIntegerField()
+    franja = models.CharField(max_length=30)              # hora → franja (mañana / tarde)
     cancelado = models.BooleanField()
     inasistencia = models.BooleanField()
     dias_espera = models.FloatField(null=True)
@@ -234,6 +285,8 @@ class HechoMuestra(models.Model):
     centro = models.ForeignKey(DimCentro, on_delete=models.PROTECT, related_name="+")
     transportista = models.ForeignKey(DimPersonal, null=True, on_delete=models.PROTECT, related_name="+")
     estado_logistico = models.CharField(max_length=100)
+    ubicacion = models.CharField(max_length=60)            # estado logístico → dónde está físicamente
+    orden_estado = models.SmallIntegerField()
     volumen_ml = models.DecimalField(max_digits=6, decimal_places=2, null=True)
     insuficiente = models.BooleanField(null=True)          # null: volumen todavía no cargado (P-02)
     dias_traslado = models.FloatField(null=True)
@@ -251,6 +304,7 @@ class HechoLote(models.Model):
     abierto = models.BooleanField()
     completo = models.BooleanField()
     etapa = models.CharField(max_length=60)
+    fase = models.CharField(max_length=40)                 # etapa → fase del envío (armado, autorización, despacho)
     dias_abierto = models.FloatField(null=True)              # solo lotes abiertos, a la fecha de la carga
     conciliar_fedex = models.BooleanField(default=False)
     conciliar_ministerio = models.BooleanField(default=False)
@@ -275,17 +329,20 @@ class HechoVariante(models.Model):
     """Grano: una Variante registrada. Sin clave del Estudio: el rol no puede reconstruir variantes por Estudio
     (D-26, D-41); solo cuenta por clasificación y fecha del informe."""
     fecha = _fecha("+")                                    # fecha del informe, si existe
-    clasificacion = models.CharField(max_length=100)
+    clasificacion = models.CharField(max_length=100)       # etiqueta ACMG
+    grupo = models.CharField(max_length=40)                # clasificación → grupo (patogénicas / inciertas / benignas)
 
     class Meta:
         db_table = "dw_hecho_variante"
 
 
 class HechoAviso(models.Model):
+    """Grano: un Aviso aceptado por el módulo de avisos (sin texto ni destinatario)."""
     fecha = _fecha("+", nula=False)
     evento = models.CharField(max_length=100)
+    proceso = models.CharField(max_length=40)              # evento → proceso del circuito
     canal = models.CharField(max_length=50)
-    rol_destinatario = models.CharField(max_length=100)
+    rol = models.ForeignKey(DimRol, on_delete=models.PROTECT, related_name="+")
 
     class Meta:
         db_table = "dw_hecho_aviso"
@@ -293,7 +350,7 @@ class HechoAviso(models.Model):
 
 class HechoUsuario(models.Model):
     """Grano: una cuenta de usuario (sin identificarla): rol y actividad a la fecha de la carga."""
-    rol = models.CharField(max_length=100)
+    rol = models.ForeignKey(DimRol, on_delete=models.PROTECT, related_name="+")
     fecha_alta = _fecha("+", nula=False)
     dias_desde_ultimo_acceso = models.FloatField(null=True)
     sin_primer_acceso = models.BooleanField()
@@ -303,9 +360,14 @@ class HechoUsuario(models.Model):
 
 
 class HechoCupon(models.Model):
-    estado = models.CharField(max_length=20)
+    """Grano: un cupón del Módulo de cupones (reflejo local), en su situación a la fecha de la carga."""
+    fecha_creacion = _fecha("+", nula=False)
+    estado = models.CharField(max_length=40)               # estado → situación (vigente / vencido / usado)
+    situacion = models.CharField(max_length=30)
     medico = models.ForeignKey(DimPersonal, null=True, on_delete=models.PROTECT, related_name="+")
     vencido = models.BooleanField()
+    porcentaje = models.DecimalField(max_digits=5, decimal_places=2)
+    banda = models.CharField(max_length=20)                # porcentaje → banda de descuento
 
     class Meta:
         db_table = "dw_hecho_cupon"
@@ -325,6 +387,7 @@ class HechoCatalogo(models.Model):
 class HechoBandeja(models.Model):
     """Grano: un grupo de la bandeja del Administrativo (foto de la carga)."""
     grupo = models.CharField(max_length=150)
+    area = models.CharField(max_length=40)                 # grupo → área de trabajo
     cantidad = models.IntegerField()
 
     class Meta:
@@ -345,6 +408,7 @@ class AgregadoEstudiosDia(models.Model):
 class AgregadoIngresosDia(models.Model):
     fecha = models.ForeignKey(DimFecha, on_delete=models.PROTECT, related_name="+")
     medio = models.CharField(max_length=50)
+    via = models.CharField(max_length=30)
     pagos = models.IntegerField(default=0)
     monto = models.DecimalField(max_digits=14, decimal_places=2, default=0)
 

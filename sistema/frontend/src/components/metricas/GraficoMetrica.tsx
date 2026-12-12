@@ -18,6 +18,38 @@ import { formatearEje, formatearValor, textoCelda, vacioDe } from './formato';
 const animar = () => document.documentElement.dataset.movimiento !== 'reducido'
   && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** Qué se abrió con un clic: una categoría, una serie o un período (drill-down). */
+export interface Apertura {
+  categoria?: string;
+  serie?: string;
+  periodo?: { desde: string; hasta: string };
+}
+type AlAbrir = (apertura: Apertura) => void;
+
+/** Clic sobre el eje (BarChart, LineChart…): según lo que baja el gráfico, elige la categoría o el período. */
+function alClicEje(grafico: Grafico, alAbrir?: AlAbrir) {
+  const drill = grafico.niveles.drill;
+  if (!alAbrir || (drill !== 'categoria' && drill !== 'periodo')) return undefined;
+  return (estado: { activeLabel?: string | number | null }) => {
+    const etiqueta = estado?.activeLabel;
+    if (etiqueta === undefined || etiqueta === null) return;
+    const fila = grafico.datos.find((f) => String(f[grafico.eje]) === String(etiqueta));
+    if (!fila) return;
+    if (drill === 'periodo') {
+      const desde = fila._desde; const hasta = fila._hasta;
+      if (typeof desde === 'string' && typeof hasta === 'string') alAbrir({ periodo: { desde, hasta } });
+    } else {
+      alAbrir({ categoria: String(etiqueta) });
+    }
+  };
+}
+
+/** Clic sobre una serie (barra, línea o área de una serie con miembro): baja dentro de ese miembro. */
+function alClicSerie(grafico: Grafico, serie: Grafico['series'][number], alAbrir?: AlAbrir) {
+  if (!alAbrir || grafico.niveles.drill !== 'serie' || !serie.valor) return undefined;
+  return () => alAbrir({ serie: serie.valor ?? undefined });
+}
+
 const color = (i: number) => `var(--chart-${(i % 6) + 1})`;
 const clavePara = (texto: string) => `k${texto.normalize('NFD').replace(/[^\w]/g, '').toLowerCase()}`;
 
@@ -83,11 +115,12 @@ const ejeCategoria = (texto: unknown, max = 14) => {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 };
 
-function Barras({ grafico, apiladas }: { grafico: Grafico; apiladas?: boolean }) {
+function Barras({ grafico, apiladas, alAbrir }: { grafico: Grafico; apiladas?: boolean; alAbrir?: AlAbrir }) {
   const multiples = grafico.series.length > 1;
+  const alClic = alClicEje(grafico, alAbrir);
   return (
-    <ChartContainer config={configuracion(grafico)} className="aspect-auto h-64 w-full">
-      <BarChart data={grafico.datos} margin={{ left: 4, right: 8, top: 8 }}>
+    <ChartContainer config={configuracion(grafico)} className={`aspect-auto h-64 w-full ${alClic || grafico.niveles.drill === 'serie' ? '[&_.recharts-bar-rectangle]:cursor-pointer' : ''}`}>
+      <BarChart data={grafico.datos} margin={{ left: 4, right: 8, top: 8 }} onClick={alClic}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey={grafico.eje} tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd"
           tickFormatter={(v) => ejeCategoria(v)} />
@@ -96,6 +129,7 @@ function Barras({ grafico, apiladas }: { grafico: Grafico; apiladas?: boolean })
         {multiples && <ChartLegend content={<ChartLegendContent />} />}
         {grafico.series.map((s, i) => (
           <Bar isAnimationActive={animar()} key={s.clave} dataKey={s.clave} fill={`var(--color-${s.clave})`} stackId={apiladas ? 'a' : undefined}
+            onClick={alClicSerie(grafico, s, alAbrir)}
             radius={apiladas ? (i === grafico.series.length - 1 ? [4, 4, 0, 0] : 0) : 4} />
         ))}
       </BarChart>
@@ -103,11 +137,12 @@ function Barras({ grafico, apiladas }: { grafico: Grafico; apiladas?: boolean })
   );
 }
 
-function BarrasHorizontales({ grafico }: { grafico: Grafico }) {
+function BarrasHorizontales({ grafico, alAbrir }: { grafico: Grafico; alAbrir?: AlAbrir }) {
   const alto = Math.max(160, grafico.datos.length * 36 + 24);
+  const alClic = alClicEje(grafico, alAbrir);
   return (
-    <ChartContainer config={configuracion(grafico)} className="aspect-auto w-full" style={{ height: alto }}>
-      <BarChart data={grafico.datos} layout="vertical" margin={{ left: 4, right: 24 }}>
+    <ChartContainer config={configuracion(grafico)} className={`aspect-auto w-full ${alClic ? '[&_.recharts-bar-rectangle]:cursor-pointer' : ''}`} style={{ height: alto }}>
+      <BarChart data={grafico.datos} layout="vertical" margin={{ left: 4, right: 24 }} onClick={alClic}>
         <CartesianGrid horizontal={false} />
         <XAxis type="number" hide />
         <YAxis dataKey={grafico.eje} type="category" tickLine={false} axisLine={false} width={190}
@@ -121,8 +156,9 @@ function BarrasHorizontales({ grafico }: { grafico: Grafico }) {
   );
 }
 
-function Lineas({ grafico, area }: { grafico: Grafico; area?: boolean }) {
+function Lineas({ grafico, area, alAbrir }: { grafico: Grafico; area?: boolean; alAbrir?: AlAbrir }) {
   const config = configuracion(grafico);
+  const alClic = alClicEje(grafico, alAbrir);
   const ejes = (
     <>
       <CartesianGrid vertical={false} />
@@ -135,7 +171,7 @@ function Lineas({ grafico, area }: { grafico: Grafico; area?: boolean }) {
   if (area) {
     return (
       <ChartContainer config={config} className="aspect-auto h-64 w-full">
-        <AreaChart data={grafico.datos} margin={{ left: 4, right: 8, top: 8 }}>
+        <AreaChart data={grafico.datos} margin={{ left: 4, right: 8, top: 8 }} onClick={alClic}>
           <defs>
             {grafico.series.map((s) => (
               <linearGradient key={s.clave} id={`relleno-${grafico.clave.replace('.', '-')}-${s.clave}`} x1="0" y1="0" x2="0" y2="1">
@@ -147,6 +183,7 @@ function Lineas({ grafico, area }: { grafico: Grafico; area?: boolean }) {
           {ejes}
           {grafico.series.map((s) => (
             <Area isAnimationActive={animar()} key={s.clave} dataKey={s.clave} type="monotone" stroke={`var(--color-${s.clave})`} strokeWidth={2}
+              onClick={alClicSerie(grafico, s, alAbrir)}
               fill={`url(#relleno-${grafico.clave.replace('.', '-')}-${s.clave})`} />
           ))}
         </AreaChart>
@@ -155,10 +192,11 @@ function Lineas({ grafico, area }: { grafico: Grafico; area?: boolean }) {
   }
   return (
     <ChartContainer config={config} className="aspect-auto h-64 w-full">
-      <LineChart data={grafico.datos} margin={{ left: 4, right: 8, top: 8 }}>
+      <LineChart data={grafico.datos} margin={{ left: 4, right: 8, top: 8 }} onClick={alClic}>
         {ejes}
         {grafico.series.map((s) => (
           <Line isAnimationActive={animar()} key={s.clave} dataKey={s.clave} type="monotone" stroke={`var(--color-${s.clave})`} strokeWidth={2}
+            onClick={alClicSerie(grafico, s, alAbrir)}
             dot={grafico.datos.length <= 16} />
         ))}
       </LineChart>
@@ -193,7 +231,7 @@ function Proyeccion({ grafico }: { grafico: Grafico }) {
 
 /** Dona o torta (shadcn chart sobre Recharts Pie): distribuciones de hasta 5 categorías. Las porciones ocultas por
  * privacidad no se dibujan; la nota del gráfico lo avisa. */
-function Circular({ grafico, torta }: { grafico: Grafico; torta?: boolean }) {
+function Circular({ grafico, torta, alAbrir }: { grafico: Grafico; torta?: boolean; alAbrir?: AlAbrir }) {
   const serie = grafico.series[0];
   const filas = grafico.datos.filter((f) => typeof f[serie.clave] === 'number' && (f[serie.clave] as number) > 0);
   const config: ChartConfig = Object.fromEntries(grafico.datos.map((f, i) => [
@@ -206,6 +244,9 @@ function Circular({ grafico, torta }: { grafico: Grafico; torta?: boolean }) {
       <PieChart>
         {tooltip(grafico, true)}
         <Pie isAnimationActive={animar()} data={datos} dataKey={serie.clave} nameKey="clave"
+          onClick={grafico.niveles.drill === 'categoria' && alAbrir
+            ? (porcion: { payload?: FilaMetrica }) => alAbrir({ categoria: String(porcion.payload?.[grafico.eje] ?? '') })
+            : undefined}
           innerRadius={torta ? 0 : '58%'} strokeWidth={torta ? 2 : 4}>
           {datos.map((f) => <Cell key={String(f.clave)} fill={String(f.fill)} />)}
         </Pie>
@@ -247,7 +288,7 @@ function CeldaTreemapMetrica({ formato, ...celda }: CeldaTreemap & { formato: Gr
 }
 
 /** Treemap (Recharts dentro de ChartContainer de shadcn): distribuciones de más de 5 categorías. */
-function TreemapMetrica({ grafico }: { grafico: Grafico }) {
+function TreemapMetrica({ grafico, alAbrir }: { grafico: Grafico; alAbrir?: AlAbrir }) {
   const serie = grafico.series[0];
   const filas = grafico.datos.filter((f) => typeof f[serie.clave] === 'number' && (f[serie.clave] as number) > 0);
   const config: ChartConfig = Object.fromEntries(filas.map((f, i) => [
@@ -260,6 +301,9 @@ function TreemapMetrica({ grafico }: { grafico: Grafico }) {
   return (
     <ChartContainer config={config} className="aspect-auto h-72 w-full">
       <Treemap data={datos} dataKey="value" nameKey="name" isAnimationActive={animar()}
+        onClick={grafico.niveles.drill === 'categoria' && alAbrir
+          ? (nodo: { name?: string }) => nodo?.name && alAbrir({ categoria: nodo.name })
+          : undefined}
         content={<CeldaTreemapMetrica formato={grafico.formato} />}>
         <ChartTooltip
           content={(
@@ -295,7 +339,8 @@ function RadarMetrica({ grafico }: { grafico: Grafico }) {
   );
 }
 
-function TablaMetrica({ grafico }: { grafico: Grafico }) {
+function TablaMetrica({ grafico, alAbrir }: { grafico: Grafico; alAbrir?: AlAbrir }) {
+  const bajable = grafico.niveles.drill === 'categoria' && Boolean(alAbrir);
   if (grafico.datos.length === 0) {
     return <p className="m-0 py-6 text-center text-sm text-muted-foreground">No hay datos para mostrar.</p>;
   }
@@ -310,8 +355,16 @@ function TablaMetrica({ grafico }: { grafico: Grafico }) {
         </TableHeader>
         <TableBody>
           {grafico.datos.map((fila: FilaMetrica, i) => (
-            <TableRow key={i}>
-              <TableCell className="font-medium whitespace-normal">{String(fila[grafico.eje] ?? '')}</TableCell>
+            <TableRow key={i} className={bajable ? 'cursor-pointer' : undefined}
+              onClick={bajable ? () => alAbrir?.({ categoria: String(fila[grafico.eje] ?? '') }) : undefined}>
+              <TableCell className="font-medium whitespace-normal">
+                {bajable ? (
+                  <button type="button" className="text-left underline-offset-2 hover:underline"
+                    onClick={(e) => { e.stopPropagation(); alAbrir?.({ categoria: String(fila[grafico.eje] ?? '') }); }}>
+                    {String(fila[grafico.eje] ?? '')}
+                  </button>
+                ) : String(fila[grafico.eje] ?? '')}
+              </TableCell>
               {grafico.series.map((s) => (
                 <TableCell key={s.clave} className="text-right tabular-nums">
                   {typeof fila[s.clave] === 'string' ? fila[s.clave] as string
@@ -326,8 +379,8 @@ function TablaMetrica({ grafico }: { grafico: Grafico }) {
   );
 }
 
-export function GraficoMetrica({ grafico }: { grafico: Grafico }) {
-  if (grafico.tipo === 'tabla') return <TablaMetrica grafico={grafico} />;
+export function GraficoMetrica({ grafico, alAbrir }: { grafico: Grafico; alAbrir?: AlAbrir }) {
+  if (grafico.tipo === 'tabla') return <TablaMetrica grafico={grafico} alAbrir={alAbrir} />;
   const vacio = grafico.datos.length === 0
     || grafico.datos.every((f) => grafico.series.every((s) => !f[s.clave]));
   if (vacio) {
@@ -343,16 +396,16 @@ export function GraficoMetrica({ grafico }: { grafico: Grafico }) {
   }
   const cuerpo = (() => {
     switch (grafico.tipo) {
-      case 'barras_apiladas': return <Barras grafico={grafico} apiladas />;
-      case 'barras_horizontales': return <BarrasHorizontales grafico={grafico} />;
-      case 'linea': return <Lineas grafico={grafico} />;
-      case 'area': return <Lineas grafico={grafico} area />;
+      case 'barras_apiladas': return <Barras grafico={grafico} apiladas alAbrir={alAbrir} />;
+      case 'barras_horizontales': return <BarrasHorizontales grafico={grafico} alAbrir={alAbrir} />;
+      case 'linea': return <Lineas grafico={grafico} alAbrir={alAbrir} />;
+      case 'area': return <Lineas grafico={grafico} area alAbrir={alAbrir} />;
       case 'proyeccion': return <Proyeccion grafico={grafico} />;
-      case 'dona': return <Circular grafico={grafico} />;
-      case 'torta': return <Circular grafico={grafico} torta />;
-      case 'treemap': return <TreemapMetrica grafico={grafico} />;
+      case 'dona': return <Circular grafico={grafico} alAbrir={alAbrir} />;
+      case 'torta': return <Circular grafico={grafico} torta alAbrir={alAbrir} />;
+      case 'treemap': return <TreemapMetrica grafico={grafico} alAbrir={alAbrir} />;
       case 'radar': return <RadarMetrica grafico={grafico} />;
-      default: return <Barras grafico={grafico} />;
+      default: return <Barras grafico={grafico} alAbrir={alAbrir} />;
     }
   })();
   return (

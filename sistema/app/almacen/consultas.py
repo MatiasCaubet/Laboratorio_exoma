@@ -1,6 +1,7 @@
 """Consultas de agregación sobre el almacén (esquema estrella). El tablero solo lee por acá.
 
-Niveles de agregación de tiempo: jerarquía de `DimFecha` (día → semana → mes → trimestre → año). Una serie se arma
+Niveles de agregación de tiempo: jerarquía de `DimFecha` (día → semana → mes → trimestre → semestre → año → todo el
+período). «Todo el período» es la cima del roll-up: una sola cubeta con el total del rango. Una serie se arma
 agrupando un hecho o un agregado diario por los atributos de la fecha del nivel pedido; todas las cubetas del rango
 aparecen, aunque sea con cero. Los niveles de categoría son jerarquías de otras dimensiones (centro → provincia,
 estado → etapa, médico → especialidad) y se eligen en cada gráfico.
@@ -13,13 +14,14 @@ from datetime import date, timedelta
 from django.db.models import Q
 
 
-NIVELES_TIEMPO = ("dia", "semana", "mes", "trimestre", "anio")
-ETIQUETA_NIVEL = {"dia": "Día", "semana": "Semana", "mes": "Mes", "trimestre": "Trimestre", "anio": "Año"}
+NIVELES_TIEMPO = ("dia", "semana", "mes", "trimestre", "semestre", "anio", "periodo")
+ETIQUETA_NIVEL = {"dia": "Día", "semana": "Semana", "mes": "Mes", "trimestre": "Trimestre", "semestre": "Semestre",
+                  "anio": "Año", "periodo": "Todo el período"}
 MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 # Atributos de DimFecha que identifican cada cubeta de un nivel
 CAMPOS_NIVEL = {
     "dia": ("fecha",), "semana": ("semana_inicio",), "mes": ("anio", "mes"),
-    "trimestre": ("anio", "trimestre"), "anio": ("anio",),
+    "trimestre": ("anio", "trimestre"), "semestre": ("anio", "semestre"), "anio": ("anio",), "periodo": (),
 }
 MAXIMO_CUBETAS = 400
 
@@ -66,6 +68,10 @@ def etiqueta_cubeta(clave: tuple, nivel: str) -> str:
         return f"{MESES[clave[1] - 1]} {clave[0]}"
     if nivel == "trimestre":
         return f"T{clave[1]} {clave[0]}"
+    if nivel == "semestre":
+        return f"S{clave[1]} {clave[0]}"
+    if nivel == "periodo":
+        return "Todo el período"
     return str(clave[0])
 
 
@@ -79,6 +85,10 @@ def clave_cubeta(dia: date, nivel: str) -> tuple:
         return (dia.year, dia.month)
     if nivel == "trimestre":
         return (dia.year, (dia.month - 1) // 3 + 1)
+    if nivel == "semestre":
+        return (dia.year, 1 if dia.month <= 6 else 2)
+    if nivel == "periodo":
+        return ("periodo",)
     return (dia.year,)
 
 
@@ -93,6 +103,12 @@ def cubetas(rango: Rango, nivel: str) -> list[tuple]:
     return claves
 
 
+def limites_cubeta(clave: tuple, nivel: str, rango: Rango) -> tuple[date, date]:
+    """Primer y último día de una cubeta, recortados al rango (para bajar de nivel dentro de un período)."""
+    dias = [d for d in (rango.desde + timedelta(days=i) for i in range(rango.dias)) if clave_cubeta(d, nivel) == clave]
+    return (dias[0], dias[-1]) if dias else (rango.desde, rango.hasta)
+
+
 def serie(consulta, fecha_fk: str, rango: Rango, nivel: str, medidas: dict, por: str | None = None) -> dict:
     """Agrupa `consulta` por cubeta de tiempo (y opcionalmente por una categoría `por`).
 
@@ -101,8 +117,12 @@ def serie(consulta, fecha_fk: str, rango: Rango, nivel: str, medidas: dict, por:
     campos = [f"{fecha_fk}__{c}" for c in CAMPOS_NIVEL[nivel]]
     agrupar = campos + ([por] if por else [])
     resultado = {}
-    for fila in consulta.filter(rango.filtro(fecha_fk)).order_by().values(*agrupar).annotate(**medidas):
-        clave = tuple(fila[c] for c in campos)
+    filtrada = consulta.filter(rango.filtro(fecha_fk)).order_by()
+    if not agrupar:                          # «todo el período» sin categoría: un único total
+        fila = filtrada.aggregate(**medidas)
+        return {("periodo",): {k: fila[k] for k in medidas}} if any(v is not None for v in fila.values()) else {}
+    for fila in filtrada.values(*agrupar).annotate(**medidas):
+        clave = tuple(fila[c] for c in campos) if campos else ("periodo",)
         clave_total = (clave, fila[por]) if por else clave
         resultado[clave_total] = {k: fila[k] for k in medidas}
     return resultado

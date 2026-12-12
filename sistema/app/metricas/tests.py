@@ -101,7 +101,7 @@ class PestanasTests(TestCase):
         cuerpo = self.c.get("/api/metricas/pestanas/estudios").json()
         por_estado = next(g for g in cuerpo["graficos"] if g["clave"] == "estudios.por_estado")
         self.assertEqual(len(por_estado["datos"]), len(E))
-        self.assertEqual(next(d for d in por_estado["datos"] if d["estado"] == E.CREADO.label)["cantidad"], 1)
+        self.assertEqual(next(d for d in por_estado["datos"] if d["categoria"] == E.CREADO.label)["cantidad"], 1)
 
     def test_clinica_suprime_valores_chicos(self):
         fabry, _ = Patologia.objects.get_or_create(nombre="Fabry")
@@ -110,7 +110,7 @@ class PestanasTests(TestCase):
             Investiga.objects.create(id_estudio=e, id_patologia=fabry)
         cuerpo = self.c.get("/api/metricas/pestanas/clinica").json()
         grafico = next(g for g in cuerpo["graficos"] if g["clave"] == "clinica.por_patologia")
-        fila = next(d for d in grafico["datos"] if d["patologia"] == "Fabry")
+        fila = next(d for d in grafico["datos"] if d["categoria"] == "Fabry")
         self.assertIsNone(fila["investigados"])
         self.assertTrue(grafico["hay_suprimidos"])
 
@@ -235,16 +235,16 @@ class AlmacenTests(TestCase):
         c = _cliente(director)
         cargar()
         url = "/api/metricas/graficos/extracciones.muestras_por_centro/nivel"
-        r = c.put(url, {"tiempo": "mes", "dimension": "provincia"}, content_type="application/json")
+        r = c.put(url, {"tiempo": "mes", "jerarquia": "geografia", "nivel_cat": "provincia"}, content_type="application/json")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual((r.json()["niveles"]["tiempo_actual"], r.json()["niveles"]["dimension_actual"]),
+        self.assertEqual((r.json()["niveles"]["tiempo_actual"], r.json()["niveles"]["categoria"]["nivel"]),
                          ("mes", "provincia"))
         self.assertEqual(PreferenciaTablero.objects.get(id_usuario=director).niveles["extracciones.muestras_por_centro"],
-                         {"tiempo": "mes", "dimension": "provincia"})
+                         {"tiempo": "mes", "jerarquia": "geografia", "nivel_cat": "provincia"})
         pestana = c.get("/api/metricas/pestanas/extracciones").json()
         grafico = next(g for g in pestana["graficos"] if g["clave"] == "extracciones.muestras_por_centro")
         self.assertTrue(grafico["niveles"]["tiempo_propio"])
-        self.assertEqual(c.put(url, {"dimension": "galaxia"}, content_type="application/json").status_code, 422)
+        self.assertEqual(c.put(url, {"nivel_cat": "galaxia"}, content_type="application/json").status_code, 422)
         self.assertEqual(c.put("/api/metricas/graficos/medicos.catalogo/nivel", {"tiempo": "mes"},
                                content_type="application/json").status_code, 422)
         self.assertEqual(c.put("/api/metricas/graficos/no.existe/nivel", {}, content_type="application/json")
@@ -345,10 +345,10 @@ class NivelesEnTodasLasPestanasTests(TestCase):
 
     def test_avisos_por_canal(self):
         cargar()
-        r = self.c.put("/api/metricas/graficos/sistema.avisos/nivel", {"dimension": "canal"},
+        r = self.c.put("/api/metricas/graficos/sistema.avisos/nivel", {"jerarquia": "canal"},
                        content_type="application/json")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json()["niveles"]["dimension_actual"], "canal")
+        self.assertEqual(r.json()["niveles"]["categoria"]["jerarquia"], "canal")
 
     def test_retornos_a_pago_cuentan_solo_despues_de_un_turno(self):
         con_retorno = crear_estudio(E.POR_PAGAR)
@@ -417,7 +417,7 @@ class VisualizacionYPreferenciasTests(TestCase):
         for clave in ("medicos.ranking", "clinica.sintomas", "ingresos.decisiones_os"):
             self.assertFalse(GRAFICOS[clave].distribucion, clave)
         cargar()
-        r = self.c.put("/api/metricas/graficos/medicos.ranking/nivel", {"dimension": "especialidad"},
+        r = self.c.put("/api/metricas/graficos/medicos.ranking/nivel", {"jerarquia": "medico", "nivel_cat": "especialidad"},
                        content_type="application/json").json()
         self.assertNotIn(r["tipo"], ("dona", "torta", "treemap"))
         hora = next(g for g in self.c.get("/api/metricas/pestanas/extracciones").json()["graficos"]

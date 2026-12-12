@@ -21,6 +21,8 @@ from .catalogo import (
 )
 from . import tarjetas
 from .models import PreferenciaTablero, TarjetaPersonalizada
+from .desglose import DESGLOSES, desglosar
+from .jerarquias import JERARQUIAS, parsear_filtros, seleccion
 from .pestanas import GRAFICOS, INDICADORES, Contexto, armar_grafico, armar_pestana, niveles_de_pestana
 
 UMBRALES = ("umbral_estancado_dias", "umbral_lote_dias", "umbral_inasistencia_pct")
@@ -119,8 +121,41 @@ def pestana(*, actor, nombre: str, desde=None, hasta=None, nivel=None, umbral_di
             "carga": _salida_carga(carga), "indicadores": indicadores, "graficos": graficos}
 
 
-def guardar_nivel_grafico(*, actor, clave: str, tiempo, dimension, circular=None, desde=None, hasta=None,
-                          nivel=None) -> dict:
+def _grafico_definido(clave: str):
+    definicion = GRAFICOS.get(clave)
+    if definicion is None:
+        raise RecursoNoEncontrado("Ese gráfico no existe en el tablero.")
+    return definicion
+
+
+def grafico_navegado(*, actor, clave: str, desde=None, hasta=None, nivel=None, tiempo=None, jerarquia=None,
+                     nivel_cat=None, filtros: list[str] | None = None) -> dict:
+    """Un gráfico recalculado para navegar (roll-up y drill-down) **sin guardar nada**: la elección de nivel se
+    guarda con `guardar_nivel_grafico`; el miembro fijado con un clic (`filtros`) y el período acotado son
+    transitorios."""
+    requiere_rol(actor, DIRECTOR)
+    definicion = _grafico_definido(clave)
+    ctx, _, _ = _contexto(actor, desde, hasta, nivel, pestana_nombre=definicion.pestana)
+    seleccion(definicion.ejes, jerarquia, nivel_cat, parsear_filtros(filtros), estricto=True)   # 422 si no vale
+    if tiempo and tiempo not in ctx.validos_de(clave):
+        raise DatosInvalidos("Ese nivel de agregación no está disponible para este gráfico o este período.")
+    ctx.pedido = {clave: {"tiempo": tiempo, "jerarquia": jerarquia, "nivel_cat": nivel_cat,
+                          "filtros": parsear_filtros(filtros)}}
+    return armar_grafico(ctx, clave)
+
+
+def desglose_indicador(*, actor, clave: str, desde=None, hasta=None, jerarquia=None, nivel_cat=None,
+                       filtros: list[str] | None = None) -> dict:
+    """Roll-up y drill-down de un indicador (tarjeta): su valor repartido por el nivel elegido de una jerarquía."""
+    requiere_rol(actor, DIRECTOR)
+    if clave not in DESGLOSES:
+        raise RecursoNoEncontrado("Ese indicador no se puede desglosar.")
+    ctx, _, _ = _contexto(actor, desde, hasta, None, pestana_nombre=pestana_de(clave))
+    return desglosar(ctx, clave, jerarquia, nivel_cat, parsear_filtros(filtros))
+
+
+def guardar_nivel_grafico(*, actor, clave: str, tiempo, jerarquia=None, nivel_cat=None, circular=None, desde=None,
+                          hasta=None, nivel=None) -> dict:
     """Guarda el nivel propio de un gráfico (tiempo y/o categoría) y devuelve solo ese gráfico recalculado."""
     requiere_rol(actor, DIRECTOR)
     definicion = GRAFICOS.get(clave)
@@ -128,8 +163,10 @@ def guardar_nivel_grafico(*, actor, clave: str, tiempo, dimension, circular=None
         raise RecursoNoEncontrado("Ese gráfico no existe en el tablero.")
     if tiempo and not definicion.tiempo:
         raise DatosInvalidos("Este gráfico no admite elegir el nivel de tiempo.")
-    if dimension and dimension not in [v for v, _ in definicion.dimensiones]:
-        raise DatosInvalidos("Esa categoría no está disponible para este gráfico.")
+    if jerarquia or nivel_cat:
+        if not definicion.ejes:
+            raise DatosInvalidos("Este gráfico no admite elegir cómo se agrupan las categorías.")
+        seleccion(definicion.ejes, jerarquia, nivel_cat, None, estricto=True)
     # Primero se valida el período y el nivel: un 422 no debe dejar la preferencia guardada.
     ctx, _, _ = _contexto(actor, desde, hasta, nivel, pestana_nombre=definicion.pestana)
     if tiempo and tiempo not in ctx.validos_de(clave):
@@ -140,7 +177,8 @@ def guardar_nivel_grafico(*, actor, clave: str, tiempo, dimension, circular=None
         niveles = dict(pref.niveles or {})
         # La forma (dona/torta) se conserva si no se envía: un gráfico que hoy es treemap no la borra.
         circular = circular or (pref.niveles or {}).get(clave, {}).get("circular")
-        propio = {k: v for k, v in (("tiempo", tiempo), ("dimension", dimension), ("circular", circular)) if v}
+        propio = {k: v for k, v in (("tiempo", tiempo), ("jerarquia", jerarquia), ("nivel_cat", nivel_cat),
+                                    ("circular", circular)) if v}
         if propio:
             niveles[clave] = propio
         else:
@@ -204,6 +242,21 @@ def listar_tarjetas(*, actor, desde=None, hasta=None) -> list[dict]:
     ctx, _, _ = _contexto(actor, desde, hasta, None)
     return [tarjetas.calcular(t, ctx.rango, ctx.ahora_carga)
             for t in TarjetaPersonalizada.objects.filter(id_usuario=actor)]
+
+
+def tarjeta_navegada(*, actor, id_tarjeta: int, desde=None, hasta=None, tiempo=None) -> dict:
+    """Una tarjeta propia recalculada con otro nivel de tiempo (si es una línea). No guarda nada."""
+    requiere_rol(actor, DIRECTOR)
+    ctx, _, _ = _contexto(actor, desde, hasta, None)
+    return tarjetas.calcular(_tarjeta_propia(actor, id_tarjeta), ctx.rango, ctx.ahora_carga, tiempo=tiempo)
+
+
+def desglose_tarjeta(*, actor, id_tarjeta: int, desde=None, hasta=None, jerarquia=None, nivel_cat=None,
+                     filtros: list[str] | None = None) -> dict:
+    requiere_rol(actor, DIRECTOR)
+    ctx, _, _ = _contexto(actor, desde, hasta, None)
+    return tarjetas.desglosar(_tarjeta_propia(actor, id_tarjeta), ctx.rango, ctx.ahora_carga, jerarquia, nivel_cat,
+                              parsear_filtros(filtros))
 
 
 def _tarjeta_propia(actor, id_tarjeta) -> TarjetaPersonalizada:
@@ -291,7 +344,7 @@ def resumen(*, actor, desde=None, hasta=None) -> dict:
     con_mediana = [t for t in tramos if t["mediana"] is not None]
     if con_mediana:
         lento = max(con_mediana, key=lambda t: t["mediana"])
-        frases.append(f"El tramo más lento fue «{lento['tramo']}»: mediana de {_decimal(lento['mediana'])} días.")
+        frases.append(f"El tramo más lento fue «{lento['categoria']}»: mediana de {_decimal(lento['mediana'])} días.")
 
     alertas = []
     estancados = int(por_clave["estudios.estancados"]["valor"] or 0)
@@ -305,7 +358,7 @@ def resumen(*, actor, desde=None, hasta=None) -> dict:
     for fila in ausentismo:
         if fila["inasistencia"] > umbrales["umbral_inasistencia_pct"]:
             alertas.append({"nivel": "warn", "pestana": "extracciones",
-                            "titulo": f"Inasistencia alta en {fila['centro']}",
+                            "titulo": f"Inasistencia alta en {fila['categoria']}",
                             "detalle": f"{_decimal(fila['inasistencia'])} % de los turnos del período."})
     conciliar = int(por_clave["sistema.conciliacion_fedex"]["valor"] or 0) + int(
         por_clave["sistema.conciliacion_ministerio"]["valor"] or 0)

@@ -25,7 +25,7 @@ from estudios.models import (
 )
 from estudios.reglas import es_pompe_urgente
 from extracciones import calendario
-from extracciones.models import CentroDeExtraccion, Muestra, Turno
+from extracciones.models import CentroDeExtraccion, Muestra, Provincia, Turno
 from gestion_economica.models import Autorizacion, Cupon, Pago, Presupuesto
 from logistica.models import CAPACIDAD_LOTE, CambioEstadoSampleSet, OrdenDelDia, Recorre, SampleSet
 from . import extraccion as q
@@ -36,6 +36,7 @@ from resultados.models import Informe
 from usuarios.models import Declara, Usuario
 from usuarios.roles import PACIENTE
 
+from . import jerarquias as j
 from . import models as m
 from metricas.catalogo import PERIODO_MAXIMO_DIAS
 
@@ -47,12 +48,7 @@ E = EstadoEstudio
 L = Muestra.EstadoLogistico
 DIAS_FUTUROS = 180
 
-ETAPAS = {
-    E.CREADO: ("Administración y pago", 1), E.POR_PAGAR: ("Administración y pago", 2),
-    E.PENDIENTE_AUTORIZACION: ("Administración y pago", 3), E.TURNO_SACADO: ("Extracción", 4),
-    E.LISTO_PARA_RETIRAR: ("Logística", 5), E.EN_VIAJE: ("Facility", 6), E.PROCESANDO: ("Facility", 7),
-    E.DATOS_RECIBIDOS: ("Análisis", 8), E.EN_ANALISIS: ("Análisis", 9), E.INFORMADO: ("Informado", 10),
-}
+ETAPAS = j.ETAPA_Y_FASE         # estado → (etapa, fase, orden)
 
 # Orden de vaciado: primero lo que referencia, después las dimensiones.
 TABLAS = (
@@ -60,7 +56,8 @@ TABLAS = (
     m.HechoBandeja, m.HechoCatalogo, m.HechoCupon, m.HechoUsuario, m.HechoAviso, m.HechoVariante, m.HechoOrden,
     m.HechoLote, m.HechoMuestra, m.HechoTurno, m.HechoAutorizacion, m.HechoPago, m.HechoPresupuesto,
     m.HechoSintoma, m.HechoPresuntivo, m.HechoPaciente, m.HechoTramo, m.PuenteEstudioPatologia, m.HechoEstudio,
-    m.PuenteMedicoEspecialidad, m.DimPersonal, m.DimEstado, m.DimCentro, m.DimPatologia, m.DimFecha,
+    m.PuenteMedicoEspecialidad, m.DimPersonal, m.DimRol, m.DimEdad, m.DimEstado, m.DimCentro, m.DimPatologia,
+    m.DimFecha,
 )
 
 
@@ -86,8 +83,7 @@ def neto(importe: Decimal, origen: str, porcentaje) -> Decimal:
     return (Decimal(importe) * (1 - Decimal(porcentaje) / 100)).quantize(Decimal("0.01"))
 
 
-def medio_de_pago(origen: str) -> str:
-    return "Mercado Pago" if origen == "mercadopago" else "Otros pagos particulares"
+medio_de_pago = j.medio_de_pago
 
 
 class Cargador:
@@ -131,30 +127,47 @@ class Cargador:
         while dia <= fin:
             feriado = dia in feriados
             filas.append(m.DimFecha(
-                id_fecha=id_fecha(dia), fecha=dia, anio=dia.year, trimestre=(dia.month - 1) // 3 + 1, mes=dia.month,
+                id_fecha=id_fecha(dia), fecha=dia, anio=dia.year, semestre=1 if dia.month <= 6 else 2,
+                trimestre=(dia.month - 1) // 3 + 1, mes=dia.month,
+                clave_semestre=f"{dia.year}-S{1 if dia.month <= 6 else 2}",
+                clave_trimestre=f"{dia.year}-T{(dia.month - 1) // 3 + 1}", clave_mes=f"{dia.year}-{dia.month:02d}",
                 semana_inicio=dia - timedelta(days=dia.weekday()), dia_semana=dia.weekday(),
                 es_habil=dia.weekday() < 5 and not feriado, es_feriado=feriado))
             dia += timedelta(days=1)
         self.guardar(m.DimFecha, filas)
 
     def dimensiones(self):
-        self.guardar(m.DimPatologia, (m.DimPatologia(id_patologia=p, nombre=n)
+        self.guardar(m.DimPatologia, (m.DimPatologia(id_patologia=p, nombre=n, grupo=j.grupo_y_familia(n)[0],
+                                                     familia=j.grupo_y_familia(n)[1])
                                       for p, n in Patologia.objects.values_list("id_patologia", "nombre")))
         self.guardar(m.DimCentro, (
             # D-45: el Centro tiene nombre propio; los cargados antes solo tienen la ubicación.
-            m.DimCentro(id_centro=c, nombre=nombre_centro(n or u), provincia=p or "Sin provincia")
+            m.DimCentro(id_centro=c, nombre=nombre_centro(n or u), provincia=p or "Sin provincia",
+                        region=j.region_de(p))
             for c, n, u, p in CentroDeExtraccion.objects.values_list("id_centro", "nombre", "ubicacion",
                                                                      "id_provincia__nombre")))
-        self.guardar(m.DimEstado, (m.DimEstado(estado=e.value, etapa=ETAPAS[e][0], orden=ETAPAS[e][1]) for e in E))
+        self.guardar(m.DimEstado, (m.DimEstado(estado=e.value, etapa=ETAPAS[e][0], fase=ETAPAS[e][1],
+                                               orden=ETAPAS[e][2]) for e in E))
+        self.guardar(m.DimEdad, [m.DimEdad(rango=r, grupo=g, orden=o) for r, g, o in (*j.RANGOS_EDAD, j.SIN_EDAD)])
+        from usuarios.roles import ROLES
+        roles = set(ROLES) | set(Usuario.objects.values_list("id_rol__nombre", flat=True).distinct())
+        self.guardar(m.DimRol, [m.DimRol(rol=r, tipo=j.tipo_de_rol(r)) for r in sorted(r for r in roles if r)]
+                     + [m.DimRol(rol="Sin rol", tipo=j.SIN_CLASIFICAR)])
         especialidades = defaultdict(list)
         for id_u, esp in Declara.objects.order_by("id_especialidad__nombre").values_list(
                 "id_usuario", "id_especialidad__nombre"):
             especialidades[id_u].append(esp)
+        provincia_cubierta = {}
+        for id_u, prov in Provincia.objects.filter(
+                id_usuario__isnull=False).values_list("id_usuario", "nombre"):
+            provincia_cubierta.setdefault(id_u, prov)          # S07: un Transportista por Provincia
         personal = []
         for pk, nom, ape, rol, alta in (Usuario.objects.exclude(id_rol__nombre=PACIENTE).values_list(
                 "pk", "id_persona__nombre", "id_persona__apellido", "id_rol__nombre", "fecha_creacion")):
+            prov = provincia_cubierta.get(pk, "")
             personal.append(m.DimPersonal(id_personal=pk, nombre=f"{ape}, {nom}", rol=rol,
                                           especialidad=(especialidades.get(pk) or [""])[0],
+                                          provincia=prov, region=j.region_de(prov) if prov else "",
                                           fecha_alta_id=id_fecha(alta)))
         self.guardar(m.DimPersonal, personal)
         self.personal = {p.id_personal for p in personal}
@@ -214,6 +227,7 @@ class Cargador:
                 fecha_informe_id=id_fecha(informe.get(i)), estado_id=e.estado,
                 medico_id=self._personal(e.id_usuario_id), bioinformatico_id=self._personal(e.id_bioinformatico_id),
                 centro_id=centro.get(i), resultado=e.resultado or "", modalidad=e.modalidad_economica or "",
+                edad_id=j.rango_etario(e.id_paciente.fecha_nacimiento, timezone.localtime(e.fecha_creacion).date()),
                 tipo_sospecha=e.id_paciente.tipo_sospecha or "",
                 pompe_urgente_alta=pompe(e, timezone.localtime(e.fecha_creacion).date()),
                 pompe_urgente_hoy=e.estado != E.INFORMADO and pompe(e, self.hoy),
@@ -236,6 +250,10 @@ class Cargador:
         self.toma = toma
         self.envio = envio
         self.primer_turno = primer_turno
+        self.centro_paciente = {}
+        for e in sorted(estudios, key=lambda x: (x.fecha_creacion, x.id_estudio)):
+            if centro.get(e.id_estudio):
+                self.centro_paciente.setdefault(e.id_paciente_id, centro[e.id_estudio])
 
     def tramos(self):
         """Propuesta §3.1.2: tramos medibles con fechas propias de cada entidad (no los administrativos ni E13→E14)."""
@@ -245,7 +263,8 @@ class Cargador:
             for inicio, fin in pares:
                 dias = q.dias_entre(inicio, fin)
                 if dias is not None:
-                    filas.append(m.HechoTramo(tramo=nombre, orden=orden, fecha_fin_id=id_fecha(fin), dias=dias))
+                    filas.append(m.HechoTramo(tramo=nombre, orden=orden, fase=j.FASE_TRAMO[orden],
+                                              fecha_fin_id=id_fecha(fin), dias=dias))
 
         alta = dict(Estudio.objects.values_list("id_estudio", "fecha_creacion"))
         agregar(1, "Alta → Turno reservado", [(alta.get(i), f) for i, f in self.primer_turno.items()])
@@ -274,21 +293,35 @@ class Cargador:
 
     # ------------------------------------------------------------- pacientes y clínica
     def pacientes(self):
-        pacientes = list(Paciente.objects.values_list("pk", "fecha_creacion", "id_medico_alta", "tipo_sospecha"))
-        alta = {pk: id_fecha(f) for pk, f, _, _ in pacientes}
+        pacientes = list(Paciente.objects.values_list("pk", "fecha_creacion", "id_medico_alta", "tipo_sospecha",
+                                                      "fecha_nacimiento"))
+        alta = {pk: id_fecha(f) for pk, f, *_ in pacientes}
         self.guardar(m.HechoPaciente, (
             m.HechoPaciente(fecha_alta_id=alta[pk], medico_alta_id=self._personal(med),
-                            tipo_sospecha=tipo or "")
-            for pk, _, med, tipo in pacientes))
+                            edad_id=j.rango_etario(nac, timezone.localtime(f).date()),
+                            centro_id=self.centro_paciente.get(pk), tipo_sospecha=tipo or "")
+            for pk, f, med, tipo, nac in pacientes))
         self.guardar(m.HechoPresuntivo, (
             m.HechoPresuntivo(fecha_alta_id=alta[p], patologia_id=pat)
             for p, pat in DiagnosticoPresuntivo.objects.values_list("id_paciente", "id_patologia") if p in alta))
+        tipos = defaultdict(set)
+        for sintoma, tipo in SeCaracteriza.objects.values_list("id_sintoma", "tipo"):
+            tipos[sintoma].add(tipo)
+
+        def tipo_catalogo(sintoma):
+            if "Cardinal" in tipos.get(sintoma, ()):
+                return "Cardinal de alguna patología"
+            return "Solo secundario" if tipos.get(sintoma) else "Fuera del catálogo"
         self.guardar(m.HechoSintoma, (
-            m.HechoSintoma(fecha_alta_id=alta[p], sintoma=s)
-            for p, s in Presentar.objects.values_list("id_paciente", "id_sintoma__termino_preferido") if p in alta))
-        self.guardar(m.HechoVariante, (
-            m.HechoVariante(fecha_id=id_fecha(self.informe.get(e)), clasificacion=(c or "").strip() or "Sin clasificación")
-            for e, c in SeRegistran.objects.values_list("id_estudio", "clasificacion")))
+            m.HechoSintoma(fecha_alta_id=alta[p], sintoma=s, tipo_catalogo=tipo_catalogo(id_s))
+            for p, id_s, s in Presentar.objects.values_list("id_paciente", "id_sintoma", "id_sintoma__termino_preferido")
+            if p in alta))
+        variantes = []
+        for e, c in SeRegistran.objects.values_list("id_estudio", "clasificacion"):
+            etiqueta, grupo = j.clasificacion_acmg(c)
+            variantes.append(m.HechoVariante(fecha_id=id_fecha(self.informe.get(e)), clasificacion=etiqueta,
+                                             grupo=grupo))
+        self.guardar(m.HechoVariante, variantes)
         cardinales = q.conteo_por(SeCaracteriza.objects.filter(tipo="Cardinal"), "id_patologia")
         secundarios = q.conteo_por(SeCaracteriza.objects.filter(tipo="Secundario"), "id_patologia")
         genes = q.conteo_por(SeAsocia.objects.all(), "id_patologia")
@@ -304,10 +337,14 @@ class Cargador:
         retornos = q.ultimo_cambio_por_estudio(E.POR_PAGAR)
         pagos = list(Pago.objects.values_list("id_estudio", "fecha_creacion", "importe", "origen",
                                               "id_cupon__porcentaje_descuento", "cuotas_totales", "id_cupon"))
-        self.guardar(m.HechoPago, (
-            m.HechoPago(fecha_id=id_fecha(f), medico_id=self._personal(medico.get(e)), medio=medio_de_pago(o),
-                        importe_neto=neto(imp, o, pct), cuotas=c, con_cupon=cup is not None)
-            for e, f, imp, o, pct, c, cup in pagos))
+        filas_pago = []
+        for e, f, imp, o, pct, c, cup in pagos:
+            etiqueta, plazo, modalidad = j.plazo_y_modalidad(c or 1)
+            filas_pago.append(m.HechoPago(
+                fecha_id=id_fecha(f), medico_id=self._personal(medico.get(e)), medio=medio_de_pago(o),
+                via=j.VIA_PARTICULAR, importe_neto=neto(imp, o, pct), cuotas=c or 1, cuotas_etiqueta=etiqueta,
+                plazo=plazo, modalidad=modalidad, con_cupon=cup is not None))
+        self.guardar(m.HechoPago, filas_pago)
         decisiones = defaultdict(list)
         for e, f, r in Autorizacion.objects.order_by("fecha_creacion", "pk").values_list(
                 "id_estudio", "fecha_creacion", "resultado"):
@@ -331,9 +368,15 @@ class Cargador:
                 dias_hasta_habilitacion=q.dias_entre(f, habilitaciones[0]) if habilitaciones else None,
                 en_pipeline=(estudio.get(e) in (E.CREADO, E.POR_PAGAR) and e not in decisiones and not pago_vigente)))
         self.guardar(m.HechoPresupuesto, presupuestos)
-        self.guardar(m.HechoCupon, (
-            m.HechoCupon(estado=est, medico_id=self._personal(med), vencido=bool(venc and venc < self.ahora))
-            for est, med, venc in Cupon.objects.values_list("estado", "id_medico", "fecha_vencimiento")))
+        cupones = []
+        for est, med, venc, pct, creado in Cupon.objects.values_list(
+                "estado", "id_medico", "fecha_vencimiento", "porcentaje_descuento", "fecha_creacion"):
+            vencido = bool(venc and venc < self.ahora)
+            cupones.append(m.HechoCupon(
+                fecha_creacion_id=id_fecha(creado), estado=j.ESTADOS_CUPON.get(est, est),
+                situacion=j.situacion_cupon(est, vencido), medico_id=self._personal(med), vencido=vencido,
+                porcentaje=pct or 0, banda=j.banda_descuento(pct)))
+        self.guardar(m.HechoCupon, cupones)
 
     # ------------------------------------------------------------- extracciones y logística
     def extracciones(self):
@@ -341,7 +384,8 @@ class Cargador:
                                                 "cancelado", "inasistencia"))
         self.guardar(m.HechoTurno, (
             m.HechoTurno(fecha_id=id_fecha(f), fecha_reserva_id=id_fecha(r), centro_id=c,
-                         hora=timezone.localtime(f).hour, cancelado=can, inasistencia=ina,
+                         hora=timezone.localtime(f).hour, franja=j.franja_horaria(timezone.localtime(f).hour),
+                         cancelado=can, inasistencia=ina,
                          dias_espera=q.dias_entre(r, f))
             for f, r, c, can, ina in turnos))
         muestras = list(Muestra.objects.values_list(
@@ -349,16 +393,19 @@ class Cargador:
             "id_turno__id_centro_de_extraccion", "id_transportista", "estado_logistico", "volumen_ml"))
         self.guardar(m.HechoMuestra, (
             m.HechoMuestra(fecha_toma_id=id_fecha(c), fecha_llegada_id=id_fecha(ll), centro_id=cen,
-                           transportista_id=self._personal(tr), estado_logistico=est, volumen_ml=vol,
+                           transportista_id=self._personal(tr), estado_logistico=est,
+                           ubicacion=j.ubicacion_muestra(est)[0], orden_estado=j.ubicacion_muestra(est)[1],
+                           volumen_ml=vol,
                            insuficiente=None if vol is None else vol < 2, dias_traslado=q.dias_entre(rec, ll),
                            dias_turno_recogida=q.dias_entre(t, rec))
             for c, ll, rec, t, cen, tr, est, vol in muestras))
         lotes = []
         for lote in SampleSet.objects.annotate(n=Count("muestras")):
+            etapa = self._etapa_lote(lote)
             lotes.append(m.HechoLote(
                 fecha_creacion_id=id_fecha(lote.fecha_creacion), fecha_listo_id=id_fecha(lote.fecha_listo_envio),
                 cantidad=lote.n, abierto=lote.fecha_listo_envio is None, completo=lote.n >= CAPACIDAD_LOTE,
-                etapa=self._etapa_lote(lote),
+                etapa=etapa, fase=j.FASE_LOTE.get(etapa, j.SIN_CLASIFICAR),
                 dias_abierto=q.dias_entre(lote.fecha_creacion, self.ahora) if lote.fecha_listo_envio is None else None,
                 conciliar_fedex=lote.fecha_hora_retiro_fedex is not None and lote.id_retiro_fedex is None,
                 conciliar_ministerio=lote.fecha_autorizacion_ministerio is None and bool(lote.archivo_csv)))
@@ -398,16 +445,18 @@ class Cargador:
     # ------------------------------------------------------------- sistema
     def sistema(self):
         self.guardar(m.HechoAviso, (
-            m.HechoAviso(fecha_id=id_fecha(f), evento=ev, canal=can, rol_destinatario=rol or "Sin rol")
+            m.HechoAviso(fecha_id=id_fecha(f), evento=ev, proceso=j.PROCESO_AVISO.get(ev, "Otros"), canal=can,
+                         rol_id=rol or "Sin rol")
             # Solo los aceptados por el módulo de avisos (CT 2026-12-09): un fallido se reintenta y no se cuenta dos veces.
             for f, ev, can, rol in Aviso.objects.filter(estado=Aviso.Estado.ENVIADO)
             .values_list("fecha_envio", "evento", "canal", "id_usuario__id_rol__nombre")))
         self.guardar(m.HechoUsuario, (
-            m.HechoUsuario(rol=rol, fecha_alta_id=id_fecha(alta), dias_desde_ultimo_acceso=q.dias_entre(ultimo, self.ahora),
+            m.HechoUsuario(rol_id=rol or "Sin rol", fecha_alta_id=id_fecha(alta), dias_desde_ultimo_acceso=q.dias_entre(ultimo, self.ahora),
                            sin_primer_acceso=debe)
             for rol, alta, ultimo, debe in Usuario.objects.values_list(
                 "id_rol__nombre", "fecha_creacion", "last_login", "debe_cambiar_contrasena")))
-        self.guardar(m.HechoBandeja, (m.HechoBandeja(grupo=g["nombre"], cantidad=g["cantidad"])
+        self.guardar(m.HechoBandeja, (m.HechoBandeja(grupo=g["nombre"], area=j.AREA_BANDEJA.get(g["nombre"], "Otros"),
+                                                     cantidad=g["cantidad"])
                                       for g in resumen_bandeja()))
 
     # ------------------------------------------------------------- agregados diarios
@@ -425,12 +474,13 @@ class Cargador:
             m.AgregadoEstudiosDia(fecha_id=f, solicitados=a, informados=i, datos_crudos=c)
             for f, (a, i, c) in estudios.items()))
         ingresos = defaultdict(lambda: [0, Decimal(0)])
-        for f, medio, imp in m.HechoPago.objects.using(alias).values_list("fecha_id", "medio", "importe_neto"):
-            ingresos[(f, medio)][0] += 1
-            ingresos[(f, medio)][1] += imp
+        for f, medio, via, imp in m.HechoPago.objects.using(alias).values_list("fecha_id", "medio", "via",
+                                                                               "importe_neto"):
+            ingresos[(f, medio, via)][0] += 1
+            ingresos[(f, medio, via)][1] += imp
         self.guardar(m.AgregadoIngresosDia, (
-            m.AgregadoIngresosDia(fecha_id=f, medio=medio, pagos=n, monto=monto)
-            for (f, medio), (n, monto) in ingresos.items()))
+            m.AgregadoIngresosDia(fecha_id=f, medio=medio, via=via, pagos=n, monto=monto)
+            for (f, medio, via), (n, monto) in ingresos.items()))
         muestras = defaultdict(lambda: [0, 0, 0])
         for f, c, ins in m.HechoMuestra.objects.using(alias).values_list("fecha_toma_id", "centro_id", "insuficiente"):
             muestras[(f, c)][0] += 1
