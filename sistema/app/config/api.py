@@ -32,7 +32,12 @@ def transicion_invalida_handler(request, exc):
 
 @api.exception_handler(ErrorDeDominio)
 def error_dominio_handler(request, exc):
-    return api.create_response(request, {"detail": str(exc)}, status=exc.status_code)
+    cuerpo = {"detail": str(exc)}
+    # DatosInvalidos por campo: `errores` mapea el campo del payload a su mensaje; `detail` se conserva en texto
+    # para los consumidores que solo muestran el mensaje general.
+    if getattr(exc, "campos", None):
+        cuerpo["errores"] = exc.campos
+    return api.create_response(request, cuerpo, status=exc.status_code)
 
 
 @api.exception_handler(ErrorDeIntegracion)

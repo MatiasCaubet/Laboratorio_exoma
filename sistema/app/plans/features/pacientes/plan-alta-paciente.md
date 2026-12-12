@@ -12,10 +12,11 @@ Decisiones del usuario (proyecto, no del PO):
 - 2026-11-28: `tipo_sospecha` sigue como `CharField`, validado en el servicio ("Clínica" | "Familiar").
 - 2026-11-28: errores de entrada con `DatosInvalidos` (422), sin tocar `api.ts`.
 - 2026-11-29: aprobados para el código actual (a) teléfono y correo obligatorios en el alta, como CT (ESC-01 no los califica así para el Médico); (b) el alta devuelve al Paciente existente aunque sea de otro Médico, con solo su identificación. P-43 y la zona 25 siguen abiertas.
+- 2026-12-12 (instrucción del usuario): los errores de validación del alta se muestran junto a cada campo (vacío o regla rota), no solo en un mensaje general. El servicio junta todos los errores de campo y el 422 suma `errores` junto al `detail` en texto; la SPA los reparte con `erroresDeApiAlta` y también parsea el arreglo 422 de Ninja. El campo DNI admite hasta 8 caracteres de tecleo en el frontend. El 409 conserva su mensaje único (no revela qué dato choca).
 
 **Skills aplicadas:** `django-ninja-api` (§§2, 4, 5, 6, 7, 12), `ninja-react-contract`, `api-error-handling`, `pytest-ninja`.
 
-**Estado:** implementado y verificado en ejecución. Pendiente: consulta a `analista-requerimientos`, `revisor-backend` y `revisor-calidad`.
+**Estado:** implementado y verificado en ejecución. Corrección 2026-12-12 (errores por campo y DNI de 8 dígitos en el frontend): consultado `analista-requerimientos`; `revisor-backend` APROBADO (iteración 1) y `revisor-calidad` APROBADO (iteración 1).
 
 ## Checklist de pasos
 - [x] `config/errores.py`: `ConflictoDeDominio(ErrorDeDominio)` con `status_code = 409`.
@@ -29,9 +30,9 @@ Decisiones del usuario (proyecto, no del PO):
   - `makemigrations --check --dry-run --settings=config.test_settings`: No changes detected.
   - `npm run typecheck`, `npm run lint` y `npm run build`: OK.
 - [x] Decisiones de teléfono y correo obligatorios, y de Paciente existente de otro Médico, aprobadas por el usuario (2026-11-29).
-- [ ] Consulta a `analista-requerimientos`.
-- [ ] `revisor-backend` en APROBADO.
-- [ ] `revisor-calidad` en APROBADO.
+- [x] Consulta a `analista-requerimientos` (corrección 2026-12-12: ninguna fuente fija el formato del DNI ni la presentación por campo; es criterio técnico derivado de la instrucción del usuario).
+- [x] `revisor-backend` en APROBADO (iteración 1, corrección 2026-12-12).
+- [x] `revisor-calidad` en APROBADO (iteración 1, corrección 2026-12-12).
 - [ ] Cierre de seguimiento (documentación global y WBS t-3-4).
 
 ## Archivos que toca
@@ -51,13 +52,13 @@ Decisiones del usuario (proyecto, no del PO):
 - Capas: controller → servicio; el servicio recibe `actor`.
 - Acceso: `auth=django_auth`; `requiere_rol(MEDICO_TRATANTE)` en el servicio.
 - Estados: no aplica (el Estudio nace en la fase 07).
-- Errores: 401, 403, 409 (mensaje único), 422 (`detail` en texto). Éxito: 201 (crea) y 200 (existente).
+- Errores: 401, 403, 409 (mensaje único), 422 (`detail` en texto y `errores` por campo). Éxito: 201 (crea) y 200 (existente).
 - Concurrencia: `transaction.atomic` + `IntegrityError` → 409.
 - Privacidad: el Paciente existente puede ser de otro Médico (P-43, zona 25).
 
 ## Notas
 - `DECISIONES.md` (v1.12): agregar la decisión de aprobación del 2026-11-29 como CT, sin reescribir el registro.
 - CT: `login` = DNI; la contraseña inicial es aleatoria y su envío por correo es la feature 9. Hasta entonces el Paciente no puede ingresar. **Actualización 2026-12-07:** implementado en la feature 9 (`plans/features/pacientes/plan-credenciales-iniciales.md`); un Paciente cuyo correo no salió sigue sin poder ingresar hasta que se decida el reenvío.
-- Pendiente: formato del DNI no documentado; hoy se exige solo dígitos y hasta 20 caracteres.
+- Pendiente: formato del DNI no documentado; el backend exige solo dígitos y hasta 20 caracteres. En el frontend el tecleo se limita a 8 dígitos (2026-12-12).
 - Pendiente: el resumen de historia clínica se exige no vacío (V01 p.8); confirmar con el análisis.
 - Pendiente: Tutor (P-29, feature 10).

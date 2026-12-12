@@ -32,19 +32,24 @@ const VACIO: Omit<FamiliarEditable, 'clave'> = {
   diagnosticos: [],
 };
 
-/** Prevalidación del cliente; el backend repite todas las reglas (422 con el motivo). */
-function validarFamiliar(f: Omit<FamiliarEditable, 'clave'>): string | null {
-  if (!f.codigo_parentesco) return 'Elegí el parentesco.';
+type ErroresFamiliar = Partial<Record<'codigo_parentesco' | 'nombre' | 'apellido' | 'edad', string>>;
+
+/** Prevalidación del cliente, por campo; el backend repite todas las reglas (422 con el motivo por campo). */
+function validarFamiliar(f: Omit<FamiliarEditable, 'clave'>): ErroresFamiliar {
+  const errores: ErroresFamiliar = {};
+  if (!f.codigo_parentesco) errores.codigo_parentesco = 'Elegí el parentesco.';
   const eNombre = validarNombre(f.nombre, 'el nombre');
-  if (eNombre) return eNombre;
+  if (eNombre) errores.nombre = eNombre;
   const eApellido = validarNombre(f.apellido, 'el apellido');
-  if (eApellido) return eApellido;
+  if (eApellido) errores.apellido = eApellido;
   if (f.edad.trim() !== '') {
-    if (!/^\d{1,3}([.,]\d{1,2})?$/.test(f.edad.trim())) return 'La edad es un número de años, con hasta dos decimales (por ejemplo 0,5).';
-    const edad = Number(f.edad.replace(',', '.'));
-    if (!Number.isFinite(edad) || edad < 0 || edad > 130) return 'La edad debe estar entre 0 y 130 años.';
+    if (!/^\d{1,3}([.,]\d{1,2})?$/.test(f.edad.trim())) errores.edad = 'La edad es un número de años, con hasta dos decimales (por ejemplo 0,5).';
+    else {
+      const edad = Number(f.edad.replace(',', '.'));
+      if (!Number.isFinite(edad) || edad < 0 || edad > 130) errores.edad = 'La edad debe estar entre 0 y 130 años.';
+    }
   }
-  return null;
+  return errores;
 }
 
 interface Props {
@@ -58,7 +63,7 @@ export function EditorInformacionFamiliar({ familiares, onChange, disabled }: Pr
   const [patologias, setPatologias] = useState<PatologiaOut[]>([]);
   const [errorCatalogo, setErrorCatalogo] = useState<string | null>(null);
   const [editando, setEditando] = useState<FamiliarEditable | null>(null);
-  const [errorModal, setErrorModal] = useState<string | null>(null);
+  const [erroresModal, setErroresModal] = useState<ErroresFamiliar>({});
 
   useEffect(() => {
     let activo = true;
@@ -85,24 +90,29 @@ export function EditorInformacionFamiliar({ familiares, onChange, disabled }: Pr
   };
 
   const abrirNuevo = () => {
-    setErrorModal(null);
+    setErroresModal({});
     setEditando({ clave: nuevaClave(), ...VACIO });
   };
 
   const guardarModal = () => {
     if (!editando) return;
-    const falta = validarFamiliar(editando);
-    if (falta) {
-      setErrorModal(falta);
-      return;
-    }
+    const faltan = validarFamiliar(editando);
+    setErroresModal(faltan);
+    if (Object.keys(faltan).length) return;
     const existe = familiares.some((f) => f.clave === editando.clave);
     onChange(existe ? familiares.map((f) => (f.clave === editando.clave ? editando : f)) : [...familiares, editando]);
     setEditando(null);
   };
 
-  const cambiar = <K extends keyof FamiliarEditable>(campo: K, valor: FamiliarEditable[K]) =>
+  const cambiar = <K extends keyof FamiliarEditable>(campo: K, valor: FamiliarEditable[K]) => {
     setEditando((actual) => (actual ? { ...actual, [campo]: valor } : actual));
+    setErroresModal((actual) => ({ ...actual, [campo]: undefined } as ErroresFamiliar));
+  };
+  /** Al salir de un campo se valida ese campo (vacío o no), igual que en el alta. */
+  const alSalirModal = (campo: keyof ErroresFamiliar) => () => {
+    if (!editando) return;
+    setErroresModal((actual) => ({ ...actual, [campo]: validarFamiliar(editando)[campo] }));
+  };
 
   return (
     <>
@@ -128,7 +138,7 @@ export function EditorInformacionFamiliar({ familiares, onChange, disabled }: Pr
             key: 'acciones', header: 'Acciones', render: (f) => (
               <span className="flex gap-1 whitespace-nowrap">
                 <Button size="sm" variant="ghost" type="button" disabled={disabled}
-                  onClick={() => { setErrorModal(null); setEditando(f); }} aria-label={`Editar a ${f.nombre} ${f.apellido}`}>
+                  onClick={() => { setErroresModal({}); setEditando(f); }} aria-label={`Editar a ${f.nombre} ${f.apellido}`}>
                   Editar
                 </Button>
                 <Button size="sm" variant="ghost" type="button" disabled={disabled} onClick={() => void quitar(f)}
@@ -161,17 +171,18 @@ export function EditorInformacionFamiliar({ familiares, onChange, disabled }: Pr
             e.stopPropagation();
             guardarModal();
           }}>
-            {errorModal && <Alert variant="danger">{errorModal}</Alert>}
             <div className="grid-2">
               <Select
                 label="Parentesco"
                 required
+                error={erroresModal.codigo_parentesco}
                 placeholder="Elegí el parentesco"
                 value={editando.codigo_parentesco ? String(editando.codigo_parentesco) : ''}
                 options={parentescos.map((p) => ({ value: String(p.id), label: p.parentesco }))}
                 onChange={(e) => {
                   const p = parentescos.find((x) => x.id === Number(e.target.value));
                   setEditando((a) => (a && p ? { ...a, codigo_parentesco: p.id, parentesco: p.parentesco } : a));
+                  setErroresModal((a) => ({ ...a, codigo_parentesco: undefined }));
                 }}
               />
               <Select
@@ -180,12 +191,12 @@ export function EditorInformacionFamiliar({ familiares, onChange, disabled }: Pr
                 options={OPCIONES_SEXO}
                 onChange={(e) => cambiar('sexo', e.target.value as SexoFamiliar | '')}
               />
-              <Input label="Nombre" required value={editando.nombre} maxLength={LARGO.nombre}
-                onChange={(e) => cambiar('nombre', soloNombre(e.target.value))} />
-              <Input label="Apellido" required value={editando.apellido} maxLength={LARGO.nombre}
-                onChange={(e) => cambiar('apellido', soloNombre(e.target.value))} />
-              <Input label="Edad (años)" inputMode="decimal" placeholder="Opcional" value={editando.edad} maxLength={6}
-                onChange={(e) => cambiar('edad', e.target.value.replace(/[^\d.,]/g, ''))} />
+              <Input label="Nombre" required value={editando.nombre} maxLength={LARGO.nombre} error={erroresModal.nombre}
+                onChange={(e) => cambiar('nombre', soloNombre(e.target.value))} onBlur={alSalirModal('nombre')} />
+              <Input label="Apellido" required value={editando.apellido} maxLength={LARGO.nombre} error={erroresModal.apellido}
+                onChange={(e) => cambiar('apellido', soloNombre(e.target.value))} onBlur={alSalirModal('apellido')} />
+              <Input label="Edad (años)" inputMode="decimal" placeholder="Opcional" value={editando.edad} maxLength={6} error={erroresModal.edad}
+                onChange={(e) => cambiar('edad', e.target.value.replace(/[^\d.,]/g, ''))} onBlur={alSalirModal('edad')} />
               <div style={{ display: 'flex', alignItems: 'flex-end' }}>
                 <Switch checked={editando.fallecido} onChange={(v) => cambiar('fallecido', v)} label="Fallecido/a" />
               </div>

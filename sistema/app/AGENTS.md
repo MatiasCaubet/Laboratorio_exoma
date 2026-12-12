@@ -1,5 +1,7 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.45 · **Fecha:** 2026-12-12 · v1.45 registra los errores de validación por campo en el Alta de Paciente (422 con `errores` además del `detail` en texto) y el tope de tecleo de 8 dígitos del DNI en el frontend (instrucción del usuario). Se conserva v1.44.
+
 **Versión:** 1.44 · **Fecha:** 2026-12-12 · v1.44 registra la corrección del profesor sobre Patologías: Alta Paciente une sugeridas CDSS y manuales D-01 sin Apigen; Alta Estudio consulta Apigen para todas las Patologías finales. La instantánea `DiagnosticoPresuntivoGen` queda solo histórica. Se conserva v1.43.
 
 **Versión:** 1.43 · **Fecha:** 2026-12-09 · v1.43 agrega el criterio técnico de los avisos completos (catálogo, estado de envío, reintento, aviso de autorización favorable y copia al Tutor, D-50). No cambia reglas de dominio. Se conserva v1.42.
@@ -376,7 +378,7 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - El alta (`POST /api/pacientes/`, solo Médico tratante) crea Persona, Usuario con rol Paciente y Paciente en una transacción (201). El `login` es el DNI y la contraseña inicial es aleatoria (`debe_cambiar_contrasena=True`); no se devuelve ni se registra en el log.
   - Si el DNI ya corresponde a un Paciente, el alta lo selecciona sin duplicarlo (200): devuelve solo sus datos de identificación (id, DNI, nombre, apellido) y no modifica ni sus datos ni su cuenta. P-43 y la privacidad (zona 25) siguen abiertas.
   - Un DNI, correo o login que choca con una persona o cuenta que no es Paciente devuelve 409 con un mensaje único, sin datos del existente.
-  - Los datos obligatorios faltantes devuelven 422 con `detail` en texto (ESC-36), emitido por el servicio.
+  - Los datos obligatorios faltantes devuelven 422 con `detail` en texto (ESC-36), emitido por el servicio. Corrección 2026-12-12 (instrucción del usuario): el servicio junta todos los errores de campo de una vez y el 422 suma `errores` (`{campo del payload: mensaje}` vía `DatosInvalidos(campos=...)`); la SPA muestra cada mensaje junto a su input y reserva el aviso general para lo que no tiene campo (p. ej. el 409, con mensaje único por privacidad). El DNI admite teclear hasta 8 dígitos en el frontend (`LARGO.dni`); el backend conserva solo dígitos y hasta 20 caracteres, porque el formato del DNI sigue sin documentar.
   - `tipo_sospecha` sigue como `CharField`; sus valores válidos son «Clínica» y «Familiar».
   - El rol Paciente debe estar sembrado (`cargar_datos_iniciales`); si falta, el alta devuelve 400 «El rol Paciente no está configurado.».
 

@@ -15,9 +15,17 @@ class RecursoNoEncontrado(ErrorDeDominio):
 
 
 class DatosInvalidos(ErrorDeDominio):
-    """Entrada estructuralmente inválida detectada en el servicio (mismo código que la validación de Ninja)."""
+    """Entrada estructuralmente inválida detectada en el servicio (mismo código que la validación de Ninja).
+
+    `campos` (opcional) asocia cada campo inválido con su mensaje, para que la SPA lo muestre junto a ese campo
+    en vez de un solo mensaje general. El handler lo expone como `errores` junto al `detail` en texto.
+    """
 
     status_code = 422
+
+    def __init__(self, mensaje: str, *, campos: dict[str, str] | None = None):
+        super().__init__(mensaje)
+        self.campos = campos
 
 
 class ConflictoDeDominio(ErrorDeDominio):

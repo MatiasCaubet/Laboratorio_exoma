@@ -58,8 +58,8 @@ class AltaPacienteIn(Schema):
     """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03).
 
     Todos los campos son opcionales a nivel de schema a propósito: el servicio valida cada obligatorio y responde
-    422 (DatosInvalidos) con un `detail` en texto que nombra el dato faltante (ESC-36). Un 422 automático de Ninja
-    devuelve un arreglo que `api.ts` reduce a «Datos inválidos.».
+    422 (DatosInvalidos) con un `detail` en texto que nombra los datos faltantes y un `errores` por campo, para
+    que la SPA muestre cada mensaje junto a su input (ESC-36).
     `sintomas` es opcional en el schema porque V01 y la exención P-01 son reglas del servicio, no estructura JSON.
     `correo_tutor` (feature 10) es el correo del padre, madre o tutor del Paciente menor; se ignora si el DNI ya existe.
     `patologias` admite IDs de la vista previa y de las cinco Patologías D-01. El servidor autoincluye V01 ∩ CDSS ∩
