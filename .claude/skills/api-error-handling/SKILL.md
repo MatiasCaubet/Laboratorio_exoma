@@ -54,7 +54,7 @@ def operacion(*, actor, datos):
     ...
 ```
 
-**Formato de respuesta:** `{"detail": "mensaje en español"}` (formato por defecto de Ninja).
+**Formato de respuesta:** `{"detail": "mensaje en español"}` (formato por defecto de Ninja). Cuando el error es de campos de una entrada (solo `DatosInvalidos` con `campos=...`), la respuesta suma `{"errores": {"campo": "mensaje"}}` junto al `detail` en texto, para que la SPA muestre cada mensaje junto a su input.
 
 ## Frontend (React) — Implementación real del proyecto
 
@@ -84,7 +84,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 - `401` → redirige a login automáticamente.
 - `403` → muestra "Sin permiso".
 - `404` / `409` / `422` / `500` → muestra `error.message` al usuario.
-- **No** hay parseo especial de errores de campo (`422` llega como string en `detail`, no como array de Pydantic).
+- `ApiError.errores` trae los errores por campo cuando vienen: el `errores` propio del backend de un 422, o el arreglo `{loc, msg}` de Pydantic (clave: primer segmento de `loc` tras `body`). Los formularios reparten ese mapa junto a cada input; el `detail` queda para el aviso general y para los consumidores que solo muestran un mensaje.
 
 ## Catálogo de códigos HTTP (del proyecto)
 
