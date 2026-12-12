@@ -192,20 +192,19 @@ def sugerir_patologias_paciente(*, actor, datos, cliente_cdss=None) -> Sugerenci
 
 
 def sugerir_patologias_y_genes_paciente(*, actor, datos, cliente_cdss=None, cliente_apigen=None):
-    """D-30: vista previa de Patologías y sus Genes obligatorios, sin escribir en la base."""
+    """Vista previa de Patologías, sin escribir ni consultar Apigen.
+
+    El nombre se conserva por compatibilidad interna: los Genes se obtienen después, en Alta Estudio.
+    """
     sugerencia = sugerir_patologias_paciente(actor=actor, datos=datos, cliente_cdss=cliente_cdss)
-    from estudios.services import GenesPorPatologiaResultado, genes_obligatorios_desde_apigen
-    if not sugerencia.puede_continuar:
-        return sugerencia, GenesPorPatologiaResultado(genes={})
-    resultado = genes_obligatorios_desde_apigen(
-        actor=actor, patologias=sugerencia.patologias, cliente=cliente_apigen,
-    )
-    return sugerencia, resultado
+    from estudios.services import GenesPorPatologiaResultado
+    return sugerencia, GenesPorPatologiaResultado(genes={})
 
 
-def preconfiguracion_estudio(*, actor, paciente_id: int) -> list[dict]:
-    """D-30: lee la instantánea del Paciente sin reconsultar CDSS ni Apigen."""
+def preconfiguracion_estudio(*, actor, paciente_id: int, cliente_apigen=None) -> list[dict]:
+    """Precarga Patologías del Paciente y obtiene sus Genes con Apigen en Alta Estudio."""
     from estudios.models import DiagnosticoPresuntivo
+    from estudios.services import genes_obligatorios_desde_apigen
 
     requiere_rol(actor, MEDICO_TRATANTE)
     # CT D-30/P-43: el médico que dio el alta o que ya solicitó un Estudio del Paciente. No abre el padrón general.
@@ -214,31 +213,40 @@ def preconfiguracion_estudio(*, actor, paciente_id: int) -> list[dict]:
     ).distinct().first()
     if paciente is None:
         raise RecursoNoEncontrado("Paciente no encontrado.")
-    diagnosticos = (
+    diagnosticos = list(
         DiagnosticoPresuntivo.objects.filter(id_paciente=paciente)
-        .select_related("id_patologia").prefetch_related("genes__id_gen").order_by("id_patologia_id")
+        .select_related("id_patologia").order_by("id_patologia_id")
+    )
+    if not diagnosticos:
+        return []
+    genes = genes_obligatorios_desde_apigen(
+        actor=actor, patologias=[d.id_patologia for d in diagnosticos], cliente=cliente_apigen,
     )
     return [
         {
             "id_patologia": d.id_patologia_id,
             "nombre": d.id_patologia.nombre,
-            "genes_obligatorios": sorted({relacion.id_gen.nombre for relacion in d.genes.all()}),
+            "genes_obligatorios": sorted(genes.genes[d.id_patologia_id]),
         }
         for d in diagnosticos
     ]
 
 
 def _patologias_elegidas(datos, sugerencia: SugerenciaPaciente) -> list:
-    """D-31: autoincluye todas las coincidencias; el navegador nunca define el conjunto.
+    """Autoincluye las coincidencias CDSS y suma Patologías manuales de D-01, sin duplicados."""
+    from estudios.models import Patologia
+    from estudios.services import _CODIGOS_APIGEN, _normalizar_patologia
 
-    Una Patología explícita ajena a la intersección se rechaza para no aceptar ingreso manual como origen. Si el
-    cliente omite alguna coincidencia válida, el servidor igual la incorpora.
-    """
-    candidatas = {p.pk: p for p in sugerencia.patologias}
+    sugeridas = {p.pk: p for p in sugerencia.patologias}
     pedidas = list(dict.fromkeys(getattr(datos, "patologias", None) or []))
-    if any(i not in candidatas for i in pedidas):
-        raise ErrorDeDominio("La patología elegida no es una de las sugeridas por el sistema para esos síntomas.")
-    return list(sugerencia.patologias)
+    if not pedidas:
+        return list(sugerencia.patologias)
+    manuales = {p.pk: p for p in Patologia.objects.filter(pk__in=pedidas)}
+    if len(manuales) != len(pedidas):
+        raise ErrorDeDominio("Una o más patologías no existen.")
+    if any(_normalizar_patologia(p.nombre) not in _CODIGOS_APIGEN for p in manuales.values()):
+        raise ErrorDeDominio("Una o más patologías no pertenecen al catálogo habilitado.")
+    return [*sugerencia.patologias, *[manuales[i] for i in pedidas if i not in sugeridas]]
 
 
 def pacientes_visibles(actor):
@@ -492,8 +500,8 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     422 (`pacientes/tutor.py`). Se valida solo en el alta nueva: con el Paciente existente se ignora, como los demás
     datos. Las credenciales iniciales van al Paciente y, en copia, al Tutor (CT provisorio).
 
-    D-30: las Patologías incluidas también tienen sus Genes obligatorios obtenidos con Apigen y persistidos como
-    instantánea del Diagnóstico presuntivo para precargar futuros Estudios.
+    Corrección 2026-12-12: guarda la unión de Patologías sugeridas y manuales sin consultar Apigen. Los Genes se
+    obtienen al preparar el Estudio. `DiagnosticoPresuntivoGen` queda solo como dato histórico.
 
     Devuelve ResultadoAlta(paciente, contrasena_inicial, creado, familiograma).
     """
@@ -538,18 +546,9 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
             raise ErrorDeDominio(MENSAJES_CDSS[sugerencia.estado])
         patologias = _patologias_elegidas(datos, sugerencia)
     familia.asegurar_sintomas_familiares(familiares, cliente_snomed, adicionales=sintomas)
-    genes_obligatorios = {}
-    if patologias:
-        # D-30: la llamada externa se hace antes de abrir la transacción; si Apigen falla no se crea nada.
-        from estudios.services import genes_obligatorios_desde_apigen
-        resultado_apigen = genes_obligatorios_desde_apigen(
-            actor=actor, patologias=patologias, cliente=cliente_apigen,
-        )
-        genes_obligatorios = resultado_apigen.genes
     _asegurar_sintomas_en_catalogo(sintomas, cliente=cliente_snomed)
 
-    from estudios.models import DiagnosticoPresuntivo, DiagnosticoPresuntivoGen, Presentar
-    from estudios.services import _registrar_genes_en_catalogo
+    from estudios.models import DiagnosticoPresuntivo, Presentar
 
     password = secrets.token_urlsafe(12)
     try:
@@ -573,12 +572,6 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
             DiagnosticoPresuntivo.objects.bulk_create([
                 DiagnosticoPresuntivo(id_paciente=paciente, id_patologia=p) for p in patologias
             ])
-            for patologia in patologias:
-                diagnostico = DiagnosticoPresuntivo.objects.get(id_paciente=paciente, id_patologia=patologia)
-                genes = _registrar_genes_en_catalogo(patologia, genes_obligatorios[patologia.pk])
-                DiagnosticoPresuntivoGen.objects.bulk_create([
-                    DiagnosticoPresuntivoGen(id_diagnostico=diagnostico, id_gen=gen) for gen in genes
-                ])
     except IntegrityError:
         # Carrera entre dos altas con el mismo DNI o correo: el rollback ya dejó la base intacta.
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)
