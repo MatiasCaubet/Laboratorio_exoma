@@ -1,5 +1,6 @@
 // Tests para componente TareasSistema (scheduler FedEx)
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
+import '@testing-library/jest-dom';
 import { TareasSistema } from './TareasSistema';
 import { logisticaService } from '@/services/logistica';
 import { useSimulacionesActivas } from '@/hooks/useSimulaciones';
@@ -12,7 +13,6 @@ jest.mock('@/services/logistica');
 jest.mock('@/hooks/useSimulacionesActivas');
 jest.mock('@/hooks/useAuth');
 
-const mockLogisticaService = logisticaService as jest.Mocked<typeof logisticaService>;
 const mockUseSimulacionesActivas = useSimulacionesActivas as jest.Mock;
 const mockUseAuth = useAuth as jest.Mock;
 
@@ -42,13 +42,16 @@ const createWrapper = () => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return ({ children }: { children: React.ReactNode }) => (
-    <BrowserRouter>
-      <QueryClientProvider client={queryClient}>
-        {children}
-      </QueryClientProvider>
-    </BrowserRouter>
-  );
+  function Wrapper({ children }: { children: React.ReactNode }) {
+    return (
+      <BrowserRouter>
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      </BrowserRouter>
+    );
+  }
+  return Wrapper;
 };
 
 beforeEach(() => {
@@ -58,7 +61,7 @@ beforeEach(() => {
     user: mockUser,
     loading: false,
   });
-  logisticaService.obtenerEstadoScheduler.mockResolvedValue(mockSchedulerEstado);
+  (logisticaService.obtenerEstadoScheduler as jest.Mock).mockResolvedValue(mockSchedulerEstado);
 });
 
 describe('TareasSistema - Scheduler FedEx', () => {
@@ -98,7 +101,7 @@ describe('TareasSistema - Scheduler FedEx', () => {
   });
 
   it('muestra Loader2 cuando cargando', async () => {
-    logisticaService.obtenerEstadoScheduler.mockImplementation(
+    (logisticaService.obtenerEstadoScheduler as jest.Mock).mockImplementation(
       () => new Promise(() => {}) // Nunca resuelve
     );
     
@@ -108,7 +111,7 @@ describe('TareasSistema - Scheduler FedEx', () => {
   });
 
   it('muestra estado Inactivo cuando scheduler inactivo', async () => {
-    logisticaService.obtenerEstadoScheduler.mockResolvedValue({
+    (logisticaService.obtenerEstadoScheduler as jest.Mock).mockResolvedValue({
       activo: false,
       jobs: [],
       proximo_fedex: null,
@@ -125,7 +128,7 @@ describe('TareasSistema - Scheduler FedEx', () => {
     const mockEstadoInicial = { ...mockSchedulerEstado, activo: true };
     const mockEstadoActualizado = { ...mockSchedulerEstado, activo: false };
     
-    logisticaService.obtenerEstadoScheduler
+    (logisticaService.obtenerEstadoScheduler as jest.Mock)
       .mockResolvedValueOnce(mockEstadoInicial)
       .mockResolvedValueOnce(mockEstadoActualizado);
 

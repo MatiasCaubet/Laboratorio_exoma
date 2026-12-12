@@ -11,8 +11,6 @@ jest.mock('./api', () => ({
   },
 }));
 
-import { api } from './api';
-
 describe('logisticaService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -49,7 +47,7 @@ describe('logisticaService', () => {
 
     it('debe manejar respuesta 401', async () => {
       const error = new Error('Unauthorized');
-      (error as any).status = 401;
+      Object.assign(error, { status: 401 });
       (api.get as jest.Mock).mockRejectedValue(error);
 
       await expect(logisticaService.obtenerEstadoScheduler()).rejects.toThrow();
@@ -78,7 +76,7 @@ describe('logisticaService', () => {
 
     it('debe manejar error 409 (lote ya tiene retiro)', async () => {
       const error = new Error('El lote ya tiene un retiro programado.');
-      (error as any).status = 409;
+      Object.assign(error, { status: 409 });
       (api.post as jest.Mock).mockRejectedValue(error);
 
       await expect(logisticaService.programarRetiro(1, '2026-12-11T10:00:00-03:00', 'LP')).rejects.toThrow();

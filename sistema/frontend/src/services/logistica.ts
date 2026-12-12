@@ -1,6 +1,6 @@
 // Llamadas del módulo logística (fase 10). Contrato: sistema/app/logistica/controller.py.
 import { api } from './api';
-import type { ArmadoOrdenes, EdicionOrdenIn, EstudioDeLote, EtapaLote, Llegada, MuestraRecibida, MuestraTransporte, OrdenDelDia, OrdenesRevision, Pagina, RecorridoHistorial, ResumenSampleSets, SampleSetLote } from '@/types';
+import type { ArmadoOrdenes, EdicionOrdenIn, EstudioDeLote, EtapaLote, Llegada, MuestraRecibida, MuestraTransporte, OrdenDelDia, OrdenesRevision, Pagina, RecorridoHistorial, ResumenSampleSets, SampleSetLote, SchedulerEstadoOut } from '@/types';
 
 const BASE = '/logistica';
 
