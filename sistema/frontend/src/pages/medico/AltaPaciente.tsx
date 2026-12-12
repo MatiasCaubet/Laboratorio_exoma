@@ -1,10 +1,10 @@
 // Alta de paciente (ESC-03, ESC-36): secciones numeradas, errores junto a cada campo con foco en el primero,
 // Enter envía, «Cancelar» vuelve sin guardar y el éxito se confirma con un aviso (Nielsen N1, N3, N5, N9).
-import { useCallback, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mic, MicOff } from 'lucide-react';
 import {
-  Alert, Button, Card, Checkbox, Chip, DatePicker, Input, Label, PageHeader, SectionHeader, SegmentedControl, Tag, Textarea,
+  Alert, Button, Card, Checkbox, Chip, Combobox, DatePicker, Input, Label, PageHeader, SectionHeader, SegmentedControl, Tag, Textarea,
 } from '@/components/ui';
 import { avisarExito } from '@/lib/toast';
 import { aIsoDia } from '@/lib/formato';
@@ -19,9 +19,12 @@ import { familiarAPayload, type FamiliarEditable } from '@/components/familia/fa
 import { VistaFamiliograma } from '@/components/familia/VistaFamiliograma';
 import { ApiError } from '@/services/api';
 import { pacientesService } from '@/services/pacientes';
+import { listarPatologias } from '@/services/estudios';
+import { filtrarPatologiasDisponibles, fusionarPatologiasSeleccionadas } from './altaPacienteUtils';
 import type {
   AltaPacientePayload,
   AltaPacienteResultado,
+  PatologiaOut,
   PatologiasSugeridasResultado,
   ReenvioCredenciales,
   TipoSospecha,
@@ -120,19 +123,33 @@ export function AltaPaciente() {
   const [consultandoCdss, setConsultandoCdss] = useState(false);
   const [errorCdss, setErrorCdss] = useState<string | null>(null);
   const [patologiasElegidas, setPatologiasElegidas] = useState<number[]>([]);
+  const [patologiasDisponibles, setPatologiasDisponibles] = useState<PatologiaOut[]>([]);
+  const [patologiaManual, setPatologiaManual] = useState('');
+  const [idsManuales, setIdsManuales] = useState<Set<number>>(new Set());
   const solicitud = useRef(0);
+  const sugeridasAnteriores = useRef<number[]>([]);
   // Feature 6 (P-01 provisorio, ESC-37/ESC-38): la sospecha Clínica exige síntomas; la Familiar puede no tenerlos.
   const [errorSintomas, setErrorSintomas] = useState<string | null>(null);
   const seccionSintomas = useRef<HTMLDivElement>(null);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    let vigente = true;
+    listarPatologias()
+      .then((data) => { if (vigente && data) setPatologiasDisponibles(data); })
+      .catch((e) => { if (vigente) setErrorCdss(e instanceof ApiError ? e.detail : 'No se pudo cargar el catálogo de patologías.'); });
+    return () => { vigente = false; };
+  }, []);
 
   const consultarPatologias = (elegidos: SintomaElegido[]) => {
     const numero = ++solicitud.current;
     clearTimeout(temporizador.current);
     setSugerencia(null);
     setErrorCdss(null);
-    setPatologiasElegidas([]);
     if (elegidos.length === 0) {
+      setIdsManuales(new Set());
+      setPatologiasElegidas([]);
+      setPatologiaManual('');
       setConsultandoCdss(false);
       return;
     }
@@ -144,7 +161,11 @@ export function AltaPaciente() {
         );
         if (numero !== solicitud.current) return;
         setSugerencia(resultado);
-        setPatologiasElegidas(resultado.patologias.map((p) => p.id_patologia));
+        const nuevasSugeridas = resultado.patologias.map((p) => p.id_patologia);
+        setPatologiasElegidas((actuales) =>
+          fusionarPatologiasSeleccionadas(nuevasSugeridas, actuales, sugeridasAnteriores.current),
+        );
+        sugeridasAnteriores.current = resultado.patologias.map((p) => p.id_patologia);
       } catch (e) {
         if (numero !== solicitud.current) return;
         setErrorCdss(e instanceof ApiError ? e.detail : 'No se pudo consultar la patología sospechada.');
@@ -166,6 +187,28 @@ export function AltaPaciente() {
     const nuevos = sintomas.filter((x) => x.sctid !== sctid);
     setSintomas(nuevos);
     consultarPatologias(nuevos);
+  };
+
+  const agregarPatologiaManual = (valor: string) => {
+    if (!valor) return;
+    const id = Number(valor);
+    setPatologiasElegidas((actuales) => {
+      const nuevos = [...new Set([...actuales, id])];
+      setIdsManuales((prev) => new Set([...prev, id]));
+      return nuevos;
+    });
+    setPatologiaManual('');
+  };
+
+  const quitarPatologiaManual = (id: number) => {
+    setPatologiasElegidas((actuales) => {
+      setIdsManuales((prev) => {
+        const nueva = new Set(prev);
+        nueva.delete(id);
+        return nueva;
+      });
+      return actuales.filter((actual) => actual !== id);
+    });
   };
 
 
@@ -433,6 +476,29 @@ export function AltaPaciente() {
           />
           {errorSintomas && <Alert variant="danger">{errorSintomas}</Alert>}
         </div>
+        <div className="form-group">
+          <Combobox
+            label="Agregar otra patología"
+            options={filtrarPatologiasDisponibles(patologiasDisponibles, patologiasElegidas)
+              .map((p) => ({ value: String(p.id_patologia), label: p.nombre }))}
+            value={patologiaManual}
+            onChange={agregarPatologiaManual}
+            placeholder="Elegí una patología para agregarla"
+          />
+          {patologiasElegidas.filter((id) => idsManuales.has(id)).length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" aria-label="Patologías adicionales elegidas manualmente">
+              <span className="text-sm text-muted-foreground">Adicionales:</span>
+              {patologiasElegidas
+                .filter((id) => idsManuales.has(id))
+                .map((id) => {
+                  const patologia = patologiasDisponibles.find((p) => p.id_patologia === id);
+                  return patologia ? (
+                    <Chip key={id} removable onRemove={() => quitarPatologiaManual(id)}>{patologia.nombre}</Chip>
+                  ) : null;
+                })}
+            </div>
+          )}
+        </div>
         <div aria-live="polite" aria-busy={consultandoCdss}>
           {sintomas.length === 0 ? (
             // ESC-38 (P-01 provisorio): sin síntomas no se consulta al CDSS ni se asigna una patología sospechada.
@@ -462,11 +528,6 @@ export function AltaPaciente() {
               {sugerencia.patologias.map((p) => (
                 <div key={p.id_patologia}>
                   <Checkbox checked disabled onChange={() => undefined} label={p.nombre} />
-                  {p.genes_obligatorios.length > 0 && (
-                    <div className="ml-8 mt-1 flex flex-wrap gap-1.5" aria-label={`Genes obligatorios de ${p.nombre}`}>
-                      {p.genes_obligatorios.map((gen) => <Chip key={gen} className="font-mono">{gen}</Chip>)}
-                    </div>
-                  )}
                 </div>
               ))}
             </div>

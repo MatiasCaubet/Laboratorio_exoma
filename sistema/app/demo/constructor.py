@@ -18,7 +18,7 @@ from django.utils import timezone
 from config.pdf import generar_pdf
 from estudios.estados import EstadoEstudio as E
 from estudios.models import (
-    CambioDeEstado, DiagnosticoPresuntivo, DiagnosticoPresuntivoGen, Estudio, Incluye, Investiga, Presentar,
+    CambioDeEstado, DiagnosticoPresuntivo, Estudio, Incluye, Investiga, Presentar,
     SeRegistran,
 )
 from extracciones.calendario import es_feriado
@@ -105,7 +105,7 @@ class Constructor:
 
     def paciente(self, nombre, apellido, *, nacimiento, medico, patologias, sintomas, alta, tipo="Clínica",
                  resumen=None):
-        """Paciente con cuenta (usuario paciente<n>, contraseña de la demo), Síntomas, Diagnóstico presuntivo y sus Genes."""
+        """Paciente con cuenta, Síntomas y Diagnóstico presuntivo; los Genes se obtienen en Alta Estudio."""
         persona = self.persona(nombre, apellido)
         self._siguiente_paciente += 1
         usuario = Usuario.objects.create(login=f"paciente{self._siguiente_paciente}", password=make_password(datos.CONTRASENA_DEMO),
@@ -116,10 +116,7 @@ class Constructor:
         for sctid in sintomas:
             Presentar.objects.create(id_paciente=paciente, id_sintoma=self.sintomas[sctid])
         for nombre_p in patologias:
-            diagnostico = DiagnosticoPresuntivo.objects.create(id_paciente=paciente,
-                                                               id_patologia=self.patologias[nombre_p])
-            for gen in self.genes[nombre_p]:
-                DiagnosticoPresuntivoGen.objects.create(id_diagnostico=diagnostico, id_gen=gen)
+            DiagnosticoPresuntivo.objects.create(id_paciente=paciente, id_patologia=self.patologias[nombre_p])
         for modelo, pk in ((Persona, persona.pk), (Usuario, usuario.pk), (Paciente, paciente.pk)):
             fechar(modelo, pk, alta)
         paciente.patologias_demo = list(patologias)

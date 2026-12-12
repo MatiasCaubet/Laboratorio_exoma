@@ -1,0 +1,1 @@
+"""Tests para el scheduler de Logística (polling FedEx)."""

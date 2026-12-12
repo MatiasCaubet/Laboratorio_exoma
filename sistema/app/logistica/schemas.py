@@ -323,3 +323,18 @@ class ProgramarRetiroIn(Schema):
         if not en_franja_de_retiro(valor):
             raise ValueError("El retiro se programa entre las 9 y las 18.")
         return valor
+
+
+class SchedulerJobOut(Schema):
+    """Job del scheduler periódico."""
+    id: str
+    name: str
+    next_run_time: str | None
+    trigger: str
+
+
+class SchedulerEstadoOut(Schema):
+    """Estado del scheduler de Logística."""
+    activo: bool
+    jobs: list[SchedulerJobOut]
+    proximo_fedex: str | None

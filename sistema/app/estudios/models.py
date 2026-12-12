@@ -24,10 +24,13 @@ class Patologia(Auditable):
 
 class Gen(models.Model):
     id_gen = models.AutoField(primary_key=True)
-    nombre = models.CharField(max_length=255)
+    nombre = models.CharField(max_length=255, unique=True)
 
     class Meta:
         db_table = 'gen'
+        constraints = [
+            models.UniqueConstraint(fields=['nombre'], name='gen_nombre_unico'),
+        ]
 
 
 class Variante(models.Model):
