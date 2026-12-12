@@ -69,18 +69,22 @@ def correo_tutor_validado(datos, fecha_nacimiento: date) -> str | None:
     - el Tutor puede tener su propia cuenta en el sistema con ese correo.
     """
     correo = normalizar_email(getattr(datos, "correo_tutor", None))
+
+    def _invalido(mensaje):
+        return DatosInvalidos(mensaje, campos={"correo_tutor": mensaje})
+
     if not es_menor(fecha_nacimiento):
         if correo:
-            raise DatosInvalidos(MENSAJE_ADULTO)
+            raise _invalido(MENSAJE_ADULTO)
         return None
     if not correo:
-        raise DatosInvalidos(MENSAJE_FALTA)
+        raise _invalido(MENSAJE_FALTA)
     if len(correo) > LARGO_MAXIMO_CORREO:
-        raise DatosInvalidos(MENSAJE_LARGO)
+        raise _invalido(MENSAJE_LARGO)
     try:
         validar_formato_email(correo)
     except ValidationError:
-        raise DatosInvalidos(MENSAJE_FORMATO)
+        raise _invalido(MENSAJE_FORMATO)
     return correo
 
 

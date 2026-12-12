@@ -43,7 +43,8 @@ MAX_SINTOMAS_ALTA = 50
 # Largo mínimo de consulta del contrato SNOMED (integraciones.md §4).
 _LARGO_MINIMO_TERMINO = 3
 
-# Límites de las columnas (usuarios.models.Persona): PostgreSQL los exige.
+# Límites de las columnas (usuarios.models.Persona): PostgreSQL los exige. El tope de tecleo de 8 dígitos del
+# DNI es del frontend (instrucción del usuario del 2026-12-12); el servicio conserva solo dígitos y este máximo.
 _CAMPOS_TEXTO = (
     ("dni", "El DNI", 20),
     ("nombre", "El nombre", 150),
@@ -187,7 +188,8 @@ def sugerir_patologias_paciente(*, actor, datos, cliente_cdss=None) -> Sugerenci
     requiere_rol(actor, MEDICO_TRATANTE)
     sintomas = _sintomas_validados(datos)
     if not sintomas:
-        raise DatosInvalidos("Ingresá al menos un síntoma para consultar la patología sospechada.")
+        mensaje = "Ingresá al menos un síntoma para consultar la patología sospechada."
+        raise DatosInvalidos(mensaje, campos={"sintomas": mensaje})
     return _sugerencia_cdss([s.sctid for s in sintomas], cliente=cliente_cdss)
 
 
@@ -292,44 +294,58 @@ def obtener_pacientes(actor, buscar: str = None):
 
 
 def _valores_obligatorios(datos) -> dict:
-    """ESC-36 / V01 p.8: sin los datos obligatorios no se registra al Paciente. Cada falta se nombra en el `detail`."""
+    """ESC-36 / V01 p.8: sin los datos obligatorios no se registra al Paciente.
+
+    Junta el error de cada campo inválido en `campos` (clave: campo del payload) y lo levanta de una sola vez:
+    el `detail` en texto los nombra a todos y la SPA muestra cada mensaje junto a su campo.
+    """
     valores = {}
+    errores: dict[str, str] = {}
     for campo, etiqueta, maximo in _CAMPOS_TEXTO:
         valor = (getattr(datos, campo, None) or "").strip()
         if not valor:
-            raise DatosInvalidos(f"{etiqueta} es obligatorio.")
-        if maximo and len(valor) > maximo:
-            raise DatosInvalidos(f"{etiqueta} admite hasta {maximo} caracteres.")
-        valores[campo] = valor
+            errores[campo] = f"{etiqueta} es obligatorio."
+        elif maximo and len(valor) > maximo:
+            errores[campo] = f"{etiqueta} admite hasta {maximo} caracteres."
+        else:
+            valores[campo] = valor
     # CT: formato del DNI no documentado; solo dígitos (queda como login, ver dar_alta_paciente).
-    if not valores["dni"].isdigit():
-        raise DatosInvalidos("El DNI debe contener solo números, sin puntos.")
+    dni = valores.get("dni")
+    if dni is not None and "dni" not in errores and not dni.isdigit():
+        errores["dni"] = "El DNI debe contener solo números, sin puntos."
 
     # CT: Persona.correo admite nulo, pero para el Paciente es el canal de credenciales (ESC-03 ep. 13, P-30).
     email = normalizar_email(getattr(datos, "email", None))
     if not email:
-        raise DatosInvalidos("El email es obligatorio.")
-    try:
-        validar_formato_email(email)
-    except ValidationError:
-        raise DatosInvalidos("Formato de email inválido.")
-    if len(email) > 254:
-        raise DatosInvalidos("El email admite hasta 254 caracteres.")
-    valores["email"] = email
+        errores["email"] = "El email es obligatorio."
+    elif len(email) > 254:
+        errores["email"] = "El email admite hasta 254 caracteres."
+    else:
+        try:
+            validar_formato_email(email)
+        except ValidationError:
+            errores["email"] = "Formato de email inválido."
+        else:
+            valores["email"] = email
 
     nacimiento = getattr(datos, "fecha_nacimiento", None)
     if nacimiento is None:
-        raise DatosInvalidos("La fecha de nacimiento es obligatoria.")
-    if nacimiento > timezone.localdate():
-        raise DatosInvalidos("La fecha de nacimiento no puede ser futura.")
-    valores["fecha_nacimiento"] = nacimiento
+        errores["fecha_nacimiento"] = "La fecha de nacimiento es obligatoria."
+    elif nacimiento > timezone.localdate():
+        errores["fecha_nacimiento"] = "La fecha de nacimiento no puede ser futura."
+    else:
+        valores["fecha_nacimiento"] = nacimiento
 
     tipo = (getattr(datos, "tipo_sospecha", None) or "").strip()
     if not tipo:
-        raise DatosInvalidos("El tipo de sospecha es obligatorio.")
-    if tipo not in TIPOS_SOSPECHA:
-        raise DatosInvalidos("El tipo de sospecha debe ser Clínica o Familiar.")
-    valores["tipo_sospecha"] = tipo
+        errores["tipo_sospecha"] = "El tipo de sospecha es obligatorio."
+    elif tipo not in TIPOS_SOSPECHA:
+        errores["tipo_sospecha"] = "El tipo de sospecha debe ser Clínica o Familiar."
+    else:
+        valores["tipo_sospecha"] = tipo
+
+    if errores:
+        raise DatosInvalidos("; ".join(errores.values()), campos=errores)
     return valores
 
 
@@ -340,19 +356,22 @@ def _sintomas_validados(datos) -> list:
     `_patologias_que_cumplen_v01` (D-31) y solo cuando hay Síntomas; sin ellos solo se admite la sospecha familiar (P-01, feature 6: `_es_sospecha_familiar_asintomatica`). Se descartan los repetidos (gana el primero). Cada `sctid` es texto numérico (integraciones.md §4).
     Devuelve una lista de objetos con `sctid` y `termino_preferido`.
     """
+    def _invalido(mensaje):
+        return DatosInvalidos(mensaje, campos={"sintomas": mensaje})
+
     vistos = {}
     for sintoma in getattr(datos, "sintomas", None) or []:
         sctid = (getattr(sintoma, "sctid", None) or "").strip()
         termino = (getattr(sintoma, "termino_preferido", None) or "").strip()
         if not sctid:
-            raise DatosInvalidos("Cada síntoma debe tener su código SNOMED.")
+            raise _invalido("Cada síntoma debe tener su código SNOMED.")
         if not (sctid.isascii() and sctid.isdigit()) or len(sctid) > 50:
-            raise DatosInvalidos("El código SNOMED de un síntoma no es válido.")
+            raise _invalido("El código SNOMED de un síntoma no es válido.")
         if len(termino) > 255:
-            raise DatosInvalidos("El término de un síntoma admite hasta 255 caracteres.")
+            raise _invalido("El término de un síntoma admite hasta 255 caracteres.")
         vistos.setdefault(sctid, SimpleNamespace(sctid=sctid, termino_preferido=termino))
     if len(vistos) > MAX_SINTOMAS_ALTA:
-        raise DatosInvalidos(f"Se admiten hasta {MAX_SINTOMAS_ALTA} síntomas por alta.")
+        raise _invalido(f"Se admiten hasta {MAX_SINTOMAS_ALTA} síntomas por alta.")
     return list(vistos.values())
 
 
@@ -510,7 +529,8 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     sintomas = _sintomas_validados(datos)
     if not sintomas and getattr(datos, "patologias", None):
         # D-10: la Patología sospechada la obtiene el sistema a partir de los Síntomas; no se escribe a mano.
-        raise DatosInvalidos("No se puede indicar una patología sospechada sin síntomas.")
+        mensaje = "No se puede indicar una patología sospechada sin síntomas."
+        raise DatosInvalidos(mensaje, campos={"patologias": mensaje})
     dni = valores["dni"]
 
     from . import familia
@@ -529,9 +549,14 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     if not sintomas and not _es_sospecha_familiar_asintomatica(valores["tipo_sospecha"], sintomas):
         # V01/ESC-37 se aplica al alta nueva, nunca a la selección de un Paciente existente. La única alta sin
         # Síntomas es la sospecha familiar asintomática (feature 6, P-01 provisorio, ESC-38).
-        raise DatosInvalidos("Ingresá síntomas para evaluar la sospecha clínica. Sin síntomas solo se admite la "
-                             "sospecha familiar.")
-    familiares = familia.validar_familiares(getattr(datos, "familiares", None))
+        mensaje = ("Ingresá síntomas para evaluar la sospecha clínica. Sin síntomas solo se admite la "
+                   "sospecha familiar.")
+        raise DatosInvalidos(mensaje, campos={"sintomas": mensaje})
+    try:
+        familiares = familia.validar_familiares(getattr(datos, "familiares", None))
+    except DatosInvalidos as exc:
+        # El motivo nombra al familiar y a su dato; la SPA lo muestra junto a la sección de Información familiar.
+        raise DatosInvalidos(str(exc), campos={"familiares": str(exc)}) from exc
 
     rol = Rol.objects.filter(nombre=PACIENTE).first()
     if rol is None:

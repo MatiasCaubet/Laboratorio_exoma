@@ -195,6 +195,8 @@ class TutorHttpTests(CredencialesBase):
         respuesta = self._post()
         self.assertEqual(respuesta.status_code, 422, respuesta.content)
         self.assertEqual(respuesta.json()["detail"], tutor.MENSAJE_FALTA)
+        # La SPA muestra este mensaje junto al campo del correo del Tutor.
+        self.assertEqual(respuesta.json()["errores"], {"correo_tutor": tutor.MENSAJE_FALTA})
 
     def test_menor_con_correo_del_tutor_responde_201_sin_devolverlo(self):
         respuesta = self._post(correo_tutor=CORREO_TUTOR)
