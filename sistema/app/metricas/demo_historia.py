@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from estudios.estados import EstadoEstudio as E
 from estudios.models import (
-    CambioDeEstado, DiagnosticoPresuntivo, DiagnosticoPresuntivoGen, Estudio, Incluye, Investiga, Presentar, SeRegistran,
+    CambioDeEstado, DiagnosticoPresuntivo, Estudio, Incluye, Investiga, Presentar, SeRegistran,
 )
 from extracciones.calendario import es_feriado
 from extracciones.models import CambioEstadoMuestra, Muestra, Turno
@@ -156,10 +156,7 @@ class GeneradorHistoria:
                                          solicita_hallazgos_secundarios=hallazgos)
         estudio.ultimo = t0
         for nombre in elegidas:
-            diagnostico = DiagnosticoPresuntivo.objects.create(id_paciente=paciente, id_patologia=self.patologias[nombre])
-            # D-30: instantánea de los Genes obligatorios, que Alta Estudio precarga y exige.
-            for gen in self.genes_por_patologia.get(nombre, ()):
-                DiagnosticoPresuntivoGen.objects.create(id_diagnostico=diagnostico, id_gen=gen)
+            DiagnosticoPresuntivo.objects.create(id_paciente=paciente, id_patologia=self.patologias[nombre])
             Investiga.objects.create(id_estudio=estudio, id_patologia=self.patologias[nombre])
         incluidos = set()
         for nombre in elegidas:

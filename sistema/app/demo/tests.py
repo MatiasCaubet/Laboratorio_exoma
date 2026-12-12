@@ -173,11 +173,11 @@ class CargarDemoTests(TestCase):
         self.assertEqual(repetidos, {})
         self.assertEqual(sum(1 for par in Persona.objects.values_list("nombre", "apellido") if par in GUION), len(GUION))
 
-    def test_todo_diagnostico_presuntivo_tiene_sus_genes(self):
-        """D-30: Alta Estudio exige la instantánea de Genes de cada Diagnóstico presuntivo, también en la historia."""
-        from estudios.models import DiagnosticoPresuntivo
+    def test_demo_no_crea_instantaneas_apigen_de_la_version_anterior(self):
+        """La demo conserva Patologías y deja los Genes para su consulta en Alta Estudio."""
+        from estudios.models import DiagnosticoPresuntivo, DiagnosticoPresuntivoGen
         self.assertTrue(DiagnosticoPresuntivo.objects.exists())
-        self.assertFalse(DiagnosticoPresuntivo.objects.filter(genes__isnull=True).exists())
+        self.assertFalse(DiagnosticoPresuntivoGen.objects.exists())
 
     def test_gerente_con_el_id_del_modulo_de_cupones(self):
         from usuarios.models import Usuario

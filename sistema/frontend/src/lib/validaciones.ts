@@ -1,7 +1,8 @@
 // Validaciones de campos de texto libre en el cliente (instrucción del usuario del 2026-12-05). Prevalidan y explican el
 // error junto al campo (Nielsen N5, N9); el backend repite sus propias reglas y es la fuente de verdad. Los largos
-// máximos coinciden con los modelos (`usuarios/models.py`: nombre y apellido 150, teléfono 30, DNI 20, matrícula 50,
-// login 150; email 254 según RFC 5321).
+// máximos coinciden con los modelos (`usuarios/models.py`: nombre y apellido 150, teléfono 30, matrícula 50,
+// login 150; email 254 según RFC 5321), salvo el DNI del alta de Paciente, que en el frontend admite hasta 8
+// dígitos (instrucción del usuario del 2026-12-12).
 //
 // Cada `validarX` devuelve el mensaje de error o null. `requerido` decide si el vacío es un error.
 
@@ -9,7 +10,7 @@ export const LARGO = {
   email: 254,
   nombre: 150,
   telefono: 30,
-  dni: 20,
+  dni: 8,
   matricula: 50,
   login: 150,
   textoCorto: 150,
@@ -56,12 +57,12 @@ export function validarTelefono(valor: string, requerido = true): Resultado {
   return null;
 }
 
-/** DNI: solo dígitos, sin puntos; entre 6 y 10 dígitos. */
+/** DNI: solo dígitos, sin puntos; entre 6 y 8 dígitos (tope de tecleo del alta, instrucción del usuario del 2026-12-12). */
 export function validarDni(valor: string, requerido = true): Resultado {
   const v = valor.trim();
   if (!v) return requerido ? 'Ingresá el DNI.' : null;
   if (!/^\d+$/.test(v)) return 'Solo números, sin puntos ni espacios.';
-  if (v.length < 6 || v.length > 10) return 'El DNI tiene que tener entre 6 y 10 números.';
+  if (v.length < 6 || v.length > LARGO.dni) return `El DNI tiene que tener entre 6 y ${LARGO.dni} números.`;
   return null;
 }
 

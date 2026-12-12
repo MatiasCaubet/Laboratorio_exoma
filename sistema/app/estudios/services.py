@@ -3,7 +3,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.db.models import Q, Exists, OuterRef
 from config.errores import DatosInvalidos, ErrorDeDominio, TransicionInvalida, RecursoNoEncontrado
 from usuarios.roles import BIOINFORMATICO, MEDICO_TRATANTE, GERENTE_MEDICO
@@ -332,12 +332,23 @@ def genes_de_patologia(*, actor, id_patologia: int, cliente=None) -> GenesPorPat
 
 
 def _registrar_genes_en_catalogo(patologia, simbolos) -> list[Gen]:
-    """Registra la relación R14 informada por Apigen y devuelve los Genes locales."""
+    """Registra la relación R14 informada por Apigen y devuelve los Genes locales.
+
+    Maneja concurrencia: si dos transacciones crean el mismo símbolo simultáneamente,
+    reintenta leyendo el Gen creado por la otra transacción.
+    """
     genes = []
     for simbolo in simbolos:
-        gen, _ = Gen.objects.get_or_create(nombre=simbolo)
-        SeAsocia.objects.get_or_create(id_patologia=patologia, id_gen=gen)
-        genes.append(gen)
+        while True:
+            try:
+                with transaction.atomic():
+                    gen, _ = Gen.objects.get_or_create(nombre=simbolo)
+                    SeAsocia.objects.get_or_create(id_patologia=patologia, id_gen=gen)
+                    genes.append(gen)
+                    break
+            except IntegrityError:
+                # Otro hilo creó el mismo Gen simultáneamente; reintentamos para obtenerlo.
+                continue
     return genes
 
 
@@ -394,14 +405,20 @@ def _simbolos_hallazgos_secundarios_apigen(cliente=None) -> list[str]:
 def _incorporar_hallazgos_secundarios(estudio, simbolos) -> None:
     """Sincroniza H sin duplicar y sin cambiar el motivo manual de las filas existentes."""
     for simbolo in simbolos:
-        gen, _ = Gen.objects.get_or_create(nombre=simbolo)
-        inclusion, creada = Incluye.objects.get_or_create(
-            id_estudio=estudio, id_gen=gen,
-            defaults={"agregado_por_medico": False, "es_hallazgo_secundario": True},
-        )
-        if not creada and not inclusion.es_hallazgo_secundario:
-            inclusion.es_hallazgo_secundario = True
-            inclusion.save(update_fields=["es_hallazgo_secundario"])
+        while True:
+            try:
+                with transaction.atomic():
+                    gen, _ = Gen.objects.get_or_create(nombre=simbolo)
+                    inclusion, creada = Incluye.objects.get_or_create(
+                        id_estudio=estudio, id_gen=gen,
+                        defaults={"agregado_por_medico": False, "es_hallazgo_secundario": True},
+                    )
+                    if not creada and not inclusion.es_hallazgo_secundario:
+                        inclusion.es_hallazgo_secundario = True
+                        inclusion.save(update_fields=["es_hallazgo_secundario"])
+                    break
+            except IntegrityError:
+                continue
 
 
 def _ids_genes_requeridos_por_patologias(estudio) -> set[int]:
@@ -460,11 +477,11 @@ def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
                      genes_adicionales: list[str] = [],
                      solicita_hallazgos_secundarios: bool = False,
                      cliente_apigen=None) -> Estudio:
-    """V02 / D-30: reutiliza Patologías y Genes del Paciente y admite nuevas Patologías y adicionales.
+    """V02: incorpora todas las Patologías del Paciente y obtiene todos sus Genes con Apigen.
 
-    Las Patologías presuntivas del Paciente se incorporan siempre, sin retiro implícito y sin reconsultar CDSS o
-    Apigen. Sus Genes salen de la instantánea registrada en Alta Paciente. Solo las Patologías nuevas y los Genes
-    adicionales se validan contra Apigen antes de abrir la transacción. CT-02 se verifica al crear `Incluye`.
+    Corrección 2026-12-12: las Patologías presuntivas se incluyen siempre, sin retiro implícito y sin reconsultar
+    CDSS. Apigen valida los obligatorios de presuntivas y nuevas antes de abrir la transacción. La instantánea
+    histórica `DiagnosticoPresuntivoGen` no se exige ni se reutiliza como fuente. CT-02 se verifica en `Incluye`.
     """
     from .models import DiagnosticoPresuntivo
 
@@ -488,11 +505,10 @@ def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
         raise ErrorDeDominio("Una o más patologías no existen.")
     if any(_normalizar_patologia(p.nombre) not in _CODIGOS_APIGEN for p in patologias_nuevas):
         raise ErrorDeDominio("Una o más patologías no pertenecen al catálogo habilitado.")
-    if any(not d.genes.exists() for d in presuntivos):
-        raise ErrorDeDominio("El Paciente no tiene todos los genes obligatorios registrados.")
 
-    genes_nuevos = genes_obligatorios_desde_apigen(
-        actor=actor, patologias=patologias_nuevas, cliente=cliente_apigen,
+    patologias_finales = [d.id_patologia for d in presuntivos] + patologias_nuevas
+    genes_finales = genes_obligatorios_desde_apigen(
+        actor=actor, patologias=patologias_finales, cliente=cliente_apigen,
     )
     adicionales = _validar_genes_adicionales_apigen(genes_adicionales, cliente=cliente_apigen)
     hallazgos = _simbolos_hallazgos_secundarios_apigen(cliente_apigen) if solicita_hallazgos_secundarios else []
@@ -512,26 +528,34 @@ def dar_alta_estudio(*, actor, id_paciente: int, patologias: list[int],
         ])
 
         for diagnostico in presuntivos:
-            for relacion in diagnostico.genes.all():
+            for gen in _registrar_genes_en_catalogo(
+                diagnostico.id_patologia, genes_finales.genes[diagnostico.id_patologia_id],
+            ):
                 Incluye.objects.get_or_create(
-                    id_estudio=estudio, id_gen_id=relacion.id_gen_id,
+                    id_estudio=estudio, id_gen=gen,
                     defaults={"agregado_por_medico": False, "es_hallazgo_secundario": False},
                 )
         CambioDeEstado.objects.create(id_estudio=estudio, estado=EstadoEstudio.CREADO)
         for patologia in patologias_nuevas:
-            for gen in _registrar_genes_en_catalogo(patologia, genes_nuevos.genes[patologia.pk]):
+            for gen in _registrar_genes_en_catalogo(patologia, genes_finales.genes[patologia.pk]):
                 Incluye.objects.update_or_create(
                     id_estudio=estudio, id_gen=gen,
                     defaults={"agregado_por_medico": False, "es_hallazgo_secundario": False},
                 )
         for simbolo in adicionales:
-            gen, _ = Gen.objects.get_or_create(nombre=simbolo)
-            if Incluye.objects.filter(id_estudio=estudio, id_gen=gen, agregado_por_medico=False).exists():
-                raise ErrorDeDominio("Un gen adicional ya es obligatorio para una patología del estudio.")
-            Incluye.objects.get_or_create(
-                id_estudio=estudio, id_gen=gen,
-                defaults={"agregado_por_medico": True, "es_hallazgo_secundario": False},
-            )
+            while True:
+                try:
+                    with transaction.atomic():
+                        gen, _ = Gen.objects.get_or_create(nombre=simbolo)
+                        if Incluye.objects.filter(id_estudio=estudio, id_gen=gen, agregado_por_medico=False).exists():
+                            raise ErrorDeDominio("Un gen adicional ya es obligatorio para una patología del estudio.")
+                        Incluye.objects.get_or_create(
+                            id_estudio=estudio, id_gen=gen,
+                            defaults={"agregado_por_medico": True, "es_hallazgo_secundario": False},
+                        )
+                        break
+                except IntegrityError:
+                    continue
         _incorporar_hallazgos_secundarios(estudio, hallazgos)
     return estudio
 

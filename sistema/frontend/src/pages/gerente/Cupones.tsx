@@ -201,7 +201,7 @@ export function Cupones() {
                   render: (c) => (
                     <span className="flex items-center gap-1.5">
                       <span className="font-mono">{c.codigo}</span>
-                      {cuponesNuevos.has(c.codigo) && <Tag variant="default" size="sm">Nuevo</Tag>}
+                      {cuponesNuevos.has(c.codigo) && <Tag variant="default">Nuevo</Tag>}
                     </span>
                   ),
                 },

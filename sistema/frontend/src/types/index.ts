@@ -962,7 +962,8 @@ export interface AltaPacientePayload {
   sintomas?: SintomaAltaPayload[];
   /**
    * IDs mostrados por la vista previa. D-31: el backend recalcula V01 ∩ CDSS ∩ D-01 y autoincluye todas las
-   * coincidencias, aunque el cliente omita alguna; una explícita ajena se rechaza. Se omiten si no hay síntomas.
+   * coincidencias, aunque el cliente omita alguna. Además se aceptan Patologías manuales de D-01,
+   * que se suman sin duplicar. Se omiten si no hay síntomas.
    */
   patologias?: number[];
 
@@ -1003,14 +1004,10 @@ export interface PreconfiguracionEstudio {
   patologias: PatologiaSugerida[];
 }
 
-/**
- * Patología de la vista previa del alta. `cumple_validacion` es V01 (feature 5, D-23): los síntomas elegidos incluyen su
- * cardinal o al menos dos secundarios según el catálogo propio del core. Si no cumple, `mensaje_validacion` es un
- * texto del core. El alta lo vuelve a evaluar en el servidor.
- */
-export interface PatologiaSugeridaPrevia extends PatologiaSugerida {
-  cumple_validacion: boolean;
-  mensaje_validacion: string | null;
+/** Patología de la vista previa. Los Genes se consultan con Apigen recién en Alta Estudio. */
+export interface PatologiaSugeridaPrevia {
+  id_patologia: number;
+  nombre: string;
 }
 
 /** Respuesta de POST /api/pacientes/patologias-sugeridas/. `mensaje` es del core, no del CDSS. */
@@ -1173,5 +1170,22 @@ export interface SolicitudOutPaciente {
 export interface ReenvioCredenciales {
   enviado: boolean;
   mensaje: string;
+}
+
+// ============================================================
+// Feature 10: Logística - Scheduler (Polling FedEx)
+// ============================================================
+
+export interface SchedulerJobOut {
+  id: string;
+  name: string;
+  next_run_time: string | null;
+  trigger: string;
+}
+
+export interface SchedulerEstadoOut {
+  activo: boolean;
+  jobs: SchedulerJobOut[];
+  proximo_fedex: string | null;
 }
 

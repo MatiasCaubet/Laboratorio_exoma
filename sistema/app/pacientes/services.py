@@ -43,7 +43,8 @@ MAX_SINTOMAS_ALTA = 50
 # Largo mínimo de consulta del contrato SNOMED (integraciones.md §4).
 _LARGO_MINIMO_TERMINO = 3
 
-# Límites de las columnas (usuarios.models.Persona): PostgreSQL los exige.
+# Límites de las columnas (usuarios.models.Persona): PostgreSQL los exige. El tope de tecleo de 8 dígitos del
+# DNI es del frontend (instrucción del usuario del 2026-12-12); el servicio conserva solo dígitos y este máximo.
 _CAMPOS_TEXTO = (
     ("dni", "El DNI", 20),
     ("nombre", "El nombre", 150),
@@ -187,25 +188,25 @@ def sugerir_patologias_paciente(*, actor, datos, cliente_cdss=None) -> Sugerenci
     requiere_rol(actor, MEDICO_TRATANTE)
     sintomas = _sintomas_validados(datos)
     if not sintomas:
-        raise DatosInvalidos("Ingresá al menos un síntoma para consultar la patología sospechada.")
+        mensaje = "Ingresá al menos un síntoma para consultar la patología sospechada."
+        raise DatosInvalidos(mensaje, campos={"sintomas": mensaje})
     return _sugerencia_cdss([s.sctid for s in sintomas], cliente=cliente_cdss)
 
 
 def sugerir_patologias_y_genes_paciente(*, actor, datos, cliente_cdss=None, cliente_apigen=None):
-    """D-30: vista previa de Patologías y sus Genes obligatorios, sin escribir en la base."""
+    """Vista previa de Patologías, sin escribir ni consultar Apigen.
+
+    El nombre se conserva por compatibilidad interna: los Genes se obtienen después, en Alta Estudio.
+    """
     sugerencia = sugerir_patologias_paciente(actor=actor, datos=datos, cliente_cdss=cliente_cdss)
-    from estudios.services import GenesPorPatologiaResultado, genes_obligatorios_desde_apigen
-    if not sugerencia.puede_continuar:
-        return sugerencia, GenesPorPatologiaResultado(genes={})
-    resultado = genes_obligatorios_desde_apigen(
-        actor=actor, patologias=sugerencia.patologias, cliente=cliente_apigen,
-    )
-    return sugerencia, resultado
+    from estudios.services import GenesPorPatologiaResultado
+    return sugerencia, GenesPorPatologiaResultado(genes={})
 
 
-def preconfiguracion_estudio(*, actor, paciente_id: int) -> list[dict]:
-    """D-30: lee la instantánea del Paciente sin reconsultar CDSS ni Apigen."""
+def preconfiguracion_estudio(*, actor, paciente_id: int, cliente_apigen=None) -> list[dict]:
+    """Precarga Patologías del Paciente y obtiene sus Genes con Apigen en Alta Estudio."""
     from estudios.models import DiagnosticoPresuntivo
+    from estudios.services import genes_obligatorios_desde_apigen
 
     requiere_rol(actor, MEDICO_TRATANTE)
     # CT D-30/P-43: el médico que dio el alta o que ya solicitó un Estudio del Paciente. No abre el padrón general.
@@ -214,31 +215,40 @@ def preconfiguracion_estudio(*, actor, paciente_id: int) -> list[dict]:
     ).distinct().first()
     if paciente is None:
         raise RecursoNoEncontrado("Paciente no encontrado.")
-    diagnosticos = (
+    diagnosticos = list(
         DiagnosticoPresuntivo.objects.filter(id_paciente=paciente)
-        .select_related("id_patologia").prefetch_related("genes__id_gen").order_by("id_patologia_id")
+        .select_related("id_patologia").order_by("id_patologia_id")
+    )
+    if not diagnosticos:
+        return []
+    genes = genes_obligatorios_desde_apigen(
+        actor=actor, patologias=[d.id_patologia for d in diagnosticos], cliente=cliente_apigen,
     )
     return [
         {
             "id_patologia": d.id_patologia_id,
             "nombre": d.id_patologia.nombre,
-            "genes_obligatorios": sorted({relacion.id_gen.nombre for relacion in d.genes.all()}),
+            "genes_obligatorios": sorted(genes.genes[d.id_patologia_id]),
         }
         for d in diagnosticos
     ]
 
 
 def _patologias_elegidas(datos, sugerencia: SugerenciaPaciente) -> list:
-    """D-31: autoincluye todas las coincidencias; el navegador nunca define el conjunto.
+    """Autoincluye las coincidencias CDSS y suma Patologías manuales de D-01, sin duplicados."""
+    from estudios.models import Patologia
+    from estudios.services import _CODIGOS_APIGEN, _normalizar_patologia
 
-    Una Patología explícita ajena a la intersección se rechaza para no aceptar ingreso manual como origen. Si el
-    cliente omite alguna coincidencia válida, el servidor igual la incorpora.
-    """
-    candidatas = {p.pk: p for p in sugerencia.patologias}
+    sugeridas = {p.pk: p for p in sugerencia.patologias}
     pedidas = list(dict.fromkeys(getattr(datos, "patologias", None) or []))
-    if any(i not in candidatas for i in pedidas):
-        raise ErrorDeDominio("La patología elegida no es una de las sugeridas por el sistema para esos síntomas.")
-    return list(sugerencia.patologias)
+    if not pedidas:
+        return list(sugerencia.patologias)
+    manuales = {p.pk: p for p in Patologia.objects.filter(pk__in=pedidas)}
+    if len(manuales) != len(pedidas):
+        raise ErrorDeDominio("Una o más patologías no existen.")
+    if any(_normalizar_patologia(p.nombre) not in _CODIGOS_APIGEN for p in manuales.values()):
+        raise ErrorDeDominio("Una o más patologías no pertenecen al catálogo habilitado.")
+    return [*sugerencia.patologias, *[manuales[i] for i in pedidas if i not in sugeridas]]
 
 
 def pacientes_visibles(actor):
@@ -284,44 +294,58 @@ def obtener_pacientes(actor, buscar: str = None):
 
 
 def _valores_obligatorios(datos) -> dict:
-    """ESC-36 / V01 p.8: sin los datos obligatorios no se registra al Paciente. Cada falta se nombra en el `detail`."""
+    """ESC-36 / V01 p.8: sin los datos obligatorios no se registra al Paciente.
+
+    Junta el error de cada campo inválido en `campos` (clave: campo del payload) y lo levanta de una sola vez:
+    el `detail` en texto los nombra a todos y la SPA muestra cada mensaje junto a su campo.
+    """
     valores = {}
+    errores: dict[str, str] = {}
     for campo, etiqueta, maximo in _CAMPOS_TEXTO:
         valor = (getattr(datos, campo, None) or "").strip()
         if not valor:
-            raise DatosInvalidos(f"{etiqueta} es obligatorio.")
-        if maximo and len(valor) > maximo:
-            raise DatosInvalidos(f"{etiqueta} admite hasta {maximo} caracteres.")
-        valores[campo] = valor
+            errores[campo] = f"{etiqueta} es obligatorio."
+        elif maximo and len(valor) > maximo:
+            errores[campo] = f"{etiqueta} admite hasta {maximo} caracteres."
+        else:
+            valores[campo] = valor
     # CT: formato del DNI no documentado; solo dígitos (queda como login, ver dar_alta_paciente).
-    if not valores["dni"].isdigit():
-        raise DatosInvalidos("El DNI debe contener solo números, sin puntos.")
+    dni = valores.get("dni")
+    if dni is not None and "dni" not in errores and not dni.isdigit():
+        errores["dni"] = "El DNI debe contener solo números, sin puntos."
 
     # CT: Persona.correo admite nulo, pero para el Paciente es el canal de credenciales (ESC-03 ep. 13, P-30).
     email = normalizar_email(getattr(datos, "email", None))
     if not email:
-        raise DatosInvalidos("El email es obligatorio.")
-    try:
-        validar_formato_email(email)
-    except ValidationError:
-        raise DatosInvalidos("Formato de email inválido.")
-    if len(email) > 254:
-        raise DatosInvalidos("El email admite hasta 254 caracteres.")
-    valores["email"] = email
+        errores["email"] = "El email es obligatorio."
+    elif len(email) > 254:
+        errores["email"] = "El email admite hasta 254 caracteres."
+    else:
+        try:
+            validar_formato_email(email)
+        except ValidationError:
+            errores["email"] = "Formato de email inválido."
+        else:
+            valores["email"] = email
 
     nacimiento = getattr(datos, "fecha_nacimiento", None)
     if nacimiento is None:
-        raise DatosInvalidos("La fecha de nacimiento es obligatoria.")
-    if nacimiento > timezone.localdate():
-        raise DatosInvalidos("La fecha de nacimiento no puede ser futura.")
-    valores["fecha_nacimiento"] = nacimiento
+        errores["fecha_nacimiento"] = "La fecha de nacimiento es obligatoria."
+    elif nacimiento > timezone.localdate():
+        errores["fecha_nacimiento"] = "La fecha de nacimiento no puede ser futura."
+    else:
+        valores["fecha_nacimiento"] = nacimiento
 
     tipo = (getattr(datos, "tipo_sospecha", None) or "").strip()
     if not tipo:
-        raise DatosInvalidos("El tipo de sospecha es obligatorio.")
-    if tipo not in TIPOS_SOSPECHA:
-        raise DatosInvalidos("El tipo de sospecha debe ser Clínica o Familiar.")
-    valores["tipo_sospecha"] = tipo
+        errores["tipo_sospecha"] = "El tipo de sospecha es obligatorio."
+    elif tipo not in TIPOS_SOSPECHA:
+        errores["tipo_sospecha"] = "El tipo de sospecha debe ser Clínica o Familiar."
+    else:
+        valores["tipo_sospecha"] = tipo
+
+    if errores:
+        raise DatosInvalidos("; ".join(errores.values()), campos=errores)
     return valores
 
 
@@ -332,19 +356,22 @@ def _sintomas_validados(datos) -> list:
     `_patologias_que_cumplen_v01` (D-31) y solo cuando hay Síntomas; sin ellos solo se admite la sospecha familiar (P-01, feature 6: `_es_sospecha_familiar_asintomatica`). Se descartan los repetidos (gana el primero). Cada `sctid` es texto numérico (integraciones.md §4).
     Devuelve una lista de objetos con `sctid` y `termino_preferido`.
     """
+    def _invalido(mensaje):
+        return DatosInvalidos(mensaje, campos={"sintomas": mensaje})
+
     vistos = {}
     for sintoma in getattr(datos, "sintomas", None) or []:
         sctid = (getattr(sintoma, "sctid", None) or "").strip()
         termino = (getattr(sintoma, "termino_preferido", None) or "").strip()
         if not sctid:
-            raise DatosInvalidos("Cada síntoma debe tener su código SNOMED.")
+            raise _invalido("Cada síntoma debe tener su código SNOMED.")
         if not (sctid.isascii() and sctid.isdigit()) or len(sctid) > 50:
-            raise DatosInvalidos("El código SNOMED de un síntoma no es válido.")
+            raise _invalido("El código SNOMED de un síntoma no es válido.")
         if len(termino) > 255:
-            raise DatosInvalidos("El término de un síntoma admite hasta 255 caracteres.")
+            raise _invalido("El término de un síntoma admite hasta 255 caracteres.")
         vistos.setdefault(sctid, SimpleNamespace(sctid=sctid, termino_preferido=termino))
     if len(vistos) > MAX_SINTOMAS_ALTA:
-        raise DatosInvalidos(f"Se admiten hasta {MAX_SINTOMAS_ALTA} síntomas por alta.")
+        raise _invalido(f"Se admiten hasta {MAX_SINTOMAS_ALTA} síntomas por alta.")
     return list(vistos.values())
 
 
@@ -492,8 +519,8 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     422 (`pacientes/tutor.py`). Se valida solo en el alta nueva: con el Paciente existente se ignora, como los demás
     datos. Las credenciales iniciales van al Paciente y, en copia, al Tutor (CT provisorio).
 
-    D-30: las Patologías incluidas también tienen sus Genes obligatorios obtenidos con Apigen y persistidos como
-    instantánea del Diagnóstico presuntivo para precargar futuros Estudios.
+    Corrección 2026-12-12: guarda la unión de Patologías sugeridas y manuales sin consultar Apigen. Los Genes se
+    obtienen al preparar el Estudio. `DiagnosticoPresuntivoGen` queda solo como dato histórico.
 
     Devuelve ResultadoAlta(paciente, contrasena_inicial, creado, familiograma).
     """
@@ -502,7 +529,8 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     sintomas = _sintomas_validados(datos)
     if not sintomas and getattr(datos, "patologias", None):
         # D-10: la Patología sospechada la obtiene el sistema a partir de los Síntomas; no se escribe a mano.
-        raise DatosInvalidos("No se puede indicar una patología sospechada sin síntomas.")
+        mensaje = "No se puede indicar una patología sospechada sin síntomas."
+        raise DatosInvalidos(mensaje, campos={"patologias": mensaje})
     dni = valores["dni"]
 
     from . import familia
@@ -521,9 +549,14 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
     if not sintomas and not _es_sospecha_familiar_asintomatica(valores["tipo_sospecha"], sintomas):
         # V01/ESC-37 se aplica al alta nueva, nunca a la selección de un Paciente existente. La única alta sin
         # Síntomas es la sospecha familiar asintomática (feature 6, P-01 provisorio, ESC-38).
-        raise DatosInvalidos("Ingresá síntomas para evaluar la sospecha clínica. Sin síntomas solo se admite la "
-                             "sospecha familiar.")
-    familiares = familia.validar_familiares(getattr(datos, "familiares", None))
+        mensaje = ("Ingresá síntomas para evaluar la sospecha clínica. Sin síntomas solo se admite la "
+                   "sospecha familiar.")
+        raise DatosInvalidos(mensaje, campos={"sintomas": mensaje})
+    try:
+        familiares = familia.validar_familiares(getattr(datos, "familiares", None))
+    except DatosInvalidos as exc:
+        # El motivo nombra al familiar y a su dato; la SPA lo muestra junto a la sección de Información familiar.
+        raise DatosInvalidos(str(exc), campos={"familiares": str(exc)}) from exc
 
     rol = Rol.objects.filter(nombre=PACIENTE).first()
     if rol is None:
@@ -538,18 +571,9 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
             raise ErrorDeDominio(MENSAJES_CDSS[sugerencia.estado])
         patologias = _patologias_elegidas(datos, sugerencia)
     familia.asegurar_sintomas_familiares(familiares, cliente_snomed, adicionales=sintomas)
-    genes_obligatorios = {}
-    if patologias:
-        # D-30: la llamada externa se hace antes de abrir la transacción; si Apigen falla no se crea nada.
-        from estudios.services import genes_obligatorios_desde_apigen
-        resultado_apigen = genes_obligatorios_desde_apigen(
-            actor=actor, patologias=patologias, cliente=cliente_apigen,
-        )
-        genes_obligatorios = resultado_apigen.genes
     _asegurar_sintomas_en_catalogo(sintomas, cliente=cliente_snomed)
 
-    from estudios.models import DiagnosticoPresuntivo, DiagnosticoPresuntivoGen, Presentar
-    from estudios.services import _registrar_genes_en_catalogo
+    from estudios.models import DiagnosticoPresuntivo, Presentar
 
     password = secrets.token_urlsafe(12)
     try:
@@ -573,12 +597,6 @@ def dar_alta_paciente(*, actor, datos, cliente_snomed=None, cliente_cdss=None, c
             DiagnosticoPresuntivo.objects.bulk_create([
                 DiagnosticoPresuntivo(id_paciente=paciente, id_patologia=p) for p in patologias
             ])
-            for patologia in patologias:
-                diagnostico = DiagnosticoPresuntivo.objects.get(id_paciente=paciente, id_patologia=patologia)
-                genes = _registrar_genes_en_catalogo(patologia, genes_obligatorios[patologia.pk])
-                DiagnosticoPresuntivoGen.objects.bulk_create([
-                    DiagnosticoPresuntivoGen(id_diagnostico=diagnostico, id_gen=gen) for gen in genes
-                ])
     except IntegrityError:
         # Carrera entre dos altas con el mismo DNI o correo: el rollback ya dejó la base intacta.
         raise ConflictoDeDominio(MENSAJE_PACIENTE_EXISTENTE)

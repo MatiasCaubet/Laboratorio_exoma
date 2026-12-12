@@ -135,3 +135,11 @@ def registrar_datos_recibidos(request, id_estudio: int):
 def registrar_muestra_inutilizable(request, id_estudio: int):
     # ESC-50, V19; D-46 (P-17 provisorio)
     return services.registrar_muestra_inutilizable(actor=request.auth, id_estudio=id_estudio)
+
+
+# ---------------------------------------------------------------- Scheduler (Polling FedEx)
+@router.get("/scheduler/estado", response=schemas.SchedulerEstadoOut)
+def estado_scheduler(request):
+    """Estado del scheduler de Logística (polling FedEx, Ministerio, etc.)."""
+    from logistica.scheduler import obtener_estado_scheduler
+    return obtener_estado_scheduler()

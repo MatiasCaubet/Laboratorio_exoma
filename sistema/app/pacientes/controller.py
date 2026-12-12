@@ -24,7 +24,8 @@ def dar_alta_paciente(request, payload: schemas.AltaPacienteIn):
     """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03, ESC-36).
 
     201 si crea al Paciente; 200 si el DNI ya corresponde a un Paciente y se lo selecciona sin duplicarlo ni
-    modificarlo (`existente`). 403 si no es Médico tratante; 422 por datos faltantes o inválidos; 400 si el CDSS no
+    modificarlo (`existente`). 403 si no es Médico tratante; 422 por datos faltantes o inválidos (con `errores`
+    por campo además del `detail` en texto); 400 si el CDSS no
     permite el alta (sin coincidencias o «no compatible», P-19), la patología elegida no fue sugerida o los síntomas no
     cumplen V01 para alguna patología elegida (cardinal o dos secundarios, ESC-37); 409 si el DNI,
     el correo o el login chocan con una persona o cuenta que no es ese Paciente. La contraseña inicial no se
@@ -45,20 +46,18 @@ def sugerir_patologias(request, payload: schemas.SugerirPatologiasIn):
 
     No escribe nada. Devuelve la intersección V01 local ∩ CDSS ∩ D-01 y autoincluye todas sus coincidencias (D-31).
     Solo Médico tratante (403); 422 sin síntomas; 503/502 si el CDSS no responde o rechaza el pedido.
-    `puede_continuar` indica si el alta sería posible; el alta recalcula la intersección y consulta Apigen.
+    `puede_continuar` indica si el alta sería posible; el alta recalcula la intersección sin consultar Apigen.
     """
-    s, resultado_apigen = services.sugerir_patologias_y_genes_paciente(actor=request.user, datos=payload)
+    s, _ = services.sugerir_patologias_y_genes_paciente(actor=request.user, datos=payload)
     return {
         "estado": s.estado,
         "puede_continuar": s.puede_continuar,
         "patologias": [
-            {"id_patologia": p.pk, "nombre": p.nombre,
-             "genes_obligatorios": resultado_apigen.genes.get(p.pk, []),
-             }
+            {"id_patologia": p.pk, "nombre": p.nombre}
             for p in s.patologias
         ],
         "mensaje": services.MENSAJES_CDSS[s.estado],
-        "simulado": s.simulado or resultado_apigen.simulado,
+        "simulado": s.simulado,
     }
 
 @router.get("/parentescos", response=schemas.ParentescosOut)
@@ -86,7 +85,7 @@ def obtener_paciente_detalle(request, paciente_id: int):
 
 @router.get("/{paciente_id}/preconfiguracion-estudio", response=schemas.PreconfiguracionEstudioOut)
 def preconfiguracion_estudio(request, paciente_id: int):
-    """D-30: Patologías y Genes registrados en Alta Paciente para precargar Alta Estudio."""
+    """Precarga Patologías del Paciente y obtiene sus Genes con Apigen en Alta Estudio."""
     return {
         "id_paciente": paciente_id,
         "patologias": services.preconfiguracion_estudio(actor=request.user, paciente_id=paciente_id),

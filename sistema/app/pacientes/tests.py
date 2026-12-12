@@ -247,6 +247,34 @@ class AltaPacienteTests(TestCase):
         self.assertEqual(self._post(self._datos(dni='1' * 21)).status_code, 422)
         self.assertEqual(self._post(self._datos(nombre='a' * 151)).status_code, 422)
 
+    def test_esc36_todos_los_errores_vienen_por_campo(self):
+        # Sin varios obligatorios a la vez: el 422 los nombra todos en `errores` (la SPA los muestra junto a
+        # cada campo) y conserva el `detail` en texto.
+        r = self._post(self._datos(dni='', nombre='', email='no-es-un-correo', tipo_sospecha='Otra'))
+        self.assertEqual(r.status_code, 422, r.content)
+        cuerpo = r.json()
+        self.assertIsInstance(cuerpo['detail'], str)
+        self.assertEqual(set(cuerpo['errores']),
+                         {'dni', 'nombre', 'email', 'tipo_sospecha'})
+        self.assertIn('DNI', cuerpo['errores']['dni'])
+        self.assertIn('nombre', cuerpo['errores']['nombre'])
+        self.assertIn('email', cuerpo['errores']['email'].lower())
+        self.assertIn('tipo de sospecha', cuerpo['errores']['tipo_sospecha'])
+        self._sin_registros()
+
+    def test_esc36_campo_invalido_viene_por_campo(self):
+        for cambios, campo in (
+            ({'dni': '30.111.222'}, 'dni'),
+            ({'fecha_nacimiento': (timezone.localdate() + timedelta(days=1)).isoformat()}, 'fecha_nacimiento'),
+            ({'sintomas': [{'sctid': '', 'termino_preferido': 'fiebre'}]}, 'sintomas'),
+            ({'patologias': [1]}, 'patologias'),
+        ):
+            with self.subTest(campo=campo):
+                r = self._post(self._datos(**cambios))
+                self.assertEqual(r.status_code, 422, (campo, r.content))
+                self.assertIn(campo, r.json()['errores'], r.content)
+        self._sin_registros()
+
     # ---- Paciente existente: se selecciona sin duplicarlo (06-pacientes §1)
     def test_paciente_existente_se_selecciona_sin_duplicarlo(self):
         creado = self._post()

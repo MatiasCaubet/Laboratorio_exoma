@@ -139,11 +139,11 @@ class AltaConInterseccionV01Tests(TestCase):
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(self._guardadas(), {self.fabry.pk})
 
-    def test_patologia_elegida_fuera_de_la_interseccion_400(self):
+    def test_patologia_manual_fuera_de_la_interseccion_se_suma(self):
         _relacionar(self.fabry, "900000001", CARDINAL)
         r = self._alta(["900000001"], self._cdss(("FABRY", "Fabry")), patologias=[self.pompe.pk])
-        self.assertEqual(r.status_code, 400, r.content)
-        self.assertFalse(DiagnosticoPresuntivo.objects.exists())
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(self._guardadas(), {self.fabry.pk, self.pompe.pk})
 
     def test_sospecha_clinica_sin_sintomas_422(self):
         r = self._alta([], self._cdss(("FABRY", "Fabry")))

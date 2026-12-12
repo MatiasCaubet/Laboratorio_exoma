@@ -58,13 +58,13 @@ class AltaPacienteIn(Schema):
     """Alta de Paciente por el Médico tratante (V01 p.1–2, S02 I1, ESC-03).
 
     Todos los campos son opcionales a nivel de schema a propósito: el servicio valida cada obligatorio y responde
-    422 (DatosInvalidos) con un `detail` en texto que nombra el dato faltante (ESC-36). Un 422 automático de Ninja
-    devuelve un arreglo que `api.ts` reduce a «Datos inválidos.».
+    422 (DatosInvalidos) con un `detail` en texto que nombra los datos faltantes y un `errores` por campo, para
+    que la SPA muestre cada mensaje junto a su input (ESC-36).
     `sintomas` es opcional en el schema porque V01 y la exención P-01 son reglas del servicio, no estructura JSON.
     `correo_tutor` (feature 10) es el correo del padre, madre o tutor del Paciente menor; se ignora si el DNI ya existe.
-    `patologias` admite los IDs mostrados por la vista previa, pero D-31 autoincluye todas las coincidencias V01 ∩
-    CDSS ∩ D-01 recalculadas por el servidor; el cliente nunca es el origen del Diagnóstico presuntivo. No se fijan
-    en el schema reglas que dependen de P-01 ni del tutor P-29.
+    `patologias` admite IDs de la vista previa y de las cinco Patologías D-01. El servidor autoincluye V01 ∩ CDSS ∩
+    D-01 y suma las manuales válidas sin duplicar. No consulta Apigen: los Genes se obtienen en Alta Estudio. No se
+    fijan en el schema reglas que dependen de P-01 ni del tutor P-29.
     """
     dni: str | None = None
     nombre: str | None = None
@@ -102,10 +102,9 @@ class SugerirPatologiasIn(Schema):
 
 
 class PatologiaSugeridaOut(Schema):
-    """Patología sugerida en la vista previa."""
+    """Patología sugerida en la vista previa; los Genes se consultan después en Alta Estudio."""
     id_patologia: int
     nombre: str
-    genes_obligatorios: list[str] = []
 
 
 class PatologiaPreconfiguracionOut(Schema):

@@ -1,13 +1,15 @@
-// Tareas del sistema (demo): en un entorno real corren solas o las dispara otro sistema; para la demo el
+// Tareas del sistema: en un entorno real corren solas o las dispara otro sistema; para la demo el
 // Administrativo las ejecuta con un botón y ve el resultado. Cada botón se confirma (Nielsen N1, N3, N5; Mandel 1).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, ClipboardList, Landmark, Mail, Play, Receipt, Route, Truck } from 'lucide-react';
+import { CalendarDays, ClipboardList, Landmark, Mail, Play, Receipt, Route, Truck, Clock, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
 import { Alert, Button, Card, PageHeader, useConfirmar } from '@/components/ui';
 import { useSimulacionesActivas } from '@/hooks/useSimulaciones';
 import { avisarExito } from '@/lib/toast';
 import { ApiError } from '@/services/api';
 import { simulacionesService, type TareaSimulada } from '@/services/simulaciones';
+import { logisticaService } from '@/services/logistica';
+import type { SchedulerEstadoOut, SchedulerJobOut } from '@/types';
 
 const TAREAS: { tarea: TareaSimulada; titulo: string; detalle: string; icono: typeof Play }[] = [
   { tarea: 'inasistencias', titulo: 'Registrar inasistencias', icono: ClipboardList,
@@ -22,7 +24,7 @@ const TAREAS: { tarea: TareaSimulada; titulo: string; detalle: string; icono: ty
     detalle: 'Vuelve a enviar los avisos por correo que no se pudieron enviar. Las credenciales iniciales que fallaron las reenvía el médico desde el detalle del estudio del paciente.' },
   { tarea: 'feriados', titulo: 'Actualizar feriados', icono: CalendarDays,
     detalle: 'Descarga el calendario oficial de feriados de este año y el próximo.' },
-];
+  ];
 
 const mensajeDe = (e: unknown) => (e instanceof ApiError ? e.detail : e instanceof Error ? e.message : 'No se pudo ejecutar la tarea.');
 
@@ -31,6 +33,26 @@ export function TareasSistema() {
   const confirmar = useConfirmar();
   const [ejecutando, setEjecutando] = useState<string | null>(null);
   const [resultados, setResultados] = useState<Record<string, { ok: boolean; texto: string }>>({});
+  const [schedulerEstado, setSchedulerEstado] = useState<SchedulerEstadoOut | null>(null);
+  const [cargandoScheduler, setCargandoScheduler] = useState(true);
+
+  const cargarEstadoScheduler = async () => {
+    try {
+      const estado = await logisticaService.obtenerEstadoScheduler();
+      setSchedulerEstado(estado);
+    } catch {
+      // Ignorar errores silenciosamente
+    } finally {
+      setCargandoScheduler(false);
+    }
+  };
+
+  useEffect(() => {
+    cargarEstadoScheduler();
+    // Actualizar cada 30 segundos
+    const intervalo = setInterval(cargarEstadoScheduler, 30000);
+    return () => clearInterval(intervalo);
+  }, []);
 
   const correr = async (clave: string, titulo: string, operacion: () => Promise<{ mensaje: string }>) => {
     setEjecutando(clave);
@@ -54,10 +76,84 @@ export function TareasSistema() {
     <Alert variant={resultados[clave].ok ? 'success' : 'danger'} role="status">{resultados[clave].texto}</Alert>
   );
 
+  const formatearFechaHora = (fechaISO: string | null) => {
+    if (!fechaISO) return '—';
+    const fecha = new Date(fechaISO);
+    return fecha.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  };
+
+  const obtenerIconoEstado = (job: SchedulerJobOut) => {
+    if (!job.next_run_time) return <AlertCircle className="size-5 text-muted-foreground" />;
+    const ahora = new Date();
+    const proxima = new Date(job.next_run_time);
+    const diffMin = (proxima.getTime() - ahora.getTime()) / (1000 * 60);
+    if (diffMin < 0) return <AlertCircle className="size-5 text-destructive" />;
+    if (diffMin < 5) return <Loader2 className="size-5 text-primary animate-spin" />;
+    return <CheckCircle className="size-5 text-green-600" />;
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Tareas del sistema (demo)"
-        description="Tareas que en funcionamiento normal corren solas. Para la demostración se ejecutan acá, una por vez." />
+      <PageHeader title="Tareas del sistema"
+        description="Tareas de mantenimiento y polling automático. El Administrativo puede ejecutarlas manualmente o monitorear el polling automático." />
+
+      {!activas && <Alert variant="info">Las tareas de demostración no están activadas en este servidor.</Alert>}
+
+      {/* Estado del Scheduler (Polling FedEx) */}
+      <Card className="flex flex-col gap-3">
+        <div className="flex items-start gap-3">
+          <Clock className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+          <div className="flex flex-col gap-1">
+            <h2 className="m-0 text-base font-semibold">Polling automático de FedEx (D-24)</h2>
+            <p className="m-0 text-sm text-muted-foreground">
+              Consulta periódica del estado de retiros FedEx. Avanza lotes a «En viaje a la Facility» cuando FedEx informa RETIRADO.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">
+              {schedulerEstado?.activo ? (
+                <>
+                  <CheckCircle className="size-4 text-green-600" />
+                  <span className="text-green-700 font-medium">Activo</span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="size-4 text-destructive" />
+                  <span className="text-red-700 font-medium">Inactivo</span>
+                </>
+              )}
+            </span>
+            </div>
+            {schedulerEstado?.proximo_fedex && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Clock className="size-4" />
+                <span>Próxima consulta: {formatearFechaHora(schedulerEstado.proximo_fedex)}</span>
+              </div>
+            )}
+            {cargandoScheduler && <Loader2 className="size-4 text-muted-foreground animate-spin" />}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {schedulerEstado?.jobs.map((job) => (
+              <div key={job.id} className="flex items-center gap-2 rounded-lg border p-2 text-xs bg-muted">
+                <span className="font-mono">{job.name}</span>
+                {obtenerIconoEstado(job)}
+                <span className="text-muted-foreground">
+                  Próxima: {job.next_run_time ? formatearFechaHora(job.next_run_time) : '—'}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" className="self-start" onClick={() => cargarEstadoScheduler()} disabled={cargandoScheduler} isLoading={cargandoScheduler}>
+              <Loader2 className="size-4 animate-spin" /> Actualizar
+            </Button>
+          </div>
+        </Card>
 
       {!activas && <Alert variant="info">Las tareas de demostración no están activadas en este servidor.</Alert>}
 
