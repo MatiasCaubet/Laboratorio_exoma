@@ -15,6 +15,7 @@ import { codigoEstudio } from '@/lib/formato';
 import { nombrePaciente } from '@/lib/personas';
 import type { AltaEstudioPayload, PacienteResumen, PatologiaOut, PatologiaSugerida } from '@/types';
 import { avanzarSolicitud, esSolicitudVigente, fusionarPatologiasPrecargadas } from './altaEstudioUtils';
+import { filtrarPatologiasDisponibles } from './altaPacienteUtils';
 
 function opcionPaciente(paciente: PacienteResumen): OpcionCombobox {
   return {
@@ -70,7 +71,8 @@ export function AltaEstudio() {
     });
   }, [listarPatologias]);
 
-  // D-30: la instantánea previa se lee sin reconsultar CDSS ni Apigen. Las respuestas viejas se descartan.
+  // Las Patologías del Paciente se precargan sin repetir CDSS; sus Genes se obtienen con Apigen en Alta Estudio.
+  // Las respuestas viejas se descartan.
   useEffect(() => {
     const pedido = ++solicitudPaciente.current;
     const id = paciente;
@@ -302,9 +304,9 @@ export function AltaEstudio() {
     return opciones;
   }, [candidatosDni, pacienteSeleccionado]);
 
-  const opcionesPatologia: OpcionCombobox[] = patologiasDisponibles
-    .filter((p) => !patologias.some((x) => x.id_patologia === p.id_patologia))
-    .map((p) => ({ value: String(p.id_patologia), label: p.nombre }));
+  const opcionesPatologia: OpcionCombobox[] = filtrarPatologiasDisponibles(
+    patologiasDisponibles, patologias.map((p) => p.id_patologia),
+  ).map((p) => ({ value: String(p.id_patologia), label: p.nombre }));
 
   const opcionesGenes: OpcionCombobox[] = candidatosGenes.map((gen) => ({ value: gen, label: gen }));
 

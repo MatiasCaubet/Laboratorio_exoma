@@ -37,7 +37,7 @@ export const pacientesService = {
   /** Identificación del Paciente (DNI, nombre y apellido), con el mismo alcance D-32 que `buscar`. */
   obtener: (idPaciente: number) => api.get<PacienteResumen>(`${BASE}/${idPaciente}`),
 
-  /** D-30: instantánea registrada en el alta del Paciente para precargar el Estudio. */
+  /** Precarga Patologías del Paciente y obtiene sus Genes con Apigen en Alta Estudio. */
   preconfiguracionEstudio: (idPaciente: number) =>
     api.get<PreconfiguracionEstudio>(`${BASE}/${idPaciente}/preconfiguracion-estudio`),
 
