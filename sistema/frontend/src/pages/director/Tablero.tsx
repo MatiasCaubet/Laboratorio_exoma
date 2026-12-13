@@ -26,7 +26,7 @@ import { aIsoDia, fecha, fechaHora } from '@/lib/formato';
 import { avisarError, avisarExito } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import type {
-  GraficoMetrica, IndicadorMetrica, InicioTablero, NivelTiempo, OpcionesTarjeta, PestanaDatos, PestanaMetricas,
+  ConsultaNavegacion, DesgloseMetrica, GraficoMetrica, IndicadorMetrica, InicioTablero, NivelTiempo, OpcionesTarjeta, PestanaDatos, PestanaMetricas,
   PreferenciasVista, ResumenTablero, TarjetaEntrada, TarjetaPersonal,
 } from '@/types/metricas';
 
@@ -47,7 +47,7 @@ const PESTANAS: { valor: Pestana; etiqueta: string; icono: LucideIcon; descripci
 const ES_PESTANA = new Set<string>(PESTANAS.map((p) => p.valor));
 
 const ETIQUETA_NIVEL: Record<NivelTiempo, string> = {
-  dia: 'Día', semana: 'Semana', mes: 'Mes', trimestre: 'Trimestre', anio: 'Año',
+  dia: 'Día', semana: 'Semana', mes: 'Mes', trimestre: 'Trimestre', semestre: 'Semestre', anio: 'Año', periodo: 'Todo el período',
 };
 
 const PERIODOS = [
@@ -87,20 +87,25 @@ function CargandoTarjetas() {
   );
 }
 
-function Rejilla({ metricas, controles, nivelesValidos, alCambiarNivel }: {
+function Rejilla({ metricas, controles, nivelesValidos, alCambiarNivel, navegar, desglosar }: {
   metricas: (IndicadorMetrica | GraficoMetrica)[];
   controles: (clave: string) => ControlesInicio;
   nivelesValidos?: (clave: string) => NivelTiempo[];
   alCambiarNivel?: (clave: string, eleccion: EleccionNivel) => Promise<void>;
+  /** Roll-up y drill-down: recalculan un gráfico o el desglose de un indicador sin guardar nada. */
+  navegar?: (clave: string, q: ConsultaNavegacion) => Promise<GraficoMetrica>;
+  desglosar?: (clave: string, q: ConsultaNavegacion) => Promise<DesgloseMetrica>;
 }) {
   return (
     <div className="grid grid-flow-row-dense gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {metricas.map((m) => (esIndicador(m) ? (
-        <TarjetaIndicador key={m.clave} indicador={m} controles={controles(m.clave)} />
+        <TarjetaIndicador key={m.clave} indicador={m} controles={controles(m.clave)}
+          desglosar={desglosar ? (q) => desglosar(m.clave, q) : undefined} />
       ) : (
         <TarjetaGrafico key={m.clave} grafico={m} controles={controles(m.clave)} className="sm:col-span-2"
           nivelesValidos={nivelesValidos?.(m.clave)}
-          alCambiarNivel={alCambiarNivel ? (eleccion) => alCambiarNivel(m.clave, eleccion) : undefined} />
+          alCambiarNivel={alCambiarNivel ? (eleccion) => alCambiarNivel(m.clave, eleccion) : undefined}
+          navegar={navegar ? (q) => navegar(m.clave, q) : undefined} />
       )))}
     </div>
   );
@@ -331,6 +336,12 @@ export function Tablero() {
       avisarError('No se pudo cambiar el nivel del gráfico', e instanceof Error ? e.message : undefined);
     }
   };
+
+  /** Roll-up y drill-down: la navegación recalcula el gráfico o el indicador en el servidor y no guarda nada. */
+  const navegarGrafico = (clave: string, q: ConsultaNavegacion) =>
+    metricasService.grafico(clave, q, periodo, nivelDe(pestanaDe(clave)));
+  const desglosarIndicador = (clave: string, q: ConsultaNavegacion) =>
+    metricasService.desglose(clave, q, periodo);
 
   // ------------------------------------------------------------------ tarjetas personalizadas
   const tarjetas = tarjetasPorPeriodo[clavePeriodo] ?? null;
@@ -590,6 +601,7 @@ export function Tablero() {
         <TabsContent value="inicio" className="flex flex-col gap-4 data-[state=inactive]:hidden">
           <ResumenYAlertas resumen={resumen} irA={irA} />
           <TarjetasPersonales tarjetas={tarjetas} opciones={opcionesTarjetas} cargando={tarjetas === null}
+            periodo={periodo}
             alCrear={crearTarjeta} alEditar={editarTarjeta} alEliminar={eliminarTarjeta} alOrdenar={ordenarTarjetas} />
           <h3 className="m-0 text-base font-semibold">Métricas fijadas</h3>
           {!inicio || (cargando && fijadas.length === 0) ? <CargandoTarjetas /> : inicio.claves.length === 0 ? (
@@ -598,7 +610,7 @@ export function Tablero() {
             </CardContent></Card>
           ) : (
             <Rejilla metricas={fijadas} controles={(clave) => controles(clave, true)} nivelesValidos={validosDe}
-              alCambiarNivel={cambiarNivelGrafico} />
+              alCambiarNivel={cambiarNivelGrafico} navegar={navegarGrafico} desglosar={desglosarIndicador} />
           )}
           {inicio && (
             <p className="m-0 text-xs text-muted-foreground" data-no-imprimir>
@@ -626,9 +638,10 @@ export function Tablero() {
               }
               return (
                 <>
-                  <Rejilla metricas={d.indicadores} controles={(clave) => controles(clave, false)} />
+                  <Rejilla metricas={d.indicadores} controles={(clave) => controles(clave, false)}
+                    desglosar={desglosarIndicador} />
                   <Rejilla metricas={d.graficos} controles={(clave) => controles(clave, false)} nivelesValidos={validosDe}
-                    alCambiarNivel={cambiarNivelGrafico} />
+                    alCambiarNivel={cambiarNivelGrafico} navegar={navegarGrafico} />
                 </>
               );
             })()}

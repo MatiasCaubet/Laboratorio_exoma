@@ -53,7 +53,9 @@ def grafico(clave, pregunta, tipo, eje, series, datos, *, formato="entero", hay_
     return {
         "clave": clave, "titulo": METRICAS[clave], "pregunta": pregunta, "tipo": tipo, "eje": eje,
         "eje_etiqueta": ETIQUETAS_EJE.get(eje, eje.capitalize()),
-        "series": [{"clave": c, "etiqueta": e} for c, e in series], "datos": datos, "formato": formato,
+        # Una serie puede traer el miembro de la jerarquía que representa (clic de drill-down sobre la serie).
+        "series": [{"clave": s[0], "etiqueta": s[1], **({"valor": s[2]} if len(s) > 2 else {})} for s in series],
+        "datos": datos, "formato": formato,
         "hay_suprimidos": hay_suprimidos, "no_medible": no_medible, "estimacion": estimacion,
         "nota": " ".join(notas) or None,
     }

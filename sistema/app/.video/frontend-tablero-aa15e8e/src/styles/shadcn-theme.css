@@ -1,0 +1,187 @@
+/* shadcn/ui + Tailwind v4 sobre la identidad GenomIT (D-29). CT 2026-12-04, plan app/plans/features/frontend/plan-ui-shadcn-ux.md.
+ *
+ * Las variables de shadcn se derivan de los tokens de tokens.css, así los temas claro, oscuro y de contraste alto
+ * (atributos que escribe hooks/usePreferencias en <html>) cambian también los componentes de shadcn.
+ * tokens.css vive en la capa `legacy`, debajo de `components` y `utilities`: las clases propias siguen funcionando,
+ * pero no pisan las utilidades de los componentes de shadcn. No se usa el preflight de Tailwind para no alterar
+ * las pantallas existentes; la base mínima para los componentes de shadcn va abajo, acotada a [data-slot].
+ * Ojo: una clase de tokens.css con el mismo nombre que una utilidad de Tailwind pierde contra ella (pasó con
+ * `.text-muted`, ver abajo). Al crear clases propias, evitar nombres de utilidades de Tailwind. */
+@layer theme, base, legacy, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import 'tw-animate-css';
+
+/* `.text-muted` es la clase de texto secundario de GenomIT (tokens.css, var(--color-text-muted)). Tailwind generaría
+ * su propia `.text-muted` (color var(--muted), que es un color de fondo) en la capa utilities y la pisaría: el texto
+ * quedaba casi del color del fondo. Para texto secundario en Tailwind está `text-muted-foreground`. */
+@source not inline('text-muted');
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+:root {
+  --background: var(--color-bg);
+  --foreground: var(--color-text);
+  --card: var(--color-card-bg);
+  --card-foreground: var(--color-text);
+  --popover: var(--color-card-bg);
+  --popover-foreground: var(--color-text);
+  --primary: var(--color-btn-primary-bg);
+  --primary-foreground: var(--color-btn-primary-text);
+  --secondary: var(--color-surface-raised);
+  --secondary-foreground: var(--color-text);
+  --muted: var(--color-surface-raised);
+  --muted-foreground: var(--color-text-muted);
+  --accent: var(--color-accent-soft);
+  --accent-foreground: var(--color-nav-active-text);
+  --destructive: var(--color-error);
+  --border: var(--color-border);
+  --input: var(--color-input-border);
+  --ring: var(--color-primary);
+  --radius: var(--radius-md);
+  /* Paleta de los charts de shadcn (tablero de la Dirección, D-41): derivada de la identidad GenomIT (violeta de
+     marca, azul noche y complementarios con contraste ≥ 3:1 sobre la tarjeta). */
+  --chart-1: #5A3EF8;
+  --chart-2: #0E9384;
+  --chart-3: #E07A1F;
+  --chart-4: #1B4AA6;
+  --chart-5: #C11574;
+  --chart-6: #6B7A8F;
+}
+
+:root[data-theme='dark'] {
+  --chart-1: #9E8CFF;
+  --chart-2: #3CCBB4;
+  --chart-3: #F5A35C;
+  --chart-4: #7AA2F0;
+  --chart-5: #F070B4;
+  --chart-6: #A7B1BF;
+}
+
+:root[data-contraste='alto'] {
+  --chart-1: #2D14C9;
+  --chart-2: #04574F;
+  --chart-3: #8A3F00;
+  --chart-4: #0B2E73;
+  --chart-5: #7A0B47;
+  --chart-6: #2E3A4A;
+}
+
+:root[data-theme='dark'][data-contraste='alto'] {
+  --chart-1: #C8BDFF;
+  --chart-2: #7FF0DD;
+  --chart-3: #FFC48F;
+  --chart-4: #B4CCFF;
+  --chart-5: #FFB0DA;
+  --chart-6: #D5DBE3;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  [data-slot],
+  [data-slot] *,
+  [data-slot]::before,
+  [data-slot]::after {
+    box-sizing: border-box;
+    border: 0 solid var(--border);
+  }
+  [data-slot] button,
+  button[data-slot] {
+    font: inherit;
+    color: inherit;
+    background: none;
+    cursor: pointer;
+  }
+  [data-slot] :where(h1, h2, h3, h4, p) {
+    margin: 0;
+  }
+  [data-slot]:where(ul, ol),
+  [data-slot] :where(ul, ol) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+/* Tabla apilable (components/ui/Table.tsx): en pantallas angostas cada fila es una tarjeta y cada celda muestra su
+   encabezado, así no hace falta desplazar horizontalmente (Nielsen N8, uso móvil). */
+@media (max-width: 640px) {
+  .tabla-apilable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .tabla-apilable tbody tr {
+    display: block;
+    padding: 0.5rem 0;
+  }
+  .tabla-apilable tbody td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.35rem 0.75rem;
+    text-align: right;
+  }
+  .tabla-apilable tbody td::before {
+    content: attr(data-label);
+    font-weight: 500;
+    color: var(--muted-foreground);
+    text-align: left;
+  }
+}
+
+/* Las reglas globales de tokens.css para campos «sueltos» (capa legacy) no deben dibujar borde ni sombra en el campo
+   de búsqueda de los menús de shadcn (Command): ya está dentro de su propio contenedor con borde. */
+@layer components {
+  input[data-slot='command-input'],
+  input[data-slot='command-input']:focus {
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+}
+
+/* Reporte imprimible del tablero de la Dirección (D-41): sin menú, cabecera ni controles; tarjetas sin cortes. */
+@media print {
+  header, nav.sidebar, [data-no-imprimir], [data-sonner-toaster] {
+    display: none !important;
+  }
+  [data-slot='card'] {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+  [data-slot='tabs-content'][data-state='inactive'] {
+    display: none !important;
+  }
+}
