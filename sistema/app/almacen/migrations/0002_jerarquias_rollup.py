@@ -17,9 +17,11 @@ TABLAS = (
 
 
 def vaciar(apps, schema_editor):
-    alias = schema_editor.connection.alias
+    # SQL directo y no `QuerySet.delete()`: al revertir, el borrado del ORM falla con los modelos históricos.
+    # TABLAS está en orden de dependencias (primero las que referencian a otras).
     for nombre in TABLAS:
-        apps.get_model("almacen", nombre).objects.using(alias).all().delete()
+        tabla = apps.get_model("almacen", nombre)._meta.db_table
+        schema_editor.execute(f"DELETE FROM {schema_editor.quote_name(tabla)}")
 
 
 def texto(largo, defecto=""):
@@ -98,4 +100,6 @@ class Migration(migrations.Migration):
         campo("hechocupon", "banda", texto(20)),
         campo("hechobandeja", "area", texto(40)),
         campo("agregadoingresosdia", "via", texto(30)),
+        # Al revertir se ejecuta primero: sin filas se pueden recrear las columnas obligatorias que se quitaron.
+        migrations.RunPython(migrations.RunPython.noop, vaciar),
     ]

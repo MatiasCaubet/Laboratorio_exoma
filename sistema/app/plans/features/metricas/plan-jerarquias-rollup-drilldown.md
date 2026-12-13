@@ -8,7 +8,7 @@
 
 **Skills aplicadas:** `django-ninja-api`, `ninja-react-contract`, `exoma-ux-ui`.
 
-**Estado:** aprobado (`revisor-backend` iteración 4 y `revisor-calidad` iteración 3, 2026-12-12). Suite completa: 1379 OK, 16 omitidos. Pendientes: sincronizar WBS, probar la migración `0002` en PostgreSQL, consultar a `analista-requerimientos` y decidir los límites de privacidad (D-41).
+**Estado:** aprobado (`revisor-backend` iteración 4 y `revisor-calidad` iteración 3, 2026-12-12). Suite completa: 1379 OK, 16 omitidos. Integrado en `development`. La migración `0002` se probó en PostgreSQL y el WBS quedó sincronizado (2026-12-13; ver Notas). Pendientes: aplicar la migración en la base compartida (con aviso al equipo), consultar a `analista-requerimientos` y decidir los límites de privacidad (D-41).
 
 ## Decisiones
 - Interacción: botones ▲/▼ con miga de pan y clic en una categoría, serie o período para bajar dentro de ella.
@@ -40,10 +40,10 @@
 - Revisión: revisor-backend (iteraciones hasta APROBADO) y luego revisor-calidad.
 
 ## Notas
-- Migración `0002` no probada en PostgreSQL con el almacén ya cargado (solo SQLite).
+- Migración `0002` probada el 2026-12-13 en un PostgreSQL 18 descartable y local (no en la base compartida): almacén cargado con el código anterior a la mejora (982 estudios de demostración), `migrate` con el código actual y `actualizar_almacen` (31 tablas). La reversión a `0001` fallaba y, por `atomic = False`, dejaba la base a medias: se corrigió vaciando las tablas también al revertir, con SQL directo (el borrado del ORM falla con los modelos históricos). Verificado subir, bajar y volver a subir en PostgreSQL y SQLite, y que el código anterior recarga su almacén tras revertir. Suite completa: 1379 OK, 16 omitidos. No se probó con `ALMACEN_DATABASE_URL` en una base aparte.
 - Límite conocido de privacidad: la comparación entre rangos de fechas o niveles de tiempo distintos no está cubierta.
 - Las tablas `dw_*` se recrean: la migración vacía el almacén y hay que correr `actualizar_almacen`.
 
 ## Cierre de seguimiento
 - [x] Documentación actualizada con evidencia (informe, `app/AGENTS.md`, D-41).
-- [x] WBS compartido: sincronización **pendiente** (2026-12-12); no se editó sin pedido del usuario.
+- [x] WBS compartido sincronizado el 2026-12-13 a pedido del usuario (tarea `t-3-12-9`, «Tablero de la Dirección»: avance de las jerarquías, prueba de la migración y pendiente de privacidad; sin cambios de responsable ni plazo).
