@@ -18,7 +18,9 @@ import { SegmentedControl, Select } from '@/components/ui';
 import type {
   ConsultaNavegacion, DesgloseMetrica, GraficoMetrica as Grafico, IndicadorMetrica, NivelTiempo,
 } from '@/types/metricas';
-import { ControlJerarquia, bajar, irA, subir, vistaDe, type VistaCategoria } from './ControlJerarquia';
+import { avisarError } from '@/lib/toast';
+import { ControlJerarquia } from './ControlJerarquia';
+import { bajar, irA, subir, vistaDe, type VistaCategoria } from './navegacionJerarquia';
 import { GraficoMetrica, type Apertura } from './GraficoMetrica';
 import { descargarCsv, formatearValor } from './formato';
 
@@ -111,8 +113,12 @@ function Medidor({ valor }: { valor: number }) {
 function DesgloseIndicador({ indicador, desglosar }: {
   indicador: IndicadorMetrica; desglosar: (q: ConsultaNavegacion) => Promise<DesgloseMetrica>;
 }) {
-  const [abierto, setAbierto] = useState(false);
-  const [desglose, setDesglose] = useState<DesgloseMetrica | null>(null);
+  // El detalle pertenece al indicador mostrado: si la pestaña trae otro (otro período), se cierra y se descarta.
+  const [estado, setEstado] = useState<{ base: IndicadorMetrica; abierto: boolean; desglose: DesgloseMetrica | null }>(
+    { base: indicador, abierto: false, desglose: null });
+  const vigente = estado.base === indicador;
+  const abierto = vigente && estado.abierto;
+  const desglose = vigente ? estado.desglose : null;
   const [ocupado, setOcupado] = useState(false);
   const [fallo, setFallo] = useState(false);
 
@@ -120,8 +126,9 @@ function DesgloseIndicador({ indicador, desglosar }: {
     setOcupado(true);
     setFallo(false);
     try {
-      setDesglose(await desglosar(vista
-        ? { jerarquia: vista.jerarquia, nivel_cat: vista.nivel, filtros: vista.filtros } : {}));
+      const nuevo = await desglosar(vista
+        ? { jerarquia: vista.jerarquia, nivel_cat: vista.nivel, filtros: vista.filtros } : {});
+      setEstado({ base: indicador, abierto: true, desglose: nuevo });
     } catch {
       setFallo(true);
     } finally {
@@ -130,7 +137,7 @@ function DesgloseIndicador({ indicador, desglosar }: {
   };
   const alternar = () => {
     const siguiente = !abierto;
-    setAbierto(siguiente);
+    setEstado({ base: indicador, abierto: siguiente, desglose });
     if (siguiente && !desglose) void pedir();
   };
   const cat = desglose?.categoria;
@@ -289,6 +296,8 @@ export function TarjetaGrafico({ grafico, controles, className, nivelesValidos, 
         }));
         setAcotado(periodo);
       }
+    } catch (e) {
+      avisarError('No se pudo cambiar la vista del gráfico', e instanceof Error ? e.message : undefined);
     } finally {
       setOcupado(false);
     }

@@ -11,7 +11,7 @@ escribe acá y el tablero no lee la base operativa. Las tablas `dw_*` viven en l
   GROUP BY sobre otra columna de la misma tabla, sin joins extra. Las clasificaciones de los niveles superiores
   están en `almacen/jerarquias.py`.
 - Criterio de tabla propia (CT 2026-12-10): una dimensión que comparten dos o más hechos (dimensión conformada) es
-  una tabla `dw_dim_*`; un atributo que usa un solo hecho queda como columna de ese hecho (dimensión degenerada), con
+  una tabla `dw_dim_*`, igual que `DimEstado` (la usa un hecho, pero tiene tres niveles y orden propios); un atributo que usa un solo hecho queda como columna de ese hecho (dimensión degenerada), con
   sus niveles al lado (p. ej. `HechoPago.medio` → `via`, `cuotas` → `plazo` → `modalidad`).
 - Hechos (`Hecho*`): una fila por evento o entidad del core (grano indicado en cada uno), con claves a las
   dimensiones y medidas ya calculadas (duraciones en días, importes netos, banderas). No guardan la clave natural del
@@ -71,7 +71,7 @@ class DimCentro(models.Model):
 
 
 class DimPersonal(models.Model):
-    """Personal del laboratorio con rol operativo (no Pacientes). `especialidad` es la primera declarada; todas
+    """Personal del laboratorio con rol operativo (no Pacientes). `especialidad` es la primera por orden alfabético; todas
     están en `PuenteMedicoEspecialidad`."""
     id_personal = models.IntegerField(primary_key=True)
     nombre = models.CharField(max_length=310)       # «Apellido, Nombre»

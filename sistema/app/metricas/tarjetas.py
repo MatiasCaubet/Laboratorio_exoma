@@ -18,10 +18,11 @@ from django.db.models import Count, Q, Sum
 
 from almacen import consultas as c
 from almacen import models as dw
+from config.errores import RecursoNoEncontrado
 
 from .jerarquias import JERARQUIAS, Eje, seleccion
-from .pestanas import SENSIBLES, ordenar, por_miembro
-from .privacidad import MINIMO, suprimir_desglose, suprimir_tabla
+from .pestanas import mascara, por_miembro
+from .privacidad import MINIMO
 
 VISUALES = ("numero", "linea")
 PERIODOS_FIJOS = (7, 30, 90, 180, 365)
@@ -145,27 +146,31 @@ def _base(tarjeta):
     return medida, medida.modelo.objects.filter(medida.base)
 
 
+def _seleccion_clinica(medida):
+    """El nivel «patología» de la jerarquía clínica sobre el hecho de la medida."""
+    return seleccion((Eje("patologia", medida.filtros["patologia"].removesuffix("__nombre")),), None, None)
+
+
 def _desglose_clinico(tarjeta, rango) -> int | None:
-    """Valor protegido de la patología elegida, tomado del desglose de TODAS las patologías (como «Estudios por
-    patología»): así la complementaria entre patologías es la misma que publica la pestaña Clínica."""
+    """Valor protegido de la patología elegida: la misma protección de la jerarquía completa que usa la pestaña
+    Clínica (`pestanas.mascara`), así la tarjeta no permite despejar lo que la pestaña oculta."""
     medida, base = _base(tarjeta)
-    campo = medida.filtros["patologia"]
-    conteos = dict(base.filter(rango.filtro(medida.fecha)).order_by().values_list(campo)
-                   .annotate(n=Count("pk", distinct=True)))
-    nombres = valores_de("patologia")
-    return suprimir_desglose({n: conteos.get(n, 0) for n in nombres})[tarjeta.filtro_valor]
+    consulta = base.filter(rango.filtro(medida.fecha))
+    oculto = mascara(_seleccion_clinica(medida), consulta, medida.agregado)
+    if oculto(tarjeta.filtro_valor):
+        return None
+    return consulta.filter(**{medida.filtros["patologia"]: tarjeta.filtro_valor}).aggregate(n=medida.agregado)["n"]
 
 
 def _columna_clinica(tarjeta, rango, nivel, cubetas) -> list[int | None]:
-    """Serie protegida de la patología elegida: columna de la tabla períodos × patologías suprimida en filas y
-    columnas (`suprimir_tabla`), igual que «¿Cómo cambia en el tiempo lo que se estudia?»."""
+    """Serie protegida de la patología elegida, como «¿Cómo cambia en el tiempo lo que se estudia?»."""
     medida, base = _base(tarjeta)
-    datos = c.serie(base, medida.fecha, rango, nivel, {"n": Count("pk", distinct=True)},
-                    por=medida.filtros["patologia"])
-    nombres = valores_de("patologia")
-    tabla = suprimir_tabla([[datos.get((cub, n), {}).get("n", 0) for n in nombres] for cub in cubetas])
-    i = nombres.index(tarjeta.filtro_valor)
-    return [fila[i] for fila in tabla]
+    oculto = mascara(_seleccion_clinica(medida), base, medida.agregado, rango=rango, fecha_fk=medida.fecha,
+                     nivel_tiempo=nivel)
+    datos = c.serie(base.filter(**{medida.filtros["patologia"]: tarjeta.filtro_valor}), medida.fecha, rango, nivel,
+                    {"n": medida.agregado})
+    return [None if oculto(tarjeta.filtro_valor, j) else datos.get(cub, {}).get("n") or 0
+            for j, cub in enumerate(cubetas)]
 
 
 def _total(consulta, medida, rango) -> float:
@@ -173,22 +178,35 @@ def _total(consulta, medida, rango) -> float:
     return float(valor or 0)
 
 
+def ejes_de(tarjeta) -> tuple:
+    """Jerarquías por las que se desglosa una tarjeta. D-41: la patología no se cruza con otro atributo, así que una
+    tarjeta filtrada por patología no se desglosa y una filtrada por centro o provincia no se abre por patología."""
+    if tarjeta.filtro_dimension in CLINICAS:
+        return ()
+    ejes = MEDIDAS[tarjeta.medida].ejes
+    if tarjeta.filtro_dimension in ("centro", "provincia"):
+        ejes = tuple(e for e in ejes if e.jerarquia != "patologia")
+    return ejes
+
+
 def desglosar(tarjeta, rango_tablero: c.Rango, hoy, jerarquia=None, nivel=None, filtros=None) -> dict:
     """Roll-up y drill-down de una tarjeta propia: su valor repartido por el nivel elegido de una jerarquía. Respeta el
-    filtro propio de la tarjeta y la supresión (siempre con filtro clínico o con una jerarquía sensible)."""
-    from .desglose import finalizar
+    filtro propio de la tarjeta y la supresión de la jerarquía (las sensibles)."""
+    from .desglose import finalizar, proteccion
     medida, consulta = _consulta(tarjeta)
+    if not ejes_de(tarjeta):
+        raise RecursoNoEncontrado("Ese indicador no se puede desglosar.")
     rango = (c.Rango(hoy - timedelta(days=tarjeta.periodo_dias - 1), hoy) if tarjeta.periodo_dias
              else rango_tablero)
     ejes = tuple(Eje(e.jerarquia, e.prefijo, e.defecto or JERARQUIAS[e.jerarquia].niveles[1].clave)
-                 for e in medida.ejes)
+                 for e in ejes_de(tarjeta))
     sel = seleccion(ejes, jerarquia, nivel, filtros, estricto=True)
-    datos = por_miembro(sel, consulta.filter(rango.filtro(medida.fecha)),
-                        {"v": medida.agregado, "n": Count("pk", distinct=True)})
+    consulta = consulta.filter(rango.filtro(medida.fecha))
+    datos = por_miembro(sel, consulta, {"v": medida.agregado, "n": Count("pk", distinct=True)})
     valores = {k: round(float(d["v"] or 0), 2) for k, d in datos.items()}
     casos = {k: d["n"] or 0 for k, d in datos.items()}
-    return finalizar(sel, valores, casos, cuenta=medida.formato == "entero",
-                     siempre=tarjeta.filtro_dimension in CLINICAS, formato=medida.formato,
+    return finalizar(sel, valores, casos, cuenta=medida.formato == "entero", siempre=False, formato=medida.formato,
+                     oculto=proteccion(sel, False, [(consulta, Count("pk", distinct=True))]),
                      titulo=tarjeta.titulo, clave=f"tarjeta.{tarjeta.id_tarjeta}",
                      pregunta=f"{medida.titulo}, según la jerarquía elegida.")
 
@@ -227,7 +245,7 @@ def calcular(tarjeta, rango_tablero: c.Rango, hoy, tiempo: str | None = None) ->
             "suprimido": bool(oculto), "no_medible": False,
             "nota": (f"Los valores con menos de {MINIMO} casos se ocultan para proteger la privacidad."
                      if oculto else None),
-            "jerarquias": [{"valor": e.jerarquia, "etiqueta": e.def_jerarquia.etiqueta} for e in medida.ejes],
+            "jerarquias": [{"valor": e.jerarquia, "etiqueta": e.def_jerarquia.etiqueta} for e in ejes_de(tarjeta)],
         }
         return base
     permitidos = [n for n in c.niveles_validos(rango) if not clinica or n in NIVELES_CLINICOS]

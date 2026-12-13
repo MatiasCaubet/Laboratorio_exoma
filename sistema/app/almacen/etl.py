@@ -112,7 +112,7 @@ class Cargador:
             (Muestra, "fecha_creacion"), (Muestra, "fecha_recogida"), (Muestra, "fecha_llegada_central"),
             (SampleSet, "fecha_creacion"), (SampleSet, "fecha_listo_envio"), (Informe, "fecha_publicacion"),
             (CambioDeEstado, "fecha_creacion"), (CambioEstadoSampleSet, "fecha_creacion"), (OrdenDelDia, "fecha"),
-            (Aviso, "fecha_envio"),
+            (Aviso, "fecha_envio"), (Cupon, "fecha_creacion"),
         )
         dias = []
         for modelo, campo in fuentes:
@@ -202,9 +202,12 @@ class Cargador:
                 con_turno.add(id_e)
             elif id_e in con_turno:
                 retornos[id_e] += 1
-        centro = {}
-        for id_e, id_c in Turno.objects.order_by("fecha_hora").values_list("id_estudio", "id_centro_de_extraccion"):
+        # Centro del Estudio: el de su último turno no cancelado. Para la ubicación del Paciente, el del primero.
+        centro, primer_centro = {}, {}
+        for id_e, id_c, hora in (Turno.objects.filter(cancelado=False).order_by("fecha_hora", "pk")
+                                 .values_list("id_estudio", "id_centro_de_extraccion", "fecha_hora")):
             centro[id_e] = id_c
+            primer_centro.setdefault(id_e, (hora, id_c))
         activos = [e for e in estudios if e.estado != E.INFORMADO]
         desde = q.desde_cuando_en_estado(estudios)
         ctx = armar_contexto([e.id_estudio for e in activos], ahora=self.ahora)
@@ -251,9 +254,10 @@ class Cargador:
         self.envio = envio
         self.primer_turno = primer_turno
         self.centro_paciente = {}
-        for e in sorted(estudios, key=lambda x: (x.fecha_creacion, x.id_estudio)):
-            if centro.get(e.id_estudio):
-                self.centro_paciente.setdefault(e.id_paciente_id, centro[e.id_estudio])
+        turnos_iniciales = sorted((primer_centro[e.id_estudio], e.id_paciente_id)
+                                  for e in estudios if e.id_estudio in primer_centro)
+        for (_, id_centro), id_paciente in turnos_iniciales:
+            self.centro_paciente.setdefault(id_paciente, id_centro)
 
     def tramos(self):
         """Propuesta §3.1.2: tramos medibles con fechas propias de cada entidad (no los administrativos ni E13→E14)."""

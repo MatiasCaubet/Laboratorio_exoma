@@ -115,8 +115,11 @@ const ejeCategoria = (texto: unknown, max = 14) => {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 };
 
+// Con una sola serie la leyenda sobra, salvo que represente un miembro de la jerarquía (p. ej. una familia):
+// sin ella no se sabría cuál es.
+const conLeyenda = (g: Grafico) => g.series.length > 1 || g.series.some((s) => s.valor != null);
+
 function Barras({ grafico, apiladas, alAbrir }: { grafico: Grafico; apiladas?: boolean; alAbrir?: AlAbrir }) {
-  const multiples = grafico.series.length > 1;
   const alClic = alClicEje(grafico, alAbrir);
   return (
     <ChartContainer config={configuracion(grafico)} className={`aspect-auto h-64 w-full ${alClic || grafico.niveles.drill === 'serie' ? '[&_.recharts-bar-rectangle]:cursor-pointer' : ''}`}>
@@ -126,7 +129,7 @@ function Barras({ grafico, apiladas, alAbrir }: { grafico: Grafico; apiladas?: b
           tickFormatter={(v) => ejeCategoria(v)} />
         <YAxis tickLine={false} axisLine={false} width={48} allowDecimals={grafico.formato !== 'entero'} tickFormatter={(v: number) => formatearEje(v, grafico.formato)} />
         {tooltip(grafico)}
-        {multiples && <ChartLegend content={<ChartLegendContent />} />}
+        {conLeyenda(grafico) && <ChartLegend content={<ChartLegendContent />} />}
         {grafico.series.map((s, i) => (
           <Bar isAnimationActive={animar()} key={s.clave} dataKey={s.clave} fill={`var(--color-${s.clave})`} stackId={apiladas ? 'a' : undefined}
             onClick={alClicSerie(grafico, s, alAbrir)}
@@ -165,7 +168,7 @@ function Lineas({ grafico, area, alAbrir }: { grafico: Grafico; area?: boolean; 
       <XAxis dataKey={grafico.eje} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
       <YAxis tickLine={false} axisLine={false} width={48} allowDecimals={grafico.formato !== 'entero'} tickFormatter={(v: number) => formatearEje(v, grafico.formato)} />
       {tooltip(grafico)}
-      {grafico.series.length > 1 && <ChartLegend content={<ChartLegendContent />} />}
+      {conLeyenda(grafico) && <ChartLegend content={<ChartLegendContent />} />}
     </>
   );
   if (area) {

@@ -34,7 +34,7 @@ Base operativa (core)  ──ETL (almacen/etl.py, carga completa)──▶  dw_*
 | Indicadores/tarjetas (desglose por jerarquía) | `app/metricas/desglose.py` (`DESGLOSES`) y `app/metricas/tarjetas.py` (tarjetas propias) |
 | Privacidad (supresión de menos de 5 casos) | `app/metricas/privacidad.py` |
 | Endpoints | `app/metricas/controller.py`; schemas en `app/metricas/schemas.py` |
-| Tests | `app/metricas/tests.py`, `app/metricas/tests_jerarquias.py` y los de `app/almacen/` |
+| Tests | `app/metricas/tests.py` (incluye los del ETL del almacén), `tests_jerarquias.py`, `tests_privacidad_jerarquias.py` y `tests_contratos.py` |
 
 ### En la API (Swagger en `/api/docs`, rol Director/a)
 
@@ -49,11 +49,11 @@ Base operativa (core)  ──ETL (almacen/etl.py, carga completa)──▶  dw_*
 
 ### En la pantalla
 
-Inicio de sesión como Director/a → «Tablero de métricas». En cada gráfico: botones **▲ Agrupar más** y **▼ Ver más detalle**, miga de pan (Todos › Región: Pampeana › Por provincia), selector «Ver por» cuando hay varias jerarquías, y clic en una barra, porción, serie o período para bajar dentro de ella. En cada tarjeta: «Ver el detalle».
+Inicio de sesión como Director/a → «Tablero de métricas». En los gráficos con categorías: botones **▲ Agrupar más** y **▼ Ver más detalle**, miga de pan (Todos › Región: Pampeana › Por provincia), selector «Ver por» cuando hay varias jerarquías, y clic en una barra, porción o serie para bajar dentro de ella. En los de tiempo: «Agrupar por» y clic en un período. En las tarjetas: «Ver el detalle». Sin navegación: los tres gráficos no medibles y las tarjetas propias filtradas por patología (D-41); los gráficos solo de tiempo no tienen ▲ ▼.
 
 ### En la base de datos
 
-Las tablas se llaman `dw_*` (32 tablas: 8 dimensiones y puentes, 17 hechos, 4 agregados diarios y `dw_carga`).
+Las tablas se llaman `dw_*` (32 tablas: 9 dimensiones y puentes, 18 hechos, 4 agregados diarios y `dw_carga`).
 
 ```bash
 cd sistema/app
@@ -61,7 +61,8 @@ poetry run python manage.py actualizar_almacen          # carga o recarga
 poetry run python manage.py dbshell                     # SQLite local: db.sqlite3
 ```
 ```sql
-.tables dw_%                                -- en SQLite; en PostgreSQL: \dt dw_*
+.tables dw_%
+-- (en PostgreSQL: \dt dw_*)
 SELECT * FROM dw_carga ORDER BY id DESC LIMIT 1;           -- última carga
 
 -- Roll-up de geografía: por región → por provincia (mismo hecho, otra columna de la dimensión)
@@ -78,13 +79,13 @@ Criterio de diseño: **esquema estrella de Kimball**.
 |---|---|
 | **Grano declarado** en cada hecho (una fila por Estudio, por Pago, por Turno, por Muestra, por Lote…) | Evita contar dos veces y permite sumar sin ambigüedad. El grano está en el docstring de cada modelo |
 | **Jerarquías desnormalizadas en la dimensión** (estrella, no copo de nieve) | Subir de nivel es un `GROUP BY` sobre otra columna de la misma tabla, sin joins extra. Los niveles superiores cambian poco y ocupan poco |
-| **Dimensiones conformadas** (fecha, patología, centro, personal, estado, edad, rol) compartidas por varios hechos | Todos los hechos se pueden cruzar por las mismas categorías y las cifras de dos gráficos coinciden |
-| **Tabla propia solo si la comparten dos o más hechos**; si no, atributo del hecho (dimensión degenerada) | Evita tablas de una sola columna. P. ej. medio de pago → vía y cuotas → plazo → modalidad viven en `dw_hecho_pago` |
-| **Puentes** para N:M (Estudio ↔ Patología, Médico ↔ Especialidad) | Un Estudio puede investigar varias patologías y un médico tener varias especialidades; el puente lo permite sin duplicar el hecho |
+| **Dimensiones conformadas** (fecha, patología, centro, personal, edad, rol) compartidas por varios hechos | Los hechos que comparten una dimensión se pueden comparar por las mismas categorías |
+| **Tabla propia** para lo que comparten varios hechos; excepción: `dw_dim_estado`, que la usa un solo hecho y conserva su tabla. El resto queda como columna del hecho, aunque tenga niveles u orden | Evita tablas de una sola columna. Medio de pago → vía y cuotas → plazo → modalidad viven en `dw_hecho_pago` |
+| **Puentes** para N:M (Estudio ↔ Patología, Médico ↔ Especialidad) | El de patologías permite contar un Estudio en cada una sin duplicar el hecho. El de especialidades conserva el dato, pero **hoy ningún gráfico lo consulta**: el nivel «Especialidad» usa la primera en orden alfabético |
 | **Medidas aditivas y no aditivas diferenciadas** | Conteos e importes se suman en cualquier nivel. Medianas, p90 y porcentajes **no**: se recalculan desde el hecho en cada nivel, nunca se promedian los niveles de abajo |
 | **Agregados diarios** (`dw_agg_*`) solo para series de tiempo de conteos e importes | Rapidez; cualquier nivel superior de tiempo se obtiene sumando sobre `dw_dim_fecha` |
 | **Carga completa en una transacción** | Es simple, idempotente y no deja el almacén a medias; el volumen del laboratorio lo permite |
-| **Sin claves naturales del core ni datos personales de Pacientes** | Con la carga completa no hacen falta, y la fila del almacén no se puede cruzar con la base operativa. La edad se guarda como **rango** (nunca la fecha de nacimiento) |
+| **Sin datos identificatorios de Pacientes** | Los hechos no guardan la clave del Estudio ni del Paciente y la edad es un **rango**. Las dimensiones de personal, centro y patología sí usan la clave del sistema. Reduce el riesgo de cruce, no lo elimina |
 | **Supresión de menos de 5 casos después de agregar** | Un nivel más fino expone más celdas chicas; se oculta lo que identificaría a alguien (`metricas/privacidad.py`) |
 
 ### Clasificaciones de referencia (criterio técnico, no del PO)
@@ -101,449 +102,449 @@ Las define `almacen/jerarquias.py` y se pueden cambiar en un solo lugar:
 
 ## 4. Diccionario de tablas y campos
 
-Generado desde `almacen/models.py` (32 tablas, 211 campos). Las claves foráneas apuntan a la dimensión indicada. La explicación de cada tabla (grano y para qué sirve) está en el docstring del modelo.
+Generado desde `almacen/models.py` (32 tablas, 211 campos). La misma información, navegable, está en `almacen_explicado.html`.
 
 ### `dw_dim_fecha` — DimFecha
 
 Un día. Clave «aaaammdd». Cubre desde el primer dato del core hasta 180 días después de hoy.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id_fecha` | IntegerField | no | PK |  |
-| `fecha` | DateField | no |  |  |
-| `anio` | SmallIntegerField | no |  |  |
-| `semestre` | SmallIntegerField | no |  |  |
-| `trimestre` | SmallIntegerField | no |  |  |
-| `mes` | SmallIntegerField | no |  |  |
-| `clave_semestre` | CharField(8) | no |  |  |
-| `clave_trimestre` | CharField(8) | no |  |  |
-| `clave_mes` | CharField(8) | no |  |  |
-| `semana_inicio` | DateField | no |  |  |
-| `dia_semana` | SmallIntegerField | no |  |  |
-| `es_habil` | BooleanField | no |  |  |
-| `es_feriado` | BooleanField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id_fecha` | entero | no | PK | El día escrito como número aaaammdd (20261212). Es la clave que usan todos los hechos. | Clave legible y ordenable: se compara por rango sin unir con la dimensión. |
+| `fecha` | fecha | no |  | La fecha calendario. | Permite filtrar el período y es el nivel «día». |
+| `anio` | entero corto | no |  | Año. | Niveles de la jerarquía de tiempo, ya calculados para agrupar sin funciones de fecha. |
+| `semestre` | entero corto | no |  | 1 o 2. | Niveles de la jerarquía de tiempo, ya calculados para agrupar sin funciones de fecha. |
+| `trimestre` | entero corto | no |  | 1 a 4. | Niveles de la jerarquía de tiempo, ya calculados para agrupar sin funciones de fecha. |
+| `mes` | entero corto | no |  | 1 a 12. | Niveles de la jerarquía de tiempo, ya calculados para agrupar sin funciones de fecha. |
+| `clave_semestre` | texto (8) | no |  | Año y semestre («2026-S2»). Agrupa sin mezclar años y ordena como texto. | Evita sumar el mismo mes o trimestre de años distintos. |
+| `clave_trimestre` | texto (8) | no |  | Año y trimestre («2026-T4»). | Evita sumar el mismo mes o trimestre de años distintos. |
+| `clave_mes` | texto (8) | no |  | Año y mes («2026-12»). | Evita sumar el mismo mes o trimestre de años distintos. |
+| `semana_inicio` | fecha | no |  | Lunes de la semana a la que pertenece el día. | La semana no es una parte exacta del mes; se identifica por su lunes. |
+| `dia_semana` | entero corto | no |  | 0 (lunes) a 6 (domingo). | Permite analizar la demanda por día de la semana. |
+| `es_habil` | sí / no | no |  | Verdadero de lunes a viernes sin feriado; define la capacidad de la agenda. | Los turnos solo existen en días hábiles: sin esto la ocupación se calcularía mal. |
+| `es_feriado` | sí / no | no |  | Verdadero si es feriado según el calendario oficial. | Hoy ningún gráfico lo usa. Deja explícito por qué un día de semana no es hábil. |
 
 ### `dw_dim_patologia` — DimPatologia
 
-Patología → grupo bioquímico → familia (clasificación de referencia, `almacen/jerarquias.py`).
+Patología → grupo bioquímico → familia (clasificación de referencia, almacen/jerarquias.py).
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id_patologia` | IntegerField | no | PK |  |
-| `nombre` | CharField(255) | no |  |  |
-| `grupo` | CharField(100) | no |  |  |
-| `familia` | CharField(100) | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id_patologia` | entero | no | PK | Identificador de la patología. | La del catálogo: con carga completa no hace falta generar otra clave. |
+| `nombre` | texto (255) | no |  | Nombre de la patología (nivel más detallado). | Etiqueta del nivel más detallado. |
+| `grupo` | texto (100) | no |  | Grupo bioquímico: esfingolipidosis, glucogenosis o mucopolisacaridosis. | Primer roll-up con sentido clínico: enfermedades con el mismo mecanismo bioquímico. |
+| `familia` | texto (100) | no |  | Familia: enfermedades de depósito lisosomal (nivel más agregado). | Nivel superior común a las patologías del laboratorio; permite compararlas como un todo. |
 
 ### `dw_dim_centro` — DimCentro
 
-DimCentro(id_centro, nombre, provincia, region)
+Un centro de extracción. Centro → provincia → región.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id_centro` | IntegerField | no | PK |  |
-| `nombre` | CharField(255) | no |  |  |
-| `provincia` | CharField(150) | no |  |  |
-| `region` | CharField(60) | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id_centro` | entero | no | PK | Identificador del centro de extracción. | La del centro en el sistema. |
+| `nombre` | texto (255) | no |  | Nombre corto del centro, sin dirección. | Etiqueta del nivel más detallado. |
+| `provincia` | texto (150) | no |  | Provincia del centro. | La logística se organiza por provincia (una orden diaria por transportista). |
+| `region` | texto (60) | no |  | Región INDEC de esa provincia. | Agrupación estándar del INDEC para ver el país en pocas categorías. |
 
 ### `dw_dim_personal` — DimPersonal
 
-Personal del laboratorio con rol operativo (no Pacientes). `especialidad` es la primera declarada; todas
+Personal del laboratorio con rol operativo (no Pacientes). especialidad es la primera por orden alfabético; todas están en PuenteMedicoEspecialidad.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id_personal` | IntegerField | no | PK |  |
-| `nombre` | CharField(310) | no |  |  |
-| `rol` | CharField(100) | no |  |  |
-| `especialidad` | CharField(150) | no |  |  |
-| `provincia` | CharField(150) | no |  |  |
-| `region` | CharField(60) | no |  |  |
-| `fecha_alta` | ForeignKey | no | FK | `dw_dim_fecha` |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id_personal` | entero | no | PK | Identificador de la persona del laboratorio (médico, transportista, bioinformático…). | La del usuario en el sistema. |
+| `nombre` | texto (310) | no |  | «Apellido, Nombre». Solo personal, nunca Pacientes. | Los rankings necesitan mostrar quién es; solo personal, nunca pacientes. |
+| `rol` | texto (100) | no |  | Rol en el sistema. | Distingue médicos, transportistas y bioinformáticos dentro de una misma dimensión. |
+| `especialidad` | texto (150) | no |  | De las especialidades del médico, la primera por orden alfabético; vacía para otros roles. | Nivel superior del médico. Una sola por persona para que los totales no se dupliquen. |
+| `provincia` | texto (150) | no |  | Solo transportistas: la provincia que cubren. | Roll-up geográfico del transportista según la provincia que cubre. |
+| `region` | texto (60) | no |  | Solo transportistas: región de esa provincia. | Roll-up geográfico del transportista según la provincia que cubre. |
+| `fecha_alta_id` | clave foránea | no | FK → `dw_dim_fecha` | Día en que se creó su cuenta. | Permite contar altas de médicos en el período. |
 
 ### `dw_puente_medico_especialidad` — PuenteMedicoEspecialidad
 
-PuenteMedicoEspecialidad(id, personal, especialidad)
+Una fila por cada especialidad de un médico (relación N a N).
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `personal` | ForeignKey | no | FK | `dw_dim_personal` |
-| `especialidad` | CharField(150) | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `personal_id` | clave foránea | no | FK → `dw_dim_personal` | El médico. | Hoy ningún gráfico lo usa. Conserva todas las especialidades de un médico para no perder el dato; los gráficos agrupan por la primera en orden alfabético. |
+| `especialidad` | texto (150) | no |  | Una de sus especialidades (una fila por cada una). | Hoy ningún gráfico lo usa. Conserva todas las especialidades de un médico para no perder el dato; los gráficos agrupan por la primera en orden alfabético. |
 
 ### `dw_dim_estado` — DimEstado
 
 Estado del Estudio (valores exactos de EstadoEstudio, N-01) → etapa del circuito → fase del laboratorio.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `estado` | CharField(100) | no | PK |  |
-| `etapa` | CharField(50) | no |  |  |
-| `fase` | CharField(30) | no |  |  |
-| `orden` | SmallIntegerField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `estado` | texto (100) | no | PK | Estado del estudio, con el nombre exacto del sistema. | El nombre del estado es su propia clave: es único y estable en el dominio. |
+| `etapa` | texto (50) | no |  | Etapa del circuito que agrupa estados (administración y pago, extracción, logística…). | Roll-up por tramo del circuito: dice en qué área está detenido el estudio. |
+| `fase` | texto (30) | no |  | Fase de laboratorio: preanalítica, analítica o postanalítica. | Nivel superior con el vocabulario de calidad de laboratorio. |
+| `orden` | entero corto | no |  | Posición en el circuito, para ordenar los gráficos. | Los estados tienen secuencia; el orden alfabético la rompería. |
 
 ### `dw_dim_edad` — DimEdad
 
-Rango etario → grupo (pediátrico / adulto). La edad se calcula al cargar y nunca se guarda la fecha de
+Rango etario → grupo (pediátrico / adulto). La edad se calcula al cargar y nunca se guarda la fecha de nacimiento: solo el rango, para no agregar un dato identificatorio.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `rango` | CharField(40) | no | PK |  |
-| `grupo` | CharField(20) | no |  |  |
-| `orden` | SmallIntegerField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `rango` | texto (40) | no | PK | Rango etario («Menor de 4 meses», «2 a 11»…). | Se guarda el rango en lugar de la fecha de nacimiento, por privacidad. El corte de 4 meses es el de Pompe urgente. |
+| `grupo` | texto (20) | no |  | Pediátrico o adulto. | Roll-up pediátrico / adulto. |
+| `orden` | entero corto | no |  | Orden de menor a mayor edad. | Para mostrar los rangos de menor a mayor. |
 
 ### `dw_dim_rol` — DimRol
 
 Rol del usuario → tipo (Pacientes, Médicos tratantes, Personal del laboratorio).
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `rol` | CharField(100) | no | PK |  |
-| `tipo` | CharField(40) | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `rol` | texto (100) | no | PK | Nombre del rol. | Comparten la dimensión los hechos de avisos y de usuarios. |
+| `tipo` | texto (40) | no |  | Pacientes, médicos tratantes o personal del laboratorio. | Roll-up: pacientes, médicos o personal del laboratorio. |
 
 ### `dw_hecho_estudio` — HechoEstudio
 
 Grano: un Estudio (snapshot acumulativo). Cada hito tiene su fecha; las duraciones ya vienen calculadas.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha_alta` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `fecha_presupuesto` | ForeignKey | sí | FK | `dw_dim_fecha` |
-| `fecha_primer_turno` | ForeignKey | sí | FK | `dw_dim_fecha` |
-| `fecha_muestra` | ForeignKey | sí | FK | `dw_dim_fecha` |
-| `fecha_envio_facility` | ForeignKey | sí | FK | `dw_dim_fecha` |
-| `fecha_datos_crudos` | ForeignKey | sí | FK | `dw_dim_fecha` |
-| `fecha_toma` | ForeignKey | sí | FK | `dw_dim_fecha` |
-| `fecha_informe` | ForeignKey | sí | FK | `dw_dim_fecha` |
-| `estado` | ForeignKey | no | FK | `dw_dim_estado` |
-| `medico` | ForeignKey | sí | FK | `dw_dim_personal` |
-| `bioinformatico` | ForeignKey | sí | FK | `dw_dim_personal` |
-| `centro` | ForeignKey | sí | FK | `dw_dim_centro` |
-| `edad` | ForeignKey | no | FK | `dw_dim_edad` |
-| `resultado` | CharField(20) | no |  |  |
-| `modalidad` | CharField(50) | no |  |  |
-| `tipo_sospecha` | CharField(50) | no |  |  |
-| `pompe_urgente_alta` | BooleanField | no |  |  |
-| `pompe_urgente_hoy` | BooleanField | no |  |  |
-| `dias_alta_turno` | FloatField | sí |  |  |
-| `dias_alta_informe` | FloatField | sí |  |  |
-| `dias_envio_datos` | FloatField | sí |  |  |
-| `dias_datos_toma` | FloatField | sí |  |  |
-| `dias_toma_informe` | FloatField | sí |  |  |
-| `dias_en_estado` | FloatField | sí |  |  |
-| `retornos_a_pago` | SmallIntegerField | no |  |  |
-| `remuestreos` | SmallIntegerField | no |  |  |
-| `accion` | CharField(120) | no |  |  |
-| `responsable` | CharField(120) | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_alta_id` | clave foránea | no | FK → `dw_dim_fecha` | Día en que se solicitó el estudio. | Fecha por la que se cuentan los estudios solicitados y se miran en el tiempo. |
+| `fecha_presupuesto_id` | clave foránea | sí | FK → `dw_dim_fecha` | Día del primer presupuesto emitido. | Hoy ningún gráfico lo usa. Hito del circuito: el grano es acumulativo (una fila que junta los hitos del estudio). |
+| `fecha_primer_turno_id` | clave foránea | sí | FK → `dw_dim_fecha` | Día en que se reservó el primer turno no cancelado. | Hoy ningún gráfico lo usa. Hito del circuito: el grano es acumulativo (una fila que junta los hitos del estudio). |
+| `fecha_muestra_id` | clave foránea | sí | FK → `dw_dim_fecha` | Día de la primera muestra. | Hoy ningún gráfico lo usa. Hito del circuito: el grano es acumulativo (una fila que junta los hitos del estudio). |
+| `fecha_envio_facility_id` | clave foránea | sí | FK → `dw_dim_fecha` | Día en que salió hacia la Facility de secuenciación. | Hoy ningún gráfico lo usa. Hito del circuito: el grano es acumulativo (una fila que junta los hitos del estudio). |
+| `fecha_datos_crudos_id` | clave foránea | sí | FK → `dw_dim_fecha` | Día en que llegaron los datos crudos. | Marca cuándo quedó disponible para bioinformática. |
+| `fecha_toma_id` | clave foránea | sí | FK → `dw_dim_fecha` | Día en que un bioinformático tomó el estudio. | Hoy ningún gráfico lo usa. Marca cuándo dejó de estar sin tomar; la demora ya está en las columnas de días. |
+| `fecha_informe_id` | clave foránea | sí | FK → `dw_dim_fecha` | Día en que se publicó el informe. | Cuenta los estudios informados en el período. |
+| `estado_id` | clave foránea | no | FK → `dw_dim_estado` | Estado actual, a la fecha de la carga. | Muestra dónde está cada estudio y en qué fase se acumulan. |
+| `medico_id` | clave foránea | sí | FK → `dw_dim_personal` | Médico tratante que lo solicitó. | Actividad por médico y especialidad. |
+| `bioinformatico_id` | clave foránea | sí | FK → `dw_dim_personal` | Bioinformático que lo tomó, si alguno. | Carga de trabajo por bioinformático. |
+| `centro_id` | clave foránea | sí | FK → `dw_dim_centro` | Centro de su último turno no cancelado. | Roll-up geográfico del estudio. |
+| `edad_id` | clave foránea | no | FK → `dw_dim_edad` | Rango etario del paciente a la fecha de alta del estudio. | Análisis por grupo etario sin guardar la fecha de nacimiento. |
+| `resultado` | texto (20) | no |  | Positivo, negativo o vacío si todavía no hay. | Base de la tasa de resultado positivo. |
+| `modalidad` | texto (50) | no |  | Modalidad económica (particular u obra social). | Hoy ningún gráfico lo usa. Separaría particular de obra social. |
+| `tipo_sospecha` | texto (50) | no |  | Sospecha clínica o familiar. | Hoy ningún gráfico lo usa. Los gráficos de sospecha leen dw_hecho_paciente. |
+| `pompe_urgente_alta` | sí / no | no |  | Era Pompe urgente (menor de 4 meses) al solicitarlo. | Cuántos casos urgentes entraron (regla de menores de 4 meses). |
+| `pompe_urgente_hoy` | sí / no | no |  | Sigue siendo Pompe urgente a la fecha de la carga y no está informado. | Cuántos urgentes siguen pendientes. Se guarda aparte porque la edad cambia. |
+| `dias_alta_turno` | decimal | sí |  | Días entre la solicitud y la reserva del primer turno. | Hoy ningún gráfico lo usa. Demora precalculada; el tablero mide este tramo desde dw_hecho_tramo. |
+| `dias_alta_informe` | decimal | sí |  | Días entre la solicitud y el informe (espera total del paciente). | La espera total del paciente, precalculada para no restar fechas en cada consulta. |
+| `dias_envio_datos` | decimal | sí |  | Días entre el envío a la Facility y los datos crudos. | Hoy ningún gráfico lo usa. Demora precalculada; el tablero la mide desde dw_hecho_tramo. |
+| `dias_datos_toma` | decimal | sí |  | Días entre los datos crudos y la toma por un bioinformático. | Hoy ningún gráfico lo usa. Demora precalculada; el tablero la mide desde dw_hecho_tramo. |
+| `dias_toma_informe` | decimal | sí |  | Días entre la toma y el informe. | Tiempo de análisis del bioinformático. |
+| `dias_en_estado` | decimal | sí |  | Días que lleva en el estado actual (vacío si está informado). | Detecta estudios estancados. |
+| `retornos_a_pago` | entero corto | no |  | Veces que volvió a «Por pagar» después de tener turno. | Hoy ningún gráfico lo usa. Los hitos guardan la primera vez; este contador evita perder que hubo una vuelta. |
+| `remuestreos` | entero corto | no |  | Muestras tomadas además de la primera. | Hoy ningún gráfico lo usa. Registra las extracciones repetidas, que una sola fecha de muestra no muestra. |
+| `accion` | texto (120) | no |  | Qué falta para que avance. Se deduce al cargar; no es un estado. | Convierte el estado en una tarea pendiente. |
+| `responsable` | texto (120) | no |  | Quién tiene que hacer esa acción. | Roll-up de la acción: quién debe destrabarla. |
 
 ### `dw_puente_estudio_patologia` — PuenteEstudioPatologia
 
 Patologías investigadas por cada Estudio (un Estudio con varias cuenta en cada una).
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `estudio` | ForeignKey | no | FK | `dw_hecho_estudio` |
-| `patologia` | ForeignKey | no | FK | `dw_dim_patologia` |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `estudio_id` | clave foránea | no | FK → `dw_hecho_estudio` | El estudio. | Un estudio investiga varias patologías. |
+| `patologia_id` | clave foránea | no | FK → `dw_dim_patologia` | Una de las patologías investigadas (una fila por cada una). | Permite agrupar estudios por patología sin duplicar el hecho. |
 
 ### `dw_hecho_tramo` — HechoTramo
 
 Grano: un tramo terminado del circuito para un Estudio, Muestra o lote (§3.1.2 de la propuesta).
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `tramo` | CharField(80) | no |  |  |
-| `orden` | SmallIntegerField | no |  |  |
-| `fase` | CharField(30) | no |  |  |
-| `fecha_fin` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `dias` | FloatField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `tramo` | texto (80) | no |  | Nombre del tramo («Datos crudos → Toma»). | Un hecho por tramo permite comparar demoras entre etapas con la misma medida. |
+| `orden` | entero corto | no |  | Posición del tramo en el circuito. | Muestra los tramos en la secuencia del circuito. |
+| `fase` | texto (30) | no |  | Fase de laboratorio en la que termina. | Roll-up de los tramos. |
+| `fecha_fin_id` | clave foránea | no | FK → `dw_dim_fecha` | Día en que terminó el tramo. | La demora se atribuye al período en que el tramo terminó. |
+| `dias` | decimal | no |  | Duración en días. | La medida; no es aditiva, se resume con la mediana. |
 
 ### `dw_hecho_paciente` — HechoPaciente
 
 Grano: un Paciente dado de alta (sin datos identificatorios).
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha_alta` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `medico_alta` | ForeignKey | sí | FK | `dw_dim_personal` |
-| `edad` | ForeignKey | no | FK | `dw_dim_edad` |
-| `centro` | ForeignKey | sí | FK | `dw_dim_centro` |
-| `tipo_sospecha` | CharField(50) | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_alta_id` | clave foránea | no | FK → `dw_dim_fecha` | Día del alta del paciente. | Pacientes nuevos por período. |
+| `medico_alta_id` | clave foránea | sí | FK → `dw_dim_personal` | Médico que lo dio de alta. | Pacientes nuevos por médico. |
+| `edad_id` | clave foránea | no | FK → `dw_dim_edad` | Rango etario a la fecha del alta. | Pacientes por grupo etario. |
+| `centro_id` | clave foránea | sí | FK → `dw_dim_centro` | Centro de su primer turno. El sistema no guarda el domicilio. | Aproxima la procedencia, ya que no se guarda el domicilio. |
+| `tipo_sospecha` | texto (50) | no |  | Sospecha clínica o familiar. | Perfil de ingreso de los pacientes. |
 
 ### `dw_hecho_presuntivo` — HechoPresuntivo
 
-Grano: un diagnóstico presuntivo registrado en el alta de un Paciente. Sin clave del Paciente: solo cuenta
+Grano: un diagnóstico presuntivo registrado en el alta de un Paciente. Sin clave del Paciente: solo cuenta por fecha de alta y Patología (no se reconstruye qué Paciente tuvo qué sospecha).
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha_alta` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `patologia` | ForeignKey | no | FK | `dw_dim_patologia` |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_alta_id` | clave foránea | no | FK → `dw_dim_fecha` | Día del alta en que se registró la sospecha. | Evolución de las sospechas. |
+| `patologia_id` | clave foránea | no | FK → `dw_dim_patologia` | Patología sospechada. | Compara lo sospechado con lo investigado. Sin paciente, para no reconstruir quién. |
 
 ### `dw_hecho_sintoma` — HechoSintoma
 
 Grano: un Síntoma registrado en el alta de un Paciente. Sin clave del Paciente (zona 25, P-43).
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha_alta` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `sintoma` | CharField(255) | no |  |  |
-| `tipo_catalogo` | CharField(40) | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_alta_id` | clave foránea | no | FK → `dw_dim_fecha` | Día del alta en que se registró el síntoma. | Permite filtrar por período. |
+| `sintoma` | texto (255) | no |  | Término preferido de SNOMED. | Cuáles se registran más. Sin paciente, por privacidad. |
+| `tipo_catalogo` | texto (40) | no |  | Cardinal de alguna patología, solo secundario o fuera del catálogo. | Muestra cuánto de lo registrado está cubierto por el catálogo clínico. |
 
 ### `dw_hecho_presupuesto` — HechoPresupuesto
 
-Grano: un Presupuesto emitido. `en_pipeline`: sin Pago vigente (corte D-28/D-16) y fuera de la vía obra social.
+Grano: un Presupuesto emitido. en_pipeline: sin Pago vigente (corte D-28/D-16) y fuera de la vía obra social.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `importe` | DecimalField | no |  |  |
-| `habilitado` | BooleanField | no |  |  |
-| `dias_hasta_habilitacion` | FloatField | sí |  |  |
-| `en_pipeline` | BooleanField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_id` | clave foránea | no | FK → `dw_dim_fecha` | Día de emisión. | Presupuestos emitidos en el período. |
+| `importe` | decimal exacto | no |  | Importe en USD. | Base del ingreso potencial. |
+| `habilitado` | sí / no | no |  | Si ya fue pagado o autorizado. | Numerador de la conversión de presupuestos. |
+| `dias_hasta_habilitacion` | decimal | sí |  | Días entre la emisión y el pago o la autorización. | Hoy ningún gráfico lo usa. Mide cuánto tarda en habilitarse el pago. |
+| `en_pipeline` | sí / no | no |  | Ingreso todavía posible: sin pago vigente y sin vía obra social. | Separa lo que todavía se puede cobrar. |
 
 ### `dw_hecho_pago` — HechoPago
 
-Grano: un Pago. `importe_neto` en USD (el particular con cupón se descuenta; Mercado Pago ya es neto).
+Grano: un Pago. importe_neto en USD (el particular con cupón se descuenta; Mercado Pago ya es neto).
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `medico` | ForeignKey | sí | FK | `dw_dim_personal` |
-| `medio` | CharField(50) | no |  |  |
-| `via` | CharField(30) | no |  |  |
-| `importe_neto` | DecimalField | no |  |  |
-| `cuotas` | SmallIntegerField | no |  |  |
-| `cuotas_etiqueta` | CharField(20) | no |  |  |
-| `plazo` | CharField(60) | no |  |  |
-| `modalidad` | CharField(20) | no |  |  |
-| `con_cupon` | BooleanField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_id` | clave foránea | no | FK → `dw_dim_fecha` | Día del pago. | Recaudación en el tiempo. |
+| `medico_id` | clave foránea | sí | FK → `dw_dim_personal` | Médico del estudio pagado. | Recaudación por médico y especialidad. |
+| `medio` | texto (50) | no |  | Mercado Pago, tarjeta o pago directo. | Nivel detallado de la forma de pago. |
+| `via` | texto (30) | no |  | Vía de cobro (nivel superior del medio). | Roll-up del medio. |
+| `importe_neto` | decimal exacto | no |  | USD netos de cupones. | Lo que efectivamente entra; aditivo en cualquier nivel. |
+| `cuotas` | entero corto | no |  | Cantidad de cuotas. | Hoy ningún gráfico lo usa. Número exacto de cuotas; los gráficos usan la etiqueta. |
+| `cuotas_etiqueta` | texto (20) | no |  | Texto de las cuotas («3 cuotas»). | Niveles de la jerarquía de cuotas, guardados en el hecho porque solo lo usa él. |
+| `plazo` | texto (60) | no |  | Contado, financiado corto o financiado largo. | Niveles de la jerarquía de cuotas, guardados en el hecho porque solo lo usa él. |
+| `modalidad` | texto (20) | no |  | Contado o financiado. | Niveles de la jerarquía de cuotas, guardados en el hecho porque solo lo usa él. |
+| `con_cupon` | sí / no | no |  | Si se aplicó un cupón. | Hoy ningún gráfico lo usa. Permitiría comparar pagos con y sin descuento. |
 
 ### `dw_hecho_autorizacion` — HechoAutorizacion
 
-Grano: una decisión de obra social. `es_ultima`: la última decisión del Estudio.
+Grano: una decisión de obra social. es_ultima: la última decisión del Estudio.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `resultado` | CharField(20) | no |  |  |
-| `es_ultima` | BooleanField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_id` | clave foránea | no | FK → `dw_dim_fecha` | Día de la decisión de la obra social. | Decisiones en el período. |
+| `resultado` | texto (20) | no |  | Autorizada o rechazada. | Base de la tasa de autorización. |
+| `es_ultima` | sí / no | no |  | Si es la última decisión de ese estudio (la que vale). | Evita contar dos veces un estudio con varias decisiones. |
 
 ### `dw_hecho_turno` — HechoTurno
 
 Grano: un Turno de extracción.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `fecha_reserva` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `centro` | ForeignKey | no | FK | `dw_dim_centro` |
-| `hora` | SmallIntegerField | no |  |  |
-| `franja` | CharField(30) | no |  |  |
-| `cancelado` | BooleanField | no |  |  |
-| `inasistencia` | BooleanField | no |  |  |
-| `dias_espera` | FloatField | sí |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_id` | clave foránea | no | FK → `dw_dim_fecha` | Día del turno. | Ocupación y ausentismo por día del turno. |
+| `fecha_reserva_id` | clave foránea | no | FK → `dw_dim_fecha` | Día en que se reservó. | Hoy ningún gráfico lo usa. Permitiría ver la demanda según cuándo se reserva. |
+| `centro_id` | clave foránea | no | FK → `dw_dim_centro` | Centro del turno. | Ocupación por centro, provincia y región. |
+| `hora` | entero corto | no |  | Hora (9 a 17). | Demanda por hora. |
+| `franja` | texto (30) | no |  | Mañana o tarde. | Roll-up de la hora. |
+| `cancelado` | sí / no | no |  | Si fue cancelado. | Los cancelados no ocupan agenda. |
+| `inasistencia` | sí / no | no |  | Si el paciente no asistió. | Numerador del ausentismo. |
+| `dias_espera` | decimal | sí |  | Días entre la reserva y el turno. | Hoy ningún gráfico lo usa. Mide la espera entre la reserva y el turno. |
 
 ### `dw_hecho_muestra` — HechoMuestra
 
 Grano: una Muestra.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha_toma` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `fecha_llegada` | ForeignKey | sí | FK | `dw_dim_fecha` |
-| `centro` | ForeignKey | no | FK | `dw_dim_centro` |
-| `transportista` | ForeignKey | sí | FK | `dw_dim_personal` |
-| `estado_logistico` | CharField(100) | no |  |  |
-| `ubicacion` | CharField(60) | no |  |  |
-| `orden_estado` | SmallIntegerField | no |  |  |
-| `volumen_ml` | DecimalField | sí |  |  |
-| `insuficiente` | BooleanField | sí |  |  |
-| `dias_traslado` | FloatField | sí |  |  |
-| `dias_turno_recogida` | FloatField | sí |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_toma_id` | clave foránea | no | FK → `dw_dim_fecha` | Día de la extracción. | Muestras por período. |
+| `fecha_llegada_id` | clave foránea | sí | FK → `dw_dim_fecha` | Día de llegada al laboratorio central. | Filtra el período del traslado y da el ritmo de llegadas que usa la proyección de lotes. |
+| `centro_id` | clave foránea | no | FK → `dw_dim_centro` | Centro donde se tomó. | Muestras por lugar. |
+| `transportista_id` | clave foránea | sí | FK → `dw_dim_personal` | Quién la trasladó. | Traslado por transportista. |
+| `estado_logistico` | texto (100) | no |  | Estado logístico actual. | Dónde está cada muestra. |
+| `ubicacion` | texto (60) | no |  | Dónde está físicamente (nivel superior del estado). | Roll-up del estado logístico. |
+| `orden_estado` | entero corto | no |  | Orden para mostrar los estados. | Hoy ningún gráfico lo usa. Orden físico de los estados, disponible para ordenar. |
+| `volumen_ml` | decimal exacto | sí |  | Mililitros extraídos. | Hoy ningún gráfico lo usa. El tablero usa la bandera de insuficiente. |
+| `insuficiente` | sí / no | sí |  | Menos de 2 ml (requiere remuestreo). Vacío si no se cargó el volumen. | Regla de los 2 ml; vacío distingue «sin medir» de «suficiente». |
+| `dias_traslado` | decimal | sí |  | Días entre la recogida y la llegada. | Calidad de la logística. |
+| `dias_turno_recogida` | decimal | sí |  | Días entre el turno y la recogida. | Hoy ningún gráfico lo usa. Mide cuánto espera la muestra en el centro. |
 
 ### `dw_hecho_lote` — HechoLote
 
 Grano: un Sample set, con su etapa a la fecha de la carga.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha_creacion` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `fecha_listo` | ForeignKey | sí | FK | `dw_dim_fecha` |
-| `cantidad` | SmallIntegerField | no |  |  |
-| `abierto` | BooleanField | no |  |  |
-| `completo` | BooleanField | no |  |  |
-| `etapa` | CharField(60) | no |  |  |
-| `fase` | CharField(40) | no |  |  |
-| `dias_abierto` | FloatField | sí |  |  |
-| `conciliar_fedex` | BooleanField | no |  |  |
-| `conciliar_ministerio` | BooleanField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_creacion_id` | clave foránea | no | FK → `dw_dim_fecha` | Día en que se abrió el lote. | Lotes en el tiempo. |
+| `fecha_listo_id` | clave foránea | sí | FK → `dw_dim_fecha` | Día en que quedó listo para enviar. | Cuándo terminó de armarse. |
+| `cantidad` | entero corto | no |  | Muestras que contiene. | Avance hacia las 10 muestras. |
+| `abierto` | sí / no | no |  | Todavía se está llenando. | Separa lo que se está llenando. |
+| `completo` | sí / no | no |  | Llegó a 10 muestras. | Distingue lotes completos de los enviados incompletos. |
+| `etapa` | texto (60) | no |  | Etapa actual del envío. | Dónde está detenido el envío. |
+| `fase` | texto (40) | no |  | Armado, autorización o despacho. | Roll-up de la etapa. |
+| `dias_abierto` | decimal | sí |  | Antigüedad de un lote abierto. | Antigüedad de lo que espera completarse. |
+| `conciliar_fedex` | sí / no | no |  | Se pidió el retiro y no quedó confirmado: hay que revisarlo. | Alerta de efectos externos sin confirmar. |
+| `conciliar_ministerio` | sí / no | no |  | Se envió al Ministerio y falta registrar la autorización. | Alerta de efectos externos sin confirmar. |
 
 ### `dw_hecho_orden` — HechoOrden
 
 Grano: una Orden del día de un Transportista.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `transportista` | ForeignKey | sí | FK | `dw_dim_personal` |
-| `centros` | SmallIntegerField | no |  |  |
-| `recogidas` | SmallIntegerField | no |  |  |
-| `entregadas` | SmallIntegerField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_id` | clave foránea | no | FK → `dw_dim_fecha` | Día del recorrido. | Recorridos por día. |
+| `transportista_id` | clave foránea | sí | FK → `dw_dim_personal` | Transportista asignado. | Avance por transportista. |
+| `centros` | entero corto | no |  | Centros del recorrido. | Tamaño del recorrido. |
+| `recogidas` | entero corto | no |  | Muestras recogidas ese día. | Lo hecho del recorrido. |
+| `entregadas` | entero corto | no |  | De esas, las que llegaron al central. | Lo que llegó; su diferencia con las recogidas es lo que sigue en viaje. |
 
 ### `dw_hecho_variante` — HechoVariante
 
-Grano: una Variante registrada. Sin clave del Estudio: el rol no puede reconstruir variantes por Estudio
+Grano: una Variante registrada. Sin clave del Estudio: el rol no puede reconstruir variantes por Estudio (D-26, D-41); solo cuenta por clasificación y fecha del informe.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha` | ForeignKey | sí | FK | `dw_dim_fecha` |
-| `clasificacion` | CharField(100) | no |  |  |
-| `grupo` | CharField(40) | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_id` | clave foránea | sí | FK → `dw_dim_fecha` | Día del informe, si existe. | Variantes por período. |
+| `clasificacion` | texto (100) | no |  | Clasificación ACMG. | Categoría estándar en genética. |
+| `grupo` | texto (40) | no |  | Patogénicas, significado incierto o benignas. | Roll-up ACMG. No se guarda el estudio, para no reconstruir variantes por persona. |
 
 ### `dw_hecho_aviso` — HechoAviso
 
 Grano: un Aviso aceptado por el módulo de avisos (sin texto ni destinatario).
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `evento` | CharField(100) | no |  |  |
-| `proceso` | CharField(40) | no |  |  |
-| `canal` | CharField(50) | no |  |  |
-| `rol` | ForeignKey | no | FK | `dw_dim_rol` |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_id` | clave foránea | no | FK → `dw_dim_fecha` | Día del envío. | Avisos en el tiempo. |
+| `evento` | texto (100) | no |  | Qué se avisó. | Qué se comunica. |
+| `proceso` | texto (40) | no |  | Proceso del circuito al que pertenece el evento. | Roll-up del evento. |
+| `canal` | texto (50) | no |  | Canal de envío. | Por dónde salió. |
+| `rol_id` | clave foránea | no | FK → `dw_dim_rol` | Rol del destinatario (sin identificarlo). | A qué tipo de usuario, sin identificarlo. |
 
 ### `dw_hecho_usuario` — HechoUsuario
 
 Grano: una cuenta de usuario (sin identificarla): rol y actividad a la fecha de la carga.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `rol` | ForeignKey | no | FK | `dw_dim_rol` |
-| `fecha_alta` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `dias_desde_ultimo_acceso` | FloatField | sí |  |  |
-| `sin_primer_acceso` | BooleanField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `rol_id` | clave foránea | no | FK → `dw_dim_rol` | Rol de la cuenta. | Cuentas por rol. |
+| `fecha_alta_id` | clave foránea | no | FK → `dw_dim_fecha` | Día de creación de la cuenta. | Altas de cuentas. |
+| `dias_desde_ultimo_acceso` | decimal | sí |  | Días desde el último ingreso. | Actividad reciente. |
+| `sin_primer_acceso` | sí / no | no |  | Todavía no cambió la contraseña inicial. | Cuentas que nunca activaron su contraseña. |
 
 ### `dw_hecho_cupon` — HechoCupon
 
 Grano: un cupón del Módulo de cupones (reflejo local), en su situación a la fecha de la carga.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha_creacion` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `estado` | CharField(40) | no |  |  |
-| `situacion` | CharField(30) | no |  |  |
-| `medico` | ForeignKey | sí | FK | `dw_dim_personal` |
-| `vencido` | BooleanField | no |  |  |
-| `porcentaje` | DecimalField | no |  |  |
-| `banda` | CharField(20) | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_creacion_id` | clave foránea | no | FK → `dw_dim_fecha` | Día de creación del cupón. | Cupones por período. |
+| `estado` | texto (40) | no |  | Estado del cupón. | Nivel detallado. |
+| `situacion` | texto (30) | no |  | Vigente sin usar, vencido sin usar o usado. | Roll-up del estado. |
+| `medico_id` | clave foránea | sí | FK → `dw_dim_personal` | Médico que lo tiene asignado. | Uso de cupones por médico. |
+| `vencido` | sí / no | no |  | Si pasó su vencimiento. | Hoy ningún gráfico lo usa. La situación ya separa los vencidos sin usar. |
+| `porcentaje` | decimal exacto | no |  | Porcentaje de descuento. | Hoy ningún gráfico lo usa. Valor exacto del descuento; los gráficos usan la banda. |
+| `banda` | texto (20) | no |  | Rango del descuento. | Agrupa porcentajes para poder compararlos. |
 
 ### `dw_hecho_catalogo` — HechoCatalogo
 
 Grano: una Patología del catálogo, con su cobertura (cardinal, secundarios y genes).
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `patologia` | ForeignKey | no | FK | `dw_dim_patologia` |
-| `cardinales` | SmallIntegerField | no |  |  |
-| `secundarios` | SmallIntegerField | no |  |  |
-| `genes` | SmallIntegerField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `patologia_id` | clave foránea | no | FK → `dw_dim_patologia` | La patología del catálogo. | Cobertura por patología. |
+| `cardinales` | entero corto | no |  | Síntomas cardinales configurados. | Sin cardinal la patología está mal configurada. |
+| `secundarios` | entero corto | no |  | Síntomas secundarios configurados. | La regla clínica admite dos secundarios en lugar del cardinal. |
+| `genes` | entero corto | no |  | Genes asociados. | Tamaño del panel a estudiar. |
 
 ### `dw_hecho_bandeja` — HechoBandeja
 
 Grano: un grupo de la bandeja del Administrativo (foto de la carga).
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `grupo` | CharField(150) | no |  |  |
-| `area` | CharField(40) | no |  |  |
-| `cantidad` | IntegerField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `grupo` | texto (150) | no |  | Grupo de pendientes del Administrativo. | Trabajo pendiente tal como lo ve el Administrativo. |
+| `area` | texto (40) | no |  | Área de trabajo del grupo. | Roll-up del grupo. |
+| `cantidad` | entero | no |  | Pendientes en ese grupo al cargar. | La medida. Es una foto: no se suma entre cargas. |
 
 ### `dw_agg_estudios_dia` — AgregadoEstudiosDia
 
-AgregadoEstudiosDia(id, fecha, solicitados, informados, datos_crudos)
+Sumas diarias de estudios solicitados, informados y con datos crudos.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `solicitados` | IntegerField | no |  |  |
-| `informados` | IntegerField | no |  |  |
-| `datos_crudos` | IntegerField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_id` | clave foránea | no | FK → `dw_dim_fecha` | El día. | Grano diario: los niveles superiores salen de sumar. |
+| `solicitados` | entero | no |  | Estudios solicitados ese día. | Conteo aditivo precalculado para las series. |
+| `informados` | entero | no |  | Estudios informados ese día. | Conteo aditivo precalculado para las series. |
+| `datos_crudos` | entero | no |  | Datos crudos recibidos ese día. | Conteo aditivo precalculado para las series. |
 
 ### `dw_agg_ingresos_dia` — AgregadoIngresosDia
 
-AgregadoIngresosDia(id, fecha, medio, via, pagos, monto)
+Sumas diarias de pagos y montos por medio.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `medio` | CharField(50) | no |  |  |
-| `via` | CharField(30) | no |  |  |
-| `pagos` | IntegerField | no |  |  |
-| `monto` | DecimalField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_id` | clave foránea | no | FK → `dw_dim_fecha` | El día. | Grano diario. |
+| `medio` | texto (50) | no |  | Medio de pago. | Permite partir la serie sin volver al hecho. |
+| `via` | texto (30) | no |  | Vía de cobro. | Permite partir la serie sin volver al hecho. |
+| `pagos` | entero | no |  | Cantidad de pagos. | Hoy ningún gráfico lo usa. Conteo aditivo disponible junto al monto. |
+| `monto` | decimal exacto | no |  | Total en USD. | Medida aditiva. |
 
 ### `dw_agg_muestras_dia` — AgregadoMuestrasDia
 
-AgregadoMuestrasDia(id, fecha, centro, muestras, con_volumen, insuficientes)
+Sumas diarias de muestras por centro.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `centro` | ForeignKey | no | FK | `dw_dim_centro` |
-| `muestras` | IntegerField | no |  |  |
-| `con_volumen` | IntegerField | no |  |  |
-| `insuficientes` | IntegerField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_id` | clave foránea | no | FK → `dw_dim_fecha` | El día. | Grano diario. |
+| `centro_id` | clave foránea | no | FK → `dw_dim_centro` | El centro. | Permite el roll-up geográfico de la serie. |
+| `muestras` | entero | no |  | Muestras tomadas. | Medida aditiva. |
+| `con_volumen` | entero | no |  | Con volumen cargado. | Se guardan numerador y denominador, no el porcentaje, para poder sumar. |
+| `insuficientes` | entero | no |  | Con menos de 2 ml. | Se guardan numerador y denominador, no el porcentaje, para poder sumar. |
 
 ### `dw_agg_turnos_dia` — AgregadoTurnosDia
 
-AgregadoTurnosDia(id, fecha, centro, turnos, cancelados, inasistencias)
+Sumas diarias de turnos por centro.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `fecha` | ForeignKey | no | FK | `dw_dim_fecha` |
-| `centro` | ForeignKey | no | FK | `dw_dim_centro` |
-| `turnos` | IntegerField | no |  |  |
-| `cancelados` | IntegerField | no |  |  |
-| `inasistencias` | IntegerField | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `fecha_id` | clave foránea | no | FK → `dw_dim_fecha` | El día. | Grano diario. |
+| `centro_id` | clave foránea | no | FK → `dw_dim_centro` | El centro. | Roll-up geográfico. |
+| `turnos` | entero | no |  | Turnos no cancelados. | Conteos aditivos; las tasas se calculan al consultar. |
+| `cancelados` | entero | no |  | Turnos cancelados. | Conteos aditivos; las tasas se calculan al consultar. |
+| `inasistencias` | entero | no |  | Turnos con inasistencia. | Conteos aditivos; las tasas se calculan al consultar. |
 
 ### `dw_carga` — Carga
 
 Una ejecución del ETL: cuándo, cómo terminó y cuántas filas cargó por tabla.
 
-| Campo | Tipo | Nulo | Clave | Referencia |
-|---|---|---|---|---|
-| `id` | BigAutoField | no | PK |  |
-| `inicio` | DateTimeField | no |  |  |
-| `fin` | DateTimeField | sí |  |  |
-| `exitosa` | BooleanField | no |  |  |
-| `filas` | JSONField | no |  |  |
-| `error` | CharField(500) | no |  |  |
+| Campo | Tipo | Nulo | Clave | Qué contiene | Por qué está |
+|---|---|---|---|---|---|
+| `id` | autonumérico | no | PK | Número interno de la fila del almacén. No se relaciona con ningún identificador del core. | Clave propia del almacén, sin relación con el sistema. |
+| `inicio` | fecha y hora | no |  | Cuándo empezó la carga. | Muestra a qué momento corresponden los datos. |
+| `fin` | fecha y hora | sí |  | Cuándo terminó. | La aplicación no lo lee. Permite saber cuánto tardó la carga. |
+| `exitosa` | sí / no | no |  | Si terminó bien. | Distingue una carga fallida. |
+| `filas` | JSON | no |  | Filas cargadas por tabla. | La aplicación no lo lee. Permite controlar a mano que la carga trajo lo esperado. |
+| `error` | texto (500) | no |  | Mensaje si falló. | La aplicación no lo lee. Guarda el motivo de una carga fallida. |
 
 ## 5. Roll-up y drill-down en cada visualización
 
 - **Tiempo:** día → semana → mes → trimestre → semestre → año → todo el período, sobre `dw_dim_fecha`. Cada gráfico de tiempo tiene su selector «Agrupar por» y clic en un período para bajar a su detalle (acota el período). Las proyecciones admiten semana o mes.
 - **Categorías:** cada gráfico y cada indicador declara una o más jerarquías (tabla de abajo). El Director/a sube (▲) o baja (▼) un nivel, elige otra jerarquía con «Ver por», o hace clic en un miembro para bajar solo dentro de él (la ruta queda en la miga de pan).
 - **Qué se guarda:** subir y bajar sin elegir un miembro ni acotar el período se guarda como preferencia (entre sesiones). La exploración con clic o período acotado es pasajera.
-- **Conservación del total:** al subir o bajar de nivel el total no cambia (un test lo verifica); lo único que cambia es qué celdas se ocultan por tener menos de 5 casos.
+- **Conservación del total:** en conteos de categorías excluyentes, sin recorte ni supresión, el total es el mismo en todos los niveles (`tests_jerarquias.py` lo verifica para estudios por estado según geografía). No vale para patología (un Estudio cuenta una vez en cada nivel de grupo o familia), ni para medianas y porcentajes, ni cuando se muestran solo los principales.
 - **No medibles por ahora** (rotulados en pantalla, sin jerarquía): flujo entre estados, tasa por obra social y fallos de integración.
 
 Jerarquías disponibles: geografía, patología, circuito del estudio (estado/etapa/fase), edad, médico, transportista, forma de pago, cuotas, clasificación de variantes, muestra, lote, hora, tramos, bandeja, avisos, cupones y otras. La lista completa, con sus niveles, y el catálogo gráfico por gráfico están a continuación (generados desde el código).
@@ -659,7 +660,6 @@ Jerarquías disponibles: geografía, patología, circuito del estudio (estado/et
 - **Descuento del cupón** (`descuento`): Banda de descuento → Total
 - **Tipo de sospecha** (`sospecha`): Tipo de sospecha → Total
 - **Síntoma** (`sintoma`): Síntoma → Rol en el catálogo → Total
-- **Resultado** (`resultado`): Resultado → Total
 - **Decisión** (`decision`): Decisión → Total
 - **Completitud del lote** (`completitud`): Completitud → Total
 - **Antigüedad** (`antiguedad`): Rango de días → Respecto del umbral → Total
@@ -669,7 +669,11 @@ Jerarquías disponibles: geografía, patología, circuito del estudio (estado/et
 
 ## 6. Privacidad
 
-- La supresión de valores chicos (menos de 5) se aplica **después** de agregar en cada nivel, con supresión complementaria para que no se pueda despejar una celda oculta.
+- La supresión de valores chicos (menos de 5) se calcula **una sola vez sobre toda la jerarquía** (y sus períodos) con `privacidad.proteger_jerarquia`; cada vista (nivel, miembro elegido con un clic o serie) es un recorte de ese resultado. Así no se puede despejar un valor oculto restando entre niveles: si bajo un padre queda un solo hijo oculto, se oculta también un hermano o el padre.
+- La serie en el tiempo y la vista sin tiempo del mismo período no se pueden cruzar: primero se protegen los totales del período (los de la vista sin tiempo) y después se ocultan celdas de la serie hasta que ningún valor de 1 a 4 se pueda despejar combinando celdas, totales por miembro y totales por fecha. La comprobación es una eliminación algebraica exacta, no una regla aproximada. Si no hay con qué complementar (por ejemplo, un único miembro arriba con pocos casos), no se publica ningún valor de esa jerarquía.
+- En importes y porcentajes la decisión se toma por la cantidad de casos; el importe publicado no se redondea.
+- La patología no se cruza con otro atributo: una tarjeta propia filtrada por patología no tiene detalle, y una filtrada por centro o provincia no se abre por patología (D-41).
+- Límites conocidos: no está cubierto comparar rangos de fechas distintos ni la misma serie con dos niveles de tiempo distintos (mes contra trimestre). Tampoco la deducción por cotas: si dos celdas ocultas suman 2 u 8, se infiere que valen 1 y 1 o 4 y 4.
 - Los conteos cruzados con un atributo clínico, demográfico o con el médico (patología, edad, médico, sospecha, síntoma, variante, resultado) se protegen en cualquier nivel. Las tasas clínicas también se ocultan si el numerador o su complemento tiene de 1 a 4 casos; las medianas y p90, con menos de 5 casos.
 - No hay nombres ni identificadores de Pacientes en las respuestas; el rol Director/a no accede a Informes, variantes por Estudio, datos crudos ni Familiogramas (D-26).
 

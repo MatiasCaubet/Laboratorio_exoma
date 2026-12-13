@@ -140,7 +140,7 @@ class Seleccion:
             nivel = self.jerarquia.niveles[self.jerarquia.indice(clave)]
             camino = self.eje.camino(nivel)
             if camino:
-                filtro &= Q(**{camino: _valor_orm(nivel, valor)})
+                filtro &= _condicion(camino, nivel, valor)
         return filtro
 
     def campo_con(self, prefijo: str) -> str | None:
@@ -186,21 +186,37 @@ def texto_tiempo(campo: str, clave) -> str:
 
 def clave_tiempo(campo: str, texto: str):
     """Inversa de `texto_tiempo` (la etiqueta es lo que vuelve en un clic de drill-down)."""
-    if campo == "clave_mes":
-        mes, anio = str(texto).split(" ")
-        return f"{anio}-{MESES.index(mes) + 1:02d}"
-    if campo in ("clave_semestre", "clave_trimestre"):
-        parte, anio = str(texto).split(" ")
-        return f"{anio}-{parte}"
-    return int(texto)
+    try:
+        if campo == "clave_mes":
+            mes, anio = str(texto).split(" ")
+            return f"{int(anio)}-{MESES.index(mes) + 1:02d}"
+        if campo in ("clave_semestre", "clave_trimestre"):
+            parte, anio = str(texto).split(" ")
+            return f"{int(anio)}-{parte}"
+        return int(texto)
+    except ValueError as error:
+        raise DatosInvalidos("Ese período no es válido.") from error
 
 
 CAMPOS_TIEMPO = ("anio", "clave_semestre", "clave_trimestre", "clave_mes")
 
 
+# Etiquetas con las que se muestra un valor vacío (`pestanas.texto_miembro`): al volver en un clic se traducen.
+SIN_VALOR = {"Sin dato": None, "Sin especialidad declarada": "especialidad"}
+
+
+def _condicion(camino: str, nivel: Nivel, valor: str) -> Q:
+    if valor in SIN_VALOR and SIN_VALOR[valor] in (None, nivel.campo) and nivel.campo not in CAMPOS_TIEMPO:
+        return Q(**{f"{camino}__isnull": True}) | Q(**{camino: ""})
+    return Q(**{camino: _valor_orm(nivel, valor)})
+
+
 def _valor_orm(nivel: Nivel, valor: str):
     if nivel.campo == "hora":
-        return int(str(valor).split(":")[0])
+        try:
+            return int(str(valor).split(":")[0])
+        except ValueError as error:
+            raise DatosInvalidos("Esa hora no es válida.") from error
     if nivel.campo == "completo":
         return str(valor).lower().startswith("complet")
     if nivel.campo == "habilitado":

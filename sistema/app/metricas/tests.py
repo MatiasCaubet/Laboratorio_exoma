@@ -23,7 +23,7 @@ from almacen.etl import cargar, neto
 from almacen.proxima_accion import armar_contexto, proxima_accion
 from almacen.router import alias_almacen
 
-from .privacidad import porcentaje_protegido, suprimir, suprimir_desglose
+from .privacidad import porcentaje_protegido, suprimir
 from .proyecciones import tendencia_lineal
 
 
@@ -632,48 +632,11 @@ class InicioTests(TestCase):
 
 
 class ReglasPurasTests(SimpleTestCase):
-    def test_supresion_y_complementaria(self):
+    def test_supresion_de_valores_chicos(self):
         self.assertIsNone(suprimir(3))
         self.assertEqual(suprimir(0), 0)
         self.assertEqual(suprimir(5), 5)
-        resultado = suprimir_desglose({"a": 2, "b": 7, "c": 20})
-        self.assertIsNone(resultado["a"])
-        self.assertIsNone(resultado["b"])          # complementaria: la menor visible
-        self.assertEqual(resultado["c"], 20)
         self.assertIsNone(porcentaje_protegido(1, 4))
-        # Única celda distinta de cero y oculta: valdría el total publicado en otro gráfico → se retiene todo.
-        self.assertEqual(suprimir_desglose({"a": 3, "b": 0}), {"a": None, "b": None})
-        self.assertEqual(suprimir_desglose({"a": 3, "b": 7}), {"a": None, "b": None})
-        self.assertEqual(suprimir_desglose({"a": 0, "b": 0}), {"a": 0, "b": 0})
-
-    def test_supresion_de_tabla_en_filas_y_columnas(self):
-        from .privacidad import suprimir_tabla
-
-        def lineas_con_una_oculta(original, tabla):
-            filas, columnas = len(original), len(original[0])
-            lineas = ([[(i, j) for j in range(columnas)] for i in range(filas)]
-                      + [[(i, j) for i in range(filas)] for j in range(columnas)])
-            # Lo que ve quien mira el gráfico: celdas ocultas (None). Si la tabla se retiene entera, también los ceros
-            # quedan ocultos y no se sabe qué celda tenía casos: ninguna línea revela un valor con su total.
-            return [c for c in lineas if sum(1 for i, j in c if tabla[i][j] is None) == 1
-                    and any(tabla[i][j] is None and original[i][j] > 0 for i, j in c)]
-
-        casos = [
-            [[10, 6], [2, 6]],          # Fabry 10 y 2 (total visible en otro gráfico)
-            [[2, 6], [10, 0]],          # línea con un solo valor distinto de cero
-            [[3, 0], [0, 0]],           # un único valor chico en toda la tabla
-            [[1, 9, 9], [9, 9, 9], [9, 9, 0]],
-        ]
-        for original in casos:
-            with self.subTest(original=original):
-                tabla = suprimir_tabla(original)
-                self.assertEqual(lineas_con_una_oculta(original, tabla), [])
-                for i, fila in enumerate(original):     # todo valor chico queda oculto
-                    for j, v in enumerate(fila):
-                        if 0 < v < 5:
-                            self.assertIsNone(tabla[i][j])
-        self.assertEqual(suprimir_tabla([[2, 6], [10, 0]]), [[None, None], [None, None]])
-        self.assertEqual(suprimir_tabla([[10, 6], [7, 6]]), [[10, 6], [7, 6]])
 
     def test_percentil_por_rango_mas_cercano(self):
         from almacen.extraccion import percentil

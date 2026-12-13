@@ -23,12 +23,13 @@ from almacen import consultas as c
 from almacen import jerarquias as ref
 from almacen import models as dw
 from almacen.extraccion import percentil
+from config.errores import DatosInvalidos
 
 from .armado import grafico, indicador, no_medible
 from .catalogo import UMBRAL_ESTANCADO_DIAS
 from .jerarquias import CAMPOS_TIEMPO, Eje, Seleccion, clave_tiempo, seleccion, texto_tiempo
 from .privacidad import (
-    MINIMO, hubo_supresion, porcentaje_protegido, suprimir, suprimir_desglose, suprimir_tabla, tasa_clinica_protegida,
+    MINIMO, hubo_supresion, porcentaje_protegido, proteger_jerarquia, suprimir, tasa_clinica_protegida,
 )
 from .proyecciones import tendencia_lineal
 
@@ -192,6 +193,42 @@ def por_miembro(sel: Seleccion | None, consulta, medidas: dict, prefijo: str | N
     return salida
 
 
+def mascara(sel: Seleccion, consulta, medida, *, prefijo: str | None = None, rango: c.Rango | None = None,
+            fecha_fk: str | None = None, nivel_tiempo: str | None = None):
+    """`oculto(miembro, período=0)` para el nivel elegido, calculado sobre **toda** la jerarquía (sin los filtros del
+    clic), así los niveles son consistentes entre sí (`privacidad.proteger_jerarquia`). `medida` cuenta los casos.
+    Con `nivel_tiempo`, la protección es la de la tabla períodos × miembros."""
+    profundidad = len(sel.jerarquia.niveles)
+    cubetas, campos_tiempo = [("periodo",)], []
+    if nivel_tiempo:
+        cubetas = c.cubetas(rango, nivel_tiempo)
+        campos_tiempo = [f"{fecha_fk}__{campo}" for campo in c.CAMPOS_NIVEL[nivel_tiempo]]
+        consulta = consulta.filter(rango.filtro(fecha_fk))
+    posicion = {cub: j for j, cub in enumerate(cubetas)}
+    nodos, camino_niveles = {}, []
+    for i in range(1, profundidad):
+        nivel = Seleccion(sel.eje, i, [])
+        campo = nivel.campo_con(prefijo) if prefijo is not None else nivel.campo
+        camino_niveles.append((nivel, campo))
+        columnas = campos_tiempo + [campo_nivel for _, campo_nivel in camino_niveles]
+        for fila in consulta.order_by().values(*columnas).annotate(casos=medida):
+            camino = tuple(texto_miembro(n, fila[campo_nivel]) for n, campo_nivel in camino_niveles)
+            j = posicion.get(tuple(fila[campo_t] for campo_t in campos_tiempo) or ("periodo",))
+            if j is not None:
+                nodos.setdefault(camino, [0] * len(cubetas))[j] += fila["casos"] or 0
+    ocultas, retener = proteger_jerarquia(nodos)
+    del_nivel: dict[str, list[bool]] = {}
+    for camino, fila in ocultas.items():
+        if len(camino) == sel.indice:
+            anterior = del_nivel.get(camino[-1], [False] * len(fila))
+            del_nivel[camino[-1]] = [a or b for a, b in zip(anterior, fila)]
+
+    def oculto(miembro: str, j: int = 0) -> bool:
+        return retener or (miembro in del_nivel and del_nivel[miembro][j])
+
+    return oculto
+
+
 def ordenar(sel: Seleccion | None, valores: dict[str, float], *, completar=True) -> list[str]:
     """Orden de los miembros: el natural de la dimensión si lo hay (con ceros), si no de mayor a menor."""
     if sel is None:
@@ -215,8 +252,9 @@ def filas_categoria(ctx, clave, consulta, medidas: dict, nombres: dict, *, prefi
     columnas = {m: {k: _redondear(datos.get(k, {}).get(m)) for k in orden} for m in medidas}
     suprimidos = False
     if proteger(GRAFICOS[clave], sel):
-        for m in medidas:
-            columnas[m] = suprimir_desglose({k: int(v) for k, v in columnas[m].items()})
+        for m, medida in medidas.items():
+            oculto = mascara(sel, consulta, medida, prefijo=prefijo)
+            columnas[m] = {k: None if oculto(k) else int(v) for k, v in columnas[m].items()}
         suprimidos = hubo_supresion(*columnas.values())
     filas = [{"categoria": k, **{nombres[m]: columnas[m][k] for m in medidas}} for k in orden]
     return filas, suprimidos
@@ -238,10 +276,11 @@ def _serie_filas(ctx, clave, consulta, fecha_fk, medidas, nombres):
 
 
 def serie_por_categoria(ctx, clave, consulta, fecha_fk, medida, *, prefijo=None, etiqueta_total="Total",
-                        total=None) -> tuple[list, list, bool]:
+                        total=None, casos=None) -> tuple[list, list, bool]:
     """Serie de tiempo partida por los miembros del nivel elegido (las 5 principales y «Otros»). En «Total» es una
     sola serie; `total` permite tomarla de un agregado diario. Con una jerarquía sensible, la tabla períodos ×
-    miembros se protege en filas y columnas (como «Estudios por patología en el tiempo»)."""
+    miembros se protege en filas y columnas (como «Estudios por patología en el tiempo»). `casos`: cómo contar los
+    casos cuando `medida` no es un conteo (importes): la supresión se decide con ellos y el importe no se altera."""
     sel = ctx.cat(clave)
     nivel = ctx.tiempo(clave)
     cubetas = c.cubetas(ctx.rango, nivel)
@@ -263,14 +302,19 @@ def serie_por_categoria(ctx, clave, consulta, fecha_fk, medida, *, prefijo=None,
     principales = [k for k, _ in totales.most_common(MAXIMO_SERIES)]
     claves = {k: f"s{i}" for i, k in enumerate(principales)}
     hay_otros = len(totales) > len(principales)
-    tabla = [[datos.get((cub, k), 0) + (sum(datos.get((cub, o), 0) for o in totales if o not in claves)
-                                        if k == "Otros" else 0)
-              for k in principales + (["Otros"] if hay_otros else [])] for cub in cubetas]
+    resto = [o for o in totales if o not in claves]
+    tabla = [[datos.get((cub, k), 0) for k in principales] + ([sum(datos.get((cub, o), 0) for o in resto)]
+                                                             if hay_otros else []) for cub in cubetas]
     suprimidos = False
     if proteger(GRAFICOS[clave], sel):
-        protegida = suprimir_tabla([[int(v) for v in fila] for fila in tabla])
-        suprimidos = any(p is None and v > 0 for fp, fv in zip(protegida, tabla) for p, v in zip(fp, fv))
-        tabla = protegida
+        oculto = mascara(sel, consulta, casos or medida, prefijo=prefijo, rango=ctx.rango, fecha_fk=fecha_fk,
+                         nivel_tiempo=nivel)
+        for j, (cub, fila) in enumerate(zip(cubetas, tabla)):
+            # «Otros» se oculta si incluye algún miembro oculto en ese período.
+            tapadas = [oculto(k, j) for k in principales] + (
+                [any(oculto(o, j) and datos.get((cub, o), 0) for o in resto)] if hay_otros else [])
+            suprimidos |= any(t and v for t, v in zip(tapadas, fila))
+            tabla[j] = [None if t else v for t, v in zip(tapadas, fila)]
     series_claves = [claves[k] for k in principales] + (["otros"] if hay_otros else [])
     filas = [{**periodo_fila(cub, nivel, ctx.rango),
               **{sk: (_redondear(v) if v is not None else None) for sk, v in zip(series_claves, fila)}}
@@ -419,7 +463,7 @@ def g_ingresos_serie(ctx, clave):
     else:
         filas, series, _ = serie_por_categoria(
             ctx, clave, dw.HechoPago.objects, "fecha", Sum("importe_neto"), etiqueta_total="USD",
-            total=(dw.AgregadoIngresosDia.objects, "fecha", Sum("monto")))
+            total=(dw.AgregadoIngresosDia.objects, "fecha", Sum("monto")), casos=Count("pk"))
     apiladas = len(series) > 1
     return grafico(clave, "¿Cómo evoluciona lo recaudado?", "barras_apiladas" if apiladas else "barras", "periodo",
                    series, filas, formato="dinero",
@@ -516,13 +560,20 @@ def g_por_patologia(ctx, clave):
     positivos = por_miembro(sel, puente.filter(estudio__resultado="Positivo"), {"n": Count("estudio", distinct=True)},
                             prefijo="patologia")
     nombres = universo(sel) or sorted(set(presuntivos) | set(investigados))
-    pre = {n: presuntivos.get(n, {}).get("n") or 0 for n in nombres}
-    inv = {n: investigados.get(n, {}).get("n") or 0 for n in nombres}
-    pos = {n: positivos.get(n, {}).get("n") or 0 for n in nombres}
-    if not sel.es_total:
-        pre, inv, pos = suprimir_desglose(pre), suprimir_desglose(inv), suprimir_desglose(pos)
-    else:
-        pre, inv, pos = ({n: suprimir(v) for n, v in d.items()} for d in (pre, inv, pos))
+    medidas = {
+        "pre": (presuntivos, dw.HechoPresuntivo.objects.filter(ctx.rango.filtro("fecha_alta")), Count("pk")),
+        "inv": (investigados, puente, Count("estudio", distinct=True)),
+        "pos": (positivos, puente.filter(estudio__resultado="Positivo"), Count("estudio", distinct=True)),
+    }
+    valores = {}
+    for nombre_medida, (datos, consulta, medida) in medidas.items():
+        columna = {n: datos.get(n, {}).get("n") or 0 for n in nombres}
+        if sel.es_total:
+            valores[nombre_medida] = {n: suprimir(v) for n, v in columna.items()}
+        else:
+            oculto = mascara(sel, consulta, medida, prefijo="patologia")
+            valores[nombre_medida] = {n: None if oculto(n) else v for n, v in columna.items()}
+    pre, inv, pos = valores["pre"], valores["inv"], valores["pos"]
     return grafico(clave, "¿Qué patologías se sospechan, se investigan y dan resultado positivo?", "barras",
                    "categoria", [("presuntivos", "Presuntivos"), ("investigados", "Investigados"),
                                  ("positivos", "Con resultado positivo")],
@@ -567,8 +618,13 @@ def g_positivos_por_patologia(ctx, clave):
     total = por_miembro(sel, consulta, {"n": Count(contar, distinct=True)}, prefijo=prefijo)
     positivos = por_miembro(sel, consulta.filter(positivos_q), {"n": Count(contar, distinct=True)}, prefijo=prefijo)
     nombres = universo(sel) or sorted(total)
-    tasas = [{"categoria": n, "porcentaje": tasa_clinica_protegida(positivos.get(n, {}).get("n") or 0,
-                                                                     total.get(n, {}).get("n") or 0)}
+    ocultos = []
+    if proteger(GRAFICOS[clave], sel):
+        ocultos = [mascara(sel, parte, Count(contar, distinct=True), prefijo=prefijo)
+                   for parte in (consulta, consulta.filter(positivos_q), consulta.exclude(positivos_q))]
+    tasas = [{"categoria": n,
+              "porcentaje": None if any(o(n) for o in ocultos) else tasa_clinica_protegida(
+                  positivos.get(n, {}).get("n") or 0, total.get(n, {}).get("n") or 0)}
              for n in nombres]
     return grafico(clave, "¿Qué porcentaje de los estudios dio positivo en cada categoría?", "barras", "categoria",
                    [("porcentaje", "% positivo")], tasas, formato="porcentaje",
@@ -819,6 +875,8 @@ def g_antiguedad_backlog(ctx, clave):
                                                                                                 flat=True)]
     dentro, fuera = f"Hasta {umbral} días", f"Más de {umbral} días (estancados)"
     elegido = sel.filtro_de("umbral")
+    if elegido and elegido not in (dentro, fuera):
+        raise DatosInvalidos("Ese valor no existe en la antigüedad.")
     if elegido:
         edades = [e for e in edades if (e <= umbral) == (elegido == dentro)]
     if sel.nivel.clave == "total":
@@ -886,7 +944,7 @@ def g_ranking(ctx, clave):
                                         {"n": Count("pk")}, {"n": "cantidad"}, top=10)
     return grafico(clave, "¿Qué médicos o especialidades solicitan más estudios?", "barras_horizontales", "categoria",
                    [("cantidad", "Estudios")], filas, hay_suprimidos=suprimidos,
-                   nota="Diez principales del período. Médico → especialidad principal (la primera declarada) → total.")
+                   nota="Diez principales del período. Médico → especialidad (la primera por orden alfabético de las suyas) → total.")
 
 
 def g_catalogo(ctx, clave):

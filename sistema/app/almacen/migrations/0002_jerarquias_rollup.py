@@ -32,6 +32,9 @@ def campo(modelo, nombre, definicion):
 
 class Migration(migrations.Migration):
 
+    # Sin transacción única: en PostgreSQL, borrar filas y alterar la tabla en la misma falla por las FK diferidas.
+    # Las tablas dw_* se reconstruyen enteras, así que un corte a mitad no pierde datos del core.
+    atomic = False
     dependencies = [("almacen", "0001_initial")]
 
     operations = [

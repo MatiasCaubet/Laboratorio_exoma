@@ -8,12 +8,12 @@
 
 **Skills aplicadas:** `django-ninja-api`, `ninja-react-contract`, `exoma-ux-ui`.
 
-**Estado:** en curso (implementado; pendiente revisión de `revisor-backend` y `revisor-calidad`).
+**Estado:** aprobado (`revisor-backend` iteración 4 y `revisor-calidad` iteración 3, 2026-12-12). Suite completa: 1379 OK, 16 omitidos. Pendientes: sincronizar WBS, probar la migración `0002` en PostgreSQL, consultar a `analista-requerimientos` y decidir los límites de privacidad (D-41).
 
 ## Decisiones
 - Interacción: botones ▲/▼ con miga de pan y clic en una categoría, serie o período para bajar dentro de ella.
 - Jerarquías: geografía, patología, circuito (estado → etapa → fase), edad (rangos), médico, transportista, forma de pago, cuotas, variantes (ACMG), muestras, lotes, horas, tramos, bandeja, avisos, cupones, tiempo hasta semestre y año.
-- **Desviación del plan original:** en lugar de crear una dimensión nueva por cada atributo (medio de pago, cuotas, clasificación, estado de muestra, hora), se aplicó el criterio de dimensión conformada: solo `DimEdad` y `DimRol` son tablas nuevas (las comparten varios hechos). El resto son dimensiones degeneradas en el hecho, con sus niveles al lado. Está justificado en el informe.
+- **Desviación del plan original:** en lugar de crear una dimensión nueva por cada atributo (medio de pago, cuotas, clasificación, estado de muestra, hora), se aplicó el criterio de dimensión conformada: solo `DimEdad` y `DimRol` son tablas nuevas (las comparten varios hechos); `DimEstado` ya existía y tiene tabla por sus niveles y su orden, aunque la use un solo hecho. El resto son dimensiones degeneradas en el hecho, con sus niveles al lado. Está justificado en el informe.
 - Navegar no guarda nada; solo se guarda la elección de nivel sin miembro elegido ni período acotado.
 
 ## Checklist de pasos
@@ -24,8 +24,10 @@
 - [x] Frontend: `ControlJerarquia.tsx`, clic en `GraficoMetrica.tsx`, desglose en `TarjetaMetrica.tsx` y tarjetas propias.
 - [x] Tests: `metricas/tests_jerarquias.py` (cobertura de todas las jerarquías y niveles, conservación del total, entradas inválidas, navegar no guarda, sin fecha de nacimiento).
 - [x] Informe `docs/tableros y visualizaciones/INFORME_TABLERO_ALMACEN.md`.
-- [ ] Revisión de `revisor-backend` y `revisor-calidad`; sincronizar WBS.
-- [ ] Test de contrato OpenAPI↔TypeScript de las respuestas nuevas.
+- [x] Revisión de `revisor-backend` y `revisor-calidad`.
+- [x] Página `docs/tableros y visualizaciones/almacen_explicado.html`, publicada en privado: https://claude.ai/artifact/AF6uNqmhH2YZe8Zo13GzTn
+- [x] Test de contrato OpenAPI↔TypeScript de las respuestas nuevas (`metricas/tests_contratos.py`, 2026-12-12).
+- [x] Correcciones de `revisor-backend`, iteración 1 (2026-12-12): supresión sobre la jerarquía completa, desgloses de tarjetas según D-41, 422 en filtros inválidos, primer turno no cancelado, «Sin dato» navegable, detalle que no queda con datos viejos, migración `0002` sin transacción única y tests (`metricas/tests_privacidad_jerarquias.py`).
 
 ## Archivos que toca
 - `sistema/app/almacen/` (models, migración 0002, etl, consultas, jerarquias)
@@ -38,9 +40,10 @@
 - Revisión: revisor-backend (iteraciones hasta APROBADO) y luego revisor-calidad.
 
 ## Notas
-- `npm run build` falla por un error previo ajeno a esta feature (`pages/gerente/Cupones.tsx`, prop `size` en `Tag`).
+- Migración `0002` no probada en PostgreSQL con el almacén ya cargado (solo SQLite).
+- Límite conocido de privacidad: la comparación entre rangos de fechas o niveles de tiempo distintos no está cubierta.
 - Las tablas `dw_*` se recrean: la migración vacía el almacén y hay que correr `actualizar_almacen`.
 
 ## Cierre de seguimiento
-- [ ] Documentación e índice global actualizados con evidencia.
-- [ ] WBS compartido sincronizado o impedimento registrado, sin cambiar responsables/plazos.
+- [x] Documentación actualizada con evidencia (informe, `app/AGENTS.md`, D-41).
+- [x] WBS compartido: sincronización **pendiente** (2026-12-12); no se editó sin pedido del usuario.

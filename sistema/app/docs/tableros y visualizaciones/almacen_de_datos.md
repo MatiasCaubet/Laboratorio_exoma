@@ -1,5 +1,7 @@
 # Almacén de datos del tablero de la Dirección (esquema estrella)
 
+> **Antecedente (diseño anterior a las jerarquías, 2026-12-06).** No refleja el almacén actual. El diseño vigente está en [INFORME_TABLERO_ALMACEN.md](INFORME_TABLERO_ALMACEN.md) y en `almacen_explicado.html`.
+
 **Versión:** 1.0 · **Fecha:** 2026-12-06 · **Estado:** implementado en la rama `feature/tablero-director`.
 
 **Origen:**
@@ -284,7 +286,7 @@ erDiagram
 | `dw_dim_fecha` | Dimensión | día; desde el primer dato o 730 días atrás hasta 180 días adelante | Jerarquía de tiempo: día → semana → mes → trimestre → año; días hábiles |
 | `dw_dim_patologia` | Dimensión | Patología | Cortes clínicos |
 | `dw_dim_centro` | Dimensión | Centro de extracción | Jerarquía centro → provincia |
-| `dw_dim_personal` + `dw_puente_medico_especialidad` | Dimensión + puente | Usuario que no es Paciente; especialidad declarada | Jerarquía médico → especialidad (un médico con varias especialidades cuenta en cada una) |
+| `dw_dim_personal` + `dw_puente_medico_especialidad` | Dimensión + puente | Usuario que no es Paciente; especialidad declarada | Jerarquía médico → especialidad (se usa la primera especialidad declarada) |
 | `dw_dim_estado` | Dimensión | estado del Estudio | Jerarquía estado → etapa (las etapas no son estados de dominio) |
 | `dw_hecho_estudio` + `dw_puente_estudio_patologia` | Hecho (snapshot acumulativo) | Estudio | Circuito, tiempos, próxima acción, resultado |
 | `dw_hecho_tramo` | Hecho | tramo terminado del circuito | Mediana y p90 por tramo |
@@ -316,7 +318,7 @@ erDiagram
   Las cubetas sin datos igual aparecen, con cero. Las series usan los **agregados diarios**, así que subir de nivel es solo sumar (`almacen/consultas.py::serie`).
 - **Niveles válidos:** se ofrecen solo los que dan entre 1 y 400 períodos para el rango elegido (`niveles_validos`); pedir otro devuelve 422. Sin elegir, el nivel es automático: hasta 31 días, día; hasta 184, semana; hasta 731, mes; más, trimestre.
 - **Categoría:** se sube por la jerarquía de cada dimensión: centro → provincia, estado → etapa, médico → especialidad, total → medio de pago.
-- **Privacidad:** la supresión de valores chicos (menos de 5) y la complementaria se aplican **después** de agregar y del lado del servidor (`metricas/privacidad.py`), en cada nivel, a los conteos cruzados con un atributo clínico, demográfico o con el médico (por ejemplo patología × período). Las series sin atributo clínico (solicitados, informados, pacientes nuevos, recaudación) no se suprimen, igual que en el criterio técnico de D-41. En las tablas clínicas por período (`clinica.evolucion`) la complementaria se aplica en filas **y** columnas (`suprimir_tabla`), porque el total por patología y el total por período se ven en otros gráficos. Si una fila o columna no se puede proteger (queda una sola celda oculta, sin otra para complementar), la tabla se retiene entera, ceros incluidos, con la nota «Pocos casos en el período». Lo mismo vale para los desgloses simples (`suprimir_desglose`): si el único valor oculto no tiene otro con qué complementarse, se retiene el desglose entero.
+- **Privacidad:** la supresión de valores chicos (menos de 5) y la complementaria se aplican **después** de agregar y del lado del servidor (`metricas/privacidad.py`), en cada nivel, a los conteos cruzados con un atributo clínico, demográfico o con el médico (por ejemplo patología × período). Las series sin atributo clínico (solicitados, informados, pacientes nuevos, recaudación) no se suprimen, igual que en el criterio técnico de D-41. La supresión complementaria se calcula sobre toda la jerarquía y sus períodos (`privacidad.proteger_jerarquia`), para que no se pueda despejar un valor restando entre niveles ni cruzando la serie en el tiempo con la vista sin tiempo. Si no hay con qué complementar, se retiene todo, ceros incluidos. El detalle y los límites conocidos están en `INFORME_TABLERO_ALMACEN.md` §6.
 - **Riesgo conocido:** comparar el mismo cruce a distintos niveles (por ejemplo un trimestre contra sus meses) puede acotar valores ocultos. Para reducirlo, `clinica.evolucion` solo admite mes, trimestre y año. El riesgo residual queda registrado junto con la zona 23.
 
 ### 3.2 Por pestaña y por gráfico

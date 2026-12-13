@@ -22,9 +22,9 @@ from .catalogo import METRICAS, UMBRAL_ESTANCADO_DIAS
 from .jerarquias import JERARQUIAS, Eje, Seleccion, seleccion
 from .pestanas import (
     DATOS_CRUDOS, EN_ANALISIS, ESTADOS_ACTIVOS, SENSIBLES, TOTAL, _capacidad_por_centro, _duraciones, _historia,
-    ordenar, por_miembro, texto_miembro,
+    mascara, ordenar, por_miembro, texto_miembro,
 )
-from .privacidad import MINIMO, hubo_supresion, porcentaje_protegido, suprimir_desglose, tasa_clinica_protegida
+from .privacidad import MINIMO, porcentaje_protegido, suprimir, tasa_clinica_protegida
 from .proyecciones import tendencia_lineal
 
 GEO = Eje("geografia", "centro")
@@ -48,40 +48,54 @@ class DefDesglose:
 
 
 def _consulta(modelo, ctx, fecha=None, base=None):
-    qs = modelo.objects.filter(base if base is not None else Q())
+    """`base` puede depender del contexto (p. ej. el umbral configurado)."""
+    filtro = base(ctx) if callable(base) else base
+    qs = modelo.objects.filter(filtro if filtro is not None else Q())
     return qs.filter(ctx.rango.filtro(fecha)) if fecha else qs
+
+
+def con_casos(funcion, casos):
+    """`casos(ctx)`: las consultas y conteos que deciden la supresión del desglose (`pestanas.mascara`)."""
+    funcion.casos = casos
+    return funcion
 
 
 def conteo(modelo, fecha=None, base=None, distinct=True):
     def f(ctx, sel):
         datos = por_miembro(sel, _consulta(modelo, ctx, fecha, base), {"v": Count("pk", distinct=distinct)})
         return {k: (d["v"] or 0, d["v"] or 0) for k, d in datos.items()}
-    return f
+    return con_casos(f, lambda ctx: [(_consulta(modelo, ctx, fecha, base), Count("pk", distinct=distinct))])
+
+
+def _pks(modelo, fecha, base):
+    return lambda ctx: [(_consulta(modelo, ctx, fecha, base), Count("pk", distinct=True))]
 
 
 def suma(modelo, campo, fecha=None, base=None):
     def f(ctx, sel):
         datos = por_miembro(sel, _consulta(modelo, ctx, fecha, base), {"v": Sum(campo), "n": Count("pk")})
         return {k: (round(float(d["v"] or 0), 2), d["n"] or 0) for k, d in datos.items()}
-    return f
+    return con_casos(f, _pks(modelo, fecha, base))
 
 
 def promedio(modelo, campo, fecha=None, base=None):
     def f(ctx, sel):
         datos = por_miembro(sel, _consulta(modelo, ctx, fecha, base), {"v": Avg(campo), "n": Count("pk")})
         return {k: (round(float(d["v"]), 2) if d["n"] else None, d["n"] or 0) for k, d in datos.items()}
-    return f
+    return con_casos(f, _pks(modelo, fecha, base))
 
 
 def maximo(modelo, campo, fecha=None, base=None):
     def f(ctx, sel):
         datos = por_miembro(sel, _consulta(modelo, ctx, fecha, base), {"v": Max(campo), "n": Count("pk")})
         return {k: (round(float(d["v"]), 1) if d["v"] is not None else None, d["n"] or 0) for k, d in datos.items()}
-    return f
+    return con_casos(f, _pks(modelo, fecha, base))
 
 
 def razon(modelo, condicion, fecha=None, base=None, clinica=False):
-    """Porcentaje de los casos que cumplen `condicion`, recalculado en cada nivel (no se promedian porcentajes)."""
+    """Porcentaje de los casos que cumplen `condicion`, recalculado en cada nivel (no se promedian porcentajes).
+    Con una jerarquía sensible se protegen el total, el numerador y su complemento: el porcentaje junto con el total
+    permitiría despejar el conteo."""
     def f(ctx, sel):
         datos = por_miembro(sel, _consulta(modelo, ctx, fecha, base),
                             {"num": Count("pk", filter=condicion, distinct=True), "den": Count("pk", distinct=True)})
@@ -90,12 +104,18 @@ def razon(modelo, condicion, fecha=None, base=None, clinica=False):
             num, den = d["num"] or 0, d["den"] or 0
             if not den:
                 salida[k] = (None, 0)
-            elif clinica:
+            elif clinica or (not sel.es_total and sel.jerarquia.clave in SENSIBLES):
                 salida[k] = (tasa_clinica_protegida(num, den), den)
             else:
                 salida[k] = (porcentaje_protegido(num, den), den)
         return salida
-    return f
+
+    def casos(ctx):
+        consulta = _consulta(modelo, ctx, fecha, base)
+        contar = Count("pk", distinct=True)
+        return [(consulta, contar), (consulta.filter(condicion), contar), (consulta.exclude(condicion), contar)]
+
+    return con_casos(f, casos)
 
 
 def duracion(modelo, campo_dias, fecha=None, base=None):
@@ -106,7 +126,8 @@ def duracion(modelo, campo_dias, fecha=None, base=None):
         for valor, dias in consulta.values_list(sel.campo or "pk", campo_dias):
             por[texto_miembro(sel, valor) if sel.campo else TOTAL].append(dias)
         return {k: (_duraciones(v)["mediana"], len([x for x in v if x is not None])) for k, v in por.items()}
-    return f
+    return con_casos(f, lambda ctx: [(_consulta(modelo, ctx, fecha, base).filter(**{f"{campo_dias}__isnull": False}),
+                                      Count("pk", distinct=True))])
 
 
 def ocupacion(ctx, sel):
@@ -152,6 +173,20 @@ def dias_backlog(ctx, sel):
     return salida
 
 
+dias_backlog.casos = lambda ctx: [(dw.HechoEstudio.objects.filter(estado_id__in=(DATOS_CRUDOS, EN_ANALISIS)),
+                                   Count("pk", distinct=True))]
+
+
+def medicos_activos(ctx, sel):
+    datos = por_miembro(sel, _consulta(dw.HechoEstudio, ctx, "fecha_alta", Q(medico__isnull=False)),
+                        {"n": Count("medico", distinct=True)})
+    return {k: (d["n"] or 0, d["n"] or 0) for k, d in datos.items()}
+
+
+medicos_activos.casos = lambda ctx: [(_consulta(dw.HechoEstudio, ctx, "fecha_alta", Q(medico__isnull=False)),
+                                      Count("medico", distinct=True))]
+
+
 def pipeline(ctx, sel):
     datos = por_miembro(sel, dw.HechoPresupuesto.objects.filter(en_pipeline=True), {"v": Sum("importe"),
                                                                                     "n": Count("pk")})
@@ -172,10 +207,9 @@ DESGLOSES: dict[str, DefDesglose] = {
                                            formato="dias", cuenta=False,
                                            nota="Mediana recalculada con todos los estudios de cada nivel."),
     "estudios.estancados": DefDesglose((Eje("circuito", "estado"), GEO, PAT, Eje("accion")),
-                                       lambda ctx, sel: conteo(
-                                           dw.HechoEstudio, None,
-                                           ESTADOS_ACTIVOS & Q(dias_en_estado__gt=ctx.umbrales.get(
-                                               "umbral_estancado_dias", UMBRAL_ESTANCADO_DIAS)))(ctx, sel)),
+                                       conteo(dw.HechoEstudio, None,
+                                              lambda ctx: ESTADOS_ACTIVOS & Q(dias_en_estado__gt=ctx.umbrales.get(
+                                                  "umbral_estancado_dias", UMBRAL_ESTANCADO_DIAS)))),
     "ingresos.recaudado": DefDesglose((Eje("medio"), Eje("cuotas"), MEDICO, T("fecha")),
                                       suma(dw.HechoPago, "importe_neto", "fecha"), formato="dinero", cuenta=False),
     "ingresos.ticket_promedio": DefDesglose((Eje("medio"), Eje("cuotas"), MEDICO, T("fecha")),
@@ -214,9 +248,7 @@ DESGLOSES: dict[str, DefDesglose] = {
         (Eje("bioinformatico", "bioinformatico"), PAT, T("fecha_informe")),
         duracion(dw.HechoEstudio, "dias_toma_informe", "fecha_informe"), formato="dias", cuenta=False),
     "medicos.activos": DefDesglose((MEDICO, GEO, T("fecha_alta")),
-                                   lambda ctx, sel: {k: (d["n"] or 0, d["n"] or 0) for k, d in por_miembro(
-                                       sel, _consulta(dw.HechoEstudio, ctx, "fecha_alta", Q(medico__isnull=False)),
-                                       {"n": Count("medico", distinct=True)}).items()}),
+                                   medicos_activos),
     "medicos.nuevos": DefDesglose((Eje("medico"), T("fecha_alta")),
                                   conteo(dw.DimPersonal, "fecha_alta", Q(rol="Médico tratante"))),
     "medicos.pct_cupones_usados": DefDesglose(
@@ -236,19 +268,27 @@ DESGLOSES: dict[str, DefDesglose] = {
 }
 
 
-def finalizar(sel, valores: dict, casos: dict, *, cuenta: bool, siempre: bool, formato: str, nota=None, titulo="",
-              clave="", pregunta="", limite: int = 12) -> dict:
-    """Ordena los miembros y aplica la supresión de valores chicos; arma la respuesta de un desglose."""
+def proteccion(sel, siempre: bool, consultas) -> object | None:
+    """`oculto(miembro)` si el desglose se protege; None si no hace falta. En el total basta el propio valor."""
+    if sel.es_total or not (siempre or sel.jerarquia.clave in SENSIBLES):
+        return None
+    mascaras = [mascara(sel, consulta, medida) for consulta, medida in consultas]
+    return lambda miembro: any(oculto(miembro) for oculto in mascaras)
+
+
+def finalizar(sel, valores: dict, casos: dict, *, cuenta: bool, siempre: bool, formato: str, oculto=None, nota=None,
+              titulo="", clave="", pregunta="", limite: int = 12) -> dict:
+    """Ordena los miembros y aplica la supresión de valores chicos (`oculto`); arma la respuesta de un desglose."""
     orden = ordenar(sel, {k: (v or 0) for k, v in valores.items()})
     if len(orden) > limite and sel.jerarquia.clave != "tiempo":
         orden = sorted(orden, key=lambda k: -(valores.get(k) or 0))[:limite]
-    protegido = siempre or (not sel.es_total and sel.jerarquia.clave in SENSIBLES)
+        nota = (nota + " " if nota else "") + f"Se muestran los {limite} principales."
     visibles = {k: valores.get(k) for k in orden}
-    if protegido:
-        if cuenta:
-            visibles = suprimir_desglose({k: int(v or 0) for k, v in visibles.items()})
-        else:
-            visibles = {k: (None if 0 < casos.get(k, 0) < MINIMO else v) for k, v in visibles.items()}
+    if oculto is not None:
+        visibles = {k: None if oculto(k) else ((v or 0) if cuenta else v) for k, v in visibles.items()}
+    elif siempre:                                              # total de un conteo o una tasa clínica
+        visibles = {k: (suprimir(int(v or 0)) if cuenta else None if 0 < casos.get(k, 0) < MINIMO else v)
+                    for k, v in visibles.items()}
     suprimidos = any(visibles[k] is None and (casos.get(k, 0) or 0) > 0 for k in orden)
     return {
         "clave": clave, "titulo": titulo, "pregunta": pregunta, "formato": formato,
@@ -268,6 +308,7 @@ def desglosar(ctx, clave: str, jerarquia=None, nivel=None, filtros=None) -> dict
                  for e in definicion.ejes)
     sel = seleccion(ejes, jerarquia, nivel, filtros, estricto=True)
     datos = definicion.calcular(ctx, sel)
+    casos_de = getattr(definicion.calcular, "casos", None)
     valores = {k: v[0] for k, v in datos.items()}
     casos = {k: v[1] for k, v in datos.items()}
     nota = definicion.nota
@@ -275,4 +316,5 @@ def desglosar(ctx, clave: str, jerarquia=None, nivel=None, filtros=None) -> dict
         nota = (nota + " " if nota else "") + "Cada nivel se recalcula con sus propios casos."
     return finalizar(sel, valores, casos, cuenta=definicion.cuenta, siempre=definicion.siempre,
                      formato=definicion.formato, nota=nota, titulo=METRICAS[clave], clave=clave,
+                     oculto=proteccion(sel, definicion.siempre, casos_de(ctx)) if casos_de else None,
                      pregunta=f"{METRICAS[clave]}, según la jerarquía elegida.")
