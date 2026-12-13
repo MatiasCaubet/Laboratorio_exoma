@@ -1,4 +1,0 @@
-Traceback (most recent call last):
-  File "C:\TTPS\Proyecto Laboratorio Exoma\sistema\app\video.py", line 8, in <module>
-    import django
-ModuleNotFoundError: No module named 'django'

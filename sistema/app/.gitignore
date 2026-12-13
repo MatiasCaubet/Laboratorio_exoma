@@ -43,3 +43,8 @@ Thumbs.db
 
 # Credenciales de los módulos de otros grupos (contienen tokens)
 explicaciones-APIs/*Datos_de_conexion*
+
+# Restos locales que no se versionan (material de video, copias de la base y temporales de Office)
+.video/
+db.sqlite3.bak*
+~$*
