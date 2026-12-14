@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { erroresDeApiAlta, fusionarPatologiasSeleccionadas, filtrarPatologiasDisponibles } from './altaPacienteUtils.ts';
+import {
+  accesoAltaEstudio, erroresDeApiAlta, fusionarPatologiasSeleccionadas, filtrarPatologiasDisponibles, padronSegunError,
+} from './altaPacienteUtils.ts';
 
 const catalogo = [
   { id_patologia: 1, nombre: 'Fabry' },
@@ -69,4 +71,18 @@ test('los mensajes estructurales de Ninja llegan en español y por campo', () =>
   const r = erroresDeApiAlta({ fecha_nacimiento: 'Input should be a valid date or datetime', dni: 'Field required' });
   assert.equal(r.campos.fechaNacimiento, 'Ingresá una fecha válida.');
   assert.equal(r.campos.dni, 'Completá este campo.');
+});
+
+test('alta de Estudio desde el resultado: nuevo, existente propio, ajeno, error y consultando', () => {
+  const nuevo = { existente: false, id_paciente: 7 };
+  const existente = { existente: true, id_paciente: 8 };
+  assert.equal(accesoAltaEstudio(null, null), 'sin_alta');
+  assert.equal(accesoAltaEstudio(nuevo, null), 'propio');
+  assert.equal(accesoAltaEstudio(existente, null), 'consultando');
+  assert.equal(accesoAltaEstudio(existente, { id: 3, estado: 'propio' }), 'consultando');   // respuesta de otro
+  assert.equal(accesoAltaEstudio(existente, { id: 8, estado: 'propio' }), 'propio');
+  assert.equal(accesoAltaEstudio(existente, { id: 8, estado: padronSegunError(404) }), 'ajeno');
+  for (const status of [403, 500, 503, undefined]) {
+    assert.equal(accesoAltaEstudio(existente, { id: 8, estado: padronSegunError(status) }), 'error');
+  }
 });

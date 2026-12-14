@@ -243,7 +243,7 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - **Generador compartido:** `metricas/demo_historia.py`, que también usa `cargar_demo_metricas`.
   - **Catálogo clínico:** `docs/catalogo_clinico/catalogo_clinico.demo.json` es de **demostración**, con SCTID verificados en SNOMED pero asociaciones inventadas. Es una excepción explícita al criterio de la feature 4 (DECISIONES, «Datos de demostración»).
   - **Contraseña:** la de las cuentas de la demo está en `demo/datos.py` (valor de prueba) y no se imprime.
-  Guía: `docs/demo/GUIA_DEMO.md`. Plan: `plans/features/demo/plan-seed-demo.md`.
+  Guía: `docs/demo/GUIA_DEMO.md`. Planes: `plans/features/demo/plan-seed-demo.md` y `plan-seed-conectado.md`. Excepción a las claves `demo-`: el plazo vencido usa la clave del core, que incluye el instante del vencimiento.
 - **D-47 — Alta de usuarios internos (2026-12-08, instrucción del usuario):**
   - `POST /api/usuarios/registro/usuario` (`AltaUsuarioIn`), solo para el Administrativo. Roles: Gerente médico, Transportista, Bioinformático y Director/a; cualquier otro rol da 422 en el schema y `DatosInvalidos` en el servicio (`usuarios.services.registrar_usuario_interno`).
   - Para todos: `debe_cambiar_contrasena=True`, la contraseña se valida con `AUTH_PASSWORD_VALIDATORS` y no se envía por correo. Login o email repetido da 409 con mensaje único.

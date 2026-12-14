@@ -41,12 +41,12 @@ class CatalogoExterno:
 def catalogo_externo(patologias, catalogo_clinico) -> CatalogoExterno:
     """Lecturas de Apigen, Obras sociales y SNOMED, fuera de toda transacción. Un error de integración sube: sin
     catálogo real no se carga la demo."""
-    from estudios.services import _simbolos_obligatorios_apigen
+    from estudios.services import _simbolos_hallazgos_secundarios_apigen, _simbolos_obligatorios_apigen
     from integraciones import obtener_cliente
 
     apigen = obtener_cliente("apigen")
     genes = {p.nombre: _simbolos_obligatorios_apigen(p, cliente=apigen)[0] for p in patologias}
-    hallazgos = list(dict.fromkeys(g.gen.upper() for g in apigen.genes_hallazgos_secundarios().genes))
+    hallazgos = _simbolos_hallazgos_secundarios_apigen(cliente=apigen)      # mismo criterio que el core (D-13)
     variantes = {}
     for simbolo in dict.fromkeys(s for lista in genes.values() for s in lista):
         variantes[simbolo] = [

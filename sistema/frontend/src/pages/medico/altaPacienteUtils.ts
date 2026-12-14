@@ -80,3 +80,24 @@ export function erroresDeApiAlta(errores: Record<string, string>): ErroresDeApiA
   }
   return { campos, sintomas, sinMapear };
 }
+
+/** Resultado de consultar el padrón del Médico para un Paciente existente (D-32). Solo el 404 significa ajeno. */
+export type PadronPaciente = 'propio' | 'ajeno' | 'error';
+
+export function padronSegunError(status: number | undefined): PadronPaciente {
+  return status === 404 ? 'ajeno' : 'error';
+}
+
+/**
+ * Qué ofrecer en el resultado del alta para dar de alta un Estudio: el Paciente nuevo siempre es propio; el
+ * existente, según el padrón del Médico (P-43 sigue abierto para el ajeno). `consultando` mientras no hay respuesta
+ * para ese Paciente.
+ */
+export function accesoAltaEstudio(
+  creado: { existente: boolean; id_paciente: number } | null,
+  padron: { id: number; estado: PadronPaciente } | null,
+): 'sin_alta' | 'consultando' | PadronPaciente {
+  if (!creado) return 'sin_alta';
+  if (!creado.existente) return 'propio';
+  return padron?.id === creado.id_paciente ? padron.estado : 'consultando';
+}

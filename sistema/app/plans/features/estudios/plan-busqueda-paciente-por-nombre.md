@@ -15,7 +15,7 @@
 - [x] Ampliar `pacientes_visibles` con Pacientes dados de alta por el actor, sin duplicados ni ajenos.
 - [x] Reutilizar `GET /api/pacientes?buscar=` y exponer el tipo TypeScript de identificación.
 - [x] Mantener búsquedas independientes por nombre/apellido/nombre completo y DNI, con debounce, selección, loading/error/vacío, limpieza mutua y sin mostrar IDs. Quitar la etiqueta redundante «Obligatorio».
-- [x] Pasar la identificación del Paciente desde Alta Paciente para conservar la navegación «Guardar y crear estudio».
+- [x] Pasar la identificación del Paciente desde Alta Paciente para conservar la navegación «Guardar y crear estudio» (sustituido el 2026-12-14 por un solo botón de alta: ver `plan-un-boton-alta-paciente.md`).
 - [x] Probar propio sin Estudio, Estudios múltiples sin duplicados, ajenos con mismos datos, permisos y precarga/alta.
 - [x] Ejecutar suite backend, typecheck, lint, build, pruebas frontend y migraciones en seco.
 - [x] Revisar con `revisor-backend` hasta APROBADO y luego `revisor-calidad`.

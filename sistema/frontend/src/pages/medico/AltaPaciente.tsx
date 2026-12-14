@@ -20,7 +20,10 @@ import { VistaFamiliograma } from '@/components/familia/VistaFamiliograma';
 import { ApiError } from '@/services/api';
 import { pacientesService } from '@/services/pacientes';
 import { listarPatologias } from '@/services/estudios';
-import { erroresDeApiAlta, filtrarPatologiasDisponibles, fusionarPatologiasSeleccionadas } from './altaPacienteUtils';
+import {
+  accesoAltaEstudio, erroresDeApiAlta, filtrarPatologiasDisponibles, fusionarPatologiasSeleccionadas, padronSegunError,
+  type PadronPaciente,
+} from './altaPacienteUtils';
 import type {
   AltaPacientePayload,
   AltaPacienteResultado,
@@ -115,6 +118,25 @@ export function AltaPaciente() {
   const [familiares, setFamiliares] = useState<FamiliarEditable[]>([]);
   // Paciente existente: la Información familiar enviada se ignora (feature 1); se avisa solo si se había cargado.
   const [familiaDescartada, setFamiliaDescartada] = useState(false);
+  // Alta de Estudio desde el resultado (decisión del usuario del 2026-12-14: un solo botón de alta). Un Paciente que
+  // ya existía puede ser de otro Médico: Alta Estudio solo admite Pacientes propios (D-32; P-43 abierto), así que la
+  // acción se ofrece si el padrón del Médico lo incluye (`GET /api/pacientes/{id}`). Solo el 404 significa ajeno;
+  // cualquier otro error se muestra como «no se pudo verificar», con reintento.
+  const [padron, setPadron] = useState<{ id: number; estado: PadronPaciente } | null>(null);
+  const [intentoPadron, setIntentoPadron] = useState(0);
+  useEffect(() => {
+    if (!creado?.existente) return;
+    let vigente = true;
+    const id = creado.id_paciente;
+    pacientesService.obtener(id)
+      .then(() => { if (vigente) setPadron({ id, estado: 'propio' }); })
+      .catch((e: unknown) => {
+        if (vigente) setPadron({ id, estado: padronSegunError(e instanceof ApiError ? e.status : undefined) });
+      });
+    return () => { vigente = false; };
+  }, [creado, intentoPadron]);
+  const accesoEstudio = accesoAltaEstudio(creado, padron);
+  const reintentarPadron = () => { setPadron(null); setIntentoPadron((n) => n + 1); };
 
   // D-31: el sistema intersecta V01 local con el CDSS y autoincluye todas las coincidencias de las cinco Patologías.
   // Sin coincidencias o «no compatible» no se puede dar el alta. El backend recalcula todo al guardar. La consulta
@@ -342,27 +364,15 @@ export function AltaPaciente() {
     }
   };
 
-  const guardarYCrearEstudio = async () => {
-    const paciente = await guardar();
-    if (paciente) {
-      // Feature 9 (ESC-03 ep. 13): al navegar no se ve el aviso de éxito, así que el toast menciona el correo.
-      avisarExito('Paciente guardado', paciente.existente
-        ? 'Ahora completá el estudio.'
-        : esMenor
-          ? 'Las credenciales iniciales se envían a su correo y al del padre, madre o tutor. Ahora completá el estudio.'
-          : 'Las credenciales iniciales se envían a su correo. Ahora completá el estudio.');
-      navigate('/medico/estudios/alta', {
-        state: {
-          idPaciente: paciente.id_paciente,
-          paciente: {
-            id_paciente: paciente.id_paciente,
-            dni: paciente.dni,
-            nombre: paciente.nombre,
-            apellido: paciente.apellido,
-          },
-        },
-      });
-    }
+  // Lleva a Alta Estudio con el Paciente elegido; ahí se precargan sus Patologías y Genes (D-30).
+  const crearEstudio = () => {
+    if (!creado) return;
+    navigate('/medico/estudios/alta', {
+      state: {
+        idPaciente: creado.id_paciente,
+        paciente: { id_paciente: creado.id_paciente, dni: creado.dni, nombre: creado.nombre, apellido: creado.apellido },
+      },
+    });
   };
 
   const reenviarCredenciales = async () => {
@@ -399,6 +409,27 @@ export function AltaPaciente() {
           {creado.existente
             ? `El paciente ya estaba registrado: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Se lo seleccionó sin crear uno nuevo y no se modificaron sus datos${familiaDescartada ? ': la información familiar cargada no se guardó' : ''}.`
             : `Paciente dado de alta: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Su usuario es el DNI. El envío de las credenciales iniciales por correo${copiaTutor ? ', con copia al padre, madre o tutor,' : ''} quedó programado.`}
+        </Alert>
+      )}
+      {(accesoEstudio === 'propio' || accesoEstudio === 'consultando') && (
+        <div>
+          <Button variant="primary" type="button" onClick={crearEstudio}
+            isLoading={accesoEstudio === 'consultando'} disabled={accesoEstudio === 'consultando'}>
+            Dar de alta estudio para este paciente
+          </Button>
+        </div>
+      )}
+      {accesoEstudio === 'ajeno' && (
+        <Alert variant="info">
+          Este paciente no está entre tus pacientes: no podés darle de alta un estudio desde acá.
+        </Alert>
+      )}
+      {accesoEstudio === 'error' && (
+        <Alert variant="warn">
+          <div className="flex flex-wrap items-center gap-3">
+            <span>No se pudo verificar si podés darle de alta un estudio a este paciente.</span>
+            <Button size="sm" type="button" onClick={reintentarPadron}>Reintentar</Button>
+          </div>
         </Alert>
       )}
 
@@ -588,11 +619,8 @@ export function AltaPaciente() {
         <Button variant="ghost" type="button" disabled={guardando} onClick={() => navigate('/medico/estudios')}>
           Cancelar
         </Button>
-        <Button type="button" disabled={guardando} onClick={guardarYCrearEstudio}>
-          Guardar y crear estudio
-        </Button>
         <Button variant="primary" size="lg" type="submit" isLoading={guardando}>
-          Guardar paciente
+          Dar de alta paciente
         </Button>
       </div>
     </form>

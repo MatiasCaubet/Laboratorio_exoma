@@ -8,7 +8,7 @@
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/` (servicios, integraciones fuera de transacciones, tests).
 
-**Estado:** implementado; en revisión.
+**Estado:** aprobado (revisor-backend iteración 2 y revisor-calidad iteración 2, 2026-12-14).
 
 ## Decisiones (instrucción del usuario del 2026-12-14)
 - Escenarios reales; la historia del tablero queda local.
@@ -24,7 +24,7 @@
 - [x] Tests: `demo/tests.py` sin forzar modos, verifica conexión con los stubs de `test_settings`.
 - [x] Documentación: DECISIONES v1.41 (aclaración, «Datos de demostración», P-76), app/AGENTS v1.48, `GUIA_DEMO.md`.
 - [x] Corrección de la revisión 1 (`revisor-backend`): decisiones históricas de obra social sin aviso (`avisar=False`) y aviso de la vigente con clave de la demo; SNOMED y obras sociales leídos antes de la transacción; test con `captureOnCommitCallbacks`; retiro FedEx incierto; fecha P-58 del core; retiros pasados sin URL.
-- [ ] Revisión: `revisor-backend` (iteración 2) y `revisor-calidad`.
+- [x] Revisión: `revisor-backend` APROBADO (iteración 2) y `revisor-calidad` APROBADO (iteración 2). Suite completa: 1387 OK (16 omitidos).
 
 ## Archivos que toca
 - `sistema/app/demo/externos.py` (nuevo), `constructor.py`, `escenarios.py`, `datos.py`, `tests.py`, `management/commands/cargar_demo.py`
