@@ -165,9 +165,10 @@ class GeneradorHistoria:
                     incluidos.add(gen.pk)
                     Incluye.objects.create(id_estudio=estudio, id_gen=gen)
         if hallazgos:
+            # Como el core (D-13): un Gen ya obligatorio se marca como hallazgo, sin duplicar la fila.
             for gen in self.genes_hallazgos:
-                if gen.pk not in incluidos:
-                    Incluye.objects.create(id_estudio=estudio, id_gen=gen, es_hallazgo_secundario=True)
+                Incluye.objects.update_or_create(id_estudio=estudio, id_gen=gen,
+                                                 defaults={"es_hallazgo_secundario": True})
         self._cambio(estudio, E.CREADO, t0)
         try:
             self._circuito(estudio, t0, infante)

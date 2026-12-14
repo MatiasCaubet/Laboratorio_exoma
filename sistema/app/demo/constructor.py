@@ -137,8 +137,10 @@ class Constructor:
                     incluidos.add(gen.pk)
                     Incluye.objects.create(id_estudio=estudio, id_gen=gen)
         if hallazgos:
+            # El catálogo de Apigen repite genes obligatorios: como el core (D-13), se marca la fila, sin duplicar.
             for gen in self.genes_hallazgos:
-                Incluye.objects.create(id_estudio=estudio, id_gen=gen, es_hallazgo_secundario=True)
+                Incluye.objects.update_or_create(id_estudio=estudio, id_gen=gen,
+                                                 defaults={"es_hallazgo_secundario": True})
         estudio.ultimo = fecha
         estudio.fecha_alta = fecha
         self.cambio(estudio, E.CREADO, fecha)

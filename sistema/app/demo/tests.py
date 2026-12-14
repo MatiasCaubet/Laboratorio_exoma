@@ -37,12 +37,23 @@ class CargarDemoTests(TestCase):
                                        for p in catalogo["patologias"] for s in p["sintomas"]}
         with override_settings(DEBUG=True, MEDIA_ROOT=MEDIA_TMP), \
                 mock.patch("demo.externos.sintomas_snomed", side_effect=sin_snomed), \
+                mock.patch("estudios.services._simbolos_hallazgos_secundarios_apigen",
+                           return_value=["GLA", "BRCA1"]), \
                 mock.patch("extracciones.calendario.preparar"), \
                 mock.patch("httpx.Client.send", side_effect=AssertionError("llamada HTTP real")), \
                 cls.captureOnCommitCallbacks(execute=True):
             # Ejecuta los envíos posteriores al commit (el TestCase los descartaría).
             call_command("cargar_demo", base_local=True, estudios_historia=40, stdout=cls.salida)
         cls.entorno_despues = {k: v for k, v in os.environ.items() if k.startswith("INTEGRACION_")}
+
+    def test_hallazgo_que_tambien_es_obligatorio_no_se_duplica(self):
+        from estudios.models import Incluye
+        estudios = Estudio.objects.filter(solicita_hallazgos_secundarios=True,
+                                          investiga__id_patologia__nombre="Fabry")
+        self.assertTrue(estudios.exists())
+        for estudio in estudios:
+            gla = Incluye.objects.get(id_estudio=estudio, id_gen__nombre="GLA")
+            self.assertTrue(gla.es_hallazgo_secundario)
 
     def test_no_fuerza_stubs_y_conecta_los_modulos(self):
         from gestion_economica.models import Solicitud
