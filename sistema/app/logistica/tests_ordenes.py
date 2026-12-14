@@ -1,4 +1,4 @@
-"""D-49 (P-26 provisorio, 206-12-09): Órdenes del próximo día hábil armadas por el sistema y revisadas por el
+"""D-49 (P-26 provisorio, 2026-12-09): Órdenes del próximo día hábil armadas por el sistema y revisadas por el
 Administrativo. Plan: plans/features/logistica/plan-revision-ordenes-del-dia.md."""
 from datetime import date, timedelta
 from io import StringIO
@@ -15,8 +15,6 @@ from usuarios.roles import ADMINISTRATIVO, PACIENTE, TRANSPORTISTA
 
 from . import services
 from .models import CambioOrdenDelDia, OrdenDelDia, Recorre
-
-timezone  # asegurar que timezone esté disponible en el scope del módulo
 
 URL = "/api/logistica/admin/ordenes-del-dia"
 LUNES = date(2030, 1, 7)          # lunes fijo, sin depender del día en que corre la suite
@@ -353,8 +351,7 @@ class OrdenDelDiaCerradoEnTests(TestCase):
 
     def test_funcion_cerrar_ordenes_existentes(self):
         """La función de migración cierra todas las órdenes preexistentes."""
-        from django.utils import timezone
-        from logistica.models import OrdenDelDia
+        import importlib
 
         # Crear dos órdenes abiertas
         orden1 = self._crear_orden_y_muestras(LUNES)
@@ -362,13 +359,11 @@ class OrdenDelDiaCerradoEnTests(TestCase):
         self.assertIsNone(orden1.cerrado_en)
         self.assertIsNone(orden2.cerrado_en)
 
-        # Probar la lógica de la función de migración directamente (simulando RunPython)
-        # NOTA: Con SQLite en memoria, la migración real no se ejecuta en los tests;
-        # probamos la lógica de la función invocándola directamente con el modelo real.
-        # Ver convención en estudios/migrations/0009_populate_es_hallazgo_secundario.py
-        ahora = timezone.now()
-        from logistica.models import OrdenDelDia as OrdenDelDiaModel
-        OrdenDelDiaModel.objects.all().update(cerrado_en=ahora)
+        # Importar y llamar a la función real de la migración
+        # Usamos importlib para importar el módulo de migración por nombre
+        migration_module = importlib.import_module("logistica.migrations.0008_orden_del_dia_cerrado_en")
+        from django.apps import apps
+        migration_module.cerrar_ordenes_existentes(apps, None)
 
         orden1.refresh_from_db()
         orden2.refresh_from_db()
