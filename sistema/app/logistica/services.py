@@ -83,6 +83,10 @@ def orden_del_dia(*, actor, fecha: date):
     paradas = []
     for recorre in orden.recorre_set.all():
         centro = recorre.id_centro_de_extraccion
+        if centro.lat is None or centro.lon is None:
+            # D-51 (P-75 provisorio): una parada sin coordenadas no llega al Transportista. El armado y la edición
+            # ya no la incluyen; esto cubre Órdenes anteriores a D-51.
+            continue
         paradas.append({
             "id_recorre": recorre.pk,
             "posicion": recorre.posicion, "id_centro": centro.id_centro, "centro": centro.etiqueta,
@@ -515,9 +519,22 @@ def _persistir_orden_del_dia(*, transportista, fecha, centros, optimizacion_simu
     return orden
 
 
+class CentrosSinCoordenadas(TransicionInvalida):
+    """D-51: hay Muestras para retirar, pero ningún Centro de la provincia tiene coordenadas para la API."""
+
+    def __init__(self, centros: list[str]):
+        super().__init__("Los centros con muestras para retirar no tienen coordenadas: cargalas en Centros.")
+        self.centros = centros
+
+
 def generar_orden_del_dia_de_provincia(*, id_provincia: int, fecha: date):
-    """D-49 (P-26 provisorio): la Orden del día del Transportista de la provincia con los Centros que
-    tienen Muestras para retirar, por cercanía desde el laboratorio central. Mismas reglas que el comando: lunes a viernes, sin feriados, una sola Orden por día."""
+    """D-49/D-51: la Orden del día del Transportista de la provincia con los Centros que tienen Muestras para
+    retirar, en el orden que devuelve la API de Recorridos (origen y destino: el laboratorio central). Mismas reglas
+    que el comando: lunes a viernes, sin feriados, una sola Orden por día.
+
+    D-51 (P-75 provisorio): un Centro sin coordenadas no entra en la Orden y se informa para que el Administrativo
+    se las cargue; sin ningún Centro con coordenadas no se arma. La API se llama fuera de toda transacción y, si
+    falla, el error de integración sube sin crear la Orden: no hay orden de respaldo."""
     from extracciones import calendario
     from extracciones import queries as extracciones_queries
     from extracciones.models import Provincia
@@ -533,15 +550,24 @@ def generar_orden_del_dia_de_provincia(*, id_provincia: int, fecha: date):
     calendario.preparar(fecha)
     if calendario.es_feriado(fecha, consultar=False):
         raise TransicionInvalida("La Orden del día no se emite en feriados.")
-    # P-26 provisorio (2026-12-09): solo los Centros con Muestras Listo para retirar (incluye desactivados, D-48),
-    # ordenados por cercanía desde el laboratorio central. Es una estimación local, no el servicio de recorridos.
-    from .recorrido import ordenar_por_cercania
-    centros = ordenar_por_cercania(list(extracciones_queries.centros_con_muestras_por_retirar(provincia.pk)))
-    if not centros:
+    # Solo los Centros con Muestras Listo para retirar (incluye desactivados, D-48).
+    candidatos = list(extracciones_queries.centros_con_muestras_por_retirar(provincia.pk))
+    if not candidatos:
         raise TransicionInvalida("No hay muestras listas para retirar en la provincia.")
+    con_punto = [c for c in candidatos if c.lat is not None and c.lon is not None]
+    sin_coordenadas = sorted(c.etiqueta for c in candidatos if c.lat is None or c.lon is None)
+    if not con_punto:
+        raise CentrosSinCoordenadas(sin_coordenadas)
+    from django.conf import settings
+    laboratorio = Coordenada(*settings.LABORATORIO_CENTRAL)
+    ids_ordenados, simulado = optimizar_paradas_para_orden(centros=con_punto, origen=laboratorio,
+                                                           destino=laboratorio)
+    por_id = {c.pk: c for c in con_punto}
+    centros = [por_id[pk] for pk in ids_ordenados]
     orden = _persistir_orden_del_dia(transportista=provincia.id_usuario, fecha=fecha, centros=centros,
-                                     orden_por_cercania=True)
-    return {"orden": orden, "paradas": len(centros), "transportista": provincia.id_usuario.nombre_completo}
+                                     optimizacion_simulada=simulado, orden_por_cercania=False)
+    return {"orden": orden, "paradas": len(centros), "transportista": provincia.id_usuario.nombre_completo,
+            "sin_coordenadas": sin_coordenadas}
 
 
 # ---------------------------------------------------------------- D-49: Órdenes del próximo día hábil
@@ -562,25 +588,34 @@ def proximo_dia_habil(desde: date) -> date:
 
 
 def armar_ordenes_del_proximo_dia_habil(*, hoy: date | None = None) -> dict:
-    """D-49 (P-26 provisorio): arma, por Provincia con Transportista, la Orden del próximo día hábil con los Centros
-    que tienen Muestras para retirar, por cercanía. Idempotente: una Orden ya armada o una Provincia sin Muestras se
-    informan, no fallan."""
+    """D-49/D-51: arma, por Provincia con Transportista, la Orden del próximo día hábil con los Centros que tienen
+    Muestras para retirar, ordenados por la API de Recorridos. Idempotente: una Orden ya armada, una Provincia sin
+    Muestras, Centros sin coordenadas o una falla de la API se informan por Provincia y no cortan a las demás; el
+    Administrativo reintenta con el mismo botón."""
     from extracciones.models import Provincia
     from .models import OrdenDelDia
     fecha = proximo_dia_habil(hoy or timezone.localdate())
     resultados = []
     for provincia in Provincia.objects.exclude(id_usuario=None).select_related("id_usuario").order_by("nombre"):
+        resultado = {"provincia": provincia.nombre, "armada": False, "paradas": 0, "centros_sin_coordenadas": []}
         if OrdenDelDia.objects.filter(id_usuario=provincia.id_usuario, fecha=fecha).exists():
-            resultados.append({"provincia": provincia.nombre, "armada": False, "paradas": 0,
-                               "detalle": "ya estaba armada"})
+            resultados.append({**resultado, "detalle": "ya estaba armada"})
             continue
         try:
             armada = generar_orden_del_dia_de_provincia(id_provincia=provincia.pk, fecha=fecha)
-            resultados.append({"provincia": provincia.nombre, "armada": True, "paradas": armada["paradas"],
-                               "detalle": f"{armada['paradas']} centro(s)"})
+            detalle = f"{armada['paradas']} centro(s)"
+            if armada["sin_coordenadas"]:
+                detalle += f"; sin coordenadas, no incluidos: {len(armada['sin_coordenadas'])}"
+            resultados.append({**resultado, "armada": True, "paradas": armada["paradas"], "detalle": detalle,
+                               "centros_sin_coordenadas": armada["sin_coordenadas"]})
+        except CentrosSinCoordenadas as exc:
+            resultados.append({**resultado, "detalle": str(exc).rstrip("."), "centros_sin_coordenadas": exc.centros})
         except TransicionInvalida as exc:
-            resultados.append({"provincia": provincia.nombre, "armada": False, "paradas": 0,
-                               "detalle": str(exc).rstrip(".")})
+            resultados.append({**resultado, "detalle": str(exc).rstrip(".")})
+        except ErrorDeIntegracion:
+            logger.exception("Falló la API de Recorridos al armar la Orden de %s.", provincia.nombre)
+            resultados.append({**resultado, "detalle": "no se pudo consultar el servicio de recorridos; "
+                                                       "volvé a intentarlo en unos minutos"})
     return {"fecha": fecha, "provincias": resultados}
 
 
@@ -622,6 +657,7 @@ def ordenes_para_revisar(*, actor, fecha: date | None = None) -> dict:
             detalle = {
                 "id_orden": orden.id_orden, "paradas": paradas, "editable": orden.fecha > hoy,
                 "orden_por_cercania": orden.orden_por_cercania,
+                "optimizacion_simulada": orden.optimizacion_simulada,
                 "cambios": [{"fecha": c.fecha_creacion, "usuario": c.id_usuario.nombre_completo, "motivo": c.motivo,
                              "antes": c.antes, "despues": c.despues} for c in orden.cambios.all()],
             }
@@ -659,6 +695,12 @@ def editar_orden_del_dia(*, actor, id_orden: int, centros: list[int], motivo: st
         # Regla de dominio (D-49/D-48, P-73): 400 según CT-O1; lo estructural (vacía, repetidos, sin cambios) va 422.
         raise ErrorDeDominio("Hay centros que no son de la provincia del transportista o que están desactivados "
                              "sin muestras para retirar.")
+    sin_punto = [validos[pk].etiqueta for pk in centros
+                 if validos[pk].lat is None or validos[pk].lon is None]
+    if sin_punto:
+        # D-51 (P-75 provisorio): el Transportista no ve Centros sin coordenadas; primero se cargan en Centros.
+        raise ErrorDeDominio("Cargá las coordenadas del centro antes de agregarlo a la Orden: "
+                             + ", ".join(sin_punto) + ".")
     antes = _paradas_de(orden)
     if [p["id_centro"] for p in antes] == list(centros):
         raise DatosInvalidos("No hay cambios para guardar.")

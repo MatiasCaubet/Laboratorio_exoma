@@ -1,15 +1,19 @@
-// Elegir el punto de un Centro de extracción haciendo clic en el mapa (alta y edición del Administrativo). No busca
-// direcciones ni geocodifica: el punto es opcional y se puede quitar (Nielsen N3, Mandel 1).
+// Elegir el punto de un Centro de extracción haciendo clic en el mapa o escribiendo latitud y longitud (alta y edición
+// del Administrativo; los campos sirven también sin mouse o si el mapa base no carga). No busca direcciones ni
+// geocodifica. Desde D-51 el punto es obligatorio: con él se ordena la Orden del día del transportista
+// (Nielsen N3, N5, N9; Mandel 1).
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Alert, Button } from '@/components/ui';
+import { Alert, Input } from '@/components/ui';
 
 interface Punto { lat: number; lon: number }
 
 interface MapaElegirPuntoProps {
   punto: Punto | null;
   onCambiar: (punto: Punto | null) => void;
+  error?: string;
+  disabled?: boolean;
 }
 
 const ARGENTINA: L.LatLngTuple = [-38.4, -63.6];
@@ -24,7 +28,34 @@ const marcador = () => L.divIcon({
 
 const redondear = (valor: number) => Math.round(valor * 1e6) / 1e6;
 
-export function MapaElegirPunto({ punto, onCambiar }: MapaElegirPuntoProps) {
+const aTexto = (valor: number | undefined) => (valor === undefined ? '' : String(valor));
+
+/** Devuelve el punto si los dos textos son números en rango; si no, null. */
+function puntoDeTextos(lat: string, lon: string): Punto | null {
+  const la = Number(lat.replace(',', '.'));
+  const lo = Number(lon.replace(',', '.'));
+  if (!lat.trim() || !lon.trim() || !Number.isFinite(la) || !Number.isFinite(lo)) return null;
+  if (la < -90 || la > 90 || lo < -180 || lo > 180) return null;
+  return { lat: redondear(la), lon: redondear(lo) };
+}
+
+export function MapaElegirPunto({ punto, onCambiar, error, disabled = false }: MapaElegirPuntoProps) {
+  const [textoLat, setTextoLat] = useState(aTexto(punto?.lat));
+  const [textoLon, setTextoLon] = useState(aTexto(punto?.lon));
+  // El clic en el mapa actualiza los campos; lo escrito a mano actualiza el mapa cuando forma un punto válido, sin
+  // reescribir lo que la persona está tecleando (el punto que vino de los campos no vuelve a ellos).
+  const desdeCampos = useRef<Punto | null>(null);
+  useEffect(() => {
+    if (!punto || punto === desdeCampos.current) return;
+    setTextoLat(aTexto(punto.lat));
+    setTextoLon(aTexto(punto.lon));
+  }, [punto]);
+  const escribir = (lat: string, lon: string) => {
+    setTextoLat(lat);
+    setTextoLon(lon);
+    desdeCampos.current = puntoDeTextos(lat, lon);
+    onCambiar(desdeCampos.current);
+  };
   const contenedor = useRef<HTMLDivElement>(null);
   const mapa = useRef<L.Map | null>(null);
   const pin = useRef<L.Marker | null>(null);
@@ -81,15 +112,23 @@ export function MapaElegirPunto({ punto, onCambiar }: MapaElegirPuntoProps) {
         className="h-64 w-full rounded-md border border-border"
         style={{ zIndex: 0 }}
       />
-      {errorTiles && <Alert variant="warn" role="status">No se pudo cargar el mapa base. El centro se puede guardar sin punto.</Alert>}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-        <span>
-          {punto
-            ? `Punto marcado: ${punto.lat.toFixed(5)}, ${punto.lon.toFixed(5)}.`
-            : 'Sin punto: el centro aparece en la lista del paciente pero no en el mapa.'}
-        </span>
-        {punto && <Button type="button" size="sm" variant="ghost" onClick={() => onCambiar(null)}>Quitar punto</Button>}
+      {errorTiles && (
+        <Alert variant="warn" role="status">
+          No se pudo cargar el mapa base. Podés escribir la latitud y la longitud del centro.
+        </Alert>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label="Latitud" required inputMode="decimal" value={textoLat} placeholder="Por ejemplo: -34.92145"
+          onChange={(e) => escribir(e.target.value, textoLon)} error={error} disabled={disabled} />
+        <Input label="Longitud" required inputMode="decimal" value={textoLon} placeholder="Por ejemplo: -57.95453"
+          onChange={(e) => escribir(textoLat, e.target.value)} aria-invalid={error ? true : undefined}
+          disabled={disabled} />
       </div>
+      <span className="text-sm text-muted-foreground">
+        {punto
+          ? `Punto marcado: ${punto.lat.toFixed(5)}, ${punto.lon.toFixed(5)}. Con él se ordena el recorrido del transportista.`
+          : 'Marcá el centro en el mapa o escribí sus coordenadas: sin ellas no entra en el recorrido del transportista.'}
+      </span>
     </div>
   );
 }

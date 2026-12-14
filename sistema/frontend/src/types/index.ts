@@ -612,6 +612,8 @@ export interface OrdenRevision {
   /** Se puede editar hasta el día anterior; desde las 00:00 de su día queda fija. */
   editable: boolean;
   orden_por_cercania: boolean;
+  /** false si la ordenó el servicio de recorridos; null si no se usó (Órdenes anteriores). */
+  optimizacion_simulada: boolean | null;
   cambios: CambioOrden[];
 }
 
@@ -644,6 +646,8 @@ export interface ResultadoArmadoProvincia {
   armada: boolean;
   paradas: number;
   detalle: string;
+  /** Centros con muestras que no entraron en la orden por no tener coordenadas. */
+  centros_sin_coordenadas: string[];
 }
 
 export interface ArmadoOrdenes {

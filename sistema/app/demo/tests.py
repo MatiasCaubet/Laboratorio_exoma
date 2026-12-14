@@ -29,12 +29,52 @@ class CargarDemoTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.salida = StringIO()
-        entorno = {f"INTEGRACION_{api}_MODO": "http" for api in ("AVISOS", "VOUCHERS", "OBRAS_SOCIALES", "CDSS")}
-        # Sin red: el calendario oficial no se consulta y cualquier llamada HTTP real haría fallar el test.
-        with override_settings(DEBUG=True, MEDIA_ROOT=MEDIA_TMP), mock.patch.dict(os.environ, entorno), \
+        cls.entorno_antes = {k: v for k, v in os.environ.items() if k.startswith("INTEGRACION_")}
+        # Desde el 2026-12-14 el seed no fuerza stubs: usa el modo configurado, que en los tests (test_settings) es
+        # el stub. Sin red: el calendario oficial no se consulta y cualquier llamada HTTP real haría fallar el test.
+        # El stub de SNOMED no conoce los SCTID de la demo: en la carga real se confirman en SNOMED.
+        sin_snomed = lambda catalogo: {str(s["sctid"]): (s["termino_preferido"], None)   # noqa: E731
+                                       for p in catalogo["patologias"] for s in p["sintomas"]}
+        with override_settings(DEBUG=True, MEDIA_ROOT=MEDIA_TMP), \
+                mock.patch("demo.externos.sintomas_snomed", side_effect=sin_snomed), \
                 mock.patch("extracciones.calendario.preparar"), \
-                mock.patch("httpx.Client.send", side_effect=AssertionError("llamada HTTP real")):
+                mock.patch("httpx.Client.send", side_effect=AssertionError("llamada HTTP real")), \
+                cls.captureOnCommitCallbacks(execute=True):
+            # Ejecuta los envíos posteriores al commit (el TestCase los descartaría).
             call_command("cargar_demo", base_local=True, estudios_historia=40, stdout=cls.salida)
+        cls.entorno_despues = {k: v for k, v in os.environ.items() if k.startswith("INTEGRACION_")}
+
+    def test_no_fuerza_stubs_y_conecta_los_modulos(self):
+        from gestion_economica.models import Solicitud
+        from notificaciones.models import Aviso
+        from pacientes.models import Paciente
+        self.assertEqual(self.entorno_antes, self.entorno_despues)          # no toca el modo de ninguna integración
+        # Solicitudes creadas en el módulo de Obras sociales (en los tests, su stub), con sus URL de simulación.
+        self.assertTrue(Solicitud.objects.exists())
+        self.assertFalse(Solicitud.objects.filter(id_solicitud_externa__startswith="pendiente-").exists())
+        self.assertFalse(Solicitud.objects.filter(url_autorizar__isnull=True).exists())
+        # El lote con retiro a futuro quedó programado en FedEx; los pasados conservan su marca local.
+        self.assertTrue(SampleSet.objects.filter(id_retiro_fedex__isnull=False, retiro_fedex_simulado=True,
+                                                 localizacion="").exists())
+        # Avisos enviados por el módulo de Avisos, a alias de la casilla de prueba del grupo.
+        self.assertTrue(Aviso.objects.filter(estado=Aviso.Estado.ENVIADO, evento="Remuestreo").exists())
+        self.assertTrue(Aviso.objects.filter(estado=Aviso.Estado.ENVIADO, evento="Informe disponible").exists())
+        for evento in ("Plazo de pago vencido", "Datos crudos recibidos"):
+            self.assertTrue(Aviso.objects.filter(estado=Aviso.Estado.ENVIADO, evento=evento).exists(), evento)
+        # La autorización de obra social solo se avisa en el escenario vigente (Lautaro), no en las históricas.
+        autorizaciones = Aviso.objects.filter(evento="Autorización de obra social")
+        self.assertEqual(set(autorizaciones.values_list("id_estudio__id_paciente__id_usuario__id_persona__nombre",
+                                                        flat=True)), {"Lautaro"})
+        # Todos los avisos de la carga llevan la marca de la demo (ninguno sale con una clave del core).
+        self.assertFalse(Aviso.objects.exclude(clave__startswith="demo-").exclude(evento="Plazo de pago vencido")
+                         .exists(), list(Aviso.objects.values_list("clave", flat=True)[:5]))
+        # Los retiros pasados no llevan un enlace a FedEx.
+        self.assertFalse(SampleSet.objects.filter(id_retiro_fedex__startswith="FDX-DEMO-",
+                                                  url_retiro_fedex__isnull=False).exists())
+        correos = set(Aviso.objects.values_list("id_usuario__id_persona__correo", flat=True))
+        self.assertTrue(correos and all(c.startswith("notificacionesgrupo04+") for c in correos), correos)
+        # Tutor del menor con su alias (D-50, P-29 provisorio).
+        self.assertTrue(Paciente.objects.filter(correo_tutor__startswith="notificacionesgrupo04+tutor-").exists())
 
     def test_cubre_todos_los_estados_del_circuito(self):
         estados = set(Estudio.objects.values_list("estado", flat=True))
@@ -59,13 +99,13 @@ class CargarDemoTests(TestCase):
     def test_catalogos_y_logistica(self):
         self.assertEqual(CentroDeExtraccion.objects.count(), len(datos.CENTROS))
         self.assertEqual(SeCaracteriza.objects.filter(tipo="Cardinal").count(), 5)
-        # P-26 provisorio: solo hay Orden donde hay Muestras para retirar (Buenos Aires), con esas paradas y por
-        # cercanía desde el laboratorio central (La Plata Centro primero).
+        # D-51: solo hay Orden donde hay Muestras para retirar (Buenos Aires), con esas paradas y armada con el
+        # servicio de recorridos (en los tests, su stub), no por cercanía.
         orden = OrdenDelDia.objects.get()
         self.assertEqual(orden.id_usuario.login, "transporte.ba")
-        paradas = [r.id_centro_de_extraccion.nombre for r in orden.recorre_set.order_by("posicion")]
-        self.assertEqual(paradas[0], "Centro de Extracción La Plata Centro")
-        self.assertEqual(len(paradas), 3)
+        self.assertEqual(orden.recorre_set.count(), 3)
+        self.assertFalse(orden.orden_por_cercania)
+        self.assertIsNotNone(orden.optimizacion_simulada)
         self.assertTrue(Muestra.objects.filter(fecha_inutilizable__isnull=False).exists())
         self.assertTrue(SampleSet.objects.filter(localizacion=Muestra.EstadoLogistico.PROCESANDO_FACILITY).exists())
 
@@ -227,3 +267,32 @@ class MomentosTests(SimpleTestCase):
         self.assertEqual((pompe, incompleto), (deseado_pompe, deseado_incompleto))
         self.assertEqual(listo, pompe + timedelta(minutes=1))
         self.assertEqual(momento_autorizacion(listo, self.ahora), listo + timedelta(days=1))
+
+
+class SintomasSnomedTests(SimpleTestCase):
+    """`externos.sintomas_snomed`: confirma cada SCTID en SNOMED antes de la carga (P-33)."""
+
+    CATALOGO = {"patologias": [{"nombre": "Fabry", "sintomas": [
+        {"sctid": "111", "termino_preferido": "dolor", "tipo": "Cardinal"},
+        {"sctid": "111", "termino_preferido": "dolor", "tipo": "Cardinal"}]}]}
+
+    def _snomed(self, sctids):
+        from types import SimpleNamespace
+        resultado = SimpleNamespace(publicacion="2026-11",
+                                    resultados=[SimpleNamespace(sctid=s, termino_preferido="dolor (SNOMED)")
+                                                for s in sctids])
+        return mock.Mock(buscar_sintomas=mock.Mock(return_value=resultado))
+
+    def test_guarda_lo_que_informa_snomed_y_consulta_una_vez_por_sctid(self):
+        from demo.externos import sintomas_snomed
+        snomed = self._snomed([111])
+        with mock.patch("integraciones.obtener_cliente", return_value=snomed):
+            self.assertEqual(sintomas_snomed(self.CATALOGO), {"111": ("dolor (SNOMED)", "2026-11")})
+        snomed.buscar_sintomas.assert_called_once()
+
+    def test_sctid_no_confirmado_corta_la_carga(self):
+        from config.errores import ErrorDeDominio
+        from demo.externos import sintomas_snomed
+        with mock.patch("integraciones.obtener_cliente", return_value=self._snomed([999])), \
+                self.assertRaises(ErrorDeDominio):
+            sintomas_snomed(self.CATALOGO)

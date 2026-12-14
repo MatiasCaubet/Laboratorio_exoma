@@ -25,6 +25,26 @@ def sin_feriados():
                                es_feriado=mock.Mock(return_value=False))
 
 
+class RecorridosDePrueba:
+    """Doble de la API de Recorridos (D-51): conserva origen y destino y ordena las paradas de sur a norte, un
+    orden distinto del de cercanía, para comprobar que la Orden usa lo que devuelve la API."""
+
+    def __init__(self, falla=None):
+        self.falla, self.enviadas = falla, []
+
+    def optimizar(self, coordenadas):
+        from integraciones.recorridos.protocolo import RecorridoOptimizado
+        self.enviadas.append(list(coordenadas))
+        if self.falla:
+            raise self.falla
+        intermedias = sorted(coordenadas[1:-1], key=lambda c: (c.lat, c.lon))
+        return RecorridoOptimizado(coordenadas=[coordenadas[0], *intermedias, coordenadas[-1]], simulado=False)
+
+
+def con_api(api=None):
+    return mock.patch("logistica.services.obtener_cliente", return_value=api or RecorridosDePrueba())
+
+
 class ProximoDiaHabilTests(TestCase):
     def test_saltea_fin_de_semana_y_feriados(self):
         viernes, sabado = LUNES - timedelta(days=3), LUNES - timedelta(days=2)
@@ -63,8 +83,9 @@ class OrdenesBase(TestCase):
         return Muestra.objects.create(id_turno=turno, volumen_ml=3,
                                       estado_logistico=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
 
-    def armar(self):
-        with sin_feriados(), mock.patch("django.utils.timezone.localdate", return_value=LUNES - timedelta(days=3)):
+    def armar(self, api=None):
+        with sin_feriados(), con_api(api), \
+                mock.patch("django.utils.timezone.localdate", return_value=LUNES - timedelta(days=3)):
             return services.armar_ordenes_del_proximo_dia_habil()
 
     def paradas(self, orden):
@@ -82,8 +103,9 @@ class ArmadoTests(OrdenesBase):
         self.assertFalse(por_provincia["Córdoba"]["armada"])
         self.assertIn("No hay muestras", por_provincia["Córdoba"]["detalle"])
         orden = OrdenDelDia.objects.get(id_usuario=self.tba, fecha=LUNES)
-        self.assertEqual(self.paradas(orden), ["Cerca", "Lejos"])
-        self.assertTrue(orden.orden_por_cercania)
+        self.assertEqual(self.paradas(orden), ["Lejos", "Cerca"])        # orden de la API (sur a norte)
+        self.assertFalse(orden.orden_por_cercania)
+        self.assertIs(orden.optimizacion_simulada, False)
         # segunda corrida: no duplica ni pisa
         segunda = {r["provincia"]: r for r in self.armar()["provincias"]}
         self.assertFalse(segunda["Buenos Aires"]["armada"])
@@ -96,7 +118,7 @@ class ArmadoTests(OrdenesBase):
     def test_comando(self):
         self.lista(self.cerca)
         salida = StringIO()
-        with sin_feriados():
+        with sin_feriados(), con_api():
             call_command("armar_ordenes_del_dia", desde=LUNES - timedelta(days=3), stdout=salida)
         self.assertIn("07/01/2030", salida.getvalue())
         self.assertIn("Buenos Aires: 1 centro(s)", salida.getvalue())
@@ -121,7 +143,7 @@ class EdicionTests(OrdenesBase):
         self.assertEqual(self.paradas(self.orden), ["Lejos", "Cerca", "Medio"])
         cambio = CambioOrdenDelDia.objects.get()
         self.assertEqual((cambio.id_usuario, cambio.motivo), (self.admin, "El transportista empieza por el sur hoy"))
-        self.assertEqual([p["centro"] for p in cambio.antes], ["Cerca - a", "Lejos - b"])
+        self.assertEqual([p["centro"] for p in cambio.antes], ["Lejos - b", "Cerca - a"])
         self.assertEqual([p["id_centro"] for p in cambio.despues], [self.lejos.pk, self.cerca.pk, self.medio.pk])
         provincia = next(p for p in r.json()["provincias"] if p["provincia"] == "Buenos Aires")
         self.assertEqual(len(provincia["orden"]["cambios"]), 1)
@@ -133,7 +155,7 @@ class EdicionTests(OrdenesBase):
 
     def test_validaciones(self):
         self.assertEqual(self.editar([self.lejos.pk, self.cerca.pk], motivo="corto").status_code, 422)
-        self.assertEqual(self.editar([self.cerca.pk, self.lejos.pk]).status_code, 422)          # sin cambios
+        self.assertEqual(self.editar([self.lejos.pk, self.cerca.pk]).status_code, 422)          # sin cambios
         self.assertEqual(self.editar([]).status_code, 422)
         self.assertEqual(self.editar([self.cerca.pk, self.cerca.pk]).status_code, 422)
         self.assertEqual(self.editar([self.cerca.pk, self.otro.pk]).status_code, 400)          # otra Provincia
@@ -155,7 +177,7 @@ class EdicionTests(OrdenesBase):
                                    content_type="application/json").status_code, 403)
 
     def test_transportista_ve_la_orden_recien_en_su_dia_y_ajustada(self):
-        self.editar([self.lejos.pk, self.cerca.pk])
+        self.editar([self.cerca.pk, self.lejos.pk])
         t = Client()
         t.force_login(self.tba)
         with mock.patch("django.utils.timezone.localdate", return_value=LUNES - timedelta(days=3)):
@@ -164,7 +186,7 @@ class EdicionTests(OrdenesBase):
             r = t.get("/api/logistica/orden-del-dia")
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json()["ajustada_por_laboratorio"])
-        self.assertEqual([p["id_centro"] for p in r.json()["paradas"]], [self.lejos.pk, self.cerca.pk])
+        self.assertEqual([p["id_centro"] for p in r.json()["paradas"]], [self.cerca.pk, self.lejos.pk])
 
     def test_listado_del_administrativo(self):
         with mock.patch("django.utils.timezone.localdate", return_value=LUNES - timedelta(days=3)), sin_feriados():
@@ -181,7 +203,8 @@ class EdicionTests(OrdenesBase):
 class ArmarDesdeLaPestanaTests(OrdenesBase):
     def test_boton_armar(self):
         self.lista(self.cerca)
-        with sin_feriados(), mock.patch("django.utils.timezone.localdate", return_value=LUNES - timedelta(days=3)):
+        with sin_feriados(), con_api(), \
+                mock.patch("django.utils.timezone.localdate", return_value=LUNES - timedelta(days=3)):
             r = self.a.post(f"{URL}/armar")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["fecha"], str(LUNES))
@@ -205,3 +228,84 @@ class ArmarDesdeLaPestanaTests(OrdenesBase):
                 self.assertRaises(TransicionInvalida):
             filtro.return_value.exists.return_value = False
             services._persistir_orden_del_dia(transportista=self.tba, fecha=LUNES, centros=[self.cerca])
+
+
+class ArmadoConApiDeRecorridosTests(OrdenesBase):
+    """D-51 (P-75 provisorio, 2026-12-14): la Orden sale de la API de Recorridos, sin orden de respaldo; los Centros
+    sin coordenadas no entran y se informan; el Transportista no los ve."""
+
+    def test_envia_el_laboratorio_como_origen_y_destino_y_guarda_el_orden_de_la_api(self):
+        from django.conf import settings
+        from integraciones.recorridos.protocolo import Coordenada
+        self.lista(self.cerca)
+        self.lista(self.medio)
+        self.lista(self.lejos)
+        api = RecorridosDePrueba()
+        self.armar(api)
+        laboratorio = Coordenada(*settings.LABORATORIO_CENTRAL)
+        (enviadas,) = api.enviadas
+        self.assertEqual((enviadas[0], enviadas[-1], len(enviadas)), (laboratorio, laboratorio, 5))
+        orden = OrdenDelDia.objects.get(id_usuario=self.tba, fecha=LUNES)
+        self.assertEqual(self.paradas(orden), ["Lejos", "Cerca", "Medio"])
+        self.assertEqual((orden.orden_por_cercania, orden.optimizacion_simulada), (False, False))
+
+    def test_si_la_api_falla_no_arma_y_lo_informa_sin_cortar_las_demas(self):
+        from config.errores import IntegracionNoDisponible
+        con_punto = CentroDeExtraccion.objects.create(nombre="Córdoba centro", ubicacion="e", id_provincia=self.cba,
+                                                      lat=-31.42, lon=-64.19)
+        self.lista(self.cerca)
+        self.lista(con_punto)
+        falla = RecorridosDePrueba(falla=IntegracionNoDisponible("caída", servicio="Recorridos"))
+        with self.assertLogs("logistica", level="ERROR"):
+            resultado = {r["provincia"]: r for r in self.armar(falla)["provincias"]}
+        self.assertEqual(len(falla.enviadas), 2)                               # se intentó cada Provincia
+        for provincia in ("Buenos Aires", "Córdoba"):
+            self.assertFalse(resultado[provincia]["armada"])
+            self.assertIn("servicio de recorridos", resultado[provincia]["detalle"])
+        self.assertFalse(OrdenDelDia.objects.exists())
+        self.armar()                                                           # reintento: ahora sí
+        self.assertEqual(OrdenDelDia.objects.count(), 2)
+
+    def test_centros_sin_coordenadas_no_entran_y_se_informan(self):
+        self.lista(self.cerca)
+        self.lista(self.otro)                                                  # Córdoba: único Centro, sin punto
+        sin_punto = CentroDeExtraccion.objects.create(nombre="Sin punto", ubicacion="f", id_provincia=self.ba)
+        self.lista(sin_punto)
+        resultado = {r["provincia"]: r for r in self.armar()["provincias"]}
+        ba, cba = resultado["Buenos Aires"], resultado["Córdoba"]
+        self.assertTrue(ba["armada"])
+        self.assertEqual(ba["centros_sin_coordenadas"], ["Sin punto - f"])
+        self.assertIn("sin coordenadas", ba["detalle"])
+        orden = OrdenDelDia.objects.get(id_usuario=self.tba, fecha=LUNES)
+        self.assertEqual(self.paradas(orden), ["Cerca"])
+        self.assertFalse(cba["armada"])
+        self.assertEqual(cba["centros_sin_coordenadas"], ["Serrano - d"])
+        self.assertIn("no tienen coordenadas", cba["detalle"])
+        self.assertFalse(OrdenDelDia.objects.filter(id_usuario=self.tcba).exists())
+
+    def test_no_se_agrega_un_centro_sin_coordenadas_y_el_transportista_no_lo_ve(self):
+        self.lista(self.cerca)
+        self.armar()
+        orden = OrdenDelDia.objects.get(id_usuario=self.tba, fecha=LUNES)
+        sin_punto = CentroDeExtraccion.objects.create(nombre="Sin punto", ubicacion="f", id_provincia=self.ba)
+        with mock.patch("django.utils.timezone.localdate", return_value=LUNES - timedelta(days=3)), sin_feriados():
+            r = self.a.put(f"{URL}/{orden.pk}", {"centros": [self.cerca.pk, sin_punto.pk],
+                                                 "motivo": "Sumar el centro nuevo del barrio"},
+                           content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("coordenadas", r.json()["detail"])
+        Recorre.objects.create(id_orden_del_dia=orden, id_centro_de_extraccion=sin_punto, posicion=2)   # Orden previa
+        t = Client()
+        t.force_login(self.tba)
+        with mock.patch("django.utils.timezone.localdate", return_value=LUNES):
+            paradas = t.get("/api/logistica/orden-del-dia").json()["paradas"]
+        self.assertEqual([p["id_centro"] for p in paradas], [self.cerca.pk])
+
+    def test_el_listado_informa_el_origen_del_orden(self):
+        self.lista(self.cerca)
+        self.armar()
+        with mock.patch("django.utils.timezone.localdate", return_value=LUNES - timedelta(days=3)), sin_feriados():
+            cuerpo = self.a.get(URL).json()
+        ba = next(p for p in cuerpo["provincias"] if p["provincia"] == "Buenos Aires")
+        self.assertIs(ba["orden"]["optimizacion_simulada"], False)
+        self.assertFalse(ba["orden"]["orden_por_cercania"])

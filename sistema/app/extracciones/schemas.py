@@ -123,7 +123,8 @@ class AvisoMuestraOut(Schema):
 
 
 class CentroIn(Schema):
-    """D-45: alta y edición del Administrativo. El punto del mapa es opcional (ambas coordenadas o ninguna)."""
+    """D-45/D-51: alta y edición del Administrativo. El punto del mapa es obligatorio (latitud y longitud); el servicio
+    responde 422 si falta."""
     nombre: str = Field(..., max_length=150)
     ubicacion: str = Field(..., max_length=255)
     id_provincia: int

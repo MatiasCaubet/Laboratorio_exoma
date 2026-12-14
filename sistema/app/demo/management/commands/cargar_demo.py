@@ -10,15 +10,17 @@ variantes y obras sociales), el personal con cuentas para cada rol, los escenari
 (`metricas.demo_historia`). Al final genera los PDF de los informes de la historia, el Familiograma del escenario
 que lo tiene y actualiza el almacén del tablero.
 
-Durante la carga fuerza el modo stub de las integraciones con efectos o con estado propio (avisos por correo,
-cupones, obras sociales, SNOMED, CDSS, Apigen, Familiograma, Chatbot, Recorridos y FedEx): no manda correos ni
-depende de la red. Los feriados se leen del calendario oficial (D-42) si hay conexión. Escribe directo y retrocede
-fechas: se niega a correr sin DEBUG, sin `--base-local`, fuera de una base local o con Pacientes ya cargados.
+Desde el 2026-12-14 (instrucción del usuario) no fuerza ningún stub: usa cada integración en su modo configurado.
+Antes de la carga lee de Apigen y de Obras sociales los catálogos reales y confirma los Síntomas en SNOMED; después
+del commit crea en los módulos reales las solicitudes de obra social y su decisión, el retiro de FedEx a futuro, la
+Orden del día (Recorridos, D-51), el Familiograma y los avisos, que van a alias de la casilla de prueba del grupo
+(`demo/externos.py`). Lo que no tiene API (Ministerio, Facility, bot de mensajería) sigue con su simulador interno.
+Cada carga crea datos nuevos en esos módulos. Los feriados se leen del calendario oficial (D-42) si hay conexión.
+Escribe directo y retrocede fechas: se niega a correr sin DEBUG, sin `--base-local`, fuera de una base local o con Pacientes ya cargados.
 """
 from __future__ import annotations
 
 import json
-import os
 import random
 from io import StringIO
 from datetime import timedelta
@@ -36,8 +38,6 @@ from demo import datos
 from demo.constructor import Constructor, habil_desde
 from demo.escenarios import GUION, Escenarios
 
-STUBS = ("SNOMED", "CDSS", "APIGEN", "FAMILIOGRAMA", "VOUCHERS", "OBRAS_SOCIALES", "AVISOS", "CHATBOT",
-         "RECORRIDOS", "FEDEX")
 CATALOGO_DEMO = Path(settings.BASE_DIR) / "docs" / "catalogo_clinico" / "catalogo_clinico.demo.json"
 
 
@@ -65,8 +65,8 @@ class Command(BaseCommand):
         if Paciente.objects.exists():
             raise CommandError("La base ya tiene Pacientes. La demo se carga sobre una base local vacía: recreala y "
                                "corré migrate (ver docs/demo/GUIA_DEMO.md).")
-        for api in STUBS:
-            os.environ[f"INTEGRACION_{api}_MODO"] = "stub"
+        from estudios.models import Patologia
+        from demo import externos as _externos
 
         ahora = timezone.now()
         self._preparar_feriados(ahora)
@@ -78,8 +78,11 @@ class Command(BaseCommand):
         r = random.Random(opciones["semilla"])
         self.gerente_id_cupones = opciones["gerente_id_cupones"]
         call_command("cargar_datos_iniciales", stdout=StringIO())
+        # Lecturas de Apigen y Obras sociales, fuera de la transacción (sin catálogo real no se carga la demo).
+        externo = _externos.catalogo_externo(Patologia.objects.order_by("nombre"),
+                                             json.loads(CATALOGO_DEMO.read_text(encoding="utf-8")))
         with transaction.atomic():
-            base = self._catalogos()
+            base = self._catalogos(externo)
             personal = self._personal(base, ahora)
             # La historia va primero: los escenarios arman la logística en curso (lote abierto, Muestras en camino)
             # y reciben las Muestras de la historia que no completaron un lote.
@@ -93,7 +96,7 @@ class Command(BaseCommand):
                                     centros=base["centros"], transportista_de=personal["transportista_de"],
                                     resto=resto, ventanas=ventanas)
             resumen = escenarios.cargar()
-        self._despues(escenarios)
+        self._despues(escenarios, personal)
         self._informar(personal, resumen, dia)
 
     # ------------------------------------------------------------------ pasos
@@ -117,11 +120,11 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING("No se pudo leer el calendario oficial de feriados; se usan solo "
                                                  "los fines de semana."))
 
-    def _catalogos(self) -> dict:
+    def _catalogos(self, externo) -> dict:
         from estudios.catalogo_clinico import cargar_catalogo_clinico
         from estudios.models import Gen, Patologia, SeAsocia, Sintoma, Variante
         from extracciones.models import CentroDeExtraccion, Provincia
-        from gestion_economica.services import obtener_o_crear_obra_social_local
+        from gestion_economica.models import ObraSocial
         from usuarios.models import Especialidad, Rol
 
         provincias = {nombre: Provincia.objects.get_or_create(nombre=nombre)[0] for nombre in datos.PROVINCIAS}
@@ -132,19 +135,26 @@ class Command(BaseCommand):
             centros[nombre] = CentroDeExtraccion.objects.create(nombre=nombre, ubicacion=ubicacion,
                                                                 id_provincia=provincias[provincia], lat=lat, lon=lon)
         catalogo = json.loads(CATALOGO_DEMO.read_text(encoding="utf-8"))
+        # Los Síntomas ya se confirmaron en SNOMED antes de la transacción (P-33): se guarda lo que informó SNOMED.
         cargar_catalogo_clinico({"patologias": catalogo["patologias"]}, confirmar_snomed=False)
+        for sctid, (termino, publicacion) in externo.sintomas.items():
+            Sintoma.objects.filter(sctid=sctid).update(termino_preferido=termino, publicacion=publicacion)
         patologias = {p.nombre: p for p in Patologia.objects.all()}
         genes, variantes = {}, {}
-        for patologia, simbolos in datos.GENES_POR_PATOLOGIA.items():
+        for patologia, simbolos in externo.genes.items():          # Genes de Apigen (D-30)
             genes[patologia] = [Gen.objects.get_or_create(nombre=s)[0] for s in simbolos]
             for gen in genes[patologia]:
                 SeAsocia.objects.get_or_create(id_patologia=patologias[patologia], id_gen=gen)
-        genes_hallazgos = [Gen.objects.get_or_create(nombre=s)[0] for s in datos.GENES_HALLAZGOS]
-        for gen in [g for lista in genes.values() for g in lista] + genes_hallazgos:
-            variantes[gen.nombre] = [(Variante.objects.create(nombre=nombre, id_gen=gen), clasificacion)
-                                     for nombre, clasificacion in datos.variantes_de(gen.nombre)]
-        obras = [(obtener_o_crear_obra_social_local(id_externo), porcentaje)
-                 for id_externo, porcentaje in datos.OBRAS_SOCIALES]
+        # Conjunto completo de Hallazgos secundarios de Apigen (D-13).
+        genes_hallazgos = [Gen.objects.get_or_create(nombre=s)[0] for s in externo.hallazgos]
+        for simbolo, lista in externo.variantes.items():              # variantes reales de Apigen
+            gen = Gen.objects.get(nombre=simbolo)
+            variantes[simbolo] = [(Variante.objects.get_or_create(nombre=nombre, id_gen=gen)[0], clasificacion)
+                                  for nombre, clasificacion in lista]
+        # Obras sociales del catálogo real, ya leído antes de la transacción (mismo guardado que el core).
+        obras = [(ObraSocial.objects.update_or_create(id_externo=id_externo, defaults={
+                     "nombre": nombre, "porcentaje_cobertura": porcentaje})[0], porcentaje)
+                 for id_externo, nombre, porcentaje in externo.obras_sociales]
         return {
             "roles": {r.nombre: r for r in Rol.objects.all()}, "provincias": provincias, "centros": centros,
             "patologias": patologias, "genes": genes, "genes_hallazgos": genes_hallazgos, "variantes": variantes,
@@ -154,7 +164,7 @@ class Command(BaseCommand):
     def _usuario(self, base, rol, login, nombre, apellido, *, dni, matricula=None, pk=None):
         from usuarios.models import Persona, Usuario
         persona = Persona.objects.create(dni=dni, nombre=nombre, apellido=apellido,
-                                         correo=f"{login}@{datos.DOMINIO}", telefono=f"221 5{dni[-6:]}")
+                                         correo=datos.correo(login), telefono=f"221 5{dni[-6:]}")
         extra = {} if pk is None else {"pk": pk}
         return Usuario.objects.create(login=login, password=make_password(datos.CONTRASENA_DEMO),
                                       id_rol=base["roles"][rol], id_persona=persona, matricula=matricula,
@@ -226,10 +236,17 @@ class Command(BaseCommand):
         generador.generar()
         return generador.resto, generador.ventanas
 
-    def _despues(self, escenarios):
+    def _despues(self, escenarios, personal):
         from metricas.demo_historia import generar_pdfs_demo
         from pacientes import familia
+        from demo import externos as _externos
         generar_pdfs_demo()
+        marca = timezone.now().strftime("%Y%m%d%H%M%S")
+        for aviso in _externos.conectar(escenarios.c.pendientes, administrativo=personal["administrativos"][0],
+                                        marca=marca):
+            self.stdout.write(self.style.WARNING(aviso))
+        for aviso in escenarios.ordenes_del_dia():
+            self.stdout.write(self.style.WARNING(aviso))
         for id_paciente in escenarios.familiograma_pendiente:
             familia.generar_familiograma(id_paciente)
         try:

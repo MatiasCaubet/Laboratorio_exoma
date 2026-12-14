@@ -201,6 +201,7 @@ def _registrar_decision_autorizacion_interno(
     motivo: str = None,
     porcentaje_cobertura: Decimal = None,
     solicitud: Optional[Solicitud] = None,
+    avisar: bool = True,
 ):
     """Escribe SOLO Autorizacion, estudio.id_obra_social / modalidad_economica
     y RegistroFinanciero (_registrar_cobertura). No recibe actor ni toca
@@ -211,6 +212,7 @@ def _registrar_decision_autorizacion_interno(
     el flujo nuevo (autorizar_solicitud / rechazar_solicitud de Solicitud).
     `solicitud` es opcional: el flujo viejo no la pasa y la Autorizacion
     queda con id_solicitud NULL.
+    `avisar=False` solo lo usa el seed de la demo para decisiones históricas, que no deben avisarse hoy (CT).
     """
     try:
         obra_social = ObraSocial.objects.get(pk=id_obra_social)
@@ -244,7 +246,8 @@ def _registrar_decision_autorizacion_interno(
         estudio.save(update_fields=["id_obra_social", "modalidad_economica", "fecha_actualizacion"])
 
         _registrar_cobertura(autorizacion.id_autorizacion)
-        _avisar_autorizacion(estudio, autorizacion)
+        if avisar:
+            _avisar_autorizacion(estudio, autorizacion)
     else:  # Rechazada
         if estudio.estado == EstadoEstudio.CREADO:
             estudio.estado = EstadoEstudio.PENDIENTE_AUTORIZACION
@@ -253,7 +256,7 @@ def _registrar_decision_autorizacion_interno(
     return autorizacion
 
 
-def _avisar_autorizacion(estudio, autorizacion):
+def _avisar_autorizacion(estudio, autorizacion, clave=None):
     """O27 I7 / O41 I6 / ESC-14 ep. 8: avisa al Paciente (y en copia al Tutor del menor, D-50) que la obra social
     autorizó el estudio, después del commit. El próximo paso sale de D-36/D-38: con saldo, pagarlo; con cobertura
     total, reservar el turno. Sin porcentaje (flujo viejo, P-57) cuenta como cobertura total (D-38); sin
@@ -272,7 +275,7 @@ def _avisar_autorizacion(estudio, autorizacion):
     asunto, mensaje = catalogo.autorizacion_os(estudio, porcentaje=porcentaje, saldo=saldo)
     transaction.on_commit(lambda: avisar(
         evento=catalogo.AUTORIZACION_OS, usuarios=[paciente.id_usuario], asunto=asunto,
-        mensaje=catalogo.con_nota_tutor(mensaje, copias), clave=f"autorizacion-{autorizacion.id_autorizacion}",
+        mensaje=catalogo.con_nota_tutor(mensaje, copias), clave=clave or f"autorizacion-{autorizacion.id_autorizacion}",
         estudio=estudio, correos_adicionales=copias,
     ), robust=True)
 

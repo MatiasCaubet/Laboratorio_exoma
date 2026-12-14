@@ -3,7 +3,9 @@
 Escriben directo (como `metricas.demo_historia`) y retroceden las fechas de auditoría con `update()`: solo para la
 base local. Donde el core ya tiene la pieza se reutiliza tal cual: RegistroFinanciero (`_registrar_pago`,
 `_registrar_decision_autorizacion_interno`), CSV y Autorización del Ministerio (`solicitar_autorizacion_ministerio`,
-simulador), datos crudos (simulador de la Facility), PDF del informe (`pdf_del_informe`) y Familiograma.
+simulador: no hay API), datos crudos (simulador de la Facility: no hay API), PDF del informe (`pdf_del_informe`) y
+Familiograma. Lo que va a un módulo externo con API (solicitudes de obra social y su decisión, retiro de FedEx futuro,
+avisos por correo) se anota en `self.pendientes` y se crea después del commit (`demo/externos.py`).
 """
 from __future__ import annotations
 
@@ -27,12 +29,12 @@ from gestion_economica.integridad import _registrar_pago
 from gestion_economica.models import Autorizacion, Pago, Presupuesto, RegistroFinanciero, Solicitud, SolicitudEstado
 from logistica.models import CambioEstadoSampleSet, SampleSet
 from metricas.demo_historia import fechar
-from notificaciones.models import Aviso
 from pacientes.models import Paciente
 from resultados.models import Informe
 from usuarios.models import Persona, Usuario
 
 from . import datos
+from .externos import Pendientes
 
 L = Muestra.EstadoLogistico
 
@@ -89,29 +91,30 @@ class Constructor:
         self._siguiente_dni = 1000
         self._siguiente_paciente = 0           # usuario de los Pacientes: paciente1, paciente2, …
         self.turnos_tomados = set()
+        self.pendientes = Pendientes()
 
     # ------------------------------------------------------------------ personas
-    def persona(self, nombre, apellido, *, correo=True, telefono=None):
+    def persona(self, nombre, apellido, *, correo=None, telefono=None):
         self._siguiente_dni += 1
         dni = f"{datos.MARCA_DNI}{self._siguiente_dni:04d}"
-        mail = None
-        if correo:
-            base = f"{nombre}.{apellido}".lower()
-            for a, b in (("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u"), ("ñ", "n"), (" ", "")):
-                base = base.replace(a, b)
-            mail = f"{base}.{self._siguiente_dni}@{datos.DOMINIO}"
+        mail = datos.correo(correo) if correo else None
         return Persona.objects.create(dni=dni, nombre=nombre, apellido=apellido, correo=mail,
                                       telefono=telefono or f"221 4{self._siguiente_dni:06d}"[:12])
 
     def paciente(self, nombre, apellido, *, nacimiento, medico, patologias, sintomas, alta, tipo="Clínica",
                  resumen=None):
         """Paciente con cuenta, Síntomas y Diagnóstico presuntivo; los Genes se obtienen en Alta Estudio."""
-        persona = self.persona(nombre, apellido)
         self._siguiente_paciente += 1
-        usuario = Usuario.objects.create(login=f"paciente{self._siguiente_paciente}", password=make_password(datos.CONTRASENA_DEMO),
+        login = f"paciente{self._siguiente_paciente}"
+        persona = self.persona(nombre, apellido, correo=login)
+        usuario = Usuario.objects.create(login=login, password=make_password(datos.CONTRASENA_DEMO),
                                          id_rol=self.rol_paciente, id_persona=persona, debe_cambiar_contrasena=False)
+        from pacientes.tutor import es_menor
+        # Tutor del menor (P-29 provisorio): como en el alta, con su correo, que recibe copia de los avisos (D-50).
+        tutor = datos.correo(f"tutor-{login}") if es_menor(nacimiento) else None
         paciente = Paciente.objects.create(
             fecha_nacimiento=nacimiento, tipo_sospecha=tipo, id_usuario=usuario, id_medico_alta=medico,
+            correo_tutor=tutor,
             resumen_historia_clinica=resumen or f"Consulta por sospecha de {', '.join(patologias)}.")
         for sctid in sintomas:
             Presentar.objects.create(id_paciente=paciente, id_sintoma=self.sintomas[sctid])
@@ -169,22 +172,30 @@ class Constructor:
         estudio.ultimo = max(estudio.ultimo, fecha)
         return pago
 
-    def obra_social(self, estudio, fecha, indice, *, decision=None, motivo=None, reclamo=False, decidida=None):
-        """Solicitud de obra social (flujo vigente). `decision`: None (pendiente), "Autorizada" o "Rechazada"."""
+    def obra_social(self, estudio, fecha, indice, *, decision=None, motivo=None, reclamo=False, decidida=None,
+                    avisar=False):
+        """Solicitud de obra social (flujo vigente). `decision`: None (pendiente), "Autorizada" o "Rechazada".
+        La decisión no se avisa en el acto (sería un correo con un próximo paso ya vencido en los Estudios que
+        avanzaron); con `avisar=True` (autorización vigente) se manda por `externos` después del commit."""
         from gestion_economica.services import _registrar_decision_autorizacion_interno
         obra, porcentaje = self.obras_sociales[indice]
+        # La Solicitud se crea en el módulo real después del commit (`externos.conectar`), que completa su id y las
+        # URL de simulación (D-25/P-60). Hasta entonces lleva un id provisorio.
         solicitud = Solicitud.objects.create(
             referencia_externa=estudio, id_obra_social=obra, numero_afiliado=f"{60000000 + estudio.pk * 7}",
-            id_solicitud_externa=f"demo-sol-{estudio.pk}",
-            url_autorizar=f"http://stub-obras-sociales/simulacion/demo-{estudio.pk}/autorizar",
-            url_rechazar=f"http://stub-obras-sociales/simulacion/demo-{estudio.pk}/rechazar")
+            id_solicitud_externa=f"pendiente-{estudio.pk}")
         fechar(Solicitud, solicitud.pk, fecha)
+        self.pendientes.solicitudes.append({"id_solicitud": solicitud.pk, "decision": decision,
+                                            "porcentaje": int(porcentaje), "motivo": motivo})
         estudio.ultimo = max(estudio.ultimo, fecha)
         if decision is None:
             return solicitud
         decision_f = decidida or fecha + timedelta(days=2, hours=3)
         autorizacion = _registrar_decision_autorizacion_interno(
-            estudio.pk, obra.pk, decision, motivo=motivo, porcentaje_cobertura=porcentaje, solicitud=solicitud)
+            estudio.pk, obra.pk, decision, motivo=motivo, porcentaje_cobertura=porcentaje, solicitud=solicitud,
+            avisar=False)
+        if avisar and decision == "Autorizada":
+            self.avisar("autorizacion", estudio)
         fechar(Autorizacion, autorizacion.pk, decision_f)
         RegistroFinanciero.objects.filter(autorizacion=autorizacion).update(fecha_creacion=decision_f)
         # El plazo de pago (D-40) corre desde el cierre de la Solicitud (su fecha de actualización): se fecha en la
@@ -276,9 +287,15 @@ class Constructor:
         self.snapshot(lote, fecha)
 
     def programar_retiro(self, lote, cuando):
+        """Retiro a futuro: se programa en FedEx después del commit (D-24). Retiro pasado (lote ya en viaje o en la
+        Facility): FedEx no programa fechas pasadas, así que queda un identificador local marcado como simulado; esos
+        lotes ya salieron del laboratorio y `lotes_con_retiro_pendiente` no los consulta."""
+        if cuando > self.ahora:
+            self.pendientes.retiros.append((lote.pk, cuando))
+            return
         SampleSet.objects.filter(pk=lote.pk).update(
             fecha_hora_retiro_fedex=cuando, id_retiro_fedex=f"FDX-DEMO-{lote.pk:05d}", retiro_fedex_simulado=True,
-            url_retiro_fedex=f"https://www.fedex.com/fedextrack/?trknbr=DEMO{lote.pk:06d}")
+            url_retiro_fedex=None)            # sin enlace: no es un envío real de FedEx
 
     def localizar(self, lote, estudios, muestras, localizacion, estado_estudio, fecha):
         SampleSet.objects.filter(pk=lote.pk).update(localizacion=localizacion, fecha_actualizacion=fecha)
@@ -321,18 +338,17 @@ class Constructor:
         informe.save()
         fechar(Informe, informe.pk, fecha)
         self.cambio(estudio, E.INFORMADO, fecha)
-        completo = Estudio.objects.select_related("id_paciente__id_usuario", "id_usuario").get(pk=estudio.pk)
-        for usuario in (completo.id_paciente.id_usuario, completo.id_usuario):
-            self.aviso(usuario, "Informe disponible", estudio, fecha)
+        self.avisar("informe", estudio)
 
-    def aviso(self, usuario, evento, estudio, fecha):
-        aviso = Aviso.objects.create(evento=evento, canal="correo", fecha_envio=fecha, id_usuario=usuario,
-                                     id_estudio=estudio)
-        fechar(Aviso, aviso.pk, fecha)
+    def avisar(self, tipo, estudio):
+        """Aviso real por el módulo de Avisos, después del commit (`externos._avisos`): plazo-vencido, remuestreo,
+        inutilizable, datos-crudos, informe o autorizacion. Se envía con la fecha de la carga, no la del escenario."""
+        self.pendientes.avisos.append((tipo, estudio.pk))
 
     # ------------------------------------------------------------------ Información familiar
     def informacion_familiar(self, paciente, familiares):
-        """Información familiar validada como en el alta (O46) y Familiograma generado con el módulo (stub)."""
+        """Información familiar validada como en el alta (O46); el Familiograma lo genera el módulo después del
+        commit."""
         from pacientes import familia
         validados = familia.validar_familiares([SimpleNamespace(sintomas=[], **f) for f in familiares])
         familia.registrar_en_alta(paciente, validados)

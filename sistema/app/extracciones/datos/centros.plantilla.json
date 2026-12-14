@@ -4,8 +4,8 @@
       "nombre": "<nombre del centro>",
       "ubicacion": "<dirección>",
       "provincia": "<provincia ya cargada>",
-      "lat": null,
-      "lon": null
+      "lat": "<latitud obligatoria, número>",
+      "lon": "<longitud obligatoria, número>"
     }
   ]
 }

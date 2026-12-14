@@ -1,15 +1,17 @@
 // Órdenes del día del próximo día hábil (Administrativo). El sistema las arma con los centros que tienen muestras
-// listas para retirar, por cercanía al laboratorio; acá se revisan y, si hace falta, se ajustan antes de que queden
+// listas para retirar, en el orden que devuelve el servicio de recorridos (D-51); un centro sin coordenadas no entra
+// y se avisa acá para cargarlas en Centros. Acá se revisan y, si hace falta, se ajustan antes de que queden
 // fijas (desde las 00:00 de su día). Todo cambio pide un motivo y queda registrado. Sin cambios, la orden queda como
 // se armó. (Nielsen N1, N3, N5, N9; Mandel 1 y 3.)
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, History, Plus, Route, Save, Trash2, Undo2 } from 'lucide-react';
 import {
   Alert, Button, Card, EmptyState, Modal, PageHeader, SectionHeader, Select, Skeleton, Tag, Textarea, useConfirmar,
 } from '@/components/ui';
 import { MapaRecorrido } from '@/components/logistica/MapaRecorrido';
 import { fechaHora, fechaLarga } from '@/lib/formato';
-import { avisarExito } from '@/lib/toast';
+import { avisarExito, avisarInfo } from '@/lib/toast';
 import { ApiError } from '@/services/api';
 import { logisticaService } from '@/services/logistica';
 import type { CentroDisponible, OrdenesRevision, ParadaOrden, ProvinciaOrden } from '@/types';
@@ -53,7 +55,11 @@ function TarjetaProvincia({ item, editable, laboratorio, onGuardada }: {
   const paradasMapa = useMemo(() => aParadas(borrador), [borrador]);
 
   const modificado = borrador.map((c) => c.id_centro).join(',') !== original.map((c) => c.id_centro).join(',');
-  const paraAgregar = item.centros_disponibles.filter((c) => !borrador.some((b) => b.id_centro === c.id_centro));
+  // Un centro sin coordenadas no se puede agregar: el transportista no lo vería en su recorrido.
+  const sinCoordenadas = item.centros_disponibles.filter((c) => c.lat === null || c.lon === null);
+  const conMuestrasSinCoordenadas = sinCoordenadas.filter((c) => c.muestras_para_retirar > 0);
+  const paraAgregar = item.centros_disponibles.filter((c) => c.lat !== null && c.lon !== null
+    && !borrador.some((b) => b.id_centro === c.id_centro));
 
   const mover = (indice: number, delta: number) => setBorrador((b) => {
     const copia = [...b];
@@ -106,6 +112,15 @@ function TarjetaProvincia({ item, editable, laboratorio, onGuardada }: {
         </div>
       </div>
 
+      {conMuestrasSinCoordenadas.length > 0 && (
+        <Alert variant="warn" role="status">
+          {conMuestrasSinCoordenadas.length === 1 ? 'Este centro tiene' : 'Estos centros tienen'} muestras para
+          retirar pero no {conMuestrasSinCoordenadas.length === 1 ? 'tiene' : 'tienen'} la ubicación en el mapa, así
+          que no entran en la orden ni los ve el transportista: {conMuestrasSinCoordenadas.map((c) => c.centro).join(', ')}.{' '}
+          <Link to="/admin/centros" className="font-medium underline">Cargar la ubicación en Centros</Link>
+        </Alert>
+      )}
+
       {!orden ? (
         <EmptyState titulo="Sin orden para este día">
           {editable
@@ -114,7 +129,7 @@ function TarjetaProvincia({ item, editable, laboratorio, onGuardada }: {
         </EmptyState>
       ) : (
         <>
-          <MapaRecorrido paradas={paradasMapa} optimizacionSimulada={null}
+          <MapaRecorrido paradas={paradasMapa} optimizacionSimulada={orden.optimizacion_simulada}
             ordenPorCercania={orden.orden_por_cercania} ajustada={orden.cambios.length > 0 || modificado}
             laboratorio={laboratorio} />
 
@@ -238,7 +253,7 @@ export function OrdenesDelDia() {
     if (!datos) return;
     const ok = await confirmar({
       titulo: `¿Armar las órdenes del ${fechaLarga(datos.fecha)}?`,
-      descripcion: 'Se arma la orden de cada transportista con los centros que hoy tienen muestras listas para retirar, ordenados por cercanía al laboratorio. Las órdenes que ya existen no cambian.',
+      descripcion: 'Se arma la orden de cada transportista con los centros que hoy tienen muestras listas para retirar, en el orden que calcula el servicio de recorridos saliendo del laboratorio y volviendo a él. Los centros sin ubicación en el mapa no entran. Las órdenes que ya existen no cambian.',
       confirmar: 'Armar órdenes',
     });
     if (!ok) return;
@@ -247,8 +262,9 @@ export function OrdenesDelDia() {
     try {
       const resultado = await logisticaService.armarOrdenes();
       const armadas = resultado.provincias.filter((p) => p.armada).length;
-      avisarExito(armadas === 1 ? 'Se armó 1 orden.' : `Se armaron ${armadas} órdenes.`,
-        resultado.provincias.map((p) => `${p.provincia}: ${p.detalle}`).join(' · '));
+      const detalle = resultado.provincias.map((p) => `${p.provincia}: ${p.detalle}`).join(' · ');
+      if (armadas > 0) avisarExito(armadas === 1 ? 'Se armó 1 orden.' : `Se armaron ${armadas} órdenes.`, detalle);
+      else avisarInfo('No se armó ninguna orden.', detalle);
       await cargar();
     } catch (e) {
       setError(mensajeDe(e, 'No se pudieron armar las órdenes.'));

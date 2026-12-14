@@ -338,9 +338,11 @@ def _datos_de_centro(*, nombre, ubicacion, id_provincia, lat, lon):
         raise DatosInvalidos("Indicá el nombre del centro.")
     if not ubicacion:
         raise DatosInvalidos("Indicá la dirección del centro.")
-    if (lat is None) != (lon is None):
-        raise DatosInvalidos("El punto del mapa necesita latitud y longitud.")
-    if lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180):
+    if lat is None or lon is None:
+        # D-51 (2026-12-14): todo Centro tiene su punto en el mapa; la API de Recorridos ordena la Orden del día
+        # con él. Se elige a mano, sin geocodificar (D-45).
+        raise DatosInvalidos("Indicá la ubicación del centro en el mapa (latitud y longitud).")
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise DatosInvalidos("El punto del mapa está fuera de rango.")
     provincia = Provincia.objects.filter(pk=id_provincia).first()
     if provincia is None:
@@ -360,7 +362,8 @@ def _validar_nombre_unico(datos, excluir=None):
 
 @transaction.atomic
 def crear_centro(*, actor, nombre, ubicacion, id_provincia, lat=None, lon=None):
-    """D-45: alta de un Centro de extracción. Sin geocodificación: el punto del mapa es opcional y se elige a mano."""
+    """D-45/D-51: alta de un Centro de extracción. Sin geocodificación: el punto del mapa es obligatorio y se elige a
+    mano."""
     from .models import CentroDeExtraccion
     requiere_rol(actor, ADMINISTRATIVO)
     datos = _datos_de_centro(nombre=nombre, ubicacion=ubicacion, id_provincia=id_provincia, lat=lat, lon=lon)

@@ -347,7 +347,7 @@ class GeneradorHistoria:
                     campos["sellado"] = True
                     historial.append((sellado, len(items), True, ""))
                     campos.update(fecha_hora_retiro_fedex=retiro, id_retiro_fedex=f"DEMO-{sample.pk}",
-                                  url_retiro_fedex=f"https://www.fedex.com/fedextrack/?trknbr=DEMO{sample.pk:06d}",
+                                  url_retiro_fedex=None,      # sin enlace: no es un envío real de FedEx
                                   retiro_fedex_simulado=True)
                     if retiro <= self.ahora:
                         campos["localizacion"] = L.EN_VIAJE_FACILITY

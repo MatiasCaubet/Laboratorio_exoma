@@ -1,8 +1,9 @@
 """Datos base del seed funcional de la demo (`cargar_demo`). **Solo base local de desarrollo.**
 
-Todo es ficticio: nombres argentinos inventados, DNIs de un rango propio (9902xxxx), correos en un dominio que no
-existe y Centros con nombres genéricos (no son instituciones reales). Las obras sociales salen del catálogo del
-módulo (stub de la cátedra) y los Genes, del stub de Apigen.
+Las personas son ficticias: nombres argentinos inventados, DNIs de un rango propio (9902xxxx) y Centros con nombres
+genéricos (no son instituciones reales). Desde el 2026-12-14 (instrucción del usuario) los correos de los escenarios y
+del personal son alias de la casilla de prueba del grupo, y Genes, variantes y obras sociales salen de los módulos
+reales (`demo/externos.py`). La historia del tablero conserva correos de un dominio que no existe.
 
 La contraseña de todas las cuentas de la demo es un valor de prueba del proyecto. No se imprime: se consulta acá.
 """
@@ -56,21 +57,16 @@ TRANSPORTISTAS = (
     ("transporte.sf", "Leandro", "Ferreyra", "Santa Fe"),
 )
 
-# Genes por Patología (stub de Apigen) y de hallazgos secundarios.
-GENES_POR_PATOLOGIA = {
-    "Fabry": ("GLA",), "Pompe": ("GAA",), "Gaucher": ("GBA1",), "Mucopolisacaridosis I": ("IDUA",), "ASMD": ("SMPD1",),
-}
-GENES_HALLAZGOS = ("BRCA1", "BRCA2")
-# Variantes con el mismo formato y clasificaciones que el stub de Apigen (ficticias, marcadas «SIM»).
+# Clasificaciones de variantes de Apigen (las de la historia del tablero se eligen entre estas).
 CLASIFICACIONES = ("patogenica", "probablemente_patogenica", "vus", "benigna")
 
+# Casilla de prueba del grupo (decisión del usuario del 2026-12-14): cada persona de la demo recibe un alias con «+».
+CASILLA_DEMO = "notificacionesgrupo04@gmail.com"
 
-def variantes_de(gen: str) -> list[tuple[str, str]]:
-    return [(f"{gen}:c.{100 + i}SIM>T", CLASIFICACIONES[i % len(CLASIFICACIONES)]) for i in range(8)]
 
+def correo(etiqueta: str) -> str:
+    usuario, dominio = CASILLA_DEMO.split("@")
+    return f"{usuario}+{etiqueta}@{dominio}".lower()
 
-# Obras sociales del catálogo del módulo (stub): (id externo, porcentaje de cobertura).
-OBRAS_SOCIALES = (("sim-os-001", Decimal("80")), ("sim-os-003", Decimal("70")),
-                  ("sim-os-006", Decimal("50")), ("sim-os-010", Decimal("40")))
 
 IMPORTE_BASE = Decimal("500")      # Análisis §2: USD 500 hasta 5 Genes; USD 30 por Gen adicional

@@ -2,7 +2,8 @@
 El Administrativo también los da de alta y los edita desde la aplicación.
 
 Formato: {"centros": [{"nombre": "...", "ubicacion": "...", "provincia": "<nombre de una Provincia cargada>",
-"lat": -34.9, "lon": -57.9}]}. lat/lon son opcionales (las dos o ninguna) y nunca se geocodifican.
+"lat": -34.9, "lon": -57.9}]}. lat/lon son obligatorios (D-51: la API de Recorridos ordena con ellos) y nunca se
+geocodifican.
 Todo o nada: si una entrada es inválida no se carga ninguna. Un Centro que ya existe (mismo nombre en la misma
 Provincia) no se modifica. El repositorio solo trae la plantilla con marcadores, sin datos reales.
 No ejecutar contra la base PostgreSQL compartida sin aviso del equipo."""
@@ -62,16 +63,15 @@ class Command(BaseCommand):
         if provincia is None:
             raise CommandError(f"Centro {numero}: la provincia «{nombre_provincia}» no está cargada.")
         lat, lon = entrada.get("lat"), entrada.get("lon")
-        if (lat is None) != (lon is None):
-            raise CommandError(f"Centro {numero}: el punto del mapa necesita latitud y longitud.")
-        if lat is not None:
-            if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (lat, lon)):
-                raise CommandError(f"Centro {numero}: latitud y longitud deben ser números.")
-            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-                raise CommandError(f"Centro {numero}: el punto del mapa está fuera de rango.")
+        if lat is None or lon is None:
+            raise CommandError(f"Centro {numero}: falta la ubicación en el mapa (latitud y longitud).")
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (lat, lon)):
+            raise CommandError(f"Centro {numero}: latitud y longitud deben ser números.")
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise CommandError(f"Centro {numero}: el punto del mapa está fuera de rango.")
         clave = (nombre.lower(), provincia.pk)
         if clave in vistos:
             raise CommandError(f"Centro {numero}: repetido en el archivo.")
         vistos.add(clave)
         return {"nombre": nombre, "ubicacion": ubicacion, "id_provincia": provincia,
-                "lat": None if lat is None else float(lat), "lon": None if lon is None else float(lon)}
+                "lat": float(lat), "lon": float(lon)}

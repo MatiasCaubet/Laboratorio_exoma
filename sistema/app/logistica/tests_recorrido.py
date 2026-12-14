@@ -1,4 +1,5 @@
-"""Orden de paradas por cercanía (CT, P-26 provisorio, 2026-12-09). Plan: plans/features/logistica/plan-orden-por-cercania.md."""
+"""Orden de paradas por cercanía (CT, P-26 provisorio, 2026-12-09; desde D-51 solo la usa el seed de demo) y armado
+de la Orden con la API de Recorridos (D-51). Planes: plan-orden-por-cercania.md y plan-orden-con-api-recorridos.md."""
 from datetime import timedelta
 
 from django.test import SimpleTestCase, TestCase
@@ -55,22 +56,24 @@ class GenerarOrdenTests(TestCase):
                                      fecha_hora=timezone.now() - timedelta(hours=2))
         Muestra.objects.create(id_turno=turno, volumen_ml=3, estado_logistico=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
 
-    def test_solo_centros_con_muestras_y_por_cercania(self):
+    def test_solo_centros_con_muestras_en_el_orden_de_la_api(self):
+        """D-51: el armado ya no ordena por cercanía; usa la API de Recorridos (acá, un doble de sur a norte)."""
         from logistica.services import generar_orden_del_dia_de_provincia
-        self.lista(self.lejos, 1)
-        self.lista(self.cerca, 2)
+        from logistica.tests_ordenes import con_api
+        self.lista(self.cerca, 1)
+        self.lista(self.lejos, 2)
         fecha = timezone.localdate() + timedelta(days=1)
         while fecha.weekday() >= 5:
             fecha += timedelta(days=1)
         from unittest import mock
-        with mock.patch("extracciones.calendario.preparar"), \
+        with mock.patch("extracciones.calendario.preparar"), con_api(), \
                 mock.patch("extracciones.calendario.es_feriado", return_value=False):
             resultado = generar_orden_del_dia_de_provincia(id_provincia=self.ba.pk, fecha=fecha)
         orden = resultado["orden"]
         self.assertEqual([r.id_centro_de_extraccion.nombre for r in orden.recorre_set.order_by("posicion")],
-                         ["Cerca", "Lejos"])
-        self.assertTrue(orden.orden_por_cercania)
-        self.assertIsNone(orden.optimizacion_simulada)       # no se llamó al servicio de recorridos
+                         ["Lejos", "Cerca"])                   # «Vacío» no tiene Muestras
+        self.assertFalse(orden.orden_por_cercania)
+        self.assertIs(orden.optimizacion_simulada, False)
 
     def test_sin_muestras_no_hay_orden(self):
         from config.errores import TransicionInvalida

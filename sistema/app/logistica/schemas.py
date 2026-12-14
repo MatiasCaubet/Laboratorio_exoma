@@ -82,6 +82,8 @@ class OrdenRevisionOut(Schema):
     paradas: list[ParadaRevisionOut]
     editable: bool
     orden_por_cercania: bool
+    # D-51: False si la ordenó la API de Recorridos; null si no se usó (Órdenes anteriores a D-51).
+    optimizacion_simulada: bool | None = None
     cambios: list[CambioOrdenOut]
 
 
@@ -114,6 +116,8 @@ class ResultadoArmadoProvinciaOut(Schema):
     armada: bool
     paradas: int
     detalle: str
+    # D-51: Centros con Muestras que no entraron en la Orden por no tener coordenadas.
+    centros_sin_coordenadas: list[str] = []
 
 
 class ArmadoOrdenesOut(Schema):

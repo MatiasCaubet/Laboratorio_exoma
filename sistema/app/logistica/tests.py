@@ -61,10 +61,13 @@ class BaseLogistica(TestCase):
         self.medico = usuario("medico-l", MEDICO_TRATANTE)
         self.t1 = usuario("trans-1", TRANSPORTISTA)
         self.t2 = usuario("trans-2", TRANSPORTISTA)
+        # D-51: todo Centro tiene coordenadas; el Transportista no ve paradas sin ellas.
         self.centro1 = CentroDeExtraccion.objects.create(
-            ubicacion="Centro La Plata", id_provincia=Provincia.objects.create(nombre="Buenos Aires", id_usuario=self.t1))
+            ubicacion="Centro La Plata", id_provincia=Provincia.objects.create(nombre="Buenos Aires", id_usuario=self.t1),
+            lat=-34.92, lon=-57.95)
         self.centro2 = CentroDeExtraccion.objects.create(
-            ubicacion="Centro Córdoba", id_provincia=Provincia.objects.create(nombre="Córdoba", id_usuario=self.t2))
+            ubicacion="Centro Córdoba", id_provincia=Provincia.objects.create(nombre="Córdoba", id_usuario=self.t2),
+            lat=-31.42, lon=-64.19)
         self.orden(self.t1, self.centro1)
         self.orden(self.t2, self.centro2)
         self.pompe = Patologia.objects.create(nombre="Pompe")
@@ -765,7 +768,7 @@ class ApiLogisticaTests(BaseLogistica):
 
     def test_esc19_http_orden_propia_fecha_y_paradas_ordenadas(self):
         centro_extra = CentroDeExtraccion.objects.create(
-            ubicacion="Segundo centro", id_provincia=self.centro1.id_provincia)
+            ubicacion="Segundo centro", id_provincia=self.centro1.id_provincia, lat=-34.87, lon=-58.05)
         Recorre.objects.create(
             id_orden_del_dia=OrdenDelDia.objects.get(id_usuario=self.t1, fecha=timezone.localdate()),
             id_centro_de_extraccion=centro_extra, posicion=2)

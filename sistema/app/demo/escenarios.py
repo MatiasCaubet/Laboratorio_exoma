@@ -13,7 +13,6 @@ from datetime import timedelta
 from decimal import Decimal
 
 from extracciones.models import Muestra
-from logistica.services import _persistir_orden_del_dia
 from metricas.demo_historia import nombre_al_azar
 from gestion_economica.models import Presupuesto
 from pacientes.models import Paciente
@@ -152,7 +151,6 @@ class Escenarios:
         self.etapa_turnos()
         self.etapa_logistica()
         self.etapa_facility()
-        self.ordenes_del_dia()
         for estudio in self.estudios:
             self.c.guardar(estudio)
         return self.resumen
@@ -179,7 +177,7 @@ class Escenarios:
         julieta = c.paciente("Julieta", "Acosta", "Mucopolisacaridosis I", medico=0, alta_n=8, edad_anios=12)
         e = c.estudio(julieta, 7)
         self.c.presupuesto(e, self.t(6, 12))
-        self.c.aviso(julieta.id_usuario, "Plazo de pago vencido", e, self.t(3, 9))
+        self.c.avisar("plazo-vencido", e)
         c.anotar("plazo_vencido", e)
 
         ramiro = c.paciente("Ramiro", "Gutiérrez", "ASMD", medico=2, alta_n=12)
@@ -204,7 +202,8 @@ class Escenarios:
         lautaro = c.paciente("Lautaro", "Giménez", "Fabry", medico=0, alta_n=9)
         e = c.estudio(lautaro, 8)
         self.c.presupuesto(e, self.t(7, 12))
-        self.c.obra_social(e, self.t(5, 10), 1, decision="Autorizada", decidida=self.c.ahora - timedelta(hours=6))
+        self.c.obra_social(e, self.t(5, 10), 1, decision="Autorizada", decidida=self.c.ahora - timedelta(hours=6),
+                           avisar=True)
         c.anotar("cobertura_parcial_con_saldo", e)
 
         florencia = c.paciente("Florencia", "Sosa", "Gaucher", medico=2, alta_n=6)
@@ -234,8 +233,7 @@ class Escenarios:
         # Llega al laboratorio central y no entra en ningún lote (menos de 2 ml, P-37): no queda pendiente de recogida.
         c.muestra(e, turno, volumen="1.40", transportista=self.transportista(la_plata), recogida=self.t(7, 13),
                   llegada=self.t(6, 10))
-        for usuario in (antonella.id_usuario, antonella.id_medico_alta):
-            c.aviso(usuario, "Remuestreo", e, self.t(8, 11))
+        c.avisar("remuestreo", e)
         self.anotar("remuestreo_insuficiente", e)
 
         paula = self.paciente("Paula", "Cabrera", "Pompe", medico=1, alta_n=14, edad_anios=41)
@@ -347,8 +345,7 @@ class Escenarios:
                     "Siendo procesado en la Facility de secuenciación", self.t(17, 9))
         # D-46: la Facility informó la Muestra de Gonzalo como inutilizable; el Paciente tiene que reservar de nuevo.
         Muestra.objects.filter(pk=muestras[0].pk).update(fecha_inutilizable=self.t(3, 15))
-        for usuario in (gonzalo.id_usuario, gonzalo.id_medico_alta):
-            c.aviso(usuario, "Remuestreo", estudios[0], self.t(3, 15))
+        c.avisar("inutilizable", estudios[0])
         self.anotar("muestra_inutilizable", estudios[0])
         self.resumen["lote_en_secuenciacion"] = f"SS-{lote.pk:04d}"
 
@@ -368,8 +365,7 @@ class Escenarios:
         for i, estudio in enumerate(estudios):
             if i < 2:                                           # datos recibidos: el Bioinformático los toma
                 c.datos_crudos(estudio, self.t(4, 10))
-                for bio in self.bios:
-                    c.aviso(bio, "Datos crudos recibidos", estudio, self.t(4, 10))
+                c.avisar("datos-crudos", estudio)
             elif i < 4:                                         # en análisis, con alguna variante cargada
                 c.datos_crudos(estudio, self.t(9, 10))
                 c.tomar(estudio, paredes, self.t(7, 9))
@@ -390,14 +386,21 @@ class Escenarios:
         e = self.estudio(joaquin, 2, hallazgos=True)
         self.anotar("hallazgos_secundarios", e)
 
-    def ordenes_del_dia(self):
-        """Orden del día del día de la demo con el mismo criterio que el botón (P-26 provisorio): por Provincia, los
-        Centros con Muestras Listo para retirar, por cercanía desde el laboratorio central. Sin Muestras, no hay Orden
-        (el Transportista igual registra la llegada de lo que tiene en transporte)."""
-        from extracciones.queries import centros_con_muestras_por_retirar
-        from logistica.recorrido import ordenar_por_cercania
-        for id_provincia, transportista in self.transportista_de.items():
-            centros = ordenar_por_cercania(list(centros_con_muestras_por_retirar(id_provincia)))
-            if centros:
-                _persistir_orden_del_dia(transportista=transportista, fecha=self.c.dia, centros=centros,
-                                         orden_por_cercania=True)
+    def ordenes_del_dia(self) -> list[str]:
+        """Orden del día del día de la demo con el mismo servicio que el armado real (D-51): por Provincia, los
+        Centros con Muestras Listo para retirar, en el orden que devuelve la API de Recorridos (origen y destino: el
+        laboratorio central). Se llama después del commit de la carga, porque consulta la API fuera de toda
+        transacción. Sin Muestras no hay Orden (el Transportista igual registra la llegada de lo que tiene en
+        transporte); si la API no responde, esa Provincia queda sin Orden y se informa. Devuelve los avisos."""
+        from config.errores import ErrorDeIntegracion, TransicionInvalida
+        from logistica.services import generar_orden_del_dia_de_provincia
+        avisos = []
+        for id_provincia in self.transportista_de:
+            try:
+                generar_orden_del_dia_de_provincia(id_provincia=id_provincia, fecha=self.c.dia)
+            except TransicionInvalida:
+                continue                                    # sin Muestras para retirar: no hay Orden
+            except ErrorDeIntegracion:
+                avisos.append("No se pudo consultar el servicio de recorridos: la Orden del día de una provincia "
+                              "quedó sin armar.")
+        return avisos
