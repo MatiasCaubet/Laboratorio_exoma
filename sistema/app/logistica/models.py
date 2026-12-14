@@ -12,6 +12,8 @@ class OrdenDelDia(Auditable):
     # CT (P-26 provisorio, 2026-12-09): orden estimado en el core por cercanía desde el laboratorio central. Es
     # independiente de la optimización del servicio de recorridos (que queda en optimizacion_simulada).
     orden_por_cercania = models.BooleanField(default=False)
+    # D-52: momento en que se cierra la orden (llegada al laboratorio); null = abierta.
+    cerrado_en = models.DateTimeField(null=True, blank=True)
     # 'recibe': el Transportista.
     id_usuario = models.ForeignKey(
         'usuarios.Usuario', db_column='id_usuario', on_delete=models.PROTECT,
