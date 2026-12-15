@@ -615,6 +615,7 @@ export interface OrdenRevision {
   /** false si la ordenó el servicio de recorridos; null si no se usó (Órdenes anteriores). */
   optimizacion_simulada: boolean | null;
   cambios: CambioOrden[];
+  cerrado_en: string | null;
 }
 
 export interface CentroDisponible {

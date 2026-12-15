@@ -679,8 +679,10 @@ def ordenes_para_revisar(*, actor, fecha: date | None = None) -> dict:
         if orden is not None:
             paradas = [{"posicion": r.posicion, **con_datos(r.id_centro_de_extraccion)}
                        for r in orden.recorre_set.select_related("id_centro_de_extraccion").order_by("posicion")]
+            editable = orden.fecha > hoy and orden.cerrado_en is None
             detalle = {
-                "id_orden": orden.id_orden, "paradas": paradas, "editable": orden.fecha > hoy,
+                "id_orden": orden.id_orden, "paradas": paradas, "editable": editable,
+                "cerrado_en": orden.cerrado_en,
                 "orden_por_cercania": orden.orden_por_cercania,
                 "optimizacion_simulada": orden.optimizacion_simulada,
                 "cambios": [{"fecha": c.fecha_creacion, "usuario": c.id_usuario.nombre_completo, "motivo": c.motivo,
@@ -704,6 +706,8 @@ def editar_orden_del_dia(*, actor, id_orden: int, centros: list[int], motivo: st
     orden = OrdenDelDia.objects.select_for_update().filter(pk=id_orden).first()
     if orden is None:
         raise RecursoNoEncontrado("Orden del día inexistente.")
+    if orden.cerrado_en is not None:
+        raise TransicionInvalida("La orden ya está cerrada.")
     if orden.fecha <= timezone.localdate():
         raise TransicionInvalida("La Orden del día ya está fija: solo se editan las de días siguientes.")
     motivo = (motivo or "").strip()
@@ -735,6 +739,30 @@ def editar_orden_del_dia(*, actor, id_orden: int, centros: list[int], motivo: st
     CambioOrdenDelDia.objects.create(id_orden=orden, id_usuario=actor, motivo=motivo, antes=antes,
                                      despues=_paradas_de(orden))
     orden.save(update_fields=["fecha_actualizacion"])
+    return orden
+
+
+@transaction.atomic
+def cerrar_orden_del_dia(*, actor, id_orden: int, motivo: str):
+    """Cierra una Orden del día: requiere ADMINISTRATIVO, orden existente, no cerrada, sin muestras en transporte.
+    Registra CambioOrdenDelDia con antes/despues (cerrado: False -> True) y devuelve la orden para revisión."""
+    from .models import CambioOrdenDelDia, OrdenDelDia
+    requiere_rol(actor, ADMINISTRATIVO)
+    orden = OrdenDelDia.objects.select_for_update().filter(pk=id_orden).first()
+    if orden is None:
+        raise RecursoNoEncontrado("Orden del día inexistente.")
+    if orden.cerrado_en is not None:
+        raise TransicionInvalida("La orden ya está cerrada.")
+    if queries.muestras_en_transporte_de(orden.id_usuario).exists():
+        raise TransicionInvalida("La orden tiene muestras en transporte; no se puede cerrar o cancelar hasta que se registre la llegada.")
+    motivo = (motivo or "").strip()
+    if len(motivo) < LARGO_MINIMO_MOTIVO:
+        raise DatosInvalidos(f"Explicá el motivo del cierre (al menos {LARGO_MINIMO_MOTIVO} caracteres).")
+    antes = {"paradas": _paradas_de(orden), "cerrado": False}
+    orden.cerrado_en = timezone.now()
+    orden.save(update_fields=["cerrado_en", "fecha_actualizacion"])
+    despues = {"paradas": _paradas_de(orden), "cerrado": True}
+    CambioOrdenDelDia.objects.create(id_orden=orden, id_usuario=actor, motivo=motivo, antes=antes, despues=despues)
     return orden
 
 

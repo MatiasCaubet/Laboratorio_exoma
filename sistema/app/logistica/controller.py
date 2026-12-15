@@ -40,6 +40,13 @@ def editar_orden_del_dia(request, id_orden: int, payload: schemas.EdicionOrdenIn
     return services.ordenes_para_revisar(actor=request.auth, fecha=orden.fecha)
 
 
+@router.post("/admin/ordenes-del-dia/{id_orden}/cerrar", response=schemas.OrdenesRevisionOut)
+def cerrar_orden_del_dia(request, id_orden: int, payload: schemas.CierreOrdenIn):
+    # Cierre de Orden del día por el Administrativo con motivo
+    orden = services.cerrar_orden_del_dia(actor=request.auth, id_orden=id_orden, motivo=payload.motivo)
+    return services.ordenes_para_revisar(actor=request.auth, fecha=orden.fecha)
+
+
 @router.get("/historial", response=list[schemas.RecorridoHistorialOut])
 @paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)
 def historial_recorridos(request):

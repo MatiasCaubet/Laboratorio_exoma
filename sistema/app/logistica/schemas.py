@@ -81,6 +81,7 @@ class OrdenRevisionOut(Schema):
     id_orden: int
     paradas: list[ParadaRevisionOut]
     editable: bool
+    cerrado_en: datetime | None = None
     orden_por_cercania: bool
     # D-51: False si la ordenó la API de Recorridos; null si no se usó (Órdenes anteriores a D-51).
     optimizacion_simulada: bool | None = None
@@ -128,6 +129,11 @@ class ArmadoOrdenesOut(Schema):
 class EdicionOrdenIn(Schema):
     """D-49: paradas en el nuevo orden (ids de Centros) y motivo obligatorio."""
     centros: list[int] = Field(..., max_length=100)
+    motivo: str = Field(..., max_length=500)
+
+
+class CierreOrdenIn(Schema):
+    """Cierre de Orden del día: solo motivo obligatorio (mismo largo mínimo que la edición)."""
     motivo: str = Field(..., max_length=500)
 
 
