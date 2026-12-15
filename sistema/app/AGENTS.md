@@ -1,5 +1,7 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.49 · **Fecha:** 2026-12-14 · v1.49 agrega el criterio técnico de D-52 (estado del Estudio al pagar o pedir cobertura y habilitación derivada en el historial). Se conserva [v1.48](../historial/app_AGENTS_v1.48_2026-12-14.md).
+
 **Versión:** 1.48 · **Fecha:** 2026-12-14 · v1.48 registra el seed de la demo conectado a los módulos reales (sin stubs; `demo/externos.py`) y los correos de la demo en la casilla de prueba del grupo. No cambia reglas de dominio. Se conserva v1.47.
 
 **Versión:** 1.47 · **Fecha:** 2026-12-14 · v1.47 agrega el criterio técnico de D-51: el armado de la Orden del día usa la API de Recorridos, sin orden de respaldo, y las coordenadas de los Centros pasan a ser obligatorias. No cambia otras reglas de dominio. Se conserva v1.46.
@@ -168,6 +170,13 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
+- **D-52 — Estado del Estudio al elegir modalidad (2026-12-14, decisión del usuario):**
+  - `gestion_economica.services._elegir_modalidad` saca el Estudio de Creado con `_transicionar_estudio` (registra `CambioDeEstado`): a Por pagar en `registrar_pago_particular` y `_aprobar_pago_mp`; a Pendiente de autorización en `crear_solicitud` y `_registrar_decision_autorizacion_interno`. Desde otro estado no hace nada.
+  - Retorno de D-16: `almacen.extraccion.retornos_a_pago` (Por pagar posterior a un Turno sacado). No usar el último cambio a Por pagar a secas: descartaría los pagos anteriores al turno.
+  - `HistorialOut.habilitado` sale de `habilitacion_vigente`. La línea de tiempo y la etiqueta del Paciente muestran «Habilitación económica completa»; no es un estado.
+  - La bandeja de decisiones de obra social excluye Estudios con Pago o cuya última Solicitud está desistida; en el tablero, ese desistido sin pago queda en «Pago o autorización pendiente».
+  - `frontend/src/lib/estados.ts::etiquetaEstado` es la etiqueta derivada del Paciente (Historial y Turno).
+  Detalle: `plans/features/gestion_economica/13-modalidad-estado-estudio.md`.
 - **D-51 — Orden del día con la API de Recorridos (2026-12-14, instrucción del usuario; P-75 provisorio):**
   - `generar_orden_del_dia_de_provincia` separa los Centros con Muestras Listo para retirar en con y sin coordenadas y llama a `optimizar_paradas_para_orden` con `Coordenada(*settings.LABORATORIO_CENTRAL)` como origen y destino, fuera de toda transacción. Guarda con `orden_por_cercania=False` y `optimizacion_simulada` según el adaptador (False con HTTP, True con stub). Sin ningún Centro con coordenadas lanza `CentrosSinCoordenadas` (subclase de `TransicionInvalida`) con sus etiquetas.
   - `armar_ordenes_del_proximo_dia_habil` informa por Provincia `centros_sin_coordenadas` y captura `ErrorDeIntegracion` (log con traza, detalle sin datos técnicos), sin cortar las demás Provincias ni crear la Orden. No hay respaldo por cercanía: `logistica/recorrido.py::ordenar_por_cercania` ya no lo usa ningún flujo (el seed de demo también usa la API desde el 2026-12-14); queda con sus tests como antecedente.
@@ -299,7 +308,7 @@ Decisiones técnicas propias del backend. No son decisiones del PO; las reglas d
   - Las respuestas son genéricas (indicadores y gráficos con tipo, series y datos) y ya vienen agregadas. Cada métrica tiene una clave estable en `metricas/catalogo.py`; un test verifica que cada pestaña devuelva exactamente sus claves y que ningún texto muestre identificadores internos.
   - Privacidad (CT): los conteos de Estudios o Pacientes cruzados con un atributo clínico, demográfico o con el médico se ocultan con menos de 5 casos, con supresión complementaria (`metricas/privacidad.py`), antes de responder o exportar. Las tasas clínicas también se ocultan si el numerador o su complemento tiene de 1 a 4 casos, y los tiempos (mediana y p90) calculados sobre menos de 5 casos. No se exponen IDs, nombres de Pacientes ni filas individuales; el rol no accede a Informes, variantes por Estudio, datos crudos ni Familiogramas (D-26).
   - La «próxima acción» (`almacen/proxima_accion.py`) es una condición derivada, no un estado: usa el corte de D-28/D-16 para la habilitación vigente y deja en «Sin determinar» lo que los datos no permiten decidir.
-  - Lo no medible se devuelve rotulado: tramos administrativos y flujo entre estados (el historial no registra el paso a Pendiente de autorización ni Creado → Por pagar), En viaje → Siendo procesado (P-03), tasa por obra social (las decisiones Rechazadas no guardan la obra social) y fallos de integración (no hay registro persistente).
+  - Lo no medible se devuelve rotulado: tramos administrativos y flujo entre estados (desde D-52 se registran Creado → Por pagar y Pendiente de autorización, pero los datos anteriores no los tienen y el tablero todavía no los mide), En viaje → Siendo procesado (P-03), tasa por obra social (las decisiones Rechazadas no guardan la obra social) y fallos de integración (no hay registro persistente).
   - Dinero recaudado: una sola fuente (`Pago`), en USD, neto de cupones (el Pago particular con cupón guarda el bruto; el de Mercado Pago, el neto). No se estima la cobertura de la obra social (P-06).
   - Proyecciones (`metricas/proyecciones.py`): tendencia lineal por mínimos cuadrados con banda de ±1 desvío, solo con 4 o más períodos con datos; el mes en curso no entra en el ajuste. Se rotulan como estimaciones, no metas ni compromisos.
   - Datos de demostración: `cargar_demo_metricas --base-local` escribe directo y retrocede fechas con `update()`; se niega sin DEBUG, sin la bandera o si la base no es local, y no se ejecuta contra la base compartida. Después hay que correr `actualizar_almacen`. Desde el 2026-12-08 genera también el PDF de cada informe de la demo (`resultados.services.pdf_del_informe`, el mismo armado que el informe emitido); `--solo-pdfs` genera los que faltan en una demo cargada antes y nunca regenera un informe real.

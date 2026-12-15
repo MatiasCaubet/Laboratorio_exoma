@@ -134,11 +134,17 @@ class HistorialOut(Schema):
     medico_tratante: str | None
     fecha_creacion: datetime
     informe_disponible: bool
+    habilitado: bool        # derivado: habilitación económica vigente (D-28/D-38), no es un estado
     fecha_publicacion: datetime | None = Field(None, alias="fecha_informe")
 
     @staticmethod
     def resolve_patologias(obj):
         return _patologias(obj)
+
+    @staticmethod
+    def resolve_habilitado(obj):
+        from extracciones.queries import habilitacion_vigente
+        return habilitacion_vigente(obj)
 
     @staticmethod
     def resolve_medico_tratante(obj):

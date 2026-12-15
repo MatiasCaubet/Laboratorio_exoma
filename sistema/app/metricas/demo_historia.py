@@ -190,8 +190,9 @@ class GeneradorHistoria:
         fechar(Presupuesto, presupuesto.pk, presupuesto_f)
         estudio.ultimo = presupuesto_f
         if r.random() < 0.3:                                           # vía obra social
-            # Como el core: el Estudio sigue Creado mientras la Solicitud espera; pasa a Pendiente de autorización
-            # solo si la obra social rechaza (gestion_economica.services._registrar_decision_autorizacion_interno).
+            # Como el core: pedir cobertura pasa el Estudio a Pendiente de autorización
+            # (gestion_economica.services._elegir_modalidad).
+            self._cambio(estudio, E.PENDIENTE_AUTORIZACION, presupuesto_f + timedelta(hours=1))
             obra, porcentaje = r.choice(self.obras_sociales) if self.obras_sociales else (None, None)
             estudio.obra_social = obra
             decision_f = presupuesto_f + timedelta(days=r.uniform(3, 12))
@@ -202,7 +203,6 @@ class GeneradorHistoria:
                 rech = Autorizacion.objects.create(resultado="Rechazada", id_estudio=estudio,
                                                    motivo_rechazo="Prestación no cubierta por el plan.")
                 fechar(Autorizacion, rech.pk, decision_f)
-                self._cambio(estudio, E.PENDIENTE_AUTORIZACION, decision_f)
                 decision_f += timedelta(days=r.uniform(7, 20))
                 resultado = "Autorizada"
             if decision_f > self.ahora:
@@ -213,7 +213,6 @@ class GeneradorHistoria:
                 motivo_rechazo="Prestación no cubierta por el plan." if resultado == "Rechazada" else None)
             fechar(Autorizacion, aut.pk, decision_f)
             if resultado == "Rechazada":
-                self._cambio(estudio, E.PENDIENTE_AUTORIZACION, decision_f)
                 return
             estudio.modalidad, habilitado = "obra_social", decision_f
             if porcentaje is not None and porcentaje < 100:           # D-38: el Paciente paga el saldo
@@ -225,7 +224,6 @@ class GeneradorHistoria:
                 fechar(Pago, pago.pk, saldo_f)
                 habilitado = saldo_f
         else:
-            # Como el core: el Presupuesto no cambia el estado (Por pagar solo aparece tras más de 5 inasistencias).
             pago_f = presupuesto_f + timedelta(days=r.uniform(0.1, 1.8))         # dentro del plazo de D-40
             if pago_f > self.ahora or r.random() < 0.06:
                 return
@@ -242,6 +240,7 @@ class GeneradorHistoria:
                                        id_estudio=estudio, cuotas_totales=r.choice((1, 1, 1, 3, 6, 12)),
                                        id_cupon=cupon)
             fechar(Pago, pago.pk, pago_f)
+            self._cambio(estudio, E.POR_PAGAR, pago_f)          # como el core: pagar saca el Estudio de Creado
             estudio.modalidad, habilitado = "particular", pago_f
         self._extraccion(estudio, habilitado, infante)
 

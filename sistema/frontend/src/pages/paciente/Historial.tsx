@@ -7,6 +7,7 @@ import { Alert, Button, Card, PageHeader, Paginador, SectionHeader, Skeleton, St
 import { LineaDeTiempoEstudio } from '@/components/estudios/LineaDeTiempoEstudio';
 import { resultadosService, TAMANIO_PAGINA } from '@/services/resultados';
 import { codigoEstudio, fecha } from '@/lib/formato';
+import { etiquetaEstado } from '@/lib/estados';
 import type { EstudioHistorial } from '@/types';
 
 function BotonInforme({ estudio, size, onError }: { estudio: EstudioHistorial; size?: 'sm' | 'md'; onError: (mensaje: string | null) => void }) {
@@ -70,7 +71,7 @@ function HistorialDetalle({ idEstudio, volver }: { idEstudio: number; volver: { 
         description={`${estudio.patologias.join(', ') || 'Exoma clínico'} · Médico tratante: ${estudio.medico_tratante ?? '—'}`}
         breadcrumbs={migas}
         volver={volver}
-        tag={<StatePill variant={estudio.informe_disponible ? 'success' : 'default'}>{estudio.estado}</StatePill>}
+        tag={<StatePill variant={estudio.informe_disponible ? 'success' : 'default'}>{etiquetaEstado(estudio.estado, estudio.habilitado)}</StatePill>}
       />
 
       {error && <Alert variant="danger">{error}</Alert>}
@@ -92,7 +93,7 @@ function HistorialDetalle({ idEstudio, volver }: { idEstudio: number; volver: { 
 
       <Card>
         <SectionHeader title="Recorrido del estudio" />
-        <LineaDeTiempoEstudio estado={estudio.estado} />
+        <LineaDeTiempoEstudio estado={estudio.estado} habilitado={estudio.habilitado} />
       </Card>
     </div>
   );
@@ -142,7 +143,7 @@ export function Historial() {
                 { key: 'estudio', header: 'Estudio', render: (e) => <span className="font-mono">{codigoEstudio(e.id_estudio)}</span> },
                 { key: 'patologias', header: 'Patologías', render: (e) => e.patologias.join(', ') || '—' },
                 { key: 'medico', header: 'Médico tratante', render: (e) => e.medico_tratante ?? '—' },
-                { key: 'estado', header: 'Estado', render: (e) => <StatePill variant={e.informe_disponible ? 'success' : 'default'}>{e.estado}</StatePill> },
+                { key: 'estado', header: 'Estado', render: (e) => <StatePill variant={e.informe_disponible ? 'success' : 'default'}>{etiquetaEstado(e.estado, e.habilitado)}</StatePill> },
                 {
                   key: 'informe', header: 'Informe', render: (e) => e.informe_disponible
                     ? <BotonInforme estudio={e} size="sm" onError={setError} />
@@ -173,7 +174,7 @@ export function Historial() {
             columns={[
               { key: 'estudio', header: 'Estudio', render: (e) => <span className="font-mono">{codigoEstudio(e.id_estudio)}</span> },
               { key: 'patologias', header: 'Patologías', render: (e) => e.patologias.join(', ') || '—' },
-              { key: 'estado', header: 'Estado', render: (e) => <StatePill>{e.estado}</StatePill> },
+              { key: 'estado', header: 'Estado', render: (e) => <StatePill>{etiquetaEstado(e.estado, e.habilitado)}</StatePill> },
             ]}
             data={otros}
             keyExtractor={(e) => String(e.id_estudio)}

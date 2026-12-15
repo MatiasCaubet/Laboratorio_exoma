@@ -21,8 +21,10 @@ from gestion_economica.services import (
     validar_plazo_pago,
     porcentaje_cobertura_estudio,
     ESTADOS_PAGABLES,
+    _elegir_modalidad,
 )
 from gestion_economica.integridad import _registrar_pago
+from estudios.estados import EstadoEstudio
 from estudios.models import Estudio
 from gestion_economica.models import Presupuesto
 from pacientes.models import Paciente
@@ -340,6 +342,7 @@ def _aprobar_pago_mp(pref, payment_id: str, pago_info: dict, logger) -> dict:
     pago = Pago.objects.create(importe=pref.importe_neto_usd, origen='mercadopago', id_estudio=estudio,
                                cuotas_totales=cuotas)
     _registrar_pago(pago.id_pago)
+    _elegir_modalidad(estudio, EstadoEstudio.POR_PAGAR)
     # El dinero ya se cobró en MP: si el canje del cupón falla no se revierte el Pago (difiere del pago simulado,
     # donde el canje es lo último de la transacción). Se registra para resolverlo a mano.
     if pref.cupon_codigo:

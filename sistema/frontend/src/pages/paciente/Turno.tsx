@@ -13,6 +13,7 @@ import { extraccionesService, horaLocal, nombreCentro } from '@/services/extracc
 import { avisarExito } from '@/lib/toast';
 import { aIsoDia, codigoEstudio, esFinDeSemana, fechaHora, fechaLarga } from '@/lib/formato';
 import { cn } from '@/lib/utils';
+import { etiquetaEstado } from '@/lib/estados';
 import type { CentroExtraccion, EstudioTurno, FeriadoTurno } from '@/types';
 
 const DIAS_DE_AGENDA = 365;   // días hacia adelante en los que se buscan feriados para el calendario
@@ -207,7 +208,7 @@ export function Turno() {
         return (
           <Card key={estudio.id_estudio}>
             <SectionHeader title={`${codigoEstudio(estudio.id_estudio)} · ${estudio.patologias.join(', ') || 'Estudio'}`}
-              tag={<StatePill>{estudio.estado}</StatePill>} />
+              tag={<StatePill>{etiquetaEstado(estudio.estado, estudio.habilitacion_economica)}</StatePill>} />
 
             {estudio.inasistencias > 0 && (
               <Alert variant={estudio.inasistencias > 5 ? 'danger' : 'warn'}>

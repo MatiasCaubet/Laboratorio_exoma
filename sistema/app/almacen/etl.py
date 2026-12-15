@@ -193,15 +193,7 @@ class Cargador:
         toma = q.primer_cambio_por_estudio(E.EN_ANALISIS)
         informe = dict(Informe.objects.values("id_estudio").annotate(f=Min("fecha_publicacion"))
                        .values_list("id_estudio", "f"))
-        # Retorno a pago (D-16): un cambio a Por pagar POSTERIOR a un Turno sacado del mismo Estudio. El historial
-        # del core no registra Creado → Por pagar, así que no se resta un «primer» cambio (CT).
-        retornos, con_turno = Counter(), set()
-        for id_e, estado in (CambioDeEstado.objects.filter(estado__in=(E.TURNO_SACADO, E.POR_PAGAR))
-                             .order_by("fecha_creacion", "pk").values_list("id_estudio", "estado")):
-            if estado == E.TURNO_SACADO:
-                con_turno.add(id_e)
-            elif id_e in con_turno:
-                retornos[id_e] += 1
+        retornos = Counter({e: len(fechas) for e, fechas in q.retornos_a_pago().items()})       # D-16
         # Centro del Estudio: el de su último turno no cancelado. Para la ubicación del Paciente, el del primero.
         centro, primer_centro = {}, {}
         for id_e, id_c, hora in (Turno.objects.filter(cancelado=False).order_by("fecha_hora", "pk")
@@ -338,7 +330,7 @@ class Cargador:
     def economia(self):
         estudio = dict(Estudio.objects.values_list("id_estudio", "estado"))
         medico = dict(Estudio.objects.values_list("id_estudio", "id_usuario"))
-        retornos = q.ultimo_cambio_por_estudio(E.POR_PAGAR)
+        retornos = q.ultimo_retorno_a_pago()
         pagos = list(Pago.objects.values_list("id_estudio", "fecha_creacion", "importe", "origen",
                                               "id_cupon__porcentaje_descuento", "cuotas_totales", "id_cupon"))
         filas_pago = []
@@ -370,7 +362,7 @@ class Cargador:
             presupuestos.append(m.HechoPresupuesto(
                 fecha_id=id_fecha(f), importe=imp, habilitado=bool(habilitaciones),
                 dias_hasta_habilitacion=q.dias_entre(f, habilitaciones[0]) if habilitaciones else None,
-                en_pipeline=(estudio.get(e) in (E.CREADO, E.POR_PAGAR) and e not in decisiones and not pago_vigente)))
+                en_pipeline=(estudio.get(e) in (E.CREADO, E.POR_PAGAR, E.PENDIENTE_AUTORIZACION) and e not in decisiones and not pago_vigente)))
         self.guardar(m.HechoPresupuesto, presupuestos)
         cupones = []
         for est, med, venc, pct, creado in Cupon.objects.values_list(

@@ -159,6 +159,7 @@ class SupresionEnPestanasTests(TestCase):
         Presupuesto.objects.create(id_estudio=e, importe=500)
         pago = Pago.objects.create(id_estudio=e, importe=500, origen="particular_tarjeta")
         Pago.objects.filter(pk=pago.pk).update(fecha_creacion=timezone.now() - timedelta(days=30))
+        CambioDeEstado.objects.create(id_estudio=e, estado=E.TURNO_SACADO)
         CambioDeEstado.objects.create(id_estudio=e, estado=E.POR_PAGAR)
         cuerpo = self.c.get("/api/metricas/pestanas/proyecciones").json()
         pipeline = next(i for i in cuerpo["indicadores"] if i["clave"] == "proyecciones.pipeline")
@@ -684,6 +685,7 @@ class ProximaAccionTests(TestCase):
         Presupuesto.objects.create(id_estudio=e, importe=500)
         pago = Pago.objects.create(id_estudio=e, importe=500, origen="particular_tarjeta")
         Pago.objects.filter(pk=pago.pk).update(fecha_creacion=timezone.now() - timedelta(days=30))
+        CambioDeEstado.objects.create(id_estudio=e, estado=E.TURNO_SACADO)
         CambioDeEstado.objects.create(id_estudio=e, estado=E.POR_PAGAR)       # retorno por más de 5 inasistencias
         self.assertEqual(self._accion(e)[0], "Pago o autorización pendiente")
 
