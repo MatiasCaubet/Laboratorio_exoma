@@ -508,3 +508,97 @@ class MigracionCierreTrasLaEntregaTests(TransactionTestCase):
         self.assertIsNotNone(OrdenDelDia.objects.get(pk=de_hoy).cerrado_en)
         self.assertIsNone(OrdenDelDia.objects.get(pk=manana).cerrado_en)
 
+
+class OrdenDelDiaCerradoEnTests(TestCase):
+    """Tests para el campo cerrado_en (D-53)."""
+
+    def setUp(self):
+        self.transportista = usuario("trans-cerrado", TRANSPORTISTA)
+        self.provincia = Provincia.objects.create(nombre="Provincia Cerrado", id_usuario=self.transportista)
+        self.centro = CentroDeExtraccion.objects.create(nombre="Centro Cerrado", ubicacion="x",
+                                                         id_provincia=self.provincia, lat=-34.0, lon=-58.0)
+
+    def _crear_orden_y_muestras(self, fecha, cerrada=False):
+        """Crea una orden con una muestra lista para retirar."""
+        self.n = getattr(self, 'n', 0) + 1
+        e = estudio(medico=usuario(f"med-c{self.n}"), paciente_usuario=usuario(f"pac-c{self.n}", PACIENTE))
+        ahora = timezone.now()
+        turno = Turno.objects.create(id_estudio=e, id_centro_de_extraccion=self.centro,
+                                     fecha_hora=ahora - timedelta(hours=2))
+        Muestra.objects.create(id_turno=turno, volumen_ml=3,
+                               estado_logistico=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+        from logistica.services import generar_orden_del_dia_de_provincia
+        with mock.patch("extracciones.calendario.preparar"), mock.patch("extracciones.calendario.es_feriado", return_value=False):
+            resultado = generar_orden_del_dia_de_provincia(id_provincia=self.provincia.pk, fecha=fecha)
+        orden = resultado["orden"]
+        if cerrada:
+            OrdenDelDia.objects.filter(pk=orden.pk).update(cerrado_en=timezone.now())
+            orden.refresh_from_db()
+        return orden
+
+    def test_campo_cerrado_en_existe_y_es_nullable(self):
+        """El campo cerrado_en existe y permite null (orden abierta)."""
+        orden = self._crear_orden_y_muestras(LUNES)
+        self.assertTrue(hasattr(orden, 'cerrado_en'))
+        self.assertIsNone(orden.cerrado_en)
+
+    def test_orden_nueva_queda_con_cerrado_en_nulo(self):
+        """Una orden recién creada queda con cerrado_en = None (abierta)."""
+        orden = self._crear_orden_y_muestras(LUNES + timedelta(days=7))
+        self.assertIsNone(orden.cerrado_en)
+
+
+class OrdenDelDiaUnicaAbiertaTests(TestCase):
+    """Tests para la restricción de una sola orden abierta por transportista (D-53)."""
+
+    def setUp(self):
+        self.transportista = usuario("trans-unico", TRANSPORTISTA)
+        self.transportista2 = usuario("trans-unico2", TRANSPORTISTA)
+        self.provincia = Provincia.objects.create(nombre="Provincia Unica", id_usuario=self.transportista)
+        self.provincia2 = Provincia.objects.create(nombre="Provincia Unica 2", id_usuario=self.transportista2)
+        self.centro = CentroDeExtraccion.objects.create(nombre="Centro Unico", ubicacion="x",
+                                                         id_provincia=self.provincia, lat=-34.0, lon=-58.0)
+        self.centro2 = CentroDeExtraccion.objects.create(nombre="Centro Unico 2", ubicacion="y",
+                                                          id_provincia=self.provincia2, lat=-34.1, lon=-58.1)
+
+    def _crear_orden(self, transportista, provincia, centro, fecha, cerrada=False):
+        """Crea una orden con una muestra lista para retirar."""
+        self.n = getattr(self, 'n', 0) + 1
+        e = estudio(medico=usuario(f"med-u{self.n}"), paciente_usuario=usuario(f"pac-u{self.n}", PACIENTE))
+        ahora = timezone.now()
+        turno = Turno.objects.create(id_estudio=e, id_centro_de_extraccion=centro,
+                                     fecha_hora=ahora - timedelta(hours=2))
+        Muestra.objects.create(id_turno=turno, volumen_ml=3,
+                               estado_logistico=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR)
+        from logistica.services import generar_orden_del_dia_de_provincia
+        with mock.patch("extracciones.calendario.preparar"), mock.patch("extracciones.calendario.es_feriado", return_value=False):
+            resultado = generar_orden_del_dia_de_provincia(id_provincia=provincia.pk, fecha=fecha)
+        orden = resultado["orden"]
+        if cerrada:
+            OrdenDelDia.objects.filter(pk=orden.pk).update(cerrado_en=timezone.now())
+            orden.refresh_from_db()
+        return orden
+
+    def test_dos_abiertas_mismo_transportista_falla(self):
+        """Crear una segunda orden abierta para el mismo transportista falla (constraint UNIQUE)."""
+        from config.errores import TransicionInvalida
+        orden1 = self._crear_orden(self.transportista, self.provincia, self.centro, LUNES)
+        self.assertIsNone(orden1.cerrado_en)
+        # El servicio envuelve el IntegrityError en TransicionInvalida
+        with self.assertRaises(TransicionInvalida):
+            self._crear_orden(self.transportista, self.provincia, self.centro, LUNES + timedelta(days=1))
+
+    def test_cerrada_mas_abierta_mismo_transportista_valido(self):
+        """Una orden cerrada y una abierta del mismo transportista es válido."""
+        orden1 = self._crear_orden(self.transportista, self.provincia, self.centro, LUNES, cerrada=True)
+        self.assertIsNotNone(orden1.cerrado_en)
+        orden2 = self._crear_orden(self.transportista, self.provincia, self.centro, LUNES + timedelta(days=1))
+        self.assertIsNone(orden2.cerrado_en)
+
+    def test_dos_abiertas_transportistas_distintos_valido(self):
+        """Dos órdenes abiertas de transportistas distintos es válido."""
+        orden1 = self._crear_orden(self.transportista, self.provincia, self.centro, LUNES)
+        orden2 = self._crear_orden(self.transportista2, self.provincia2, self.centro2, LUNES)
+        self.assertIsNone(orden1.cerrado_en)
+        self.assertIsNone(orden2.cerrado_en)
+        self.assertNotEqual(orden1.id_usuario_id, orden2.id_usuario_id)
