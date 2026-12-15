@@ -305,9 +305,8 @@ def _simbolos_obligatorios_apigen(patologia, cliente=None) -> tuple[list[str], b
     """Obtiene símbolos y su marca de simulación sin escribir en la base."""
     from integraciones import obtener_cliente
 
-    codigo = _CODIGOS_APIGEN.get(_normalizar_patologia(patologia.nombre))
-    if codigo is None:
-        raise ErrorDeDominio("La patología no pertenece al catálogo habilitado.")
+    # D-30: para patologías nuevas del Gerente, usar el nombre directamente como código de Apigen.
+    codigo = _CODIGOS_APIGEN.get(_normalizar_patologia(patologia.nombre), patologia.nombre)
     resultado = (cliente or obtener_cliente("apigen")).genes_por_patologia(codigo)
     simbolos = list(dict.fromkeys(str(simbolo).upper() for simbolo in resultado.genes if str(simbolo).strip()))
     if not simbolos:
@@ -675,12 +674,9 @@ def configurar_sintomas_patologia_leer(*, actor, id_patologia: int):
 
 
 def listar_patologias(*, actor) -> list:
-    """Lista solo las cinco Patologías habilitadas por D-01, para el Gerente y Alta Estudio."""
+    """Lista todas las Patologías que tienen al menos un síntoma configurado (SeCaracteriza), para el Gerente y Alta Estudio."""
     requiere_rol(actor, MEDICO_TRATANTE, GERENTE_MEDICO)  # S02, S08
-    return [
-        patologia for patologia in Patologia.objects.all().order_by("nombre")
-        if _normalizar_patologia(patologia.nombre) in _CODIGOS_APIGEN
-    ]
+    return list(Patologia.objects.filter(secaracteriza__isnull=False).distinct().order_by("nombre"))
 
 
 @transaction.atomic
