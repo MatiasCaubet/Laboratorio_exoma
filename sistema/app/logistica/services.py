@@ -764,6 +764,62 @@ def editar_orden_del_dia(*, actor, id_orden: int, centros: list[int], motivo: st
 
 
 @transaction.atomic
+def reoptimizar_orden_del_dia(*, actor, id_orden: int):
+    """D-49/D-51: reordena los centros actuales de la Orden consultando la API de Optimización de Recorrido.
+
+    Útil si el Administrativo editó la Orden manualmente y quiere volver a la propuesta óptima.
+    Toma los centros que ya están en la Orden (los que se agregaron/quedaron tras ediciones previas),
+    los reordena con el servicio de recorridos y registra el cambio con motivo automático."""
+    from django.conf import settings
+    from .models import CambioOrdenDelDia, OrdenDelDia, Recorre
+    requiere_rol(actor, ADMINISTRATIVO)
+    orden = OrdenDelDia.objects.select_for_update().filter(pk=id_orden).first()
+    if orden is None:
+        raise RecursoNoEncontrado("Orden del día inexistente.")
+    if orden.cerrado_en is not None:
+        raise TransicionInvalida("La orden ya está cerrada.")
+    if orden.fecha <= timezone.localdate():
+        raise TransicionInvalida("La Orden del día ya está fija: solo se editan las de días siguientes.")
+
+    # 1. Tomar los centros actuales de la orden (los que el administrativo dejó, en el orden que sea)
+    centros_actuales = [r.id_centro_de_extraccion for r in
+                        orden.recorre_set.select_related("id_centro_de_extraccion").order_by("posicion")]
+    if not centros_actuales:
+        raise DatosInvalidos("La orden no tiene centros para reoptimizar.")
+
+    # 2. Llamar a la API de optimización con esos centros + laboratorio como origen y destino
+    laboratorio = Coordenada(*settings.LABORATORIO_CENTRAL)
+    ids_ordenados, simulado = optimizar_paradas_para_orden(
+        centros=centros_actuales, origen=laboratorio, destino=laboratorio
+    )
+
+    # 3. Persistir el nuevo orden (mismo patrón que editar_orden_del_dia)
+    antes = _paradas_de(orden)
+    if [p["id_centro"] for p in antes] == ids_ordenados:
+        # Ya coincide con la optimización del servicio: no hay cambios que persistir.
+        # Se devuelve la orden igual para que el frontend informe al usuario.
+        return orden
+
+    Recorre.objects.filter(id_orden_del_dia=orden).delete()
+    por_id = {c.pk: c for c in centros_actuales}
+    Recorre.objects.bulk_create([
+        Recorre(id_orden_del_dia=orden, id_centro_de_extraccion=por_id[pk], posicion=n)
+        for n, pk in enumerate(ids_ordenados, start=1)
+    ])
+
+    # 4. Registrar el cambio con motivo automático
+    motivo = "Reoptimización automática vía API de Recorridos"
+    CambioOrdenDelDia.objects.create(
+        id_orden=orden, id_usuario=actor, motivo=motivo,
+        antes=antes, despues=_paradas_de(orden)
+    )
+    orden.optimizacion_simulada = simulado
+    orden.orden_por_cercania = False
+    orden.save(update_fields=["fecha_actualizacion", "optimizacion_simulada", "orden_por_cercania"])
+    return orden
+
+
+@transaction.atomic
 def cerrar_orden_del_dia(*, actor, id_orden: int, motivo: str) -> None:
     """D-53 (del proyecto, no del PO): el Administrativo cierra una Orden iniciada o cancela una futura, con motivo
     registrado. Con Muestras en transporte no: primero el Transportista registra la llegada."""

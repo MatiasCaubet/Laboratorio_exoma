@@ -15,6 +15,8 @@ export const logisticaService = {
     api.put<OrdenesRevision>(`${BASE}/admin/ordenes-del-dia/${idOrden}`, datos),
   cerrarOrden: (idOrden: number, datos: CierreOrdenIn) =>
     api.post<OrdenesRevision>(`${BASE}/admin/ordenes-del-dia/${idOrden}/cerrar`, datos),
+  reoptimizarOrden: (idOrden: number) =>
+    api.post<OrdenesRevision>(`${BASE}/admin/ordenes-del-dia/${idOrden}/reoptimizar`, {}),
   ordenDelDia: (fecha?: string) => api.get<OrdenDelDia>(`${BASE}/orden-del-dia${fecha ? `?fecha=${fecha}` : ''}`),
   historial: (pagina = 1) => api.get<Pagina<RecorridoHistorial>>(`${BASE}/historial?page=${pagina}`),
   registrarRecogida: (idCentro: number, muestras: number[]) =>

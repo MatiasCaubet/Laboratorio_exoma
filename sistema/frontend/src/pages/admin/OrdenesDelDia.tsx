@@ -6,7 +6,7 @@
 // salvo que tenga muestras en transporte. (Nielsen N1, N3, N5, N9; Mandel 1 y 3.)
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowUp, CircleX, History, Plus, Route, Save, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleX, History, Plus, RefreshCw, Route, Save, Trash2, Undo2 } from 'lucide-react';
 import {
   Alert, Button, Card, EmptyState, Modal, PageHeader, SectionHeader, Select, Skeleton, Tag, Textarea, useConfirmar,
 } from '@/components/ui';
@@ -121,7 +121,9 @@ function TarjetaProvincia({ item, editable, laboratorio, onGuardada }: {
   const [errorMotivo, setErrorMotivo] = useState<string | undefined>();
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [reoptimizando, setReoptimizando] = useState(false);
   const [verCambios, setVerCambios] = useState(false);
+  const confirmar = useConfirmar();
 
   const paradasMapa = useMemo(() => aParadas(borrador), [borrador]);
 
@@ -165,6 +167,36 @@ function TarjetaProvincia({ item, editable, laboratorio, onGuardada }: {
       setErrorGuardar(mensajeDe(e, 'No se pudo guardar el cambio.'));
     } finally {
       setGuardando(false);
+    }
+  };
+
+  const reoptimizar = async () => {
+    if (!orden) return;
+    const ok = await confirmar({
+      titulo: `¿Reoptimizar la orden de ${item.provincia}?`,
+      descripcion: 'Se consultará al servicio de recorridos para reordenar los centros actuales según la ruta óptima (salida y llegada al laboratorio). El cambio quedará registrado con motivo "Reoptimización automática".',
+      confirmar: 'Reoptimizar',
+    });
+    if (!ok) return;
+    setReoptimizando(true);
+    setErrorGuardar(null);
+    try {
+      const datos = await logisticaService.reoptimizarOrden(orden.id_orden);
+      const provinciaActualizada = datos.provincias.find((p) => p.id_provincia === item.id_provincia);
+      const ordenActualizada = provinciaActualizada?.orden;
+      const cambiosAnteriores = orden?.cambios.length ?? 0;
+      const cambiosNuevos = ordenActualizada?.cambios.length ?? 0;
+
+      if (cambiosNuevos > cambiosAnteriores) {
+        avisarExito(`Orden de ${item.provincia} reoptimizada.`, 'El nuevo orden quedó registrado.');
+      } else {
+        avisarInfo('La orden ya estaba optimizada.', 'El servicio de recorridos devolvió el mismo orden.');
+      }
+      onGuardada(datos);
+    } catch (e) {
+      setErrorGuardar(mensajeDe(e, 'No se pudo reoptimizar.'));
+    } finally {
+      setReoptimizando(false);
     }
   };
 
@@ -269,6 +301,10 @@ function TarjetaProvincia({ item, editable, laboratorio, onGuardada }: {
                 </Button>
                 <Button variant="ghost" disabled={!modificado} onClick={() => setBorrador(original)}>
                   <Undo2 aria-hidden="true" /> Descartar
+                </Button>
+                <Button variant="secondary" disabled={guardando || reoptimizando || !orden} onClick={reoptimizar}
+                  title="Reordenar según la API de optimización">
+                  <RefreshCw aria-hidden="true" /> Reoptimizar
                 </Button>
               </div>
             </div>

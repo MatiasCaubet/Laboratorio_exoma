@@ -46,6 +46,13 @@ def cerrar_orden_del_dia(request, id_orden: int, payload: schemas.CierreOrdenIn)
     return services.ordenes_para_revisar(actor=request.auth)
 
 
+@router.post("/admin/ordenes-del-dia/{id_orden}/reoptimizar", response=schemas.OrdenesRevisionOut)
+def reoptimizar_orden_del_dia(request, id_orden: int):
+    # D-49/D-51: reordena los centros actuales de la Orden según la API de optimización
+    orden = services.reoptimizar_orden_del_dia(actor=request.auth, id_orden=id_orden)
+    return services.ordenes_para_revisar(actor=request.auth, fecha=orden.fecha)
+
+
 @router.get("/historial", response=list[schemas.RecorridoHistorialOut])
 @paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)
 def historial_recorridos(request):
