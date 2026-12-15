@@ -90,6 +90,8 @@ class BaseLogistica(TestCase):
                                       volumen_ml=volumen)
 
     def traer(self, transportista, centro, muestras):
+        # D-53: la llegada cierra la Orden; cada llamada representa un recorrido nuevo, así que se la reabre.
+        OrdenDelDia.objects.filter(id_usuario=transportista, fecha=timezone.localdate()).update(cerrado_en=None)
         services.registrar_recogida(actor=transportista, id_centro=centro.pk, ids_muestras=[m.pk for m in muestras])
         with self.captureOnCommitCallbacks(execute=True):
             return services.registrar_llegada(actor=transportista)
@@ -205,6 +207,7 @@ class ComandoOrdenTests(BaseLogistica):
 
 class RecorridosOrdenTests(BaseLogistica):
     def preparar_centros(self):
+        OrdenDelDia.objects.filter(id_usuario=self.t1).delete()     # D-53: no puede quedar otra sin cerrar
         centro_a = self.centro1
         centro_b = CentroDeExtraccion.objects.create(
             ubicacion="Centro B recorridos", id_provincia=self.centro1.id_provincia)
@@ -934,7 +937,9 @@ class HistorialRecorridosTests(BaseLogistica):
     pedir = ApiLogisticaTests.pedir
 
     def orden_pasada(self, transportista, dias, centros):
-        orden = OrdenDelDia.objects.create(id_usuario=transportista, fecha=timezone.localdate() - timedelta(days=dias))
+        dia = timezone.localdate() - timedelta(days=dias)
+        orden = OrdenDelDia.objects.create(id_usuario=transportista, fecha=dia,       # D-53: cerrada ese día
+                                           cerrado_en=datetime(dia.year, dia.month, dia.day, 18, 0, tzinfo=ZONA))
         for posicion, centro in enumerate(centros, start=1):
             Recorre.objects.create(id_orden_del_dia=orden, id_centro_de_extraccion=centro, posicion=posicion)
         return orden
@@ -970,6 +975,16 @@ class HistorialRecorridosTests(BaseLogistica):
         self.assertEqual((primero["muestras_recogidas"], primero["muestras_con_llegada"]), (2, 1))
         self.assertEqual((datos["items"][1]["muestras_recogidas"], datos["items"][1]["muestras_con_llegada"]), (0, 0))
         self.assertEqual(set(primero), {"id_orden", "fecha", "paradas", "muestras_recogidas", "muestras_con_llegada"})
+
+    def test_d53_cuenta_las_recogidas_de_todo_el_recorrido(self):
+        orden = self.orden_pasada(self.t1, 5, [self.centro1])
+        cierre = timezone.localdate() - timedelta(days=2)
+        orden.cerrado_en = datetime(cierre.year, cierre.month, cierre.day, 18, 0, tzinfo=ZONA)
+        orden.save()
+        for dias in (5, 3, 1):              # la última es posterior al cierre: no cuenta
+            self.recogida_el(self.t1, dias, llegada=True)
+        item = self.pedir(self.t1, "get", "/api/logistica/historial").json()["items"][0]
+        self.assertEqual((item["muestras_recogidas"], item["muestras_con_llegada"]), (2, 2))
 
     def test_historial_solo_propio(self):
         self.orden_pasada(self.t2, 1, [self.centro2])
@@ -1045,6 +1060,7 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
                 "ParadaRegistradaOut": "ParadaRegistrada",
                 "CambioOrdenOut": "CambioOrden",
                 "OrdenRevisionOut": "OrdenRevision",
+                "OrdenAbiertaOut": "OrdenAbierta",
                 "CentroDisponibleOut": "CentroDisponible",
                 "ProvinciaOrdenOut": "ProvinciaOrden",
                 "ResultadoArmadoProvinciaOut": "ResultadoArmadoProvincia",
@@ -1093,6 +1109,8 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
             "LlegadaOut": "Llegada",
             "LoteResumenOut": "LoteResumen",
             "OrdenDelDiaOut": "OrdenDelDia",
+            "OrdenAbiertaOut": "OrdenAbierta",
+            "CierreOrdenIn": "CierreOrdenIn",
             "ParadaOut": "ParadaOrden",
             "SampleSetOut": "SampleSetLote",
             "ParadaHistorialOut": "ParadaHistorial",
@@ -1107,6 +1125,7 @@ class ContratosNinjaTypeScriptTests(SimpleTestCase):
             "ParadaRegistradaOut": "ParadaRegistrada",
             "CambioOrdenOut": "CambioOrden",
             "OrdenRevisionOut": "OrdenRevision",
+            "OrdenAbiertaOut": "OrdenAbierta",
             "CentroDisponibleOut": "CentroDisponible",
             "ProvinciaOrdenOut": "ProvinciaOrden",
             "OrdenesRevisionOut": "OrdenesRevision",
@@ -1164,6 +1183,8 @@ class LlegadaConcurrenteTests(TransactionTestCase):
         self.centro2 = CentroDeExtraccion.objects.create(
             ubicacion="Centro concurrencia B",
             id_provincia=Provincia.objects.create(nombre="Provincia concurrencia B", id_usuario=self.t2))
+        for actor in (self.t1, self.t2):        # D-53: la llegada cierra la Orden en curso
+            OrdenDelDia.objects.create(id_usuario=actor, fecha=timezone.localdate())
         self.lote = SampleSet.objects.create()
         base = datetime(2026, 12, 1, 9, tzinfo=ZONA)
         for actor, centro, prefijo in ((self.t1, self.centro1, "a"), (self.t2, self.centro2, "b")):
@@ -1219,6 +1240,57 @@ class LlegadaConcurrenteTests(TransactionTestCase):
         with mock.patch("integraciones.simuladores.SimuladorMinisterio.solicitar_autorizacion") as duplicada:
             services._solicitar_autorizaciones([self.lote.pk])
         duplicada.assert_not_called()
+
+    def test_d53_cierre_contra_recogida_no_deja_muestras_sin_orden(self):
+        if connection.vendor != 'postgresql':
+            self.skipTest('El bloqueo de la Orden requiere PostgreSQL aislado')
+        admin = usuario("conc-admin", ADMINISTRATIVO)
+        Muestra.objects.filter(id_transportista=self.t1).update(
+            estado_logistico=Muestra.EstadoLogistico.LISTO_PARA_RETIRAR, id_transportista=None, fecha_recogida=None)
+        orden = OrdenDelDia.objects.get(id_usuario=self.t1)
+        Recorre.objects.create(id_orden_del_dia=orden, id_centro_de_extraccion=self.centro1, posicion=1)
+        ids = list(Muestra.objects.filter(id_turno__id_centro_de_extraccion=self.centro1).values_list("pk", flat=True))
+        salida = Barrier(2)
+
+        def correr(operacion):
+            close_old_connections()
+            try:
+                salida.wait(timeout=10)
+                operacion()
+                return True
+            except (RecursoNoEncontrado, TransicionInvalida):
+                return False
+            finally:
+                close_old_connections()
+
+        operaciones = [
+            lambda: services.registrar_recogida(actor=self.t1, id_centro=self.centro1.pk, ids_muestras=ids),
+            lambda: services.cerrar_orden_del_dia(actor=admin, id_orden=orden.pk, motivo="No pudo salir hoy"),
+        ]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            recogio, cerro = pool.map(correr, operaciones)
+        self.assertNotEqual(recogio, cerro)         # nunca las dos: quedarían Muestras en transporte sin Orden
+
+    def test_d53_dos_llegadas_del_mismo_transportista_cierran_una_sola_vez(self):
+        if connection.vendor != 'postgresql':
+            self.skipTest('El bloqueo de la Orden requiere PostgreSQL aislado')
+        salida = Barrier(2)
+
+        def llegar(_):
+            close_old_connections()
+            try:
+                salida.wait(timeout=10)
+                services.registrar_llegada(actor=self.t1)
+                return "ok"
+            except (RecursoNoEncontrado, TransicionInvalida) as exc:
+                return type(exc).__name__
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            resultados = sorted(pool.map(llegar, range(2)))
+        self.assertEqual(resultados, ["RecursoNoEncontrado", "ok"])
+        self.assertEqual(Muestra.objects.filter(estado_logistico=Muestra.EstadoLogistico.RECIBIDA).count(), 5)
 
 
 class IntegridadLotesTests(TransactionTestCase):

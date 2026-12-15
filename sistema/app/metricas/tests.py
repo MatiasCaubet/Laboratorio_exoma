@@ -13,8 +13,9 @@ from config.factories import estudio as crear_estudio, usuario
 from estudios.estados import EstadoEstudio as E
 from estudios.models import CambioDeEstado, Estudio, Investiga, Patologia
 from extracciones.models import CentroDeExtraccion, Muestra, Provincia, Turno
+from logistica.models import OrdenDelDia, Recorre
 from gestion_economica.models import Autorizacion, Cupon, Pago, Presupuesto
-from usuarios.roles import ROLES, DIRECTOR
+from usuarios.roles import ROLES, DIRECTOR, TRANSPORTISTA
 
 from .catalogo import INICIO_POR_DEFECTO, LIMITE_INICIO, METRICAS, PESTANAS, pestana_de
 from .models import PreferenciaTablero
@@ -193,6 +194,23 @@ class AlmacenTests(TestCase):
         self.assertEqual(sum(dw.AgregadoMuestrasDia.objects.values_list("insuficientes", flat=True)), 1)
         self.assertEqual(dw.HechoEstudio.objects.get().accion, "Reservar el turno")   # derivada a la fecha de la carga
         self.assertEqual(alias_almacen(), "default")
+
+    def test_d53_orden_de_varios_dias_y_cancelada(self):
+        hoy = timezone.localdate()
+        transportista, otro = usuario("trans-dw", TRANSPORTISTA), usuario("trans-dw2", TRANSPORTISTA)
+        centro = CentroDeExtraccion.objects.create(ubicacion="Centro Sur",
+                                                   id_provincia=Provincia.objects.create(nombre="Provincia B"))
+        orden = OrdenDelDia.objects.create(id_usuario=transportista, fecha=hoy - timedelta(days=3))   # sin cerrar
+        cancelada = OrdenDelDia.objects.create(id_usuario=otro, fecha=hoy, cerrado_en=timezone.now() - timedelta(days=1))
+        for o in (orden, cancelada):
+            Recorre.objects.create(id_orden_del_dia=o, id_centro_de_extraccion=centro, posicion=1)
+        turno = Turno.objects.create(id_estudio=crear_estudio(E.LISTO_PARA_RETIRAR), id_centro_de_extraccion=centro,
+                                     fecha_hora=timezone.now() - timedelta(days=2))
+        Muestra.objects.create(id_turno=turno, id_transportista=transportista, fecha_recogida=timezone.now(),
+                               estado_logistico=Muestra.EstadoLogistico.EN_TRANSPORTE)
+        cargar()
+        hecho = dw.HechoOrden.objects.get()                                 # la cancelada no se carga
+        self.assertEqual((hecho.recogidas, hecho.entregadas, hecho.fecha_cierre_id), (1, 0, None))
 
     def test_recarga_reemplaza_sin_duplicar(self):
         self._estudio_completo()

@@ -70,16 +70,25 @@ def optimizar_paradas_para_orden(*, centros, origen: Coordenada, destino: Coorde
     return ids_ordenados, resultado.simulado
 
 
-def orden_del_dia(*, actor, fecha: date):
-    """O34 I3 / ESC-19: la Orden del día propia en su orden fijo. Quién la arma: P-26."""
+def orden_del_dia(*, actor, fecha: date | None = None):
+    """O34 I3 / ESC-19: la Orden del día propia en su orden fijo. Sin fecha, la que está en curso (D-53: sin cerrar
+    y ya iniciada, puede ser de un día anterior); con fecha, la de ese día. Quién la arma: P-26."""
     requiere_rol(actor, TRANSPORTISTA)
-    if fecha > timezone.localdate():
-        # D-49 (P-73 provisorio): una Orden futura todavía es editable por el Administrativo; el Transportista la
-        # ve recién desde las 00:00 de su día, ya fija.
-        raise RecursoNoEncontrado("La Orden del día se publica al comenzar su día.")
-    orden = queries.orden_del_dia(actor, fecha)
-    if orden is None:
-        raise RecursoNoEncontrado("No hay Orden del día para esa fecha.")
+    hoy = timezone.localdate()
+    if fecha is None:
+        orden = queries.orden_en_curso(actor, hoy)
+        if orden is None:
+            raise RecursoNoEncontrado("No tenés una Orden del día en curso.")
+    else:
+        if fecha > hoy:
+            # D-49 (P-73 provisorio): una Orden futura todavía es editable por el Administrativo; el Transportista
+            # la ve recién desde las 00:00 de su día, ya fija.
+            raise RecursoNoEncontrado("La Orden del día se publica al comenzar su día.")
+        orden = queries.orden_del_dia(actor, fecha)
+        if orden is None:
+            raise RecursoNoEncontrado("No hay Orden del día para esa fecha.")
+        if orden.cancelada:
+            raise RecursoNoEncontrado("La Orden del día de esa fecha fue cancelada.")
     paradas = []
     for recorre in orden.recorre_set.all():
         centro = recorre.id_centro_de_extraccion
@@ -93,19 +102,28 @@ def orden_del_dia(*, actor, fecha: date):
             "lat": centro.lat, "lon": centro.lon,
             "muestras_para_retirar": list(queries.muestras_para_retirar(centro.id_centro)
                                           .values_list("id_muestra", flat=True)),
-            "recogidas": Muestra.objects.filter(
-                id_transportista=actor, id_turno__id_centro_de_extraccion=centro,
-                fecha_recogida__date=fecha).count(),
+            "recogidas": queries.recogidas_de_orden(orden, actor, centro),
         })
     return {"id_orden": orden.id_orden, "fecha": orden.fecha, "paradas": paradas,
             "en_transporte": queries.muestras_en_transporte_de(actor).count(),
             "optimizacion_simulada": orden.optimizacion_simulada, "orden_por_cercania": orden.orden_por_cercania,
-            "ajustada_por_laboratorio": orden.cambios.exists()}
+            "ajustada_por_laboratorio": _ajustada(orden.cambios.all()), "cerrado_en": orden.cerrado_en}
+
+
+def _ajustada(cambios) -> bool:
+    """Un cierre (D-53) se registra sin paradas posteriores: no es un ajuste del recorrido."""
+    return any(c.despues for c in cambios)
+
+
+def _orden_en_curso_bloqueada(actor):
+    """D-53: la Orden en curso, bloqueada para que recogida, llegada y cierre no se crucen."""
+    return (queries.ordenes_sin_cerrar(actor).filter(fecha__lte=timezone.localdate())
+            .select_for_update().first())
 
 
 def historial_recorridos(*, actor):
     """CT (P-54, consulta no respaldada por LEL/escenarios; decisión del equipo 2026-12-04): Órdenes del día
-    anteriores a hoy del Transportista, de solo lectura. No define un estado de «recorrido completado»."""
+    cerradas del Transportista (D-53), de solo lectura."""
     requiere_rol(actor, TRANSPORTISTA)
     return queries.historial_ordenes(actor, timezone.localdate())
 
@@ -114,9 +132,9 @@ def historial_recorridos(*, actor):
 def registrar_recogida(*, actor, id_centro: int, ids_muestras: list[int]):
     """V10 / ESC-19: Listo para retirar → En transporte al laboratorio central, con origen (D-18)."""
     requiere_rol(actor, TRANSPORTISTA)
-    orden = queries.orden_del_dia(actor, timezone.localdate())
+    orden = _orden_en_curso_bloqueada(actor)
     if orden is None or not orden.recorre_set.filter(id_centro_de_extraccion_id=id_centro).exists():
-        raise RecursoNoEncontrado("El Centro no está en la Orden del día de hoy.")
+        raise RecursoNoEncontrado("El Centro no está en tu Orden del día en curso.")
     ids = sorted(set(ids_muestras))
     if not ids:
         raise DatosInvalidos("Indicá al menos una Muestra.")
@@ -131,13 +149,19 @@ def registrar_recogida(*, actor, id_centro: int, ids_muestras: list[int]):
 
 @transaction.atomic
 def registrar_llegada(*, actor):
-    """V11 / ESC-20 ep. 1–2: todas las Muestras transportadas pasan a Recibida y se arman los lotes (D-18)."""
+    """V11 / ESC-20 ep. 1–2: todas las Muestras transportadas pasan a Recibida y se arman los lotes (D-18).
+    D-53: la llegada cierra la Orden en curso."""
     requiere_rol(actor, TRANSPORTISTA)
+    orden = _orden_en_curso_bloqueada(actor)
+    if orden is None:
+        raise RecursoNoEncontrado("No tenés una orden abierta para registrar la llegada.")
     ids = list(queries.muestras_en_transporte_de(actor).values_list("pk", flat=True))
     if not ids:
         raise TransicionInvalida("No hay Muestras en transporte para registrar la llegada.")
     recibidas = [_transicionar_muestra(id_muestra=pk, estado_esperado=Muestra.EstadoLogistico.EN_TRANSPORTE,
                                        destino=Muestra.EstadoLogistico.RECIBIDA) for pk in ids]
+    orden.cerrado_en = timezone.now()
+    orden.save(update_fields=["cerrado_en", "fecha_actualizacion"])
     lotes = _armar_sample_sets()
     listos = [lote.pk for lote in lotes if lote.fecha_listo_envio is not None]
     transaction.on_commit(lambda: _solicitar_autorizaciones(listos))
@@ -495,6 +519,15 @@ def actualizar_retiro_fedex(*, id_lote: int, cliente=None) -> str:
     return estado.estado
 
 
+def verificar_puede_tener_orden(transportista, fecha) -> None:
+    """Una Orden por día (O34) y, como máximo, una sin cerrar por Transportista (D-53)."""
+    from .models import OrdenDelDia
+    if OrdenDelDia.objects.filter(id_usuario=transportista, fecha=fecha).exists():
+        raise TransicionInvalida("Ya existe una Orden del día para esa fecha.")
+    if queries.ordenes_sin_cerrar(transportista).exists():
+        raise TransicionInvalida("El transportista ya tiene una orden sin cerrar.")
+
+
 @transaction.atomic
 def _persistir_orden_del_dia(*, transportista, fecha, centros, optimizacion_simulada=None, orden_por_cercania=False):
     """O34 / ESC-19: crea la Orden con los Centros en el orden dado. Queda fija desde las 00:00 de su día (D-49);
@@ -502,16 +535,15 @@ def _persistir_orden_del_dia(*, transportista, fecha, centros, optimizacion_simu
     próximo día hábil y seed)."""
     from django.db import IntegrityError
     from .models import OrdenDelDia, Recorre
-    repetida = TransicionInvalida("Ya existe una Orden del día para esa fecha.")
-    if OrdenDelDia.objects.filter(id_usuario=transportista, fecha=fecha).exists():
-        raise repetida
+    verificar_puede_tener_orden(transportista, fecha)
     try:
         with transaction.atomic():      # dos pedidos simultáneos: la restricción única decide (409, no 500)
             orden = OrdenDelDia.objects.create(id_usuario=transportista, fecha=fecha,
                                                optimizacion_simulada=optimizacion_simulada,
                                                orden_por_cercania=orden_por_cercania)
     except IntegrityError as exc:
-        raise repetida from exc
+        verificar_puede_tener_orden(transportista, fecha)    # informa cuál de las dos restricciones fue
+        raise TransicionInvalida("Ya existe una Orden del día para esa fecha.") from exc
     Recorre.objects.bulk_create([
         Recorre(id_orden_del_dia=orden, id_centro_de_extraccion=centro, posicion=posicion)
         for posicion, centro in enumerate(centros, start=1)
@@ -550,6 +582,7 @@ def generar_orden_del_dia_de_provincia(*, id_provincia: int, fecha: date):
     calendario.preparar(fecha)
     if calendario.es_feriado(fecha, consultar=False):
         raise TransicionInvalida("La Orden del día no se emite en feriados.")
+    verificar_puede_tener_orden(provincia.id_usuario, fecha)    # antes de llamar a la API de Recorridos
     # Solo los Centros con Muestras Listo para retirar (incluye desactivados, D-48).
     candidatos = list(extracciones_queries.centros_con_muestras_por_retirar(provincia.pk))
     if not candidatos:
@@ -589,8 +622,8 @@ def proximo_dia_habil(desde: date) -> date:
 
 def armar_ordenes_del_proximo_dia_habil(*, hoy: date | None = None) -> dict:
     """D-49/D-51: arma, por Provincia con Transportista, la Orden del próximo día hábil con los Centros que tienen
-    Muestras para retirar, ordenados por la API de Recorridos. Idempotente: una Orden ya armada, una Provincia sin
-    Muestras, Centros sin coordenadas o una falla de la API se informan por Provincia y no cortan a las demás; el
+    Muestras para retirar, ordenados por la API de Recorridos. Idempotente: una Orden ya armada, un Transportista con
+    una Orden sin cerrar (D-53), una Provincia sin Muestras, Centros sin coordenadas o una falla de la API se informan por Provincia y no cortan a las demás; el
     Administrativo reintenta con el mismo botón."""
     from extracciones.models import Provincia
     from .models import OrdenDelDia
@@ -598,8 +631,10 @@ def armar_ordenes_del_proximo_dia_habil(*, hoy: date | None = None) -> dict:
     resultados = []
     for provincia in Provincia.objects.exclude(id_usuario=None).select_related("id_usuario").order_by("nombre"):
         resultado = {"provincia": provincia.nombre, "armada": False, "paradas": 0, "centros_sin_coordenadas": []}
-        if OrdenDelDia.objects.filter(id_usuario=provincia.id_usuario, fecha=fecha).exists():
-            resultados.append({**resultado, "detalle": "ya estaba armada"})
+        existente = OrdenDelDia.objects.filter(id_usuario=provincia.id_usuario, fecha=fecha).first()
+        if existente is not None:
+            detalle = "ya estaba armada" if existente.cerrado_en is None else "la orden de ese día ya está cerrada"
+            resultados.append({**resultado, "detalle": detalle})
             continue
         try:
             armada = generar_orden_del_dia_de_provincia(id_provincia=provincia.pk, fecha=fecha)
@@ -631,6 +666,16 @@ def _paradas_de(orden) -> list[dict]:
             for r in orden.recorre_set.select_related("id_centro_de_extraccion").order_by("posicion")]
 
 
+def _resumen_sin_cerrar(transportista, hoy):
+    """D-53: la Orden sin cerrar del Transportista (de cualquier fecha) y si todavía tiene Muestras en transporte."""
+    orden = queries.ordenes_sin_cerrar(transportista).first()
+    if orden is None:
+        return None
+    return {"id_orden": orden.id_orden, "fecha": orden.fecha, "iniciada": orden.fecha <= hoy,
+            "centros": [p["centro"] for p in _paradas_de(orden)],
+            "muestras_en_transporte": queries.muestras_en_transporte_de(transportista).count()}
+
+
 def ordenes_para_revisar(*, actor, fecha: date | None = None) -> dict:
     """D-49: Órdenes del próximo día hábil (o de `fecha`) por Provincia con Transportista, con sus paradas, si se
     pueden editar (hasta el día anterior), los cambios registrados y los Centros que se pueden agregar."""
@@ -655,7 +700,9 @@ def ordenes_para_revisar(*, actor, fecha: date | None = None) -> dict:
             paradas = [{"posicion": r.posicion, **con_datos(r.id_centro_de_extraccion)}
                        for r in orden.recorre_set.select_related("id_centro_de_extraccion").order_by("posicion")]
             detalle = {
-                "id_orden": orden.id_orden, "paradas": paradas, "editable": orden.fecha > hoy,
+                "id_orden": orden.id_orden, "paradas": paradas,
+                "editable": orden.fecha > hoy and orden.cerrado_en is None, "cerrado_en": orden.cerrado_en,
+                "ajustada": _ajustada(orden.cambios.all()),
                 "orden_por_cercania": orden.orden_por_cercania,
                 "optimizacion_simulada": orden.optimizacion_simulada,
                 "cambios": [{"fecha": c.fecha_creacion, "usuario": c.id_usuario.nombre_completo, "motivo": c.motivo,
@@ -663,6 +710,7 @@ def ordenes_para_revisar(*, actor, fecha: date | None = None) -> dict:
             }
         provincias.append({"id_provincia": provincia.pk, "provincia": provincia.nombre,
                            "transportista": provincia.id_usuario.nombre_completo, "orden": detalle,
+                           "orden_abierta": _resumen_sin_cerrar(provincia.id_usuario, hoy),
                            "centros_disponibles": disponibles})
     from django.conf import settings
     return {"fecha": fecha, "editable": fecha > hoy, "provincias": provincias,
@@ -679,6 +727,8 @@ def editar_orden_del_dia(*, actor, id_orden: int, centros: list[int], motivo: st
     orden = OrdenDelDia.objects.select_for_update().filter(pk=id_orden).first()
     if orden is None:
         raise RecursoNoEncontrado("Orden del día inexistente.")
+    if orden.cerrado_en is not None:
+        raise TransicionInvalida("La orden ya está cerrada.")
     if orden.fecha <= timezone.localdate():
         raise TransicionInvalida("La Orden del día ya está fija: solo se editan las de días siguientes.")
     motivo = (motivo or "").strip()
@@ -711,6 +761,29 @@ def editar_orden_del_dia(*, actor, id_orden: int, centros: list[int], motivo: st
                                      despues=_paradas_de(orden))
     orden.save(update_fields=["fecha_actualizacion"])
     return orden
+
+
+@transaction.atomic
+def cerrar_orden_del_dia(*, actor, id_orden: int, motivo: str) -> None:
+    """D-53 (del proyecto, no del PO): el Administrativo cierra una Orden iniciada o cancela una futura, con motivo
+    registrado. Con Muestras en transporte no: primero el Transportista registra la llegada."""
+    from .models import CambioOrdenDelDia, OrdenDelDia
+    requiere_rol(actor, ADMINISTRATIVO)
+    orden = OrdenDelDia.objects.select_for_update().filter(pk=id_orden).first()
+    if orden is None:
+        raise RecursoNoEncontrado("Orden del día inexistente.")
+    if orden.cerrado_en is not None:
+        raise TransicionInvalida("La orden ya está cerrada.")
+    motivo = (motivo or "").strip()
+    if len(motivo) < LARGO_MINIMO_MOTIVO:
+        raise DatosInvalidos(f"Explicá el motivo del cierre (al menos {LARGO_MINIMO_MOTIVO} caracteres).")
+    if queries.muestras_en_transporte_de(orden.id_usuario).exists():
+        raise TransicionInvalida("La orden tiene muestras en transporte; no se puede cerrar o cancelar hasta que "
+                                 "se registre la llegada.")
+    CambioOrdenDelDia.objects.create(id_orden=orden, id_usuario=actor, motivo=motivo, antes=_paradas_de(orden),
+                                     despues=[])
+    orden.cerrado_en = timezone.now()
+    orden.save(update_fields=["cerrado_en", "fecha_actualizacion"])
 
 
 def consultar_retiros_fedex() -> dict:

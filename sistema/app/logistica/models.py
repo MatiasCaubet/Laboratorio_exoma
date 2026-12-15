@@ -1,9 +1,10 @@
 from django.db import models
+from django.utils import timezone
 from config.models import Auditable, RegistroInmutable
 
 
 class OrdenDelDia(Auditable):
-    """Solo de lunes a viernes, sin feriados; los centros deben ser de la provincia del
+    """D-53: un Transportista tiene como máximo una Orden sin cerrar; puede durar varios días. Solo de lunes a viernes, sin feriados; los centros deben ser de la provincia del
     transportista (validación de servicio). Quién la arma y cuándo queda fija: P-26."""
     id_orden = models.AutoField(primary_key=True)
     fecha = models.DateField()
@@ -12,6 +13,9 @@ class OrdenDelDia(Auditable):
     # CT (P-26 provisorio, 2026-12-09): orden estimado en el core por cercanía desde el laboratorio central. Es
     # independiente de la optimización del servicio de recorridos (que queda en optimizacion_simulada).
     orden_por_cercania = models.BooleanField(default=False)
+    # D-53 (del proyecto, no del PO): marca de cierre, no un estado. La pone la llegada al laboratorio central o el
+    # Administrativo con motivo.
+    cerrado_en = models.DateTimeField(null=True, blank=True)
     # 'recibe': el Transportista.
     id_usuario = models.ForeignKey(
         'usuarios.Usuario', db_column='id_usuario', on_delete=models.PROTECT,
@@ -25,7 +29,14 @@ class OrdenDelDia(Auditable):
         db_table = 'orden_del_dia'
         constraints = [
             models.UniqueConstraint(fields=['id_usuario', 'fecha'], name='orden_del_dia_unica_por_transportista_y_fecha'),
+            models.UniqueConstraint(fields=['id_usuario'], condition=models.Q(cerrado_en__isnull=True),
+                                    name='orden_del_dia_una_abierta_por_transportista'),
         ]
+
+    @property
+    def cancelada(self) -> bool:
+        """D-53: cerrada por el Administrativo antes de que empezara su día."""
+        return self.cerrado_en is not None and timezone.localtime(self.cerrado_en).date() < self.fecha
 
     def __str__(self):
         return f"Orden {self.id_orden} ({self.fecha})"

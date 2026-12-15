@@ -1,5 +1,5 @@
 """Consultas reutilizables del módulo logística (fase 10). Sin mutaciones."""
-from django.db.models import Count, IntegerField, OuterRef, Prefetch, Q, Subquery, Value
+from django.db.models import Count, F, IntegerField, OuterRef, Prefetch, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 
 from extracciones.models import Muestra
@@ -13,30 +13,53 @@ _MUESTRA_RELACIONES = (
 )
 
 
+def _con_paradas(ordenes):
+    return ordenes.prefetch_related(Prefetch("recorre_set", queryset=Recorre.objects.select_related(
+        "id_centro_de_extraccion").order_by("posicion")))
+
+
 def orden_del_dia(actor, fecha):
-    return (OrdenDelDia.objects.filter(id_usuario=actor, fecha=fecha)
-            .prefetch_related(Prefetch("recorre_set", queryset=Recorre.objects.select_related(
-                "id_centro_de_extraccion").order_by("posicion")))
-            .first())
+    return _con_paradas(OrdenDelDia.objects.filter(id_usuario=actor, fecha=fecha)).first()
 
 
-def historial_ordenes(actor, antes_de):
-    """CT (P-54): Órdenes del día anteriores a `antes_de` del Transportista, de la más reciente a la más antigua.
+def ordenes_sin_cerrar(transportista):
+    """D-53: a lo sumo una (restricción en la base)."""
+    return OrdenDelDia.objects.filter(id_usuario=transportista, cerrado_en__isnull=True)
 
-    Las Muestras se cuentan por correlación de fecha (Muestra no tiene FK a la Orden): recogidas por ese
-    Transportista ese día, y de ellas cuántas tienen la llegada al Laboratorio central registrada."""
-    del_dia = Muestra.objects.filter(id_transportista=actor, fecha_recogida__date=OuterRef("fecha"))
+
+def orden_en_curso(actor, hoy):
+    """D-53: la Orden sin cerrar y ya iniciada (fecha <= hoy) del Transportista."""
+    return _con_paradas(ordenes_sin_cerrar(actor).filter(fecha__lte=hoy)).first()
+
+
+def recogidas_de_orden(orden, actor, centro):
+    """Muestras de un Centro recogidas durante la Orden: desde su fecha y, si está cerrada, hasta el cierre."""
+    muestras = Muestra.objects.filter(id_transportista=actor, id_turno__id_centro_de_extraccion=centro,
+                                      fecha_recogida__date__gte=orden.fecha)
+    if orden.cerrado_en is not None:
+        muestras = muestras.filter(fecha_recogida__lte=orden.cerrado_en)
+    return muestras.count()
+
+
+def historial_ordenes(actor, hoy):
+    """CT (P-54, D-53): Órdenes del día cerradas del Transportista, de la más reciente a la más antigua. Las
+    canceladas antes de su fecha no son un recorrido y no se listan.
+
+    Las Muestras se cuentan por fecha (Muestra no tiene FK a la Orden): recogidas por ese Transportista desde la
+    fecha de la Orden hasta su cierre, y de ellas cuántas tienen la llegada al Laboratorio central registrada."""
+    del_recorrido = Muestra.objects.filter(id_transportista=actor, fecha_recogida__date__gte=OuterRef("fecha"),
+                                           fecha_recogida__lte=OuterRef("cerrado_en"))
 
     def contar(qs):
         return Coalesce(Subquery(qs.order_by().values("id_transportista").annotate(n=Count("pk")).values("n")[:1],
                                  output_field=IntegerField()), Value(0))
 
-    return (OrdenDelDia.objects.filter(id_usuario=actor, fecha__lt=antes_de)
-            .annotate(muestras_recogidas=contar(del_dia),
-                      muestras_con_llegada=contar(del_dia.filter(fecha_llegada_central__isnull=False)))
-            .prefetch_related(Prefetch("recorre_set", queryset=Recorre.objects.select_related(
-                "id_centro_de_extraccion").order_by("posicion")))
-            .order_by("-fecha", "-id_orden"))
+    return _con_paradas(OrdenDelDia.objects.filter(id_usuario=actor, cerrado_en__date__gte=F("fecha"),
+                                                   fecha__lte=hoy)
+                        .annotate(muestras_recogidas=contar(del_recorrido),
+                                  muestras_con_llegada=contar(
+                                      del_recorrido.filter(fecha_llegada_central__isnull=False)))
+                        ).order_by("-fecha", "-id_orden")
 
 
 def muestras_para_retirar(id_centro):

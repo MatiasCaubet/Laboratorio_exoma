@@ -414,22 +414,26 @@ class Cargador:
                 conciliar_fedex=lote.fecha_hora_retiro_fedex is not None and lote.id_retiro_fedex is None,
                 conciliar_ministerio=lote.fecha_autorizacion_ministerio is None and bool(lote.archivo_csv)))
         self.guardar(m.HechoLote, lotes)
-        recogidas = defaultdict(lambda: [0, 0])
+        recogidas = defaultdict(list)
         for tr, rec, cen, ll in Muestra.objects.filter(fecha_recogida__isnull=False).values_list(
                 "id_transportista", "fecha_recogida", "id_turno__id_centro_de_extraccion", "fecha_llegada_central"):
-            clave = (tr, timezone.localtime(rec).date(), cen)
-            recogidas[clave][0] += 1
-            recogidas[clave][1] += ll is not None
+            recogidas[(tr, cen)].append((rec, ll is not None))
         centros_orden = defaultdict(list)
         for orden, centro in Recorre.objects.values_list("id_orden_del_dia", "id_centro_de_extraccion"):
             centros_orden[orden].append(centro)
         ordenes = []
-        for pk, fecha, tr in OrdenDelDia.objects.values_list("pk", "fecha", "id_usuario"):
-            centros = centros_orden.get(pk, [])
+        for orden in OrdenDelDia.objects.all():
+            if orden.cancelada:
+                continue
+            centros = centros_orden.get(orden.pk, [])
+            # D-53: como `logistica.queries.recogidas_de_orden`, desde la fecha de la Orden hasta su cierre.
+            del_recorrido = [llego for c in centros for rec, llego in recogidas.get((orden.id_usuario_id, c), ())
+                             if timezone.localtime(rec).date() >= orden.fecha
+                             and (orden.cerrado_en is None or rec <= orden.cerrado_en)]
             ordenes.append(m.HechoOrden(
-                fecha_id=id_fecha(fecha), transportista_id=self._personal(tr), centros=len(centros),
-                recogidas=sum(recogidas[(tr, fecha, c)][0] for c in centros),
-                entregadas=sum(recogidas[(tr, fecha, c)][1] for c in centros)))
+                fecha_id=id_fecha(orden.fecha), fecha_cierre_id=id_fecha(orden.cerrado_en),
+                transportista_id=self._personal(orden.id_usuario_id), centros=len(centros),
+                recogidas=len(del_recorrido), entregadas=sum(del_recorrido)))
         self.guardar(m.HechoOrden, ordenes)
 
     @staticmethod

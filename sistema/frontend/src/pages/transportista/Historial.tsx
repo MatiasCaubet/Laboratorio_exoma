@@ -1,6 +1,6 @@
-// Historial de recorridos del Transportista: Órdenes del día anteriores, de solo lectura.
-// CT (P-54, DECISIONES.md): consulta decidida por el equipo, sin respaldo en LEL/escenarios. No hay estado de
-// «recorrido completado»: las Muestras se atribuyen al día por su fecha de recogida, no a la Orden.
+// Historial de recorridos del Transportista: Órdenes del día cerradas, de solo lectura.
+// CT (P-54, DECISIONES.md): consulta decidida por el equipo, sin respaldo en LEL/escenarios. Las Muestras se
+// atribuyen a la Orden por fecha de recogida, desde su día hasta el cierre.
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Card, PageHeader, Paginador, SectionHeader, Skeleton, Table } from '@/components/ui';
 import { logisticaService } from '@/services/logistica';
@@ -38,14 +38,14 @@ export function Historial() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <PageHeader title="Historial de recorridos" description="Tus órdenes del día anteriores a hoy." />
+      <PageHeader title="Historial de recorridos" description="Tus órdenes del día ya cerradas." />
 
       {error && <Alert variant="danger" role="alert">{error}</Alert>}
 
       <Card style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '16px 20px 0' }}>
           <SectionHeader title="Recorridos anteriores"
-            subtitle="Las muestras son las que recogiste ese día; «con llegada» son las que ya tienen registrada la llegada al laboratorio central." />
+            subtitle="Las muestras son las que recogiste desde la fecha de la orden hasta su cierre; «con llegada» son las que ya tienen registrada la llegada al laboratorio central." />
         </div>
         {cargando ? <Skeleton etiqueta="Cargando" /> : (
           <Table<RecorridoHistorial>
@@ -63,7 +63,7 @@ export function Historial() {
             ]}
             data={recorridos}
             keyExtractor={(r) => String(r.id_orden)}
-            emptyMessage="Todavía no tenés recorridos anteriores."
+            emptyMessage="Todavía no tenés recorridos cerrados."
           />
         )}
         <Paginador pagina={pagina} total={total} tamanio={TAMANIO_PAGINA} cargando={cargando}

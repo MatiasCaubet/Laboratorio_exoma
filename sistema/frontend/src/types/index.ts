@@ -611,6 +611,10 @@ export interface OrdenRevision {
   paradas: ParadaRevision[];
   /** Se puede editar hasta el día anterior; desde las 00:00 de su día queda fija. */
   editable: boolean;
+  /** null mientras la Orden está sin cerrar. */
+  cerrado_en: string | null;
+  /** El laboratorio cambió las paradas (un cierre no cuenta). */
+  ajustada: boolean;
   orden_por_cercania: boolean;
   /** false si la ordenó el servicio de recorridos; null si no se usó (Órdenes anteriores). */
   optimizacion_simulada: boolean | null;
@@ -625,11 +629,25 @@ export interface CentroDisponible {
   muestras_para_retirar: number;
 }
 
+/** Orden sin cerrar del Transportista de la Provincia (a lo sumo una). */
+export interface OrdenAbierta {
+  id_orden: number;
+  fecha: string;
+  iniciada: boolean;
+  centros: string[];
+  muestras_en_transporte: number;
+}
+
+export interface CierreOrdenIn {
+  motivo: string;
+}
+
 export interface ProvinciaOrden {
   id_provincia: number;
   provincia: string;
   transportista: string;
   orden: OrdenRevision | null;
+  orden_abierta: OrdenAbierta | null;
   centros_disponibles: CentroDisponible[];
 }
 
@@ -671,6 +689,8 @@ export interface OrdenDelDia {
   orden_por_cercania: boolean;
   /** El laboratorio cambió la Orden antes de que quedara fija (con motivo registrado). */
   ajustada_por_laboratorio: boolean;
+  /** null mientras la Orden está sin cerrar. */
+  cerrado_en: string | null;
   /** Laboratorio central: inicio y fin del recorrido en el mapa. */
   laboratorio_lat: number;
   laboratorio_lon: number;

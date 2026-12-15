@@ -314,8 +314,10 @@ class HechoLote(models.Model):
 
 
 class HechoOrden(models.Model):
-    """Grano: una Orden del día de un Transportista."""
+    """Grano: una Orden del día de un Transportista (puede durar varios días, D-53). Las canceladas antes de su
+    fecha no se cargan."""
     fecha = _fecha("+", nula=False)
+    fecha_cierre = _fecha("+")                             # null mientras está sin cerrar
     transportista = models.ForeignKey(DimPersonal, null=True, on_delete=models.PROTECT, related_name="+")
     centros = models.SmallIntegerField()
     recogidas = models.SmallIntegerField()

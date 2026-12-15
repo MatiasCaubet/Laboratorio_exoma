@@ -8,7 +8,18 @@
 
 **Skills aplicadas:** `.claude/skills/django-ninja-api/`, `.claude/skills/exoma-ux-ui/`, `ninja-react-contract`.
 
-**Estado:** aprobado, sin implementar. ID D-52. Abre P-77 y P-78.
+**Estado:** implementado y aprobado el 2026-12-15. ID D-53. Abre P-79 y P-78.
+
+## Desvíos al implementar (2026-12-15)
+
+- **Demo sin tocar** (instrucción del usuario): no se hizo el paso del seed; se arma un seed nuevo después. Con el seed actual, `transporte.cba` queda con Muestras en transporte sin Orden y no puede registrar la llegada.
+- **Historial** (instrucción del usuario): se ajustó (solo cerradas, contando desde la fecha de la Orden hasta el cierre), en contra de la nota «no se modifica».
+- **Migración:** no cierra todas. Las pasadas se cierran al final de su día (no con la hora de la migración, para que el historial no les atribuya recogidas posteriores) y queda abierta, por Transportista, la que se está usando (una fecha cerrada no se puede rearmar).
+- **Pantalla del Administrativo** (`OrdenesDelDia.tsx`, no estaba en la lista): muestra la Orden sin cerrar y permite cerrarla o cancelarla.
+- **Tablero** (hallazgo de la revisión): `HechoOrden.fecha_cierre` (`almacen/0003`), recogidas por la ventana fecha–cierre y canceladas fuera.
+- **Canceladas:** fuera del historial del Transportista.
+- Lo que sigue desde «Notas» es el texto original del plan; donde difiera, rigen estos desvíos.
+- Se quitó de `Recorrido.tsx` la llegada sin Orden; el diálogo de llegada avisa que cierra la Orden.
 
 ## Decisiones (instrucción del usuario)
 
@@ -72,19 +83,19 @@ Comportamiento actual:
 
 ## Checklist de pasos
 
-- [ ] Consulta a `analista-requerimientos`.
-- [ ] Migración de datos: agregar `cerrado_en` (DateTimeField, nullable) a `OrdenDelDia` y cerrar las órdenes existentes (`cerrado_en = timezone.now()`) para no bloquear el armado ni romper la restricción de una sola orden sin cerrar.
-- [ ] Restricción de una sola orden sin cerrar por transportista, conservando `UniqueConstraint(usuario, fecha)`.
-- [ ] `registrar_llegada` cierra la orden abierta e iniciada del transportista (fecha <= hoy), no solo la de hoy.
-- [ ] `registrar_recogida` usa la orden abierta e iniciada del transportista, no solo la orden de hoy.
-- [ ] Cierre/cancelación manual por el Administrativo con motivo, registrado en `CambioOrdenDelDia`.
-- [ ] `queries.orden_del_dia` y `services.orden_del_dia`: buscar la orden abierta del transportista con fecha <= hoy; una orden futura sigue dando 404 hasta comenzar su día.
-- [ ] `Recorrido.tsx`: mostrar solo la orden abierta con fecha <= hoy.
-- [ ] `armar_ordenes_del_proximo_dia_habil`: saltear provincias con orden sin cerrar e informarlo al Administrativo.
-- [ ] Ajuste de la demo (seed) y de `cargar_orden_del_dia` para `cerrado_en`.
-- [ ] Mensajes de error en español para cada caso nuevo (cerrar orden ya cerrada, armar con orden abierta, registrar llegada sin orden abierta).
-- [ ] Tests por cada cambio.
-- [ ] `revisor-backend` y `revisor-calidad` en APROBADO.
+- [x] Consulta a `analista-requerimientos`.
+- [x] Migración de datos: agregar `cerrado_en` (DateTimeField, nullable) a `OrdenDelDia` y cerrar las órdenes existentes (`cerrado_en = timezone.now()`) para no bloquear el armado ni romper la restricción de una sola orden sin cerrar.
+- [x] Restricción de una sola orden sin cerrar por transportista, conservando `UniqueConstraint(usuario, fecha)`.
+- [x] `registrar_llegada` cierra la orden abierta e iniciada del transportista (fecha <= hoy), no solo la de hoy.
+- [x] `registrar_recogida` usa la orden abierta e iniciada del transportista, no solo la orden de hoy.
+- [x] Cierre/cancelación manual por el Administrativo con motivo, registrado en `CambioOrdenDelDia`.
+- [x] `queries.orden_del_dia` y `services.orden_del_dia`: buscar la orden abierta del transportista con fecha <= hoy; una orden futura sigue dando 404 hasta comenzar su día.
+- [x] `Recorrido.tsx`: mostrar solo la orden abierta con fecha <= hoy.
+- [x] `armar_ordenes_del_proximo_dia_habil`: saltear provincias con orden sin cerrar e informarlo al Administrativo.
+- [x] Ajuste de `cargar_orden_del_dia` (la demo no se toca, ver desvíos).
+- [x] Mensajes de error en español para cada caso nuevo (cerrar orden ya cerrada, armar con orden abierta, registrar llegada sin orden abierta).
+- [x] Tests por cada cambio.
+- [x] `revisor-backend` y `revisor-calidad` en APROBADO.
 
 ## Archivos que toca
 
@@ -120,7 +131,7 @@ Comportamiento actual:
 | Caso | Código | Mensaje (propuesto) | Archivo |
 |---|---|---|---|
 | Cerrar una orden ya cerrada | 409 | «La orden ya está cerrada.» | `services.py` (cierre manual) |
-| Armar con orden abierta para ese transportista | 409 | «El transportista ya tiene una orden sin cerrar.» | `services.py` (`armar_ordenes_del_proximo_dia_habil`) |
+| Armar con orden abierta para ese transportista | 200, informado por Provincia | «El transportista ya tiene una orden sin cerrar.» | `services.py` (`armar_ordenes_del_proximo_dia_habil`) |
 | Registrar llegada sin orden abierta | 404 | «No tiene una orden abierta para registrar la llegada.» | `services.py` (`registrar_llegada`) |
 | Cierre/cancelación manual con muestras EN_TRANSPORTE | 409 | «La orden tiene muestras en transporte; no se puede cerrar o cancelar hasta que se registre la llegada.» | `services.py` (cierre manual) |
 | Cierre manual por quien no es Administrativo | 403 | Rol no permitido: solo el Administrativo cierra o cancela órdenes | `services.py` (cierre manual) |
@@ -138,38 +149,8 @@ Comportamiento actual:
 ## Cierre de seguimiento
 
 - [ ] WBS compartido sincronizado (pendiente de autorización).
-- [ ] Documentación actualizada con evidencia.
+- [x] Documentación actualizada con evidencia: `logistica` y `metricas` 206 OK sin salteos en PostgreSQL desechable; suite completa en SQLite 1403 OK (18 salteos); frontend typecheck, build, lint y `npm test` 12/12. Sin recorrido manual en el navegador.
 
-## Borrador de decisión para DECISIONES.md (no se toca el archivo)
+## Decisión registrada
 
-### Decisión sobre recorrido abierto por transportista (criterio del proyecto, no del PO)
-
-**ID:** D-52 (aprobado, criterio del proyecto, no del PO)
-
-**Regla vigente:** Un Transportista tiene como máximo una Orden del día sin cerrar (`cerrado_en IS NULL`). La Orden se cierra al registrar la llegada al laboratorio central (`registrar_llegada` pone `cerrado_en`). Una Orden puede permanecer abierta varios días hasta ese cierre. El armado del próximo día hábil saltea provincias cuyo transportista ya tiene una orden sin cerrar. D-49 y O34 se mantienen: una orden iniciada es fija (no se reordena ni se reoptimiza). No hay ediciones en medio del recorrido. El Administrativo no puede cerrar ni cancelar una orden con Muestras `EN_TRANSPORTE` (rechaza con `409`); debe esperar a que el Transportista registre la llegada.
-
-**Procedencia:** Decisión del usuario del 2026-12-14 (del proyecto, no del PO). P-26 sigue abierta ante el PO. Abre P-77 y P-78.
-
-**Efecto:** modifica `OrdenDelDia` (campo `cerrado_en`), `registrar_llegada` (cierra), `registrar_recogida` (usa orden abierta e iniciada), `armar_ordenes_del_proximo_dia_habil` (saltea provincias con orden abierta), `queries.orden_del_dia` (busca orden abierta con fecha <= hoy). No cambia `UniqueConstraint(usuario, fecha)`.
-
-## Preguntas abiertas para el PO
-
-* **P-77 — Máximo de días de una orden abierta:** ¿cuántos días como máximo puede permanecer una orden abierta antes de forzarse su cierre? ¿Hay un plazo máximo de recolección?
-* **P-78 — División de Buenos Aires:** la demo crea una sola provincia «Buenos Aires» (`datos.py:20`) con un transportista (`transporte.ba`, `datos.py:55`). ¿Es suficiente una sola orden por día para toda la provincia, o se necesitan zonas/regiones dentro de Buenos Aires con transportistas distintos?
-
-## Lista de commits chicos, en orden de dependencia
-
-| Commit | Tipo(alcance): Descripción | Archivos | Pruebas |
-|---|---|---|---|
-| 1 | feat(logistica): agregar campo cerrado_en a OrdenDelDia y cerrar órdenes existentes en migración de datos | `logistica/models.py` (+ migración) | Test: campo existe, default null, todas las órdenes preexistentes quedan cerradas |
-| 2 | feat(demo): ajustar seed y cargar_orden_del_dia para cerrado_en | `demo/management/commands/cargar_demo.py`, `logistica/management/commands/cargar_orden_del_dia.py` | Test: seed crea órdenes con cerrado_en correcto |
-| 3 | feat(logistica): restricción de una sola orden sin cerrar por transportista | `logistica/models.py` | Test: crear segunda orden abierta falla; una cerrada y una abierta permite |
-| 4 | feat(logistica): consulta de la orden abierta e iniciada del transportista | `logistica/queries.py:16-20`, `services.py:73-103` | Test: sin fecha = orden abierta e iniciada del transportista (fecha <= hoy); con fecha = orden de ese día (historial); orden futura da 404 hasta comenzar su día |
-| 5 | feat(logistica): registrar_recogida usa la orden abierta e iniciada, no solo la de hoy | `logistica/services.py:113-129` | Test: recogida en centro de orden abierta de días anteriores |
-| 6 | feat(logistica): registrar_llegada cierra la orden abierta e iniciada del transportista | `logistica/services.py:132-144` | Test: después de llegada, `cerrado_en` no es null |
-| 7 | feat(logistica): cierre/cancelación manual por Administrativo con motivo (CambioOrdenDelDia) | `logistica/services.py`, `controller.py`, `CambioOrdenDelDia` | Test: Admin cierra orden sin muestras, registra `CambioOrdenDelDia` con motivo; rechaza con 403 si no es Administrativo; rechaza con 409 si hay muestras EN_TRANSPORTE |
-| 8 | feat(logistica): armar_ordenes_del_proximo_dia_habil saltea provincia con orden abierta | `logistica/services.py:590-619` | Test: provincia con orden abierta no se arma de nuevo, se informa al Admin |
-| 9 | feat(frontend): Recorrido.tsx muestra solo la orden abierta con fecha <= hoy | `frontend/src/pages/transportista/Recorrido.tsx`, `services/logistica.ts` | Test frontend: muestra paradas de la orden abierta |
-| 10 | feat(logistica): test que fija que no se editan órdenes iniciadas (409 si fecha <= hoy) | `logistica/services.py:672-713`, `logistica/tests_ordenes.py` | Test: edición de orden iniciada rechaza con 409, sin cambios en medio del recorrido |
-
-Esperando su autorización antes de implementar o crear cualquier archivo adicional.
+D-53, P-79 y P-78 están en `sistema/DECISIONES.md`.
