@@ -1104,6 +1104,10 @@ class ListarPatologiasApiTests(TestCase):
         self.pat1 = Patologia.objects.create(nombre='Pompe')
         self.pat2 = Patologia.objects.create(nombre='Fabry')
         self.pat3 = Patologia.objects.create(nombre='Gaucher')
+        from estudios.models import SeCaracteriza, Sintoma
+        sintoma = Sintoma.objects.create(sctid='247398009', termino_preferido='Dolor neuropático', publicacion='2026-01-01')
+        for pat in (self.pat1, self.pat2, self.pat3):
+            SeCaracteriza.objects.create(id_patologia=pat, id_sintoma=sintoma, tipo='Cardinal')
 
     def test_gerente_lista_patologias(self):
         r = self.client.get("/patologias/", user=self.gerente)
