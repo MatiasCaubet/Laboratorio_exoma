@@ -279,6 +279,8 @@ class RecorridosOrdenTests(BaseLogistica):
             self.destino,
         ], simulado=False)
         fecha = date(2026, 11, 23)
+        # Cerrar la orden abierta de setUp (hoy) para no violar la constraint de única abierta por transportista
+        OrdenDelDia.objects.filter(id_usuario=self.t1, cerrado_en__isnull=True).update(cerrado_en=timezone.now())
         with mock.patch("logistica.services.obtener_cliente", return_value=cliente):
             call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", fecha.isoformat(),
                          "--centros", f"{centro_a.pk},{centro_b.pk},{centro_c.pk}", "--feriado", "no",
@@ -300,6 +302,8 @@ class RecorridosOrdenTests(BaseLogistica):
         centro_a, centro_b, centro_c = self.preparar_centros()
         fecha = date(2026, 11, 23)
         salida = StringIO()
+        # Cerrar la orden abierta de setUp (hoy) para no violar la constraint de única abierta por transportista
+        OrdenDelDia.objects.filter(id_usuario=self.t1, cerrado_en__isnull=True).update(cerrado_en=timezone.now())
         with mock.patch.dict(os.environ, {"INTEGRACION_RECORRIDOS_MODO": "stub"}):
             call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", fecha.isoformat(),
                          "--centros", f"{centro_a.pk},{centro_b.pk},{centro_c.pk}", "--feriado", "no",
@@ -316,6 +320,8 @@ class RecorridosOrdenTests(BaseLogistica):
         fecha = date(2026, 11, 23)
         cliente = mock.Mock()
         cliente.optimizar.side_effect = IntegracionNoDisponible("caído")
+        # Cerrar la orden abierta de setUp (hoy) para no violar la constraint de única abierta por transportista
+        OrdenDelDia.objects.filter(id_usuario=self.t1, cerrado_en__isnull=True).update(cerrado_en=timezone.now())
         with mock.patch("logistica.services.obtener_cliente", return_value=cliente):
             with self.assertRaises(IntegracionNoDisponible):
                 call_command("cargar_orden_del_dia", "--transportista", "trans-1", "--fecha", fecha.isoformat(),
@@ -934,7 +940,11 @@ class HistorialRecorridosTests(BaseLogistica):
     pedir = ApiLogisticaTests.pedir
 
     def orden_pasada(self, transportista, dias, centros):
-        orden = OrdenDelDia.objects.create(id_usuario=transportista, fecha=timezone.localdate() - timedelta(days=dias))
+        # Las órdenes pasadas deben estar cerradas para no violar la constraint de una sola abierta
+        orden = OrdenDelDia.objects.create(
+            id_usuario=transportista, fecha=timezone.localdate() - timedelta(days=dias),
+            cerrado_en=timezone.now()
+        )
         for posicion, centro in enumerate(centros, start=1):
             Recorre.objects.create(id_orden_del_dia=orden, id_centro_de_extraccion=centro, posicion=posicion)
         return orden

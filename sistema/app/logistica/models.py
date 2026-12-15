@@ -27,6 +27,11 @@ class OrdenDelDia(Auditable):
         db_table = 'orden_del_dia'
         constraints = [
             models.UniqueConstraint(fields=['id_usuario', 'fecha'], name='orden_del_dia_unica_por_transportista_y_fecha'),
+            models.UniqueConstraint(
+                fields=['id_usuario'],
+                condition=models.Q(cerrado_en__isnull=True),
+                name='orden_del_dia_una_abierta_por_transportista',
+            ),
         ]
 
     def __str__(self):
