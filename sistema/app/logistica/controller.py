@@ -16,8 +16,8 @@ TAMANIO_PAGINA = 25     # CT
 
 @router.get("/orden-del-dia", response=schemas.OrdenDelDiaOut)
 def orden_del_dia(request, fecha: date | None = Query(None)):
-    # O34 I3, ESC-19; quién la arma: P-26
-    return services.orden_del_dia(actor=request.auth, fecha=fecha or timezone.localdate())
+    # O34 I3, ESC-19; quién la arma: P-26. None = orden abierta e iniciada.
+    return services.orden_del_dia(actor=request.auth, fecha=fecha)
 
 
 @router.get("/admin/ordenes-del-dia", response=schemas.OrdenesRevisionOut)

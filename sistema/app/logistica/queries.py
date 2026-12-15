@@ -20,6 +20,14 @@ def orden_del_dia(actor, fecha):
             .first())
 
 
+def orden_abierta_iniciada(actor, hoy):
+    """Devuelve la orden abierta e iniciada del transportista: cerrada_en IS NULL y fecha <= hoy."""
+    return (OrdenDelDia.objects.filter(id_usuario=actor, cerrado_en__isnull=True, fecha__lte=hoy)
+            .prefetch_related(Prefetch("recorre_set", queryset=Recorre.objects.select_related(
+                "id_centro_de_extraccion").order_by("posicion")))
+            .first())
+
+
 def historial_ordenes(actor, antes_de):
     """CT (P-54): Órdenes del día anteriores a `antes_de` del Transportista, de la más reciente a la más antigua.
 

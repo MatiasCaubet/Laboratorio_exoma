@@ -70,16 +70,26 @@ def optimizar_paradas_para_orden(*, centros, origen: Coordenada, destino: Coorde
     return ids_ordenados, resultado.simulado
 
 
-def orden_del_dia(*, actor, fecha: date):
-    """O34 I3 / ESC-19: la Orden del día propia en su orden fijo. Quién la arma: P-26."""
+def orden_del_dia(*, actor, fecha: date | None = None):
+    """O34 I3 / ESC-19: la Orden del día propia en su orden fijo. Quién la arma: P-26.
+    Si fecha es None: devuelve la orden abierta e iniciada (cerrada_en IS NULL, fecha <= hoy).
+    Con fecha: comportamiento actual (futura 404; sin orden 404)."""
     requiere_rol(actor, TRANSPORTISTA)
-    if fecha > timezone.localdate():
-        # D-49 (P-73 provisorio): una Orden futura todavía es editable por el Administrativo; el Transportista la
-        # ve recién desde las 00:00 de su día, ya fija.
-        raise RecursoNoEncontrado("La Orden del día se publica al comenzar su día.")
-    orden = queries.orden_del_dia(actor, fecha)
-    if orden is None:
-        raise RecursoNoEncontrado("No hay Orden del día para esa fecha.")
+    hoy = timezone.localdate()
+    if fecha is None:
+        # Sin fecha: buscar orden abierta e iniciada (cerrada_en IS NULL, fecha <= hoy)
+        orden = queries.orden_abierta_iniciada(actor, hoy)
+        if orden is None:
+            raise RecursoNoEncontrado("No tiene una orden abierta.")
+    else:
+        # Con fecha: comportamiento actual
+        if fecha > timezone.localdate():
+            # D-49 (P-73 provisorio): una Orden futura todavía es editable por el Administrativo; el Transportista la
+            # ve recién desde las 00:00 de su día, ya fija.
+            raise RecursoNoEncontrado("La Orden del día se publica al comenzar su día.")
+        orden = queries.orden_del_dia(actor, fecha)
+        if orden is None:
+            raise RecursoNoEncontrado("No hay Orden del día para esa fecha.")
     paradas = []
     for recorre in orden.recorre_set.all():
         centro = recorre.id_centro_de_extraccion
@@ -87,15 +97,24 @@ def orden_del_dia(*, actor, fecha: date):
             # D-51 (P-75 provisorio): una parada sin coordenadas no llega al Transportista. El armado y la edición
             # ya no la incluyen; esto cubre Órdenes anteriores a D-51.
             continue
+        if fecha is None:
+            # Sin fecha: contar recogidas desde orden.fecha hasta hoy
+            recogidas = Muestra.objects.filter(
+                id_transportista=actor, id_turno__id_centro_de_extraccion=centro,
+                fecha_recogida__date__gte=orden.fecha, fecha_recogida__date__lte=timezone.localdate()
+            ).count()
+        else:
+            # Con fecha: solo ese día como hoy
+            recogidas = Muestra.objects.filter(
+                id_transportista=actor, id_turno__id_centro_de_extraccion=centro,
+                fecha_recogida__date=fecha).count()
         paradas.append({
             "id_recorre": recorre.pk,
             "posicion": recorre.posicion, "id_centro": centro.id_centro, "centro": centro.etiqueta,
             "lat": centro.lat, "lon": centro.lon,
             "muestras_para_retirar": list(queries.muestras_para_retirar(centro.id_centro)
                                           .values_list("id_muestra", flat=True)),
-            "recogidas": Muestra.objects.filter(
-                id_transportista=actor, id_turno__id_centro_de_extraccion=centro,
-                fecha_recogida__date=fecha).count(),
+            "recogidas": recogidas,
         })
     return {"id_orden": orden.id_orden, "fecha": orden.fecha, "paradas": paradas,
             "en_transporte": queries.muestras_en_transporte_de(actor).count(),
