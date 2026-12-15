@@ -1,6 +1,6 @@
 // Llamadas del módulo logística (fase 10). Contrato: sistema/app/logistica/controller.py.
 import { api } from './api';
-import type { ArmadoOrdenes, EdicionOrdenIn, EstudioDeLote, EtapaLote, Llegada, MuestraRecibida, MuestraTransporte, OrdenDelDia, OrdenesRevision, Pagina, RecorridoHistorial, ResumenSampleSets, SampleSetLote, SchedulerEstadoOut } from '@/types';
+import type { ArmadoOrdenes, CierreOrdenIn, EdicionOrdenIn, EstudioDeLote, EtapaLote, Llegada, MuestraRecibida, MuestraTransporte, OrdenDelDia, OrdenesRevision, Pagina, RecorridoHistorial, ResumenSampleSets, SampleSetLote, SchedulerEstadoOut } from '@/types';
 
 const BASE = '/logistica';
 
@@ -13,6 +13,8 @@ export const logisticaService = {
   armarOrdenes: () => api.post<ArmadoOrdenes>(`${BASE}/admin/ordenes-del-dia/armar`, {}),
   editarOrden: (idOrden: number, datos: EdicionOrdenIn) =>
     api.put<OrdenesRevision>(`${BASE}/admin/ordenes-del-dia/${idOrden}`, datos),
+  cerrarOrden: (idOrden: number, datos: CierreOrdenIn) =>
+    api.post<OrdenesRevision>(`${BASE}/admin/ordenes-del-dia/${idOrden}/cerrar`, datos),
   ordenDelDia: (fecha?: string) => api.get<OrdenDelDia>(`${BASE}/orden-del-dia${fecha ? `?fecha=${fecha}` : ''}`),
   historial: (pagina = 1) => api.get<Pagina<RecorridoHistorial>>(`${BASE}/historial?page=${pagina}`),
   registrarRecogida: (idCentro: number, muestras: number[]) =>

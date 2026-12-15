@@ -38,6 +38,8 @@ class OrdenDelDiaOut(Schema):
     orden_por_cercania: bool = False
     # D-49: el Administrativo cambió la Orden antes de que quedara fija.
     ajustada_por_laboratorio: bool = False
+    # D-53: null mientras la Orden está sin cerrar.
+    cerrado_en: datetime | None = None
     # CT (P-26 provisorio): laboratorio central, inicio y fin del recorrido por cercanía en el mapa.
     laboratorio_lat: float
     laboratorio_lon: float
@@ -81,6 +83,9 @@ class OrdenRevisionOut(Schema):
     id_orden: int
     paradas: list[ParadaRevisionOut]
     editable: bool
+    cerrado_en: datetime | None = None
+    # El Administrativo cambió las paradas (un cierre no cuenta).
+    ajustada: bool
     orden_por_cercania: bool
     # D-51: False si la ordenó la API de Recorridos; null si no se usó (Órdenes anteriores a D-51).
     optimizacion_simulada: bool | None = None
@@ -95,11 +100,21 @@ class CentroDisponibleOut(Schema):
     muestras_para_retirar: int
 
 
+class OrdenAbiertaOut(Schema):
+    """D-53: Orden sin cerrar del Transportista de la Provincia."""
+    id_orden: int
+    fecha: date
+    iniciada: bool
+    centros: list[str]
+    muestras_en_transporte: int
+
+
 class ProvinciaOrdenOut(Schema):
     id_provincia: int
     provincia: str
     transportista: str
     orden: OrdenRevisionOut | None = None
+    orden_abierta: OrdenAbiertaOut | None = None
     centros_disponibles: list[CentroDisponibleOut]
 
 
@@ -128,6 +143,11 @@ class ArmadoOrdenesOut(Schema):
 class EdicionOrdenIn(Schema):
     """D-49: paradas en el nuevo orden (ids de Centros) y motivo obligatorio."""
     centros: list[int] = Field(..., max_length=100)
+    motivo: str = Field(..., max_length=500)
+
+
+class CierreOrdenIn(Schema):
+    """D-53: motivo obligatorio del cierre o la cancelación."""
     motivo: str = Field(..., max_length=500)
 
 

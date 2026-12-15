@@ -26,7 +26,7 @@ export function Parada() {
         setSeleccion(encontrada?.muestras_para_retirar ?? []);
       })
       .catch((e) => {
-        // Sin Orden del día hoy (404): no es una falla; se muestra el mensaje informativo de abajo.
+        // Sin Orden del día en curso (404): no es una falla; se muestra el mensaje informativo de abajo.
         if (e instanceof ApiError && e.status === 404) return;
         setError(e instanceof Error ? e.message : 'No se pudo cargar la parada.');
       })
@@ -64,7 +64,7 @@ export function Parada() {
     return (
       <>
         <PageHeader title="Parada" breadcrumbs={migas} volver={volver} />
-        {error ? <Alert variant="danger">{error}</Alert> : <Alert variant="info">Esta parada no está en tu Orden del día de hoy.</Alert>}
+        {error ? <Alert variant="danger">{error}</Alert> : <Alert variant="info">Esta parada no está en tu Orden del día en curso.</Alert>}
       </>
     );
   }

@@ -27,7 +27,7 @@ export function Recorrido() {
     logisticaService.ordenDelDia()
       .then(setOrden)
       .catch((e) => {
-        // Sin Orden del día hoy (404) es una situación normal, no un error.
+        // Sin Orden del día en curso (404) es una situación normal, no un error.
         if (e instanceof ApiError && e.status === 404) {
           setOrden(null);
           return;
@@ -43,7 +43,7 @@ export function Recorrido() {
   const registrarLlegada = async () => {
     const ok = await confirmar({
       titulo: '¿Registrar la llegada al laboratorio central?',
-      descripcion: 'Se entregan todas las muestras que tenés en transporte. Con la llegada se arman los lotes automáticamente.',
+      descripcion: 'Se entregan todas las muestras que tenés en transporte y se cierra esta orden del día: después no vas a poder registrar más recogidas en ella. Con la llegada se arman los lotes automáticamente.',
       confirmar: 'Registrar llegada',
     });
     if (!ok) return;
@@ -56,9 +56,10 @@ export function Recorrido() {
       avisarExito('Llegada registrada', `${resultado.recibidas.length} muestras recibidas en el laboratorio central.`);
       await cargar();
     } catch (e) {
-      // 409: no hay Muestras en transporte; se informa sin tratarlo como falla.
-      if (e instanceof ApiError && e.status === 409) {
+      // 409: no hay Muestras en transporte; 404: la orden ya no está abierta. Se informa sin tratarlo como falla.
+      if (e instanceof ApiError && (e.status === 409 || e.status === 404)) {
         setInfo(e.message);
+        await cargar();
         return;
       }
       setError(e instanceof Error ? e.message : 'No se pudo registrar la llegada.');
@@ -69,7 +70,7 @@ export function Recorrido() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <PageHeader title="Orden del día" description={`${orden ? fechaLarga(orden.fecha) : 'Hoy'}. Seguí las paradas en el orden indicado.`} />
+      <PageHeader title="Orden del día" description={orden ? `Recorrido del ${fechaLarga(orden.fecha)}. Seguí las paradas en el orden indicado.` : 'Tu recorrido en curso.'} />
 
       {error && <Alert variant="danger" role="alert">{error}</Alert>}
       {info && <Alert variant="info" role="status">{info}</Alert>}
@@ -83,19 +84,9 @@ export function Recorrido() {
       {cargando ? (
         <Skeleton etiqueta="Cargando" />
       ) : !orden ? (
-        <>
-          <Alert variant="info" role="status">No tenés una Orden del día para hoy.</Alert>
-          {/* La llegada no exige Orden del día: puede haber Muestras en transporte de un día anterior. */}
-          <div className="stop" style={{ border: '1px solid var(--color-border)', flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
-            <span style={{ fontWeight: 600, fontSize: 'var(--text-md)' }}>Laboratorio central · La Plata</span>
-            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
-              Si tenés Muestras en transporte de un día anterior, registrá su llegada.
-            </span>
-            <Button variant="primary" type="button" isLoading={registrando} onClick={() => void registrarLlegada()}>
-              Registrar llegada al laboratorio central
-            </Button>
-          </div>
-        </>
+        <Alert variant="info" role="status">
+          No tenés una Orden del día en curso. La próxima aparece acá desde el comienzo de su día.
+        </Alert>
       ) : (
         <>
           <MapaRecorrido paradas={orden.paradas} optimizacionSimulada={orden.optimizacion_simulada}
@@ -111,7 +102,7 @@ export function Recorrido() {
                 <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
                   <span style={{ fontWeight: 600, fontSize: 'var(--text-md)' }}>{parada.centro}</span>
                   <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
-                    {parada.muestras_para_retirar.length} listas para retirar · {parada.recogidas} recogidas hoy
+                    {parada.muestras_para_retirar.length} listas para retirar · {parada.recogidas} recogidas en este recorrido
                   </span>
                 </span>
                 <StatePill variant={estado === 'Recogida' ? 'success' : estado === 'Pendiente' ? 'default' : 'muted'}>
@@ -125,6 +116,7 @@ export function Recorrido() {
             <span style={{ fontWeight: 600, fontSize: 'var(--text-md)' }}>Laboratorio central · La Plata</span>
             <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
               {orden.en_transporte} muestras en transporte. Se entregan todas juntas.
+              {orden.en_transporte === 0 && ' Si no vas a recoger ninguna, la orden la cierra el laboratorio.'}
             </span>
             <Button variant="primary" type="button" isLoading={registrando} disabled={orden.en_transporte === 0}
               onClick={() => void registrarLlegada()}>

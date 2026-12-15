@@ -2,10 +2,11 @@
 // listas para retirar, en el orden que devuelve el servicio de recorridos (D-51); un centro sin coordenadas no entra
 // y se avisa acá para cargarlas en Centros. Acá se revisan y, si hace falta, se ajustan antes de que queden
 // fijas (desde las 00:00 de su día). Todo cambio pide un motivo y queda registrado. Sin cambios, la orden queda como
-// se armó. (Nielsen N1, N3, N5, N9; Mandel 1 y 3.)
+// se armó. Mientras el transportista tenga una orden sin cerrar no se le arma otra: acá se puede cerrar o cancelar,
+// salvo que tenga muestras en transporte. (Nielsen N1, N3, N5, N9; Mandel 1 y 3.)
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowUp, History, Plus, Route, Save, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleX, History, Plus, Route, Save, Trash2, Undo2 } from 'lucide-react';
 import {
   Alert, Button, Card, EmptyState, Modal, PageHeader, SectionHeader, Select, Skeleton, Tag, Textarea, useConfirmar,
 } from '@/components/ui';
@@ -14,7 +15,7 @@ import { fechaHora, fechaLarga } from '@/lib/formato';
 import { avisarExito, avisarInfo } from '@/lib/toast';
 import { ApiError } from '@/services/api';
 import { logisticaService } from '@/services/logistica';
-import type { CentroDisponible, OrdenesRevision, ParadaOrden, ProvinciaOrden } from '@/types';
+import type { CentroDisponible, OrdenAbierta, OrdenesRevision, ParadaOrden, ProvinciaOrden } from '@/types';
 
 const LARGO_MINIMO_MOTIVO = 10;
 
@@ -28,6 +29,76 @@ function aParadas(borrador: Borrador): ParadaOrden[] {
     id_recorre: i + 1, posicion: i + 1, id_centro: c.id_centro, centro: c.centro, lat: c.lat, lon: c.lon,
     muestras_para_retirar: Array.from({ length: c.muestras_para_retirar }, (_, n) => n), recogidas: 0,
   }));
+}
+
+// Cerrar (ya iniciada) o cancelar (futura) la orden sin cerrar de un transportista, con motivo registrado.
+function CierreDeOrden({ abierta, provincia, onCerrada }: {
+  abierta: OrdenAbierta;
+  provincia: string;
+  onCerrada: (datos: OrdenesRevision) => void;
+}) {
+  const [dialogo, setDialogo] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const [errorMotivo, setErrorMotivo] = useState<string | undefined>();
+  const [errorCierre, setErrorCierre] = useState<string | null>(null);
+  const [cerrando, setCerrando] = useState(false);
+  const accion = abierta.iniciada ? 'Cerrar' : 'Cancelar';
+  const conMuestras = abierta.muestras_en_transporte > 0;
+
+  const abrir = () => {
+    setMotivo('');
+    setErrorMotivo(undefined);
+    setErrorCierre(null);
+    setDialogo(true);
+  };
+
+  const confirmarCierre = async (ev: FormEvent) => {
+    ev.preventDefault();
+    if (motivo.trim().length < LARGO_MINIMO_MOTIVO) {
+      setErrorMotivo(`Explicá el motivo (al menos ${LARGO_MINIMO_MOTIVO} caracteres).`);
+      return;
+    }
+    setCerrando(true);
+    setErrorCierre(null);
+    try {
+      const datos = await logisticaService.cerrarOrden(abierta.id_orden, { motivo: motivo.trim() });
+      avisarExito(`Orden de ${provincia} ${abierta.iniciada ? 'cerrada' : 'cancelada'}.`, 'El motivo quedó registrado.');
+      setDialogo(false);
+      onCerrada(datos);
+    } catch (e) {
+      setErrorCierre(mensajeDe(e, 'No se pudo cerrar la orden.'));
+    } finally {
+      setCerrando(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      <Button className="self-start" variant="ghost" onClick={abrir} disabled={conMuestras}>
+        <CircleX aria-hidden="true" /> {accion} orden
+      </Button>
+      {conMuestras && (
+        <span className="text-xs text-muted-foreground">
+          Tiene muestras en transporte: se puede cerrar cuando el transportista registre la llegada.
+        </span>
+      )}
+      <Modal isOpen={dialogo} onClose={() => !cerrando && setDialogo(false)}
+        title={`¿${accion} la orden de ${provincia} del ${fechaLarga(abierta.fecha)}?`}
+        description="El transportista deja de verla y no se puede reabrir ni armar otra para esa misma fecha. El motivo, tu usuario y la fecha quedan registrados.">
+        <form onSubmit={confirmarCierre} className="flex flex-col gap-4" noValidate>
+          {errorCierre && <Alert variant="danger" role="alert">{errorCierre}</Alert>}
+          <Textarea label="Motivo" required rows={3} maxLength={500} value={motivo} autoFocus
+            placeholder="Por ejemplo: el transportista no pudo salir"
+            onChange={(e) => { setMotivo(e.target.value); setErrorMotivo(undefined); }} error={errorMotivo}
+            disabled={cerrando} />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDialogo(false)} disabled={cerrando}>Volver</Button>
+            <Button variant="primary" type="submit" isLoading={cerrando}>{accion} orden</Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
 }
 
 function TarjetaProvincia({ item, editable, laboratorio, onGuardada }: {
@@ -98,6 +169,9 @@ function TarjetaProvincia({ item, editable, laboratorio, onGuardada }: {
   };
 
   const puedeEditar = editable && orden?.editable;
+  const abierta = item.orden_abierta;
+  // Sin cerrar de otra fecha: bloquea el armado y no aparece en la lista de abajo.
+  const deOtroDia = abierta && abierta.id_orden !== orden?.id_orden ? abierta : null;
 
   return (
     <Card className="flex flex-col gap-4">
@@ -107,8 +181,9 @@ function TarjetaProvincia({ item, editable, laboratorio, onGuardada }: {
           <span className="text-sm text-muted-foreground">Transportista: {item.transportista}</span>
         </div>
         <div className="flex flex-wrap gap-2">
-          {orden && (orden.editable ? <Tag variant="pend">Editable hasta el día anterior</Tag> : <Tag variant="muted">Fija</Tag>)}
-          {orden && orden.cambios.length > 0 && <Tag variant="api">Ajustada por el laboratorio</Tag>}
+          {orden && (orden.cerrado_en ? <Tag variant="muted">Cerrada</Tag>
+            : orden.editable ? <Tag variant="pend">Editable hasta el día anterior</Tag> : <Tag variant="muted">Fija</Tag>)}
+          {orden?.ajustada && <Tag variant="api">Ajustada por el laboratorio</Tag>}
         </div>
       </div>
 
@@ -121,16 +196,30 @@ function TarjetaProvincia({ item, editable, laboratorio, onGuardada }: {
         </Alert>
       )}
 
+      {deOtroDia && (
+        <Alert variant="warn" role="status">
+          <div className="flex flex-col gap-2">
+            <span>
+              El transportista tiene una orden sin cerrar del {fechaLarga(deOtroDia.fecha)}
+              {' '}({deOtroDia.centros.join(' → ')}). Mientras siga así no se le arma otra.
+            </span>
+            <CierreDeOrden abierta={deOtroDia} provincia={item.provincia} onCerrada={onGuardada} />
+          </div>
+        </Alert>
+      )}
+
       {!orden ? (
         <EmptyState titulo="Sin orden para este día">
-          {editable
+          {deOtroDia
+            ? 'No se arma mientras la orden anterior siga sin cerrar.'
+            : editable
             ? 'Todavía no hay una orden: cuando haya muestras listas para retirar en la provincia, «Armar órdenes» la arma.'
             : 'No había muestras listas para retirar en la provincia. Las que se avisen después entran en la orden siguiente.'}
         </EmptyState>
       ) : (
         <>
           <MapaRecorrido paradas={paradasMapa} optimizacionSimulada={orden.optimizacion_simulada}
-            ordenPorCercania={orden.orden_por_cercania} ajustada={orden.cambios.length > 0 || modificado}
+            ordenPorCercania={orden.orden_por_cercania} ajustada={orden.ajustada || modificado}
             laboratorio={laboratorio} />
 
           <ol className="m-0 flex list-none flex-col gap-2 p-0" aria-label={`Paradas de ${item.provincia}`}>
@@ -185,6 +274,10 @@ function TarjetaProvincia({ item, editable, laboratorio, onGuardada }: {
             </div>
           )}
 
+          {abierta && abierta.id_orden === orden.id_orden && (
+            <CierreDeOrden abierta={abierta} provincia={item.provincia} onCerrada={onGuardada} />
+          )}
+
           {orden.cambios.length > 0 && (
             <div className="flex flex-col gap-2">
               <Button size="sm" variant="ghost" className="self-start" onClick={() => setVerCambios((v) => !v)}
@@ -198,11 +291,14 @@ function TarjetaProvincia({ item, editable, laboratorio, onGuardada }: {
                       <div className="font-medium">{fechaHora(cambio.fecha)} · {cambio.usuario}</div>
                       <div>Motivo: {cambio.motivo}</div>
                       <div className="text-muted-foreground">
-                        Antes: {cambio.antes.map((p) => p.centro).join(' → ')}
+                        {cambio.despues.length === 0 ? 'Orden cerrada con: ' : 'Antes: '}
+                        {cambio.antes.map((p) => p.centro).join(' → ')}
                       </div>
-                      <div className="text-muted-foreground">
-                        Después: {cambio.despues.map((p) => p.centro).join(' → ')}
-                      </div>
+                      {cambio.despues.length > 0 && (
+                        <div className="text-muted-foreground">
+                          Después: {cambio.despues.map((p) => p.centro).join(' → ')}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -253,7 +349,7 @@ export function OrdenesDelDia() {
     if (!datos) return;
     const ok = await confirmar({
       titulo: `¿Armar las órdenes del ${fechaLarga(datos.fecha)}?`,
-      descripcion: 'Se arma la orden de cada transportista con los centros que hoy tienen muestras listas para retirar, en el orden que calcula el servicio de recorridos saliendo del laboratorio y volviendo a él. Los centros sin ubicación en el mapa no entran. Las órdenes que ya existen no cambian.',
+      descripcion: 'Se arma la orden de cada transportista con los centros que hoy tienen muestras listas para retirar, en el orden que calcula el servicio de recorridos saliendo del laboratorio y volviendo a él. Los centros sin ubicación en el mapa no entran. Las órdenes que ya existen no cambian, y a quien tenga una sin cerrar no se le arma otra.',
       confirmar: 'Armar órdenes',
     });
     if (!ok) return;
@@ -273,7 +369,7 @@ export function OrdenesDelDia() {
     }
   };
 
-  const faltan = datos?.provincias.some((p) => !p.orden) ?? false;
+  const faltan = datos?.provincias.some((p) => !p.orden && !p.orden_abierta) ?? false;
 
   return (
     <div className="flex flex-col gap-4">
@@ -299,7 +395,7 @@ export function OrdenesDelDia() {
             <SectionHeader title="Por provincia"
               subtitle="Si no hace falta ajustar nada, la orden queda tal como se armó." />
             {datos.provincias.map((item) => (
-              <TarjetaProvincia key={`${item.id_provincia}-${item.orden?.id_orden ?? 0}-${item.orden?.cambios.length ?? 0}`} item={item} editable={datos.editable}
+              <TarjetaProvincia key={`${item.id_provincia}-${item.orden?.id_orden ?? 0}-${item.orden?.cambios.length ?? 0}-${item.orden_abierta?.id_orden ?? 0}`} item={item} editable={datos.editable}
                 laboratorio={{ lat: datos.laboratorio_lat, lon: datos.laboratorio_lon }} onGuardada={setDatos} />
             ))}
           </>

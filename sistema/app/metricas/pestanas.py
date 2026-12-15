@@ -820,13 +820,15 @@ def g_lotes_en_el_tiempo(ctx, clave):
 
 def g_avance_ordenes(ctx, clave):
     sel = ctx.cat(clave)
-    datos = por_miembro(sel, dw.HechoOrden.objects.filter(fecha__fecha=ctx.ahora_carga),
+    del_dia = Q(fecha__fecha__lte=ctx.ahora_carga) & (Q(fecha_cierre__isnull=True)
+                                                      | Q(fecha_cierre__fecha__gte=ctx.ahora_carga))
+    datos = por_miembro(sel, dw.HechoOrden.objects.filter(del_dia),
                         {"centros": Sum("centros"), "recogidas": Sum("recogidas"), "entregadas": Sum("entregadas")})
     filas = [{"categoria": k, **{m: d[m] or 0 for m in ("centros", "recogidas", "entregadas")}}
              for k, d in sorted(datos.items()) if any(d.values())]
     return grafico(clave, "¿Cómo avanzan los recorridos del día?", "tabla", "categoria",
                    [("centros", "Centros"), ("recogidas", "Muestras recogidas"), ("entregadas", "Entregadas al central")],
-                   filas, nota="Órdenes del día de la última carga. Transportista → provincia que cubre → región. No se "
+                   filas, nota="Recorridos en curso o cerrados el día de la última carga. Transportista → provincia que cubre → región. No se "
                                "registra la visita a cada parada.")
 
 
