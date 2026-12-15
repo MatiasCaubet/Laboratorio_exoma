@@ -90,6 +90,8 @@ class BaseLogistica(TestCase):
                                       volumen_ml=volumen)
 
     def traer(self, transportista, centro, muestras):
+        # D-52: la llegada cierra la orden; cada ciclo recogida→llegada necesita una orden abierta con ese centro.
+        OrdenDelDia.objects.filter(id_usuario=transportista, fecha=timezone.localdate()).update(cerrado_en=None)
         services.registrar_recogida(actor=transportista, id_centro=centro.pk, ids_muestras=[m.pk for m in muestras])
         with self.captureOnCommitCallbacks(execute=True):
             return services.registrar_llegada(actor=transportista)

@@ -150,7 +150,8 @@ def registrar_recogida(*, actor, id_centro: int, ids_muestras: list[int]):
 
 @transaction.atomic
 def registrar_llegada(*, actor):
-    """V11 / ESC-20 ep. 1–2: todas las Muestras transportadas pasan a Recibida y se arman los lotes (D-18)."""
+    """V11 / ESC-20 ep. 1–2: todas las Muestras transportadas pasan a Recibida y se arman los lotes (D-18).
+    D-52: cierra la orden abierta e iniciada del transportista al registrar la llegada."""
     requiere_rol(actor, TRANSPORTISTA)
     ids = list(queries.muestras_en_transporte_de(actor).values_list("pk", flat=True))
     if not ids:
@@ -159,6 +160,11 @@ def registrar_llegada(*, actor):
                                        destino=Muestra.EstadoLogistico.RECIBIDA) for pk in ids]
     lotes = _armar_sample_sets()
     listos = [lote.pk for lote in lotes if lote.fecha_listo_envio is not None]
+    # D-52: cerrar la orden abierta e iniciada del transportista
+    orden = queries.orden_abierta_iniciada(actor, timezone.localdate())
+    if orden is not None:
+        orden.cerrado_en = timezone.now()
+        orden.save(update_fields=["cerrado_en"])
     transaction.on_commit(lambda: _solicitar_autorizaciones(listos))
     return {"recibidas": recibidas, "lotes": lotes}
 
