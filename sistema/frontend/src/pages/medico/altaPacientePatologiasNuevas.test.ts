@@ -21,7 +21,7 @@ test('filtrarPatologiasDisponibles incluye patologías nuevas con SeCaracteriza'
 test('fusionarPatologiasSeleccionadas mantiene patologías manuales nuevas', () => {
   const actuales = [1]; // Fabry
   const nuevasSugeridas = [2, 6]; // Pompe, NuevaPatologia
-  const idsManuales = new Set([6]); // NuevaPatologia agregada manualmente
+  const idsManuales = [6]; // NuevaPatologia agregada manualmente
   
   const resultado = fusionarPatologiasSeleccionadas(nuevasSugeridas, actuales, idsManuales);
   
@@ -32,7 +32,7 @@ test('fusionarPatologiasSeleccionadas mantiene patologías manuales nuevas', () 
 test('selector no duplica patología nueva agregada manualmente', () => {
   const actuales = [1, 6]; // Fabry + NuevaPatologia manual
   const nuevasSugeridas = [6]; // NuevaPatologia también en sugeridas
-  const idsManuales = new Set([6]);
+  const idsManuales = [6];
   
   const resultado = fusionarPatologiasSeleccionadas(nuevasSugeridas, actuales, idsManuales);
   
@@ -44,7 +44,7 @@ test('selector no duplica patología nueva agregada manualmente', () => {
 test('cambiar síntomas reemplaza sugeridas pero conserva manuales nuevas', () => {
   const actuales = [1, 6]; // Fabry + NuevaPatologia manual
   const nuevasSugeridas = [2, 6]; // Pompe + NuevaPatologia (nueva sugerencia)
-  const idsManuales = new Set([6]);
+  const idsManuales = [6];
   
   const resultado = fusionarPatologiasSeleccionadas(nuevasSugeridas, actuales, idsManuales);
   
