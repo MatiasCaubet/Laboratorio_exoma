@@ -228,7 +228,7 @@ export function Catalogo() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Patologías y síntomas"
-        description="Definí el síntoma cardinal y los secundarios de cada patología. Con este catálogo se valida el alta del paciente: hace falta el cardinal o al menos dos secundarios." />
+        description="Definí el síntoma cardinal y los secundarios de cada patología. En el alta del paciente, la patología se asigna automáticamente solo si se cumple este catálogo (el cardinal o al menos dos secundarios) y además la sugiere el sistema externo de apoyo diagnóstico, que exige un síntoma cardinal de su propio catálogo. Si elegís un cardinal que ese sistema no reconoce como tal, el alta puede quedar bloqueada. Cuando hay al menos una asignada, el médico puede sumar otras a mano." />
 
       {error && <Alert variant="danger">{error}</Alert>}
 

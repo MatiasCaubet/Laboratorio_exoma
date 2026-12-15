@@ -16,7 +16,8 @@ class TurnosTests(TestCase):
         for fecha,calendario in [(valido,None),(valido,lambda _:True),
                 (valido.replace(minute=7),lambda _:False),
                 (valido.replace(day=15),lambda _:False),
-                (valido.replace(hour=18,minute=0),lambda _:False)]:
+                (valido.replace(hour=20,minute=0),lambda _:False),
+                (valido.replace(hour=8,minute=45),lambda _:False)]:
             with self.assertRaises(ErrorDeDominio):
                 validar_bloque_turno(fecha,es_feriado=calendario)
 

@@ -1,0 +1,12 @@
+lab central (se toma como la central donde llegan todas las extracciones):
+ . -34.921704, -57.941012
+
+Provincia Bs As:
+ . -34.520034, -58.518733
+ . -38.006093, -57.562005
+ . -34.875098, -57.881115
+ . -34.754677, -58.597656
+
+Cordoba:
+ . -31.413169, -64.186328
+ . -32.412135, -63.242752

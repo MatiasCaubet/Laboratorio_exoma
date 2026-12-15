@@ -1,4 +1,4 @@
-// Centros de extracción (Administrativo): alta y edición en un diálogo, con el punto del mapa opcional. La baja es una
+// Centros de extracción (Administrativo): alta y edición en un diálogo, con el punto del mapa obligatorio (D-51). La baja es una
 // desactivación reversible: el centro deja de dar turnos nuevos y conserva los reservados y su historial. El
 // transportista es el de la provincia, solo lectura. Confirmación antes de desactivar y resultado con toast
 // (Nielsen N1, N3, N5, N9; Mandel 1 y 3).
@@ -19,7 +19,7 @@ interface Formulario {
   punto: { lat: number; lon: number } | null;
 }
 
-type Errores = Partial<Record<'nombre' | 'ubicacion' | 'id_provincia', string>>;
+type Errores = Partial<Record<'nombre' | 'ubicacion' | 'id_provincia' | 'punto', string>>;
 
 const VACIO: Formulario = { nombre: '', ubicacion: '', id_provincia: '', punto: null };
 
@@ -28,6 +28,7 @@ function validar(f: Formulario): Errores {
   if (!f.nombre.trim()) errores.nombre = 'Escribí el nombre del centro.';
   if (!f.ubicacion.trim()) errores.ubicacion = 'Escribí la dirección del centro.';
   if (!f.id_provincia) errores.id_provincia = 'Elegí la provincia.';
+  if (!f.punto) errores.punto = 'Marcá el centro en el mapa o escribí una latitud y una longitud válidas.';
   return errores;
 }
 
@@ -83,7 +84,7 @@ export function Centros() {
 
   const cambiar = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => {
     setEditando((e) => (e ? { ...e, form: { ...e.form, [campo]: valor } } : e));
-    if (campo !== 'punto') setErrores((actual) => ({ ...actual, [campo]: undefined }));
+    setErrores((actual) => ({ ...actual, [campo]: undefined }));
   };
 
   const guardar = async (ev: FormEvent) => {
@@ -100,7 +101,7 @@ export function Centros() {
       nombre: form.nombre.trim(),
       ubicacion: form.ubicacion.trim(),
       id_provincia: Number(form.id_provincia),
-      lat: form.punto?.lat ?? null,
+      lat: form.punto?.lat ?? null,       // validar() ya exige el punto
       lon: form.punto?.lon ?? null,
     };
     setGuardando(true);
@@ -178,7 +179,7 @@ export function Centros() {
               {
                 key: 'mapa', header: 'Mapa', render: (c) => (c.lat !== null
                   ? <Tag variant="bd"><MapPin aria-hidden="true" className="size-3" /> Con punto</Tag>
-                  : <span className="text-muted-foreground">Sin punto</span>),
+                  : <Tag variant="pend" title="Editá el centro y marcá su ubicación: sin ella no entra en el recorrido del transportista.">Falta la ubicación</Tag>),
               },
               {
                 key: 'accion', header: 'Acción', render: (c) => (
@@ -208,7 +209,7 @@ export function Centros() {
 
       <Modal isOpen={editando !== null} onClose={() => setEditando(null)} size="lg"
         title={editando?.id === null ? 'Nuevo centro de extracción' : 'Editar centro de extracción'}
-        description="El punto del mapa es opcional: sin él, el centro se ofrece igual en la lista del turno.">
+        description="La ubicación en el mapa es obligatoria: con ella se arma el recorrido del transportista.">
         {editando && (
           <form onSubmit={guardar} className="flex flex-col gap-4" noValidate>
             {errorDialogo && <Alert variant="danger" role="alert">{errorDialogo}</Alert>}
@@ -223,7 +224,8 @@ export function Centros() {
             <Input label="Dirección" required maxLength={255} value={editando.form.ubicacion}
               placeholder="Calle, número y localidad"
               onChange={(e) => cambiar('ubicacion', e.target.value)} error={errores.ubicacion} disabled={guardando} />
-            <MapaElegirPunto punto={editando.form.punto} onCambiar={(p) => cambiar('punto', p)} />
+            <MapaElegirPunto punto={editando.form.punto} onCambiar={(p) => cambiar('punto', p)}
+              error={errores.punto} disabled={guardando} />
             {editando.id !== null && (
               <p className="m-0 text-sm text-muted-foreground">Los turnos ya reservados en este centro no cambian.</p>
             )}

@@ -38,6 +38,17 @@ ESTADOS_PAGABLES = (
 )
 
 
+def _elegir_modalidad(estudio, destino) -> None:
+    """E01 I1-I2 / ESC-11 / ESC-13: el Estudio sale de Creado al elegir modalidad (Por pagar o Pendiente de
+    autorización). No hay un paso propio de elección: la marca el Pago registrado o la Solicitud creada (decisión
+    del usuario del 2026-12-14). Desde cualquier otro estado no cambia nada. El llamador bloquea el Estudio."""
+    if estudio.estado != EstadoEstudio.CREADO:
+        return
+    from estudios.services import _transicionar_estudio
+    _transicionar_estudio(id_estudio=estudio.pk, estado_esperado=EstadoEstudio.CREADO, destino=destino)
+    estudio.estado = destino
+
+
 @transaction.atomic
 def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
     """Emite un presupuesto para un estudio. Solo ADMINISTRATIVO."""
@@ -156,7 +167,6 @@ def obtener_presupuesto(actor, id_estudio: int) -> types.SimpleNamespace:
         "saldo_a_pagar": saldo_a_pagar,
         "vence_en": plazo.vence_en,
         "vencido": plazo.vencido,
-        "plazo_pago_dias": plazo_pago_dias(),
         "puede_renovar_plazo": plazo.puede_renovar,
         "plazo_renovado": plazo.renovado,
         "desistido": plazo.desistido,
@@ -238,6 +248,7 @@ def _registrar_decision_autorizacion_interno(
     )
 
     estudio = Estudio.objects.get(pk=id_estudio)
+    _elegir_modalidad(estudio, EstadoEstudio.PENDIENTE_AUTORIZACION)
 
     if resultado == "Autorizada":
         estudio.id_obra_social = obra_social
@@ -246,15 +257,11 @@ def _registrar_decision_autorizacion_interno(
 
         _registrar_cobertura(autorizacion.id_autorizacion)
         _avisar_autorizacion(estudio, autorizacion)
-    else:  # Rechazada
-        if estudio.estado == EstadoEstudio.CREADO:
-            estudio.estado = EstadoEstudio.PENDIENTE_AUTORIZACION
-            estudio.save(update_fields=["estado", "fecha_actualizacion"])
 
     return autorizacion
 
 
-def _avisar_autorizacion(estudio, autorizacion):
+def _avisar_autorizacion(estudio, autorizacion, clave=None):
     """O27 I7 / O41 I6 / ESC-14 ep. 8: avisa al Paciente (y en copia al Tutor del menor, D-50) que la obra social
     autorizó el estudio, después del commit. El próximo paso sale de D-36/D-38: con saldo, pagarlo; con cobertura
     total, reservar el turno. Sin porcentaje (flujo viejo, P-57) cuenta como cobertura total (D-38); sin
@@ -273,7 +280,7 @@ def _avisar_autorizacion(estudio, autorizacion):
     asunto, mensaje = catalogo.autorizacion_os(estudio, porcentaje=porcentaje, saldo=saldo)
     transaction.on_commit(lambda: avisar(
         evento=catalogo.AUTORIZACION_OS, usuarios=[paciente.id_usuario], asunto=asunto,
-        mensaje=catalogo.con_nota_tutor(mensaje, copias), clave=f"autorizacion-{autorizacion.id_autorizacion}",
+        mensaje=catalogo.con_nota_tutor(mensaje, copias), clave=clave or f"autorizacion-{autorizacion.id_autorizacion}",
         estudio=estudio, correos_adicionales=copias,
     ), robust=True)
 
@@ -898,15 +905,8 @@ def validar_bloqueo_por_solicitud(id_estudio: int) -> None:
 
 # ==================== PLAZO DE PAGO (D-40, D-43) ====================
 
-def plazo_pago_dias() -> int:
-    """D-40: días calendario del plazo para pagar el presupuesto.
-
-    Lee settings.PLAZO_PAGO_DIAS en tiempo de llamada (nunca al importar) para
-    que override_settings funcione en tests. Default 15, válido en settings.py
-    (entero >= 1). No hay restricción por cercanía a turno o estudio."""
-    return settings.PLAZO_PAGO_DIAS
-
-
+PLAZO_PAGO_DIAS = 2  # D-40: 2 días calendario desde la referencia, hasta las
+                     # 23:59:59 America/Argentina/Buenos_Aires del segundo día.
 from notificaciones.catalogo import PLAZO_VENCIDO as EVENTO_PLAZO_VENCIDO  # noqa: E402  (D-43)
 
 
@@ -975,7 +975,7 @@ def calcular_plazo_pago(estudio, ahora=None) -> types.SimpleNamespace:
     # Hora local BA y solo la fecha local.
     fecha_local = timezone.localtime(referencia).date()
     vence_en_naive = datetime.combine(
-        fecha_local + timedelta(days=plazo_pago_dias()), time(23, 59, 59, 999999))
+        fecha_local + timedelta(days=PLAZO_PAGO_DIAS), time(23, 59, 59, 999999))
     vence_en = timezone.make_aware(vence_en_naive, ZoneInfo(settings.TIME_ZONE))
 
     vencido = ahora > vence_en
@@ -1022,7 +1022,7 @@ def _presupuesto_del_paciente(actor, id_estudio: int) -> Presupuesto:
 
 @transaction.atomic
 def renovar_plazo_pago(actor, id_estudio: int) -> types.SimpleNamespace:
-    """D-43: con el plazo vencido, el Paciente pide un plazo nuevo de PLAZO_PAGO_DIAS días (setting, default 15), una sola vez."""
+    """D-43: con el plazo vencido, el Paciente pide un plazo nuevo de PLAZO_PAGO_DIAS días, una sola vez."""
     presupuesto = _presupuesto_del_paciente(actor, id_estudio)
     plazo = calcular_plazo_pago(presupuesto.id_estudio)
     if plazo.desistido:
@@ -1074,7 +1074,7 @@ def avisar_plazo_vencido(estudio, plazo=None) -> bool:
                             fecha_envio__gt=plazo.vence_en).exists():
         return False
     if plazo.puede_renovar:
-        opciones = (f"Podés pedir un plazo nuevo de {plazo_pago_dias()} días, una sola vez, o desistir del estudio "
+        opciones = (f"Podés pedir un plazo nuevo de {PLAZO_PAGO_DIAS} días, una sola vez, o desistir del estudio "
                     "desde la pantalla del presupuesto.")
     else:
         opciones = ("Ya usaste el plazo adicional. Si no vas a pagar, podés desistir del estudio desde la pantalla "
@@ -1233,6 +1233,7 @@ def registrar_pago_particular(actor, payload) -> dict:
     # Invocar primitiva de integridad para RegistroFinanciero (O26)
     from .integridad import _registrar_pago
     _registrar_pago(pago.id_pago)
+    _elegir_modalidad(estudio, EstadoEstudio.POR_PAGAR)
 
     if cupon is not None:
         # Canje en el Módulo de cupones al final: si falla, la transacción revierte el pago local (ESC-60).
@@ -1719,6 +1720,7 @@ def crear_solicitud(actor, id_estudio: int, id_obra_social: str,
             url_autorizar=solicitud_externa.urls_simulacion.get("autorizar", ""),
             url_rechazar=solicitud_externa.urls_simulacion.get("rechazar", ""),
         )
+        _elegir_modalidad(estudio, EstadoEstudio.PENDIENTE_AUTORIZACION)
 
     # TODO (D-35, Feature 8): validar exclusividad con un Pago ya registrado
     # para este estudio (un Estudio no puede tener a la vez un Pago y una

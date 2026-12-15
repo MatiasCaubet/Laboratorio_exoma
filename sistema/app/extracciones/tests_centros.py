@@ -35,12 +35,14 @@ class CentrosAdminTests(TestCase):
         creado = r.json()
         self.assertEqual((creado["nombre"], creado["provincia"], creado["lat"]), ("Centro Norte", "Buenos Aires", -34.9))
         self.assertEqual(self.a.get(URL).json()["count"], 1)
-        r = self.a.put(f"{URL}/{creado['id_centro']}", {"nombre": "Centro Sur", "ubicacion": "Calle 2",
-                                                        "id_provincia": self.ba.pk},
+        sin_punto = {"nombre": "Centro Sur", "ubicacion": "Calle 2", "id_provincia": self.ba.pk}
+        r = self.a.put(f"{URL}/{creado['id_centro']}", sin_punto, content_type="application/json")
+        self.assertEqual(r.status_code, 422)                    # D-51: no se puede quitar el punto del mapa
+        r = self.a.put(f"{URL}/{creado['id_centro']}", {**sin_punto, "lat": -34.95, "lon": -57.98},
                        content_type="application/json")
         self.assertEqual(r.status_code, 200)
         centro = CentroDeExtraccion.objects.get()
-        self.assertEqual((centro.nombre, centro.lat, centro.lon), ("Centro Sur", None, None))
+        self.assertEqual((centro.nombre, centro.lat, centro.lon), ("Centro Sur", -34.95, -57.98))
         # el Paciente lo ve con su nombre
         p = Client()
         p.force_login(self.paciente)
@@ -50,6 +52,9 @@ class CentrosAdminTests(TestCase):
         self.assertEqual(self.crear(nombre="  ").status_code, 422)
         self.assertEqual(self.crear(ubicacion="").status_code, 422)
         self.assertEqual(self.crear(lon=None).status_code, 422)
+        sin_punto = self.crear(lat=None, lon=None)              # D-51: coordenadas obligatorias
+        self.assertEqual(sin_punto.status_code, 422)
+        self.assertIn("ubicación del centro en el mapa", sin_punto.json()["detail"])
         self.assertEqual(self.crear(lat=95).status_code, 422)
         self.assertEqual(self.crear(id_provincia=9999).status_code, 422)
         self.assertEqual(self.crear().status_code, 201)
@@ -84,7 +89,8 @@ class CargarCentrosTests(TestCase):
     def test_carga_idempotente(self):
         ruta = self.archivo([{"nombre": "Uno", "ubicacion": "Dir 1", "provincia": "buenos aires", "lat": -34.9,
                               "lon": -57.9},
-                             {"nombre": "Dos", "ubicacion": "Dir 2", "provincia": "Buenos Aires"}])
+                             {"nombre": "Dos", "ubicacion": "Dir 2", "provincia": "Buenos Aires", "lat": -34.8,
+                              "lon": -58.0}])
         salida = StringIO()
         call_command("cargar_centros", ruta, stdout=salida)
         self.assertIn("Centros creados: 2", salida.getvalue())
@@ -105,6 +111,9 @@ class CargarCentrosTests(TestCase):
             call_command("cargar_centros", str(plantilla), stdout=StringIO())
         ruta = self.archivo([{"nombre": "Uno", "ubicacion": "Dir", "provincia": "Buenos Aires", "lat": -34.9}])
         with self.assertRaises(CommandError):
+            call_command("cargar_centros", ruta, stdout=StringIO())
+        ruta = self.archivo([{"nombre": "Uno", "ubicacion": "Dir", "provincia": "Buenos Aires"}])
+        with self.assertRaisesMessage(CommandError, "falta la ubicación en el mapa"):      # D-51
             call_command("cargar_centros", ruta, stdout=StringIO())
 
 

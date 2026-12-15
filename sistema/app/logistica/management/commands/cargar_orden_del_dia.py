@@ -10,7 +10,6 @@ from extracciones import queries as extracciones_queries
 from extracciones.models import CentroDeExtraccion
 from integraciones.recorridos.protocolo import Coordenada
 from logistica import services
-from logistica.models import OrdenDelDia
 from usuarios.models import Usuario
 from usuarios.roles import TRANSPORTISTA
 
@@ -63,8 +62,10 @@ class Command(BaseCommand):
                       .filter(pk__in=ids).values_list("pk", flat=True))
         if validos != set(ids):
             raise CommandError("Hay Centros desactivados sin Muestras por recoger (D-48).")
-        if OrdenDelDia.objects.filter(id_usuario=transportista, fecha=fecha).exists():
-            raise CommandError("Ya existe una Orden del día para esa fecha: queda fija (ESC-19).")
+        try:
+            services.verificar_puede_tener_orden(transportista, fecha)
+        except TransicionInvalida as exc:
+            raise CommandError(str(exc)) from exc
         optimizacion_simulada = None
         if opciones["optimizar"]:
             # CT P-11/P-26: la llamada externa queda fuera de la transacción y antes de persistir la Orden.

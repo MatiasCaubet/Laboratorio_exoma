@@ -1,5 +1,5 @@
 // Turno de extracción del Paciente (O30, V07): centros tercerizados, bloques de 15 minutos de lunes a viernes de 9 a
-// 18 sin feriados. El mapa permite elegir el Centro (V07 paso 1, ESC-15). El calendario no deja elegir fines de semana
+// 20 sin feriados. El mapa permite elegir el Centro (V07 paso 1, ESC-15). El calendario no deja elegir fines de semana
 // ni feriados nacionales (calendario oficial); la reserva y la cancelación se confirman y se avisan; si el estudio no
 // está habilitado se explica por qué y se ofrece ir al Presupuesto (Nielsen N5, N9; Mandel 1).
 import { useCallback, useEffect, useState } from 'react';
@@ -13,6 +13,7 @@ import { extraccionesService, horaLocal, nombreCentro } from '@/services/extracc
 import { avisarExito } from '@/lib/toast';
 import { aIsoDia, codigoEstudio, esFinDeSemana, fechaHora, fechaLarga } from '@/lib/formato';
 import { cn } from '@/lib/utils';
+import { etiquetaEstado } from '@/lib/estados';
 import type { CentroExtraccion, EstudioTurno, FeriadoTurno } from '@/types';
 
 const DIAS_DE_AGENDA = 365;   // días hacia adelante en los que se buscan feriados para el calendario
@@ -195,7 +196,7 @@ export function Turno() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Turno de extracción"
-        description="Reservá en un centro de extracción. Turnos de 15 minutos, de lunes a viernes de 9 a 18, sin feriados."
+        description="Reservá en un centro de extracción. Turnos de 15 minutos, de lunes a viernes de 9 a 20, sin feriados."
       />
 
       {error && <Alert variant="danger">{error}</Alert>}
@@ -207,7 +208,7 @@ export function Turno() {
         return (
           <Card key={estudio.id_estudio}>
             <SectionHeader title={`${codigoEstudio(estudio.id_estudio)} · ${estudio.patologias.join(', ') || 'Estudio'}`}
-              tag={<StatePill>{estudio.estado}</StatePill>} />
+              tag={<StatePill>{etiquetaEstado(estudio.estado, estudio.habilitacion_economica)}</StatePill>} />
 
             {estudio.inasistencias > 0 && (
               <Alert variant={estudio.inasistencias > 5 ? 'danger' : 'warn'}>

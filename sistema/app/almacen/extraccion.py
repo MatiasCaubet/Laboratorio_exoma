@@ -8,6 +8,7 @@ from datetime import datetime
 
 from django.db.models import Count, Max, Min
 
+from estudios.estados import EstadoEstudio
 from estudios.models import CambioDeEstado
 
 
@@ -42,9 +43,30 @@ def ultimo_cambio_por_estudio(estado: str, ids=None) -> dict[int, datetime]:
     return dict(consulta.values("id_estudio").annotate(f=Max("fecha_creacion")).values_list("id_estudio", "f"))
 
 
+def retornos_a_pago(ids=None) -> dict[int, list[datetime]]:
+    """Retornos a pago (D-16): cambios a Por pagar posteriores a un Turno sacado del mismo Estudio. El paso
+    Creado → Por pagar al pagar no es un retorno y no invalida los pagos anteriores."""
+    E = EstadoEstudio
+    consulta = CambioDeEstado.objects.filter(estado__in=(E.TURNO_SACADO, E.POR_PAGAR))
+    if ids is not None:
+        consulta = consulta.filter(id_estudio__in=ids)
+    retornos, con_turno = defaultdict(list), set()
+    for id_estudio, estado, fecha in (consulta.order_by("fecha_creacion", "pk")
+                                      .values_list("id_estudio", "estado", "fecha_creacion")):
+        if estado == E.TURNO_SACADO:
+            con_turno.add(id_estudio)
+        elif id_estudio in con_turno:
+            retornos[id_estudio].append(fecha)
+    return dict(retornos)
+
+
+def ultimo_retorno_a_pago(ids=None) -> dict[int, datetime]:
+    return {id_estudio: fechas[-1] for id_estudio, fechas in retornos_a_pago(ids).items()}
+
+
 def desde_cuando_en_estado(estudios) -> dict[int, datetime]:
     """Fecha de entrada al estado actual: el último `CambioDeEstado` a ese estado. Si el historial no lo registra
-    (p. ej. el paso a Pendiente de autorización, §5 de la propuesta), se usa la última actualización del Estudio."""
+    (datos anteriores sin ese cambio), se usa la última actualización del Estudio."""
     por_estado = defaultdict(list)
     for e in estudios:
         por_estado[e.estado].append(e.id_estudio)

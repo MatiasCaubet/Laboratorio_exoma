@@ -239,8 +239,6 @@ export interface Presupuesto {
   /** D-40: lo calcula el backend; null = no corre plazo */
   vence_en?: string | null;
   vencido?: boolean;
-  /** D-40: días calendario del plazo para pagar (configurable, default 15). */
-  plazo_pago_dias?: number;
   /** D-43: con el plazo vencido, el Paciente pide un plazo nuevo (una vez) o desiste del estudio */
   puede_renovar_plazo?: boolean;
   plazo_renovado?: boolean;
@@ -613,7 +611,13 @@ export interface OrdenRevision {
   paradas: ParadaRevision[];
   /** Se puede editar hasta el día anterior; desde las 00:00 de su día queda fija. */
   editable: boolean;
+  /** null mientras la Orden está sin cerrar. */
+  cerrado_en: string | null;
+  /** El laboratorio cambió las paradas (un cierre no cuenta). */
+  ajustada: boolean;
   orden_por_cercania: boolean;
+  /** false si la ordenó el servicio de recorridos; null si no se usó (Órdenes anteriores). */
+  optimizacion_simulada: boolean | null;
   cambios: CambioOrden[];
 }
 
@@ -625,11 +629,25 @@ export interface CentroDisponible {
   muestras_para_retirar: number;
 }
 
+/** Orden sin cerrar del Transportista de la Provincia (a lo sumo una). */
+export interface OrdenAbierta {
+  id_orden: number;
+  fecha: string;
+  iniciada: boolean;
+  centros: string[];
+  muestras_en_transporte: number;
+}
+
+export interface CierreOrdenIn {
+  motivo: string;
+}
+
 export interface ProvinciaOrden {
   id_provincia: number;
   provincia: string;
   transportista: string;
   orden: OrdenRevision | null;
+  orden_abierta: OrdenAbierta | null;
   centros_disponibles: CentroDisponible[];
 }
 
@@ -646,6 +664,8 @@ export interface ResultadoArmadoProvincia {
   armada: boolean;
   paradas: number;
   detalle: string;
+  /** Centros con muestras que no entraron en la orden por no tener coordenadas. */
+  centros_sin_coordenadas: string[];
 }
 
 export interface ArmadoOrdenes {
@@ -669,6 +689,8 @@ export interface OrdenDelDia {
   orden_por_cercania: boolean;
   /** El laboratorio cambió la Orden antes de que quedara fija (con motivo registrado). */
   ajustada_por_laboratorio: boolean;
+  /** null mientras la Orden está sin cerrar. */
+  cerrado_en: string | null;
   /** Laboratorio central: inicio y fin del recorrido en el mapa. */
   laboratorio_lat: number;
   laboratorio_lon: number;
@@ -710,6 +732,7 @@ export interface EstudioHistorial {
   medico_tratante: string | null;
   fecha_publicacion: string | null;
   informe_disponible: boolean;
+  habilitado: boolean;
   estado: string;
 }
 
@@ -964,7 +987,8 @@ export interface AltaPacientePayload {
   sintomas?: SintomaAltaPayload[];
   /**
    * IDs mostrados por la vista previa. D-31: el backend recalcula V01 ∩ CDSS ∩ D-01 y autoincluye todas las
-   * coincidencias, aunque el cliente omita alguna; una explícita ajena se rechaza. Se omiten si no hay síntomas.
+   * coincidencias, aunque el cliente omita alguna. Además se aceptan Patologías manuales de D-01,
+   * que se suman sin duplicar. Se omiten si no hay síntomas.
    */
   patologias?: number[];
 
@@ -1005,14 +1029,10 @@ export interface PreconfiguracionEstudio {
   patologias: PatologiaSugerida[];
 }
 
-/**
- * Patología de la vista previa del alta. `cumple_validacion` es V01 (feature 5, D-23): los síntomas elegidos incluyen su
- * cardinal o al menos dos secundarios según el catálogo propio del core. Si no cumple, `mensaje_validacion` es un
- * texto del core. El alta lo vuelve a evaluar en el servidor.
- */
-export interface PatologiaSugeridaPrevia extends PatologiaSugerida {
-  cumple_validacion: boolean;
-  mensaje_validacion: string | null;
+/** Patología de la vista previa. Los Genes se consultan con Apigen recién en Alta Estudio. */
+export interface PatologiaSugeridaPrevia {
+  id_patologia: number;
+  nombre: string;
 }
 
 /** Respuesta de POST /api/pacientes/patologias-sugeridas/. `mensaje` es del core, no del CDSS. */
@@ -1175,5 +1195,22 @@ export interface SolicitudOutPaciente {
 export interface ReenvioCredenciales {
   enviado: boolean;
   mensaje: string;
+}
+
+// ============================================================
+// Feature 10: Logística - Scheduler (Polling FedEx)
+// ============================================================
+
+export interface SchedulerJobOut {
+  id: string;
+  name: string;
+  next_run_time: string | null;
+  trigger: string;
+}
+
+export interface SchedulerEstadoOut {
+  activo: boolean;
+  jobs: SchedulerJobOut[];
+  proximo_fedex: string | null;
 }
 

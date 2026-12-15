@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 from django.test import TestCase
 from django.db import IntegrityError, transaction
 from ninja.testing import TestClient
@@ -576,7 +576,7 @@ class PreconfiguracionEstudioTests(TestCase):
                 actor=self.medico, id_paciente=self.paciente.pk,
                 patologias=[self.fabry.pk], genes_adicionales=['BRCA1'], cliente_apigen=cliente,
             )
-        llamada.assert_called_once_with('FABRY')
+        self.assertEqual(llamada.call_args_list, [call('POMPE'), call('FABRY')])
         self.assertEqual(
             set(Investiga.objects.filter(id_estudio=estudio).values_list('id_patologia_id', flat=True)),
             {self.pompe.pk, self.fabry.pk},
@@ -587,6 +587,34 @@ class PreconfiguracionEstudioTests(TestCase):
         self.assertTrue(Incluye.objects.filter(
             id_estudio=estudio, id_gen__nombre='BRCA1', agregado_por_medico=True,
         ).exists())
+
+    def test_preconfiguracion_consulta_todas_las_patologias_y_no_crea_instantaneas(self):
+        from pacientes import services as pacientes_services
+        fabry = DiagnosticoPresuntivo.objects.create(id_paciente=self.paciente, id_patologia=self.fabry)
+        self.assertFalse(fabry.genes.exists())
+        cliente = StubApigen()
+        with patch.object(cliente, 'genes_por_patologia', wraps=cliente.genes_por_patologia) as llamada:
+            datos = pacientes_services.preconfiguracion_estudio(
+                actor=self.medico, paciente_id=self.paciente.pk, cliente_apigen=cliente,
+            )
+        self.assertEqual(llamada.call_args_list, [call('POMPE'), call('FABRY')])
+        self.assertEqual(datos, [
+            {'id_patologia': self.pompe.pk, 'nombre': 'Pompe', 'genes_obligatorios': ['GAA']},
+            {'id_patologia': self.fabry.pk, 'nombre': 'Fabry', 'genes_obligatorios': ['GLA']},
+        ])
+        self.assertEqual(DiagnosticoPresuntivoGen.objects.count(), 1)
+
+    def test_alta_estudio_no_reutiliza_la_instantanea_historica(self):
+        gen_viejo = Gen.objects.create(nombre='GEN-VIEJO')
+        DiagnosticoPresuntivoGen.objects.create(
+            id_diagnostico=DiagnosticoPresuntivo.objects.get(id_paciente=self.paciente), id_gen=gen_viejo,
+        )
+        estudio = services.dar_alta_estudio(
+            actor=self.medico, id_paciente=self.paciente.pk, patologias=[], cliente_apigen=StubApigen(),
+        )
+        incluidos = set(Incluye.objects.filter(id_estudio=estudio).values_list('id_gen__nombre', flat=True))
+        self.assertEqual(incluidos, {'GAA'})
+        self.assertNotIn('GEN-VIEJO', incluidos)
 
     def test_d30_asociar_patologias_no_retira_presuntivas(self):
         estudio = services.dar_alta_estudio(
@@ -1076,7 +1104,6 @@ class ListarPatologiasApiTests(TestCase):
         self.pat1 = Patologia.objects.create(nombre='Pompe')
         self.pat2 = Patologia.objects.create(nombre='Fabry')
         self.pat3 = Patologia.objects.create(nombre='Gaucher')
-
     def test_gerente_lista_patologias(self):
         r = self.client.get("/patologias/", user=self.gerente)
         self.assertEqual(r.status_code, 200)
@@ -1096,7 +1123,11 @@ class ListarPatologiasApiTests(TestCase):
         self.assertEqual(len(cuerpo), 3)
 
     def test_d31_listado_excluye_patologias_fuera_de_las_cinco(self):
-        Patologia.objects.create(nombre='MPS2')
+        from estudios.models import SeCaracteriza, Sintoma
+        sintoma = Sintoma.objects.create(sctid='247398009', termino_preferido='Dolor neuropático', publicacion='2026-01-01')
+        # Ni siquiera con Síntomas configurados entra una Patología ajena a D-01.
+        SeCaracteriza.objects.create(id_patologia=Patologia.objects.create(nombre='MPS2'), id_sintoma=sintoma,
+                                     tipo='Cardinal')
         r = self.client.get('/patologias/', user=self.medico)
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual({p['nombre'] for p in r.json()}, {'Pompe', 'Fabry', 'Gaucher'})

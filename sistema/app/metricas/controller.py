@@ -35,13 +35,32 @@ def pestana(request, pestana: schemas.Pestana, desde: date | None = Query(None),
                             umbral_dias=umbral_dias)
 
 
+@router.get("/graficos/{clave}", response=schemas.GraficoOut)
+def grafico(request, clave: str, desde: date | None = Query(None), hasta: date | None = Query(None),
+            nivel: schemas.NivelTiempo | None = Query(None), tiempo: schemas.NivelTiempo | None = Query(None),
+            jerarquia: str | None = Query(None, max_length=30), nivel_cat: str | None = Query(None, max_length=30),
+            filtro: list[str] = Query([])):
+    """Navega un gráfico (subir o bajar de nivel, clic en un miembro, período acotado) sin guardar nada."""
+    return services.grafico_navegado(actor=request.auth, clave=clave, desde=desde, hasta=hasta, nivel=nivel,
+                                     tiempo=tiempo, jerarquia=jerarquia, nivel_cat=nivel_cat, filtros=filtro)
+
+
+@router.get("/indicadores/{clave}/desglose", response=schemas.DesgloseOut)
+def desglose(request, clave: str, desde: date | None = Query(None), hasta: date | None = Query(None),
+             jerarquia: str | None = Query(None, max_length=30), nivel_cat: str | None = Query(None, max_length=30),
+             filtro: list[str] = Query([])):
+    """Roll-up y drill-down de un indicador: su valor repartido por el nivel elegido de una jerarquía."""
+    return services.desglose_indicador(actor=request.auth, clave=clave, desde=desde, hasta=hasta,
+                                       jerarquia=jerarquia, nivel_cat=nivel_cat, filtros=filtro)
+
+
 @router.put("/graficos/{clave}/nivel", response=schemas.GraficoOut)
 def nivel_grafico(request, clave: str, payload: schemas.NivelGraficoIn, desde: date | None = Query(None),
                   hasta: date | None = Query(None), nivel: schemas.NivelTiempo | None = Query(None)):
     # Guarda el nivel propio del gráfico y devuelve solo ese gráfico recalculado (no toda la pestaña).
     return services.guardar_nivel_grafico(actor=request.auth, clave=clave, tiempo=payload.tiempo,
-                                          dimension=payload.dimension, circular=payload.circular, desde=desde,
-                                          hasta=hasta, nivel=nivel)
+                                          jerarquia=payload.jerarquia, nivel_cat=payload.nivel_cat,
+                                          circular=payload.circular, desde=desde, hasta=hasta, nivel=nivel)
 
 
 @router.put("/preferencias/visibilidad", response=schemas.PreferenciasVistaOut)
@@ -81,6 +100,24 @@ def editar_tarjeta(request, id_tarjeta: int, payload: schemas.TarjetaIn, desde: 
                    hasta: date | None = Query(None)):
     return services.editar_tarjeta(actor=request.auth, id_tarjeta=id_tarjeta, datos=payload.dict(), desde=desde,
                                    hasta=hasta)
+
+
+# Las rutas con {id_tarjeta} van después de /tarjetas/orden y /tarjetas/opciones para no taparlas.
+@router.get("/tarjetas/{id_tarjeta}", response=schemas.TarjetaOut)
+def tarjeta(request, id_tarjeta: int, desde: date | None = Query(None), hasta: date | None = Query(None),
+            tiempo: schemas.NivelTiempo | None = Query(None)):
+    """Una tarjeta propia con otro nivel de tiempo (roll-up o drill-down de una línea)."""
+    return services.tarjeta_navegada(actor=request.auth, id_tarjeta=id_tarjeta, desde=desde, hasta=hasta,
+                                     tiempo=tiempo)
+
+
+@router.get("/tarjetas/{id_tarjeta}/desglose", response=schemas.DesgloseOut)
+def desglose_tarjeta(request, id_tarjeta: int, desde: date | None = Query(None), hasta: date | None = Query(None),
+                     jerarquia: str | None = Query(None, max_length=30),
+                     nivel_cat: str | None = Query(None, max_length=30), filtro: list[str] = Query([])):
+    """Roll-up y drill-down del valor de una tarjeta propia."""
+    return services.desglose_tarjeta(actor=request.auth, id_tarjeta=id_tarjeta, desde=desde, hasta=hasta,
+                                     jerarquia=jerarquia, nivel_cat=nivel_cat, filtros=filtro)
 
 
 @router.delete("/tarjetas/{id_tarjeta}", response={204: None})

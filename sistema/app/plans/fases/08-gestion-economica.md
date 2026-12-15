@@ -15,7 +15,7 @@
 7. **Bloqueo de pagos** (tarjeta y Mercado Pago) mientras la solicitud esté pendiente o haya un reclamo en curso (D-32).
 8. **Exclusividad de habilitación económica**: un Estudio no puede tener a la vez un Pago y una Autorizada; el backend lo valida (D-35).
 9. **Cálculo del importe**: primero el % de cobertura de la obra social sobre el importe, y sobre el resto se aplica el cupón. Vale para tarjeta y Mercado Pago (D-36).
-10. **Vencimiento de la habilitación económica**: límite hasta PLAZO_PAGO_DIAS días (default 15) después de la fecha de referencia (emisión del presupuesto), hasta las 23:59:59 en America/Argentina/Buenos_Aires del último día; se evalúa al consultar (sin cron), sin estado nuevo del Estudio ("vencido" se calcula al leer y bloquea pagos y reservas); con Pago validado o Autorizada no aplica; sin devolución si se pierde por vencimiento (D-37, P-54 abierto para la fecha de referencia; ajustado por D-40 y decisión del equipo 2026-12-11).
+10. **Vencimiento de la habilitación económica**: límite hasta 2 días antes de la fecha de referencia, inclusive, hasta 23:59:59 en America/Argentina/Buenos_Aires; se evalúa al consultar (sin cron), sin estado nuevo del Estudio ("vencido" se calcula al leer y bloquea pagos y reservas); con Pago validado o Autorizada no aplica; sin devolución si se pierde por vencimiento (D-37, P-54 abierto para la fecha de referencia).
 11. **Pago particular simulado** en una operación con canje opcional de cupón, instancias de pago posteriores a >5 inasistencias (D-16, P-10), persistencia inmutable de operación y fuente en RegistroFinanciero (O26).
 12. **Cupones** por Gerente → Médico → Paciente con integración real al módulo Grupo 4 (D-19, CT-06/07, P-07).
 13. **Extensiones desacopladas**: Mercado Pago Checkout Pro Sandbox + ARCA Homologación (HU-ECO-01, HU-ECO-02) y pago con tarjeta simulada en cuotas (Feature 6).
@@ -35,7 +35,7 @@ Decisiones clave aplicadas (DECISIONES.md, decisión del usuario del 2026-12-03,
 - D-34: tras rechazo sin reclamo, se habilita pagar o volver a reclamar.
 - D-35: un Estudio no puede tener a la vez un Pago y una Autorizada; backend lo valida. "Habilitación económica completa" también con Autorizada. Consistente con D-28.
 - D-36: cálculo primero % de obra social, luego cupón sobre el resto. Cierra P-06.
-- D-37: vencimiento de habilitación económica (ajustado por D-40 y decisión del equipo 2026-12-11: PLAZO_PAGO_DIAS días, default 15, después de la emisión del presupuesto; sin cron; sin estado nuevo de Estudio); Pago o Autorizada eximen; sin devolución por vencimiento (D-16, P-10). P-54 abierto: fecha de referencia del plazo.
+- D-37: vencimiento de habilitación económica (2 días antes de fecha de referencia, 23:59:59 America/Argentina/Buenos_Aires; sin cron; sin estado nuevo de Estudio); Pago o Autorizada eximen; sin devolución por vencimiento (D-16, P-10). P-54 abierto: fecha de referencia del plazo.
 
 **Estado:** aprobado (pendiente de actualizar por el flujo de obras sociales D-20/D-25/D-31 a D-37)
 
@@ -153,7 +153,7 @@ Dependencias: Feature 1, Feature 3, Feature 5, Feature 6, Feature 8, D-37, P-54.
 - **D-33:** desistimiento cierra la solicitud localmente (sin endpoint de cancelar en la API).
 - **D-34:** tras rechazo sin reclamo, se habilita pagar o volver a reclamar.
 - **D-35:** exclusividad Pago XOR Autorizada por estudio; "Habilitación económica completa" también con Autorizada. Consistente con D-28.
-- **D-37 / P-54 (abierto):** vencimiento de habilitación económica (ajustado por D-40 y decisión del equipo 2026-12-11: PLAZO_PAGO_DIAS días, default 15, después de la emisión del presupuesto; sin cron); P-54 abierto: fecha de referencia del plazo.
+- **D-37 / P-54 (abierto):** vencimiento de habilitación económica (2 días antes de fecha de referencia, 23:59:59 America/Argentina/Buenos_Aires; sin cron); P-54 abierto: fecha de referencia del plazo.
 - **P-54 (abierto):** fecha de referencia del plazo. Opciones: (1) reserva condicionada al pago midiendo contra fecha de turno; (2) medir contra otra fecha. El PO prefiere lo más simple y todavía no eligió.
 - **TypeScript:** confirmado en Fase 4 → usar TypeScript estricto.
 - **Contratos API:** `ninja-react-contract`: schemas backend = fuente de verdad → `src/types/index.ts` espejo `camelCase`.

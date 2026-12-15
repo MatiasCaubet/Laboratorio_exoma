@@ -49,7 +49,7 @@ No se consultó a `analista-requerimientos` ni se pasó por `revisor-backend` y 
 14. «Aceptado» no es «entregado» (GenLab §13). El `Aviso` local registra la aceptación del pedido, no la entrega.
 
 **Pantalla**
-15. El aviso de éxito de `AltaPaciente.tsx` dice que el envío «quedó programado» (no que llegó). El toast de «Guardar y crear estudio» ahora también lo menciona, porque al navegar no se ve el aviso de éxito.
+15. El aviso de éxito de `AltaPaciente.tsx` dice que el envío «quedó programado» (no que llegó). (Sustituido el 2026-12-14: hay un solo botón de alta, ver `plan-un-boton-alta-paciente.md`.) El toast de «Guardar y crear estudio» ahora también lo menciona, porque al navegar no se ve el aviso de éxito.
 
 ## Decisiones que necesito del usuario
 
@@ -70,7 +70,7 @@ No se consultó a `analista-requerimientos` ni se pasó por `revisor-backend` y 
 | `notificaciones/services.py` | `avisar` calcula la referencia una vez y la usa en el log: el aviso sin Estudio ya no se registra como «del estudio None». El texto del correo nunca se registra |
 | `pacientes/controller.py` | Docstring del `POST`: el 201 programa el envío y una falla no cambia la respuesta |
 | `pacientes/tests_credenciales.py` | Reorganizado y ampliado: de 4 a 13 tests (ver «Tests») |
-| `frontend/src/pages/medico/AltaPaciente.tsx` | Toast de «Guardar y crear estudio» |
+| `frontend/src/pages/medico/AltaPaciente.tsx` | Toast de «Guardar y crear estudio» (sustituido el 2026-12-14 por un solo botón de alta: ver `plan-un-boton-alta-paciente.md`) |
 
 Sin migraciones ni cambios de contrato: la respuesta de `POST /api/pacientes/` no cambia, y los tests que fijan su forma (`tests_p01.py`, `tests_sintomas.py`) siguen valiendo.
 

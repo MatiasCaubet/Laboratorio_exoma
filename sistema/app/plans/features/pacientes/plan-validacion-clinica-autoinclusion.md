@@ -73,3 +73,10 @@
 ## Cierre de seguimiento
 - [x] Documentación e índice actualizados con evidencia.
 - [x] Sincronización del WBS compartido pendiente e impedimento registrado: no se editó el artefacto externo desde esta sesión; no se certifica su actualización ni se cambiaron responsables/plazos.
+
+## Corrección 2026-12-15 — listado de Patologías y coherencia con el CDSS
+- El commit `242e099` hizo que `listar_patologias` devolviera solo las Patologías con Síntomas, y que Apigen aceptara cualquier nombre como código. Con eso el Gerente médico no podía cargar Síntomas a una Patología vacía y las pantallas dejaban de ofrecer algunas de las cinco. Se restituye D-01/D-31: las cinco, con o sin Síntomas, y rechazo de Patologías ajenas. Se quitan los tests de «patologías nuevas» (no ejecutaban: rol inválido; la mayoría sin aserciones) y se reemplazan por `estudios/tests_listar_patologias.py` y `estudios/tests_simbolos_apigen.py`.
+- Demo: el Cardinal local de Pompe pasa a `233873004` (miocardiopatía hipertrófica); «debilidad muscular» no es cardinal para el CDSS y el alta quedaba bloqueada en modo real.
+- La pantalla del Gerente explica que la asignación exige además la sugerencia del sistema externo.
+- Sin resolver: el catálogo del Gerente no se valida contra el del CDSS (P-33) y la estrategia del CDSS no se configura desde el sistema (P-28; el módulo 4 de la cátedra lo contempla).
+- Evidencia: suite completa 1430 OK (18 omitidos); recorrido en SQLite descartable con CDSS, SNOMED y Apigen reales y Pacientes ficticios: las cinco Patologías asignadas y preconfiguradas.

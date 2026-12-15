@@ -21,6 +21,11 @@ Pestana = Literal[
 ]
 
 
+class OpcionDimensionOut(Schema):
+    valor: str
+    etiqueta: str
+
+
 class IndicadorOut(Schema):
     clave: str
     titulo: str
@@ -31,28 +36,49 @@ class IndicadorOut(Schema):
     suprimido: bool = False
     no_medible: bool = False
     nota: str | None = None
+    jerarquias: list[OpcionDimensionOut] = []   # jerarquías por las que se puede desglosar (vacío: ninguna)
 
 
 class SerieOut(Schema):
     clave: str
     etiqueta: str
+    valor: str | None = None                  # miembro de la jerarquía que representa (clic de drill-down)
 
 
-NivelTiempo = Literal["dia", "semana", "mes", "trimestre", "anio"]
+NivelTiempo = Literal["dia", "semana", "mes", "trimestre", "semestre", "anio", "periodo"]
 
 
-class OpcionDimensionOut(Schema):
-    valor: str
+class NivelCategoriaOut(Schema):
+    clave: str
     etiqueta: str
 
 
+class RutaOut(Schema):
+    """Miembro elegido con un clic de drill-down (p. ej. Región = Pampeana)."""
+    nivel: str
+    etiqueta: str
+    valor: str
+
+
+class CategoriaOut(Schema):
+    """Jerarquía de categorías de un gráfico o indicador y el nivel elegido (roll-up y drill-down)."""
+    jerarquia: str
+    etiqueta: str
+    niveles: list[NivelCategoriaOut]             # de lo más agregado (Total) a lo más detallado
+    nivel: str
+    ruta: list[RutaOut] = []
+    puede_subir: bool
+    puede_bajar: bool
+
+
 class NivelesGraficoOut(Schema):
-    tiempo: bool                               # admite elegir día / semana / mes / trimestre / año
+    tiempo: bool                               # admite elegir el nivel de tiempo (día … año, todo el período)
     tiempo_actual: NivelTiempo | None = None
     validos: list[NivelTiempo] = []             # niveles de tiempo que admite este gráfico
     tiempo_propio: bool = False                # el gráfico tiene un nivel propio, distinto del de la pestaña
-    dimensiones: list[OpcionDimensionOut]      # categorías alternativas (vacío: no admite)
-    dimension_actual: str | None = None
+    jerarquias: list[OpcionDimensionOut] = []  # jerarquías de categorías que admite (la primera es la inicial)
+    categoria: CategoriaOut | None = None      # nivel elegido de la jerarquía actual (null: solo tiempo)
+    drill: Literal["categoria", "serie", "periodo"] | None = None   # qué hace un clic: bajar un nivel dentro de eso
     circular: Literal["dona", "torta"] | None = None   # distribución chica: forma elegida (null: no aplica)
 
 
@@ -91,9 +117,11 @@ class PestanaOut(Schema):
 
 
 class NivelGraficoIn(Schema):
-    """Nivel propio de un gráfico. `tiempo` vacío vuelve al nivel de la pestaña; `circular` elige dona o torta."""
+    """Nivel propio de un gráfico. `tiempo` vacío vuelve al nivel de la pestaña; `jerarquia` y `nivel_cat` eligen
+    cómo se agrupan las categorías; `circular` elige dona o torta."""
     tiempo: NivelTiempo | None = None
-    dimension: str | None = Field(None, max_length=30)
+    jerarquia: str | None = Field(None, max_length=30)
+    nivel_cat: str | None = Field(None, max_length=30)
     circular: Literal["dona", "torta"] | None = None
 
 
@@ -194,6 +222,7 @@ class OpcionMedidaOut(Schema):
     valor: str
     etiqueta: str
     filtros: list[str]
+    jerarquias: list[str] = []                       # jerarquías por las que se desglosa la tarjeta
 
 
 class OpcionDimensionTarjetaOut(Schema):
@@ -212,3 +241,21 @@ class OpcionesTarjetaOut(Schema):
 
 class OrdenTarjetasIn(Schema):
     ids: list[int] = Field(..., max_length=20)
+
+
+class FilaDesgloseOut(Schema):
+    categoria: str
+    valor: float | None = None                 # null: oculto por privacidad o sin casos
+
+
+class DesgloseOut(Schema):
+    """Roll-up / drill-down de un indicador: su valor repartido en los miembros del nivel elegido."""
+    clave: str
+    titulo: str
+    pregunta: str
+    formato: Formato
+    categoria: CategoriaOut
+    eje_etiqueta: str
+    filas: list[FilaDesgloseOut]
+    suprimido: bool = False
+    nota: str | None = None

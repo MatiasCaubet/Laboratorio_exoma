@@ -229,7 +229,7 @@ class CardinalesTests(CatalogoBase):
             SeCaracteriza.objects.create(id_patologia=self.fabry, id_sintoma_id="900000002", tipo=CARDINAL)
 
     def test_el_catalogo_cargado_no_habilita_por_si_solo_validar_catalogo_clinico(self):
-        """Los Genes obligatorios los registra el alta del Paciente con Apigen (D-30), no esta carga."""
+        """Esta carga no registra Genes: se obtienen de Apigen en el Alta de Estudio (D-30)."""
         self.cargar(archivo(patologia("Fabry", sintoma("900000001", CARDINAL))))
         with self.assertRaises(ErrorDeDominio):
             validar_catalogo_clinico(self.fabry.pk)

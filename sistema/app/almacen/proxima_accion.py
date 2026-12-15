@@ -5,15 +5,15 @@ Lo que los datos no permiten determinar queda en «Sin determinar» (no se fuerz
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from django.utils import timezone
 
 from estudios.estados import EstadoEstudio
 from extracciones.models import Muestra, Turno
-from gestion_economica.models import Autorizacion, Pago, Presupuesto
+from gestion_economica.models import Autorizacion, Pago, Presupuesto, Solicitud, SolicitudEstado
 
-from .extraccion import ultimo_cambio_por_estudio
+from .extraccion import ultimo_retorno_a_pago
 
 E = EstadoEstudio
 L = Muestra.EstadoLogistico
@@ -25,11 +25,13 @@ class Contexto:
     presupuestos: set
     pagos: dict            # id_estudio → [fecha]
     autorizaciones: dict   # id_estudio → [(fecha, resultado)] en orden
-    retornos: dict         # id_estudio → fecha del último CambioDeEstado a Por pagar
+    retornos: dict         # id_estudio → fecha del último retorno a Por pagar (D-16)
     turnos: dict           # id_estudio → [Turno]
     turnos_con_muestra: set
     ultima_muestra: dict   # id_estudio → Muestra (con id_sample_set)
     ahora: object = None   # momento de la carga: la condición se evalúa a esa fecha, no a «ahora»
+    desistidas: set = field(default_factory=set)    # id_estudio cuya última Solicitud está desistida (D-33)
+    parciales: set = field(default_factory=set)     # id_estudio cuya cobertura autorizada es menor al 100 % (D-38)
 
 
 def armar_contexto(ids: list[int], ahora=None) -> Contexto:
@@ -45,10 +47,17 @@ def armar_contexto(ids: list[int], ahora=None) -> Contexto:
     for muestra in (Muestra.objects.filter(id_turno__id_estudio__in=ids).select_related("id_sample_set", "id_turno")
                     .order_by("fecha_creacion", "pk")):
         ultima_muestra[muestra.id_turno.id_estudio_id] = muestra
+    ultima_solicitud = dict(Solicitud.objects.filter(referencia_externa__in=ids).order_by("id_solicitud")
+                            .values_list("referencia_externa", "estado"))
+    # Misma regla que porcentaje_cobertura_estudio: la última Solicitud autorizada; sin porcentaje o sin Solicitud, 100.
+    cobertura = dict(Solicitud.objects.filter(referencia_externa__in=ids, estado=SolicitudEstado.AUTORIZADA)
+                     .order_by("id_solicitud").values_list("referencia_externa", "porcentaje_cobertura"))
     return Contexto(
+        parciales={e for e, pct in cobertura.items() if pct is not None and pct < 100},
+        desistidas={e for e, estado in ultima_solicitud.items() if estado == SolicitudEstado.DESISTIDA},
         presupuestos=set(Presupuesto.objects.filter(id_estudio__in=ids).values_list("id_estudio", flat=True)),
         pagos=pagos, autorizaciones=autorizaciones,
-        retornos=ultimo_cambio_por_estudio(E.POR_PAGAR, ids),
+        retornos=ultimo_retorno_a_pago(ids),
         turnos=turnos, turnos_con_muestra=turnos_con_muestra, ultima_muestra=ultima_muestra,
         ahora=ahora or timezone.now(),
     )
@@ -66,17 +75,22 @@ def _etapa_economica(estudio, ctx: Contexto):
     pago_vigente = any(posteriores(f) for f in ctx.pagos.get(estudio.id_estudio, []))      # D-28 con el corte D-16
     decisiones = [r for f, r in ctx.autorizaciones.get(estudio.id_estudio, []) if posteriores(f)]
     ultima = decisiones[-1] if decisiones else None
-    habilitado = pago_vigente or ultima == Autorizacion.Resultado.AUTORIZADA
+    parcial = ultima == Autorizacion.Resultado.AUTORIZADA and estudio.id_estudio in ctx.parciales
+    habilitado = pago_vigente or (ultima == Autorizacion.Resultado.AUTORIZADA and not parcial)
     activo = _turno_activo(ctx.turnos.get(estudio.id_estudio, []), ctx.turnos_con_muestra)
     if habilitado and activo is None:
         if estudio.estado == E.CREADO:
-            # El core hoy no permite reservar desde Creado ni pasa Creado → Por pagar al pagar (pendiente técnico
-            # registrado en el plan): no se muestra una acción que el sistema no deja hacer.
+            # Al pagar o pedir cobertura el Estudio sale de Creado: habilitado en Creado solo quedan datos
+            # anteriores a ese cambio, sobre los que no se propone una acción.
             return SIN_DETERMINAR
         return "Reservar el turno", "Paciente"
+    if parcial and not pago_vigente:
+        return "Pagar el saldo", "Paciente"                        # D-38: cobertura parcial
     if ultima == Autorizacion.Resultado.RECHAZADA:
         # D-20 / ESC-40: el reclamo no habilita el turno por sí solo; lo que sigue en el core es P-25.
         return "Reclamar ante la obra social", "Paciente"
+    if estudio.estado == E.PENDIENTE_AUTORIZACION and estudio.id_estudio in ctx.desistidas and not decisiones:
+        return "Pago o autorización pendiente", "Paciente o Administrativo"
     if estudio.estado == E.PENDIENTE_AUTORIZACION and not decisiones:
         return "Registrar la decisión de la obra social", "Administrativo"
     if corte is not None and ctx.autorizaciones.get(estudio.id_estudio) and not decisiones:

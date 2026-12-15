@@ -11,7 +11,7 @@ interface MapaRecorridoProps {
   ordenPorCercania?: boolean;
   /** El laboratorio ajustó la Orden a mano (con motivo registrado). */
   ajustada?: boolean;
-  /** Laboratorio central: con el orden por cercanía, el recorrido sale de ahí y vuelve ahí. */
+  /** Laboratorio central: con el orden del servicio de recorridos o por cercanía, el recorrido sale de ahí y vuelve ahí. */
   laboratorio?: { lat: number; lon: number };
 }
 
@@ -25,8 +25,9 @@ export function MapaRecorrido({ paradas, optimizacionSimulada, ordenPorCercania 
     [paradas],
   );
   const faltantes = paradas.length - puntos.length;
-  // El laboratorio se dibuja con el orden por cercanía (que parte de ahí) y con el ajustado a partir de él.
-  const desdeLaboratorio = ordenPorCercania || ajustada;
+  // El laboratorio se dibuja cuando el recorrido parte de ahí: el orden del servicio de recorridos (armado de la Orden
+  // del día, origen y destino en el laboratorio), el estimado por cercanía y el ajustado a partir de alguno de ellos.
+  const desdeLaboratorio = optimizacionSimulada === false || ordenPorCercania || ajustada;
   const labLat = desdeLaboratorio ? laboratorio?.lat : undefined;
   const labLon = desdeLaboratorio ? laboratorio?.lon : undefined;
 
@@ -102,8 +103,8 @@ export function MapaRecorrido({ paradas, optimizacionSimulada, ordenPorCercania 
         {ajustada && <Tag variant="api">Orden ajustado por el laboratorio</Tag>}
         {!ajustada && ordenPorCercania && <Tag variant="api">Orden estimado por cercanía al laboratorio</Tag>}
         {!ajustada && !ordenPorCercania && optimizacionSimulada === null && <Tag variant="muted">Orden de paradas sin optimización automática</Tag>}
-        {optimizacionSimulada === true && <Tag variant="api">Orden de paradas optimizado (simulación)</Tag>}
-        {optimizacionSimulada === false && <Tag variant="api">Orden de paradas optimizado por el servicio de recorridos</Tag>}
+        {!ajustada && optimizacionSimulada === true && <Tag variant="api">Orden de paradas optimizado (simulación)</Tag>}
+        {!ajustada && optimizacionSimulada === false && <Tag variant="api">Orden de paradas optimizado por el servicio de recorridos</Tag>}
       </div>
       <div
         ref={contenedor}

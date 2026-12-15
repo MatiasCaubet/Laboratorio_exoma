@@ -2,7 +2,7 @@
 
 **Fase:** 08 (gestión económica), con impacto en notificaciones (aviso al Paciente).
 
-**Objetivo:** cuando vence el plazo para pagar de D-40, el Paciente recibe un aviso y, en la pantalla del Presupuesto, puede pedir un plazo nuevo de PLAZO_PAGO_DIAS días (setting, default 15) una sola vez o desistir del Estudio.
+**Objetivo:** cuando vence el plazo para pagar de D-40, el Paciente recibe un aviso y, en la pantalla del Presupuesto, puede pedir un plazo nuevo de 2 días una sola vez o desistir del Estudio.
 
 Instrucción del usuario del 2026-12-08. El usuario la planteó como «reprogramar o cancelar el turno». Con D-28 no hay Turno antes del pago, así que eligió plazo nuevo o desistir.
 
@@ -59,7 +59,7 @@ Instrucción del usuario del 2026-12-08. El usuario la planteó como «reprogram
 `PresupuestoOut` suma `puede_renovar_plazo`, `plazo_renovado`, `desistido` y `fecha_desistimiento`.
 
 ### Frontend (`pages/paciente/Presupuesto.tsx`)
-- Con el plazo vencido, el aviso de la pantalla ofrece «Pedir {N días} más» (texto dinámico del backend, PLAZO_PAGO_DIAS; si todavía puede renovar) y «Desistir del estudio». Las dos acciones se confirman con `useConfirmar`; desistir va con estilo de peligro y advierte que no se puede deshacer. El resultado se informa con un toast.
+- Con el plazo vencido, el aviso de la pantalla ofrece «Pedir 2 días más» (si todavía puede) y «Desistir del estudio». Las dos acciones se confirman con `useConfirmar`; desistir va con estilo de peligro y advierte que no se puede deshacer. El resultado se informa con un toast.
 - Con el Estudio desistido se muestra un aviso con la fecha y el camino para retomar (un Estudio nuevo pedido por el médico). Quedan deshabilitados el pago y «Solicitar cobertura».
 - Mensaje nuevo del retorno de Mercado Pago: `estudio_desistido`.
 - Con el Estudio desistido no se ofrece «Reclamar».
@@ -70,7 +70,7 @@ Instrucción del usuario del 2026-12-08. El usuario la planteó como «reprogram
 - [x] Modelo, migración, servicios, endpoints, comando y aviso.
 - [x] Checklist de endpoint para los dos POST: rol Paciente con `requiere_rol`; pertenencia con 404; 401, 403 y 409 con tests; schema tipado; contrato TypeScript sincronizado.
 - [x] Frontend: acciones, avisos y mensajes.
-- [x] Tests y lint (el build falla por Cupones.tsx, ajeno a esta rama).
+- [x] Tests, build y lint.
 - [x] `revisor-backend` APROBADO (iteración 2; la 1 fue NO APROBADO: reclamo de un Estudio desistido, orden de bloqueo, aviso en la lectura, comando y tests, corregido).
 - [x] `revisor-calidad` APROBADO (iteración 2; la 1 fue NO APROBADO: autorización del flujo viejo sobre un Estudio desistido y un texto que prometía devolución; corregido).
 
@@ -84,9 +84,9 @@ Instrucción del usuario del 2026-12-08. El usuario la planteó como «reprogram
 - **Documentación:** `sistema/DECISIONES.md`, `sistema/CONTEXTO_DOMINIO.md`, `app/AGENTS.md`, `plans/fases/08-gestion-economica.md` y este plan.
 
 ## Cómo se verifica
-- `gestion_economica/tests_plazo_vencido.py` (31 tests) cubre:
+- `gestion_economica/tests_plazo_vencido.py` (26 tests) cubre:
   - cálculo vigente y vencido;
-  - renovación: PLAZO_PAGO_DIAS días nuevos (setting, default 15), pago posterior, 409 sin vencer, una sola vez y Estudio ajeno con 404;
+  - renovación: dos días nuevos, pago posterior, 409 sin vencer, una sola vez y Estudio ajeno con 404;
   - desistir: solo con el plazo vencido, sin cambiar el estado ni borrar nada, y después bloquea tarjeta, Mercado Pago, renovación y Solicitud;
   - webhook de Mercado Pago sobre un Estudio desistido;
   - aviso: una sola vez entre lecturas de distintos roles, otro aviso tras una renovación vencida, ninguno si desistió, reintento si el correo falla;
@@ -95,8 +95,8 @@ Instrucción del usuario del 2026-12-08. El usuario la planteó como «reprogram
   - error inesperado del aviso sin romper la lectura;
   - comando sin duplicar y que sigue si un Estudio falla;
   - endpoints con 200, 401, 403, 404 y 409.
-- Suite completa con `config.test_settings`: 1355 tests OK (16 omitidos) y sin migraciones pendientes.
-- Frontend: `tsc` y `npm run lint` OK. `npm run build` falla por `Cupones.tsx` (`Property 'size' does not exist on type 'IntrinsicAttributes & TagProps`), error preexistente de `development` ajeno a esta rama (esta rama no modifica ese archivo respecto de `origin/development`).
+- Suite completa con `config.test_settings`: 1117 tests OK (16 omitidos) y sin migraciones pendientes.
+- Frontend: `tsc`, `npm run lint` y `npm run build` OK.
 
 ## Notas
 - Pendiente menor: `vencido` y `puede_renovar_plazo` no miran el estado. Si un Estudio fuera de la etapa de pago no tuviera habilitación (caso raro), la pantalla ofrecería las acciones y el backend respondería 409.

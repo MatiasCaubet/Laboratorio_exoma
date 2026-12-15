@@ -33,7 +33,7 @@ from .models import Turno
 
 logger = logging.getLogger("extracciones")
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
-PRIMER_BLOQUE, ULTIMO_BLOQUE = time(9), time(17, 45)        # CT: último bloque, igual que validar_bloque_turno
+PRIMER_BLOQUE, ULTIMO_BLOQUE = time(9), time(19, 45)        # CT (hasta las 20:00, 2026-12-15): último bloque, igual que validar_bloque_turno
 LIMITE_INASISTENCIAS = 5                                    # D-16: más de 5 (la sexta) vuelve a Por pagar
 from notificaciones.catalogo import REMUESTREO as EVENTO_REMUESTREO  # noqa: E402
 DIAS_AVISOS = 90          # instrucción del usuario (2026-11-18): la vista de avisos muestra los últimos 90 días
@@ -133,7 +133,7 @@ def feriados(*, actor, desde: date, hasta: date):
 
 
 def disponibilidad(*, actor, id_centro: int, fecha: date):
-    """V07 pasos 2–3 / O30: franjas libres de 15 min, lunes a viernes de 9:00 a 17:45, sin feriados (CT)."""
+    """V07 pasos 2–3 / O30: franjas libres de 15 min, lunes a viernes de 9:00 a 19:45, sin feriados (CT)."""
     requiere_rol(actor, PACIENTE)
     _validar_centro_para_turno(id_centro)
     if fecha.weekday() >= 5 or calendario.es_feriado(fecha):
@@ -338,9 +338,11 @@ def _datos_de_centro(*, nombre, ubicacion, id_provincia, lat, lon):
         raise DatosInvalidos("Indicá el nombre del centro.")
     if not ubicacion:
         raise DatosInvalidos("Indicá la dirección del centro.")
-    if (lat is None) != (lon is None):
-        raise DatosInvalidos("El punto del mapa necesita latitud y longitud.")
-    if lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180):
+    if lat is None or lon is None:
+        # D-51 (2026-12-14): todo Centro tiene su punto en el mapa; la API de Recorridos ordena la Orden del día
+        # con él. Se elige a mano, sin geocodificar (D-45).
+        raise DatosInvalidos("Indicá la ubicación del centro en el mapa (latitud y longitud).")
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise DatosInvalidos("El punto del mapa está fuera de rango.")
     provincia = Provincia.objects.filter(pk=id_provincia).first()
     if provincia is None:
@@ -360,7 +362,8 @@ def _validar_nombre_unico(datos, excluir=None):
 
 @transaction.atomic
 def crear_centro(*, actor, nombre, ubicacion, id_provincia, lat=None, lon=None):
-    """D-45: alta de un Centro de extracción. Sin geocodificación: el punto del mapa es opcional y se elige a mano."""
+    """D-45/D-51: alta de un Centro de extracción. Sin geocodificación: el punto del mapa es obligatorio y se elige a
+    mano."""
     from .models import CentroDeExtraccion
     requiere_rol(actor, ADMINISTRATIVO)
     datos = _datos_de_centro(nombre=nombre, ubicacion=ubicacion, id_provincia=id_provincia, lat=lat, lon=lon)

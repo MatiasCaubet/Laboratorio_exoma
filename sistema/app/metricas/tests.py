@@ -13,8 +13,9 @@ from config.factories import estudio as crear_estudio, usuario
 from estudios.estados import EstadoEstudio as E
 from estudios.models import CambioDeEstado, Estudio, Investiga, Patologia
 from extracciones.models import CentroDeExtraccion, Muestra, Provincia, Turno
+from logistica.models import OrdenDelDia, Recorre
 from gestion_economica.models import Autorizacion, Cupon, Pago, Presupuesto
-from usuarios.roles import ROLES, DIRECTOR
+from usuarios.roles import ROLES, DIRECTOR, TRANSPORTISTA
 
 from .catalogo import INICIO_POR_DEFECTO, LIMITE_INICIO, METRICAS, PESTANAS, pestana_de
 from .models import PreferenciaTablero
@@ -23,7 +24,7 @@ from almacen.etl import cargar, neto
 from almacen.proxima_accion import armar_contexto, proxima_accion
 from almacen.router import alias_almacen
 
-from .privacidad import porcentaje_protegido, suprimir, suprimir_desglose
+from .privacidad import porcentaje_protegido, suprimir
 from .proyecciones import tendencia_lineal
 
 
@@ -101,7 +102,7 @@ class PestanasTests(TestCase):
         cuerpo = self.c.get("/api/metricas/pestanas/estudios").json()
         por_estado = next(g for g in cuerpo["graficos"] if g["clave"] == "estudios.por_estado")
         self.assertEqual(len(por_estado["datos"]), len(E))
-        self.assertEqual(next(d for d in por_estado["datos"] if d["estado"] == E.CREADO.label)["cantidad"], 1)
+        self.assertEqual(next(d for d in por_estado["datos"] if d["categoria"] == E.CREADO.label)["cantidad"], 1)
 
     def test_clinica_suprime_valores_chicos(self):
         fabry, _ = Patologia.objects.get_or_create(nombre="Fabry")
@@ -110,7 +111,7 @@ class PestanasTests(TestCase):
             Investiga.objects.create(id_estudio=e, id_patologia=fabry)
         cuerpo = self.c.get("/api/metricas/pestanas/clinica").json()
         grafico = next(g for g in cuerpo["graficos"] if g["clave"] == "clinica.por_patologia")
-        fila = next(d for d in grafico["datos"] if d["patologia"] == "Fabry")
+        fila = next(d for d in grafico["datos"] if d["categoria"] == "Fabry")
         self.assertIsNone(fila["investigados"])
         self.assertTrue(grafico["hay_suprimidos"])
 
@@ -159,6 +160,7 @@ class SupresionEnPestanasTests(TestCase):
         Presupuesto.objects.create(id_estudio=e, importe=500)
         pago = Pago.objects.create(id_estudio=e, importe=500, origen="particular_tarjeta")
         Pago.objects.filter(pk=pago.pk).update(fecha_creacion=timezone.now() - timedelta(days=30))
+        CambioDeEstado.objects.create(id_estudio=e, estado=E.TURNO_SACADO)
         CambioDeEstado.objects.create(id_estudio=e, estado=E.POR_PAGAR)
         cuerpo = self.c.get("/api/metricas/pestanas/proyecciones").json()
         pipeline = next(i for i in cuerpo["indicadores"] if i["clave"] == "proyecciones.pipeline")
@@ -193,6 +195,23 @@ class AlmacenTests(TestCase):
         self.assertEqual(sum(dw.AgregadoMuestrasDia.objects.values_list("insuficientes", flat=True)), 1)
         self.assertEqual(dw.HechoEstudio.objects.get().accion, "Reservar el turno")   # derivada a la fecha de la carga
         self.assertEqual(alias_almacen(), "default")
+
+    def test_d53_orden_de_varios_dias_y_cancelada(self):
+        hoy = timezone.localdate()
+        transportista, otro = usuario("trans-dw", TRANSPORTISTA), usuario("trans-dw2", TRANSPORTISTA)
+        centro = CentroDeExtraccion.objects.create(ubicacion="Centro Sur",
+                                                   id_provincia=Provincia.objects.create(nombre="Provincia B"))
+        orden = OrdenDelDia.objects.create(id_usuario=transportista, fecha=hoy - timedelta(days=3))   # sin cerrar
+        cancelada = OrdenDelDia.objects.create(id_usuario=otro, fecha=hoy, cerrado_en=timezone.now() - timedelta(days=1))
+        for o in (orden, cancelada):
+            Recorre.objects.create(id_orden_del_dia=o, id_centro_de_extraccion=centro, posicion=1)
+        turno = Turno.objects.create(id_estudio=crear_estudio(E.LISTO_PARA_RETIRAR), id_centro_de_extraccion=centro,
+                                     fecha_hora=timezone.now() - timedelta(days=2))
+        Muestra.objects.create(id_turno=turno, id_transportista=transportista, fecha_recogida=timezone.now(),
+                               estado_logistico=Muestra.EstadoLogistico.EN_TRANSPORTE)
+        cargar()
+        hecho = dw.HechoOrden.objects.get()                                 # la cancelada no se carga
+        self.assertEqual((hecho.recogidas, hecho.entregadas, hecho.fecha_cierre_id), (1, 0, None))
 
     def test_recarga_reemplaza_sin_duplicar(self):
         self._estudio_completo()
@@ -235,16 +254,16 @@ class AlmacenTests(TestCase):
         c = _cliente(director)
         cargar()
         url = "/api/metricas/graficos/extracciones.muestras_por_centro/nivel"
-        r = c.put(url, {"tiempo": "mes", "dimension": "provincia"}, content_type="application/json")
+        r = c.put(url, {"tiempo": "mes", "jerarquia": "geografia", "nivel_cat": "provincia"}, content_type="application/json")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual((r.json()["niveles"]["tiempo_actual"], r.json()["niveles"]["dimension_actual"]),
+        self.assertEqual((r.json()["niveles"]["tiempo_actual"], r.json()["niveles"]["categoria"]["nivel"]),
                          ("mes", "provincia"))
         self.assertEqual(PreferenciaTablero.objects.get(id_usuario=director).niveles["extracciones.muestras_por_centro"],
-                         {"tiempo": "mes", "dimension": "provincia"})
+                         {"tiempo": "mes", "jerarquia": "geografia", "nivel_cat": "provincia"})
         pestana = c.get("/api/metricas/pestanas/extracciones").json()
         grafico = next(g for g in pestana["graficos"] if g["clave"] == "extracciones.muestras_por_centro")
         self.assertTrue(grafico["niveles"]["tiempo_propio"])
-        self.assertEqual(c.put(url, {"dimension": "galaxia"}, content_type="application/json").status_code, 422)
+        self.assertEqual(c.put(url, {"nivel_cat": "galaxia"}, content_type="application/json").status_code, 422)
         self.assertEqual(c.put("/api/metricas/graficos/medicos.catalogo/nivel", {"tiempo": "mes"},
                                content_type="application/json").status_code, 422)
         self.assertEqual(c.put("/api/metricas/graficos/no.existe/nivel", {}, content_type="application/json")
@@ -345,10 +364,10 @@ class NivelesEnTodasLasPestanasTests(TestCase):
 
     def test_avisos_por_canal(self):
         cargar()
-        r = self.c.put("/api/metricas/graficos/sistema.avisos/nivel", {"dimension": "canal"},
+        r = self.c.put("/api/metricas/graficos/sistema.avisos/nivel", {"jerarquia": "canal"},
                        content_type="application/json")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json()["niveles"]["dimension_actual"], "canal")
+        self.assertEqual(r.json()["niveles"]["categoria"]["jerarquia"], "canal")
 
     def test_retornos_a_pago_cuentan_solo_despues_de_un_turno(self):
         con_retorno = crear_estudio(E.POR_PAGAR)
@@ -417,7 +436,7 @@ class VisualizacionYPreferenciasTests(TestCase):
         for clave in ("medicos.ranking", "clinica.sintomas", "ingresos.decisiones_os"):
             self.assertFalse(GRAFICOS[clave].distribucion, clave)
         cargar()
-        r = self.c.put("/api/metricas/graficos/medicos.ranking/nivel", {"dimension": "especialidad"},
+        r = self.c.put("/api/metricas/graficos/medicos.ranking/nivel", {"jerarquia": "medico", "nivel_cat": "especialidad"},
                        content_type="application/json").json()
         self.assertNotIn(r["tipo"], ("dona", "torta", "treemap"))
         hora = next(g for g in self.c.get("/api/metricas/pestanas/extracciones").json()["graficos"]
@@ -570,16 +589,6 @@ class AlmacenConcurrenciaTests(TransactionTestCase):
         self.assertEqual(resultados.count(True), LIMITE_TARJETAS)
 
 
-class DemoTests(TestCase):
-    def test_se_niega_sin_bandera_o_con_base_remota(self):
-        from unittest import mock
-        from django.core.management import CommandError, call_command
-        with self.assertRaises(CommandError):
-            call_command("cargar_demo_metricas")
-        with mock.patch("metricas.management.commands.cargar_demo_metricas.base_es_local", return_value=False),                 self.settings(DEBUG=True), self.assertRaises(CommandError):
-            call_command("cargar_demo_metricas", base_local=True)
-
-
 class InicioTests(TestCase):
     def setUp(self):
         self.director = usuario("dir", DIRECTOR)
@@ -632,48 +641,11 @@ class InicioTests(TestCase):
 
 
 class ReglasPurasTests(SimpleTestCase):
-    def test_supresion_y_complementaria(self):
+    def test_supresion_de_valores_chicos(self):
         self.assertIsNone(suprimir(3))
         self.assertEqual(suprimir(0), 0)
         self.assertEqual(suprimir(5), 5)
-        resultado = suprimir_desglose({"a": 2, "b": 7, "c": 20})
-        self.assertIsNone(resultado["a"])
-        self.assertIsNone(resultado["b"])          # complementaria: la menor visible
-        self.assertEqual(resultado["c"], 20)
         self.assertIsNone(porcentaje_protegido(1, 4))
-        # Única celda distinta de cero y oculta: valdría el total publicado en otro gráfico → se retiene todo.
-        self.assertEqual(suprimir_desglose({"a": 3, "b": 0}), {"a": None, "b": None})
-        self.assertEqual(suprimir_desglose({"a": 3, "b": 7}), {"a": None, "b": None})
-        self.assertEqual(suprimir_desglose({"a": 0, "b": 0}), {"a": 0, "b": 0})
-
-    def test_supresion_de_tabla_en_filas_y_columnas(self):
-        from .privacidad import suprimir_tabla
-
-        def lineas_con_una_oculta(original, tabla):
-            filas, columnas = len(original), len(original[0])
-            lineas = ([[(i, j) for j in range(columnas)] for i in range(filas)]
-                      + [[(i, j) for i in range(filas)] for j in range(columnas)])
-            # Lo que ve quien mira el gráfico: celdas ocultas (None). Si la tabla se retiene entera, también los ceros
-            # quedan ocultos y no se sabe qué celda tenía casos: ninguna línea revela un valor con su total.
-            return [c for c in lineas if sum(1 for i, j in c if tabla[i][j] is None) == 1
-                    and any(tabla[i][j] is None and original[i][j] > 0 for i, j in c)]
-
-        casos = [
-            [[10, 6], [2, 6]],          # Fabry 10 y 2 (total visible en otro gráfico)
-            [[2, 6], [10, 0]],          # línea con un solo valor distinto de cero
-            [[3, 0], [0, 0]],           # un único valor chico en toda la tabla
-            [[1, 9, 9], [9, 9, 9], [9, 9, 0]],
-        ]
-        for original in casos:
-            with self.subTest(original=original):
-                tabla = suprimir_tabla(original)
-                self.assertEqual(lineas_con_una_oculta(original, tabla), [])
-                for i, fila in enumerate(original):     # todo valor chico queda oculto
-                    for j, v in enumerate(fila):
-                        if 0 < v < 5:
-                            self.assertIsNone(tabla[i][j])
-        self.assertEqual(suprimir_tabla([[2, 6], [10, 0]]), [[None, None], [None, None]])
-        self.assertEqual(suprimir_tabla([[10, 6], [7, 6]]), [[10, 6], [7, 6]])
 
     def test_percentil_por_rango_mas_cercano(self):
         from almacen.extraccion import percentil
@@ -721,6 +693,7 @@ class ProximaAccionTests(TestCase):
         Presupuesto.objects.create(id_estudio=e, importe=500)
         pago = Pago.objects.create(id_estudio=e, importe=500, origen="particular_tarjeta")
         Pago.objects.filter(pk=pago.pk).update(fecha_creacion=timezone.now() - timedelta(days=30))
+        CambioDeEstado.objects.create(id_estudio=e, estado=E.TURNO_SACADO)
         CambioDeEstado.objects.create(id_estudio=e, estado=E.POR_PAGAR)       # retorno por más de 5 inasistencias
         self.assertEqual(self._accion(e)[0], "Pago o autorización pendiente")
 

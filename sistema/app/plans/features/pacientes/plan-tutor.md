@@ -77,7 +77,7 @@ Ninguno resuelve P-29.
     - Lo acompaña un texto que explica la copia de las credenciales.
     - Es obligatorio, se valida al salir del campo y al guardar, y su error se limpia si cambia la fecha.
     - Solo se envía para el menor.
-    - El aviso de éxito y el toast de «Guardar y crear estudio» mencionan la copia al Tutor.
+    - El aviso de éxito y el toast de «Guardar y crear estudio» mencionan la copia al Tutor (sustituido el 2026-12-14 por un solo botón de alta: ver `plan-un-boton-alta-paciente.md`).
     - No muestra códigos internos (AGENTS, «Textos de la interfaz»).
 13. **(CT)** La edad del cliente usa la fecha del navegador y la del servidor, la de Argentina. Cerca de la medianoche del cumpleaños pueden diferir por un día. Decide el backend, que responde 422 con el motivo.
 

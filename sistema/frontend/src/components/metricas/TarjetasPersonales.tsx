@@ -8,6 +8,7 @@ import { Button as BotonShadcn } from '@/components/ui/shadcn/button';
 import { Card, CardContent } from '@/components/ui/shadcn/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/shadcn/tooltip';
 import type { OpcionesTarjeta, TarjetaEntrada, TarjetaPersonal } from '@/types/metricas';
+import { metricasService, type Periodo } from '@/services/metricas';
 import { TarjetaGrafico, TarjetaIndicador } from './TarjetaMetrica';
 
 const SIN_FILTRO = '';
@@ -113,10 +114,11 @@ function Accion({ etiqueta, onClick, children }: { etiqueta: string; onClick: ()
   );
 }
 
-export function TarjetasPersonales({ tarjetas, opciones, cargando, alCrear, alEditar, alEliminar, alOrdenar }: {
+export function TarjetasPersonales({ tarjetas, opciones, cargando, periodo, alCrear, alEditar, alEliminar, alOrdenar }: {
   tarjetas: TarjetaPersonal[] | null;
   opciones: OpcionesTarjeta | null;
   cargando: boolean;
+  periodo: Periodo;
   alCrear: (datos: TarjetaEntrada) => Promise<boolean>;
   alEditar: (id: number, datos: TarjetaEntrada) => Promise<boolean>;
   alEliminar: (id: number) => Promise<void>;
@@ -174,8 +176,18 @@ export function TarjetasPersonales({ tarjetas, opciones, cargando, alCrear, alEd
                 <span className="truncate text-xs text-muted-foreground" title={t.descripcion}>{t.descripcion}</span>
                 {acciones}
               </div>
-              {t.indicador && <TarjetaIndicador indicador={t.indicador} className="flex-1" />}
-              {t.grafico && <TarjetaGrafico grafico={t.grafico} className="flex-1" />}
+              {t.indicador && (
+                <TarjetaIndicador indicador={t.indicador} className="flex-1"
+                  desglosar={(q) => metricasService.desgloseTarjeta(t.id_tarjeta, q, periodo)} />
+              )}
+              {t.grafico && (
+                <TarjetaGrafico grafico={t.grafico} className="flex-1"
+                  navegar={async (q) => {
+                    const r = await metricasService.tarjeta(t.id_tarjeta, q, periodo);
+                    if (!r.grafico) throw new Error('La tarjeta no es un gráfico.');
+                    return r.grafico;
+                  }} />
+              )}
             </div>
           );
         })}

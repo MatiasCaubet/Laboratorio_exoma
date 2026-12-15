@@ -1,10 +1,10 @@
 // Alta de paciente (ESC-03, ESC-36): secciones numeradas, errores junto a cada campo con foco en el primero,
 // Enter envía, «Cancelar» vuelve sin guardar y el éxito se confirma con un aviso (Nielsen N1, N3, N5, N9).
-import { useCallback, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mic, MicOff } from 'lucide-react';
 import {
-  Alert, Button, Card, Checkbox, Chip, DatePicker, Input, Label, PageHeader, SectionHeader, SegmentedControl, Tag, Textarea,
+  Alert, Button, Card, Checkbox, Chip, Combobox, DatePicker, Input, Label, PageHeader, SectionHeader, SegmentedControl, Tag, Textarea,
 } from '@/components/ui';
 import { avisarExito } from '@/lib/toast';
 import { aIsoDia } from '@/lib/formato';
@@ -19,9 +19,15 @@ import { familiarAPayload, type FamiliarEditable } from '@/components/familia/fa
 import { VistaFamiliograma } from '@/components/familia/VistaFamiliograma';
 import { ApiError } from '@/services/api';
 import { pacientesService } from '@/services/pacientes';
+import { listarPatologias } from '@/services/estudios';
+import {
+  accesoAltaEstudio, erroresDeApiAlta, filtrarPatologiasDisponibles, fusionarPatologiasSeleccionadas, padronSegunError,
+  type PadronPaciente,
+} from './altaPacienteUtils';
 import type {
   AltaPacientePayload,
   AltaPacienteResultado,
+  PatologiaOut,
   PatologiasSugeridasResultado,
   ReenvioCredenciales,
   TipoSospecha,
@@ -41,7 +47,7 @@ const FORMULARIO_VACIO = {
   email: '',
 };
 
-type CampoValidado = keyof typeof FORMULARIO_VACIO | 'resumen' | 'correoTutor';
+type CampoValidado = keyof typeof FORMULARIO_VACIO | 'resumen' | 'correoTutor' | 'patologias' | 'familiares' | 'tipoSospecha';
 type ErroresCampo = Partial<Record<CampoValidado, string>>;
 
 /** Prevalidación del cliente (ESC-36), por campo. El backend es la fuente de verdad y repite todas las reglas. */
@@ -112,6 +118,25 @@ export function AltaPaciente() {
   const [familiares, setFamiliares] = useState<FamiliarEditable[]>([]);
   // Paciente existente: la Información familiar enviada se ignora (feature 1); se avisa solo si se había cargado.
   const [familiaDescartada, setFamiliaDescartada] = useState(false);
+  // Alta de Estudio desde el resultado (decisión del usuario del 2026-12-14: un solo botón de alta). Un Paciente que
+  // ya existía puede ser de otro Médico: Alta Estudio solo admite Pacientes propios (D-32; P-43 abierto), así que la
+  // acción se ofrece si el padrón del Médico lo incluye (`GET /api/pacientes/{id}`). Solo el 404 significa ajeno;
+  // cualquier otro error se muestra como «no se pudo verificar», con reintento.
+  const [padron, setPadron] = useState<{ id: number; estado: PadronPaciente } | null>(null);
+  const [intentoPadron, setIntentoPadron] = useState(0);
+  useEffect(() => {
+    if (!creado?.existente) return;
+    let vigente = true;
+    const id = creado.id_paciente;
+    pacientesService.obtener(id)
+      .then(() => { if (vigente) setPadron({ id, estado: 'propio' }); })
+      .catch((e: unknown) => {
+        if (vigente) setPadron({ id, estado: padronSegunError(e instanceof ApiError ? e.status : undefined) });
+      });
+    return () => { vigente = false; };
+  }, [creado, intentoPadron]);
+  const accesoEstudio = accesoAltaEstudio(creado, padron);
+  const reintentarPadron = () => { setPadron(null); setIntentoPadron((n) => n + 1); };
 
   // D-31: el sistema intersecta V01 local con el CDSS y autoincluye todas las coincidencias de las cinco Patologías.
   // Sin coincidencias o «no compatible» no se puede dar el alta. El backend recalcula todo al guardar. La consulta
@@ -120,19 +145,33 @@ export function AltaPaciente() {
   const [consultandoCdss, setConsultandoCdss] = useState(false);
   const [errorCdss, setErrorCdss] = useState<string | null>(null);
   const [patologiasElegidas, setPatologiasElegidas] = useState<number[]>([]);
+  const [patologiasDisponibles, setPatologiasDisponibles] = useState<PatologiaOut[]>([]);
+  const [patologiaManual, setPatologiaManual] = useState('');
+  const [idsManuales, setIdsManuales] = useState<Set<number>>(new Set());
   const solicitud = useRef(0);
+  const sugeridasAnteriores = useRef<number[]>([]);
   // Feature 6 (P-01 provisorio, ESC-37/ESC-38): la sospecha Clínica exige síntomas; la Familiar puede no tenerlos.
   const [errorSintomas, setErrorSintomas] = useState<string | null>(null);
   const seccionSintomas = useRef<HTMLDivElement>(null);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    let vigente = true;
+    listarPatologias()
+      .then((data) => { if (vigente && data) setPatologiasDisponibles(data); })
+      .catch((e) => { if (vigente) setErrorCdss(e instanceof ApiError ? e.detail : 'No se pudo cargar el catálogo de patologías.'); });
+    return () => { vigente = false; };
+  }, []);
 
   const consultarPatologias = (elegidos: SintomaElegido[]) => {
     const numero = ++solicitud.current;
     clearTimeout(temporizador.current);
     setSugerencia(null);
     setErrorCdss(null);
-    setPatologiasElegidas([]);
     if (elegidos.length === 0) {
+      setIdsManuales(new Set());
+      setPatologiasElegidas([]);
+      setPatologiaManual('');
       setConsultandoCdss(false);
       return;
     }
@@ -144,7 +183,11 @@ export function AltaPaciente() {
         );
         if (numero !== solicitud.current) return;
         setSugerencia(resultado);
-        setPatologiasElegidas(resultado.patologias.map((p) => p.id_patologia));
+        const nuevasSugeridas = resultado.patologias.map((p) => p.id_patologia);
+        setPatologiasElegidas((actuales) =>
+          fusionarPatologiasSeleccionadas(nuevasSugeridas, actuales, sugeridasAnteriores.current),
+        );
+        sugeridasAnteriores.current = resultado.patologias.map((p) => p.id_patologia);
       } catch (e) {
         if (numero !== solicitud.current) return;
         setErrorCdss(e instanceof ApiError ? e.detail : 'No se pudo consultar la patología sospechada.');
@@ -168,10 +211,34 @@ export function AltaPaciente() {
     consultarPatologias(nuevos);
   };
 
+  const agregarPatologiaManual = (valor: string) => {
+    if (!valor) return;
+    setErrores((a) => ({ ...a, patologias: undefined }));
+    const id = Number(valor);
+    setPatologiasElegidas((actuales) => {
+      const nuevos = [...new Set([...actuales, id])];
+      setIdsManuales((prev) => new Set([...prev, id]));
+      return nuevos;
+    });
+    setPatologiaManual('');
+  };
+
+  const quitarPatologiaManual = (id: number) => {
+    setPatologiasElegidas((actuales) => {
+      setIdsManuales((prev) => {
+        const nueva = new Set(prev);
+        nueva.delete(id);
+        return nueva;
+      });
+      return actuales.filter((actual) => actual !== id);
+    });
+  };
+
 
   const cambiarTipoSospecha = (valor: string) => {
     setTipoSospecha(valor as TipoSospecha);
     setErrorSintomas(null);
+    setErrores((a) => ({ ...a, tipoSospecha: undefined }));
     setCreado(null);
   };
 
@@ -186,9 +253,8 @@ export function AltaPaciente() {
   };
   const cambiar = (campo: keyof typeof FORMULARIO_VACIO, filtro: (v: string) => string = (v) => v) =>
     (e: React.ChangeEvent<HTMLInputElement>) => cambiarValor(campo, filtro(e.target.value));
-  // Al salir de un campo con algo escrito se valida ese campo (no se marca en rojo lo que todavía no se tocó).
+  // Al salir de un campo se valida ese campo, vacío o no: si quedó vacío muestra su mensaje de obligatorio.
   const alSalir = (campo: keyof typeof FORMULARIO_VACIO) => () => {
-    if (!form[campo].trim()) return;
     setErrores((actual) => ({ ...actual, [campo]: REGLAS[campo](form[campo]) ?? undefined }));
   };
 
@@ -259,8 +325,20 @@ export function AltaPaciente() {
       setCreado(paciente);
       return paciente;
     } catch (e) {
-      // 409: el DNI, correo o login chocan con otra persona o cuenta; 422: dato faltante o inválido (el `detail`
-      // ya lo nombra).
+      // 422: los errores por campo (`errores` del backend, o el arreglo de Ninja) se muestran junto a cada input
+      // en vez de un solo aviso general; lo que no tiene input propio queda en el aviso general. 409: el DNI,
+      // correo o login chocan con otra persona o cuenta (mensaje único, sin revelar cuál; no es un error de campo).
+      if (e instanceof ApiError && e.errores) {
+        const mapeados = erroresDeApiAlta(e.errores);
+        if (Object.keys(mapeados.campos).length || mapeados.sintomas) {
+          setErrores((actual) => ({ ...actual, ...mapeados.campos }));
+          if (mapeados.sintomas) setErrorSintomas(mapeados.sintomas);
+          setIntentoGuardar(true);
+          if (mapeados.sinMapear.length) setError(mapeados.sinMapear.join(' '));
+          enfocarPrimerError();
+          return null;
+        }
+      }
       setError(e instanceof ApiError ? e.detail : 'No se pudo dar de alta al paciente.');
       return null;
     } finally {
@@ -286,27 +364,15 @@ export function AltaPaciente() {
     }
   };
 
-  const guardarYCrearEstudio = async () => {
-    const paciente = await guardar();
-    if (paciente) {
-      // Feature 9 (ESC-03 ep. 13): al navegar no se ve el aviso de éxito, así que el toast menciona el correo.
-      avisarExito('Paciente guardado', paciente.existente
-        ? 'Ahora completá el estudio.'
-        : esMenor
-          ? 'Las credenciales iniciales se envían a su correo y al del padre, madre o tutor. Ahora completá el estudio.'
-          : 'Las credenciales iniciales se envían a su correo. Ahora completá el estudio.');
-      navigate('/medico/estudios/alta', {
-        state: {
-          idPaciente: paciente.id_paciente,
-          paciente: {
-            id_paciente: paciente.id_paciente,
-            dni: paciente.dni,
-            nombre: paciente.nombre,
-            apellido: paciente.apellido,
-          },
-        },
-      });
-    }
+  // Lleva a Alta Estudio con el Paciente elegido; ahí se precargan sus Patologías y Genes (D-30).
+  const crearEstudio = () => {
+    if (!creado) return;
+    navigate('/medico/estudios/alta', {
+      state: {
+        idPaciente: creado.id_paciente,
+        paciente: { id_paciente: creado.id_paciente, dni: creado.dni, nombre: creado.nombre, apellido: creado.apellido },
+      },
+    });
   };
 
   const reenviarCredenciales = async () => {
@@ -345,6 +411,27 @@ export function AltaPaciente() {
             : `Paciente dado de alta: ${creado.nombre} ${creado.apellido} (DNI ${creado.dni}). Su usuario es el DNI. El envío de las credenciales iniciales por correo${copiaTutor ? ', con copia al padre, madre o tutor,' : ''} quedó programado.`}
         </Alert>
       )}
+      {(accesoEstudio === 'propio' || accesoEstudio === 'consultando') && (
+        <div>
+          <Button variant="primary" type="button" onClick={crearEstudio}
+            isLoading={accesoEstudio === 'consultando'} disabled={accesoEstudio === 'consultando'}>
+            Dar de alta estudio para este paciente
+          </Button>
+        </div>
+      )}
+      {accesoEstudio === 'ajeno' && (
+        <Alert variant="info">
+          Este paciente no está entre tus pacientes: no podés darle de alta un estudio desde acá.
+        </Alert>
+      )}
+      {accesoEstudio === 'error' && (
+        <Alert variant="warn">
+          <div className="flex flex-wrap items-center gap-3">
+            <span>No se pudo verificar si podés darle de alta un estudio a este paciente.</span>
+            <Button size="sm" type="button" onClick={reintentarPadron}>Reintentar</Button>
+          </div>
+        </Alert>
+      )}
 
       {creado && !creado.existente && (
         <div className="flex flex-col gap-3">
@@ -361,8 +448,8 @@ export function AltaPaciente() {
       <Card>
         <SectionHeader title="1. Datos personales" />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="DNI" placeholder="Sin puntos" required inputMode="numeric" value={form.dni} maxLength={10}
-            onChange={cambiar('dni', (v) => soloDigitos(v, 10))} onBlur={alSalir('dni')} error={errores.dni} autoComplete="off" />
+          <Input label="DNI" placeholder="Sin puntos" required inputMode="numeric" value={form.dni} maxLength={LARGO.dni}
+            onChange={cambiar('dni', (v) => soloDigitos(v, LARGO.dni))} onBlur={alSalir('dni')} error={errores.dni} autoComplete="off" />
           <DatePicker label="Fecha de nacimiento" required seleccionAnio value={form.fechaNacimiento}
             max={aIsoDia(new Date())} onChange={(v) => cambiarValor('fechaNacimiento', v)} error={errores.fechaNacimiento} />
           <Input label="Nombre" required value={form.nombre} maxLength={LARGO.nombre} autoComplete="off"
@@ -392,7 +479,6 @@ export function AltaPaciente() {
                     setCreado(null);
                   }}
                   onBlur={() => {
-                    if (!correoTutor.trim()) return;
                     setErrores((a) => ({ ...a, correoTutor: validarCorreoTutor(correoTutor) ?? undefined }));
                   }} />
               </div>
@@ -415,7 +501,8 @@ export function AltaPaciente() {
           </div>
           <Textarea id="resumen-historia" rows={4} required maxLength={LARGO.textoLargo} placeholder="Antecedentes y motivo de la consulta"
             value={resumen} error={errores.resumen}
-            onChange={(e) => { setResumen(e.target.value); setErrores((a) => ({ ...a, resumen: undefined })); }} />
+            onChange={(e) => { setResumen(e.target.value); setErrores((a) => ({ ...a, resumen: undefined })); }}
+            onBlur={() => setErrores((a) => ({ ...a, resumen: validarTexto(resumen, 'el resumen de la historia clínica') ?? undefined }))} />
           {dictado.soportado && (
             <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '6px' }} aria-live="polite">
               {dictado.dictando ? 'Escuchando… ' : ''}El dictado usa el reconocimiento de voz del navegador: el audio
@@ -432,6 +519,30 @@ export function AltaPaciente() {
             mostrarAyuda={false}
           />
           {errorSintomas && <Alert variant="danger">{errorSintomas}</Alert>}
+        </div>
+        <div className="form-group">
+          <Combobox
+            label="Agregar otra patología"
+            options={filtrarPatologiasDisponibles(patologiasDisponibles, patologiasElegidas)
+              .map((p) => ({ value: String(p.id_patologia), label: p.nombre }))}
+            value={patologiaManual}
+            onChange={agregarPatologiaManual}
+            placeholder="Elegí una patología para agregarla"
+          />
+          {errores.patologias && <p className="text-sm text-destructive" role="alert">{errores.patologias}</p>}
+          {patologiasElegidas.filter((id) => idsManuales.has(id)).length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" aria-label="Patologías adicionales elegidas manualmente">
+              <span className="text-sm text-muted-foreground">Adicionales:</span>
+              {patologiasElegidas
+                .filter((id) => idsManuales.has(id))
+                .map((id) => {
+                  const patologia = patologiasDisponibles.find((p) => p.id_patologia === id);
+                  return patologia ? (
+                    <Chip key={id} removable onRemove={() => quitarPatologiaManual(id)}>{patologia.nombre}</Chip>
+                  ) : null;
+                })}
+            </div>
+          )}
         </div>
         <div aria-live="polite" aria-busy={consultandoCdss}>
           {sintomas.length === 0 ? (
@@ -462,11 +573,6 @@ export function AltaPaciente() {
               {sugerencia.patologias.map((p) => (
                 <div key={p.id_patologia}>
                   <Checkbox checked disabled onChange={() => undefined} label={p.nombre} />
-                  {p.genes_obligatorios.length > 0 && (
-                    <div className="ml-8 mt-1 flex flex-wrap gap-1.5" aria-label={`Genes obligatorios de ${p.nombre}`}>
-                      {p.genes_obligatorios.map((gen) => <Chip key={gen} className="font-mono">{gen}</Chip>)}
-                    </div>
-                  )}
                 </div>
               ))}
             </div>
@@ -476,6 +582,7 @@ export function AltaPaciente() {
           <Label>Tipo de sospecha</Label>
           <SegmentedControl ariaLabel="Tipo de sospecha" value={tipoSospecha} options={OPCIONES_SOSPECHA}
             onChange={cambiarTipoSospecha} />
+          {errores.tipoSospecha && <p className="text-sm text-destructive" role="alert">{errores.tipoSospecha}</p>}
           <p className="text-sm text-muted" style={{ marginTop: '6px' }}>
             {tipoSospecha === 'Clínica'
               ? 'La sospecha clínica requiere al menos un síntoma.'
@@ -487,7 +594,8 @@ export function AltaPaciente() {
       <Card>
         <SectionHeader title="3. Información familiar (opcional)" />
         <EditorInformacionFamiliar familiares={familiares} disabled={guardando}
-          onChange={(lista) => { setFamiliares(lista); setCreado(null); }} />
+          onChange={(lista) => { setFamiliares(lista); setErrores((a) => ({ ...a, familiares: undefined })); setCreado(null); }} />
+        {errores.familiares && <p className="mt-2 text-sm text-destructive" role="alert">{errores.familiares}</p>}
       </Card>
 
       {creado && familiograma && (
@@ -511,11 +619,8 @@ export function AltaPaciente() {
         <Button variant="ghost" type="button" disabled={guardando} onClick={() => navigate('/medico/estudios')}>
           Cancelar
         </Button>
-        <Button type="button" disabled={guardando} onClick={guardarYCrearEstudio}>
-          Guardar y crear estudio
-        </Button>
         <Button variant="primary" size="lg" type="submit" isLoading={guardando}>
-          Guardar paciente
+          Dar de alta paciente
         </Button>
       </div>
     </form>

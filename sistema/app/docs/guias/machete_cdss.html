@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Machete — Asignación de patologías (CDSS)</title>
+<style>
+@page { size: A4; margin: 11mm 12mm; }
+* { box-sizing: border-box; }
+body { font: 9.4pt/1.35 "Segoe UI", Arial, sans-serif; color: #111; margin: 0; }
+h1 { font-size: 15pt; margin: 0 0 1mm; }
+h2 { font-size: 11pt; margin: 3.2mm 0 1.4mm; border-bottom: 1.5px solid #1d4f8c; color: #1d4f8c; }
+p { margin: 0 0 1.4mm; } ul, ol { margin: 0 0 1.4mm; padding-left: 4.5mm; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 1.6mm; }
+th, td { border: 1px solid #b7c2d0; padding: .7mm 1.6mm; text-align: left; vertical-align: top; }
+th { background: #e8eef7; }
+.formula { border: 2px solid #1d4f8c; border-radius: 2mm; padding: 1.6mm 3mm; text-align: center; font-weight: 700; font-size: 10.5pt; margin: 1.5mm 0; }
+.pasos li { margin-bottom: .5mm; }
+.nota { color: #444; font-size: 8.6pt; }
+.salto { break-before: page; }
+code { font: 8.6pt Consolas, monospace; }
+</style></head><body>
+
+<h1>Asignación de patologías en el alta del paciente (CDSS)</h1>
+<p class="nota">Machete de estudio · GenomIT · 15/12/2026 · Las patologías asignadas son <b>presuntivas</b>: no son un diagnóstico.</p>
+
+<h2>1. La idea en una línea</h2>
+<div class="formula">Patologías asignadas = (catálogo del Gerente, V01) ∩ (sugeridas por el CDSS) ∩ (las 5 de D-01) + las que el médico suma a mano</div>
+<table>
+<tr><th>Quién</th><th>Qué decide</th><th>De dónde sale</th></tr>
+<tr><td><b>Gerente médico</b></td><td>Síntoma cardinal y secundarios de cada patología (catálogo <b>local</b>).</td><td>Entrevista; LEL O11, S08</td></tr>
+<tr><td><b>CDSS</b> (módulo 4, externo)</td><td>Qué patología sugiere para esos síntomas, con <b>su propio catálogo fijo</b>. No lee el del Gerente.</td><td>Módulos adicionales p. 5</td></tr>
+<tr><td><b>El sistema</b></td><td>Exige V01: el cardinal <b>o</b> al menos dos secundarios de la <b>misma</b> patología.</td><td>PO 21/10 §1; D-23</td></tr>
+<tr><td><b>Médico tratante</b></td><td>Carga síntomas (SNOMED) y puede sumar otras de las 5.</td><td>D-30, D-31</td></tr>
+</table>
+<p class="nota">La intersección (D-31) es una decisión del proyecto, no del PO.</p>
+
+<h2>2. El recorrido, paso a paso</h2>
+<ol class="pasos">
+<li><b>Antes:</b> el Gerente carga el catálogo en <i>Patologías y síntomas</i>. Los síntomas salen del buscador SNOMED. Exactamente <b>un</b> cardinal; el nuevo reemplaza al anterior.</li>
+<li>El médico elige síntomas en <i>Alta de paciente</i> (buscador SNOMED).</li>
+<li><b>Vista previa</b> (<code>POST /api/pacientes/patologias-sugeridas/</code>): no guarda nada. El sistema manda los códigos SNOMED al CDSS.</li>
+<li>El CDSS responde «compatible» con una o varias patologías (las que ganan según su estrategia), o «no compatible».</li>
+<li>El sistema traduce el código del CDSS a la patología local (<code>MPS1</code> → Mucopolisacaridosis I) y deja solo las que cumplen V01.</li>
+<li><b>Alta</b> (<code>POST /api/pacientes/</code>): <b>repite</b> la consulta, sin confiar en la pantalla. Incluye todas las coincidencias (el médico no puede sacarlas) y las manuales. Se guardan como <i>Diagnóstico presuntivo</i>.</li>
+<li><b>Alta de estudio:</b> precarga esas patologías, <b>no vuelve a consultar al CDSS</b> y pide a Apigen los genes obligatorios. El médico puede agregar otras de las 5.</li>
+</ol>
+
+<h2>3. Resultados posibles</h2>
+<table>
+<tr><th>Situación</th><th>Qué pasa</th></tr>
+<tr><td>Una o varias coincidencias</td><td>Alta permitida; se incluyen todas.</td></tr>
+<tr><td>El CDSS responde «no compatible» (ningún cardinal <i>suyo</i>)</td><td>Alta bloqueada, aunque se cumpla V01 con dos secundarios.</td></tr>
+<tr><td>El CDSS sugiere, pero el catálogo local no lo respalda</td><td>«No encontró una patología del catálogo»: alta bloqueada.</td></tr>
+<tr><td>Intento de alta manual sin coincidencias</td><td>Bloqueada igual: lo manual solo <i>suma</i>, no reemplaza (las manuales no se validan con V01).</td></tr>
+<tr><td>CDSS caído</td><td>Error 503; no se crea nada.</td></tr>
+<tr><td>Sospecha <b>familiar</b> sin síntomas</td><td>Alta sin consultar al CDSS y sin patología.</td></tr>
+<tr><td>Sospecha <b>clínica</b> sin síntomas</td><td>Rechazada: faltan síntomas.</td></tr>
+<tr><td>El paciente ya existe (mismo DNI)</td><td>Se selecciona; no se revalida ni se modifica.</td></tr>
+</table>
+
+<h2 class="salto">4. El catálogo fijo del CDSS (consultado al servicio real el 15/12/2026)</h2>
+<table>
+<tr><th style="width:19%">Patología (código)</th><th style="width:25%">Cardinales</th><th>Secundarios</th></tr>
+<tr><td>Fabry (<code>FABRY</code>)</td><td>Dolor neuropático</td><td>Dolor abdominal, ACV, proteinuria, hipertrofia ventricular izquierda, acúfenos, diarrea, opacidad corneal</td></tr>
+<tr><td>Pompe (<code>POMPE</code>)</td><td>Miocardiopatía hipertrófica; hipotonía</td><td>Macroglosia, debilidad muscular, insuficiencia respiratoria, dificultad para alimentarse, hepatomegalia, cardiomegalia</td></tr>
+<tr><td>Gaucher (<code>GAUCHER</code>)</td><td>Esplenomegalia</td><td>Dolor óseo, anemia, trombocitopenia, hepatomegalia, fatiga</td></tr>
+<tr><td>MPS I (<code>MPS1</code>)</td><td>Opacidad corneal</td><td>Talla baja, retraso del desarrollo, hepatoesplenomegalia, hernia inguinal y umbilical, otitis media, rigidez articular</td></tr>
+<tr><td>ASMD (<code>ASMD</code>)</td><td>Hepatoesplenomegalia</td><td>Esplenomegalia, enfermedad pulmonar intersticial, talla baja, trombocitopenia, hepatomegalia</td></tr>
+</table>
+<p><b>Estrategias del CDSS</b> (una por grupo; la nuestra hoy es <code>MAYOR_CANTIDAD_CARDINALES</code>): más síntomas en común · más cardinales en común · menor diferencia (a la que le faltan menos). Si empatan, devuelve varias. <b>El sistema no permite cambiarla</b> desde sus pantallas.</p>
+
+<h2>5. Para la demo: qué síntoma cargar</h2>
+<table>
+<tr><th>Quiero obtener</th><th>Cargar</th><th>Por qué</th></tr>
+<tr><td>Fabry</td><td>Dolor neuropático</td><td>Cardinal en los dos catálogos</td></tr>
+<tr><td>Pompe</td><td>Miocardiopatía hipertrófica</td><td>Cardinal en los dos (la demo no usa hipotonía)</td></tr>
+<tr><td>Gaucher</td><td>Esplenomegalia</td><td>Ídem</td></tr>
+<tr><td>MPS I</td><td>Opacidad corneal</td><td>Ídem</td></tr>
+<tr><td>ASMD</td><td>Hepatoesplenomegalia</td><td>Ídem</td></tr>
+<tr><td>Dos a la vez</td><td>Dolor neuropático + esplenomegalia</td><td>Empate: Fabry y Gaucher</td></tr>
+<tr><td>Bloqueo</td><td>Solo proteinuria + diarrea</td><td>Sin cardinal del CDSS: «no compatible»</td></tr>
+</table>
+<p class="nota">Supone el catálogo de demostración (ficticio, sin validar por el equipo médico). Con el CDSS <b>simulado</b> solo se sugiere Fabry, y solo con dolor neuropático.</p>
+
+<h2>6. Trampas para recordar</h2>
+<ul>
+<li><b>Los dos catálogos son independientes.</b> Si el Gerente pone como cardinal algo que para el CDSS no lo es, ese alta queda bloqueada. Nada lo avisa al guardar.</li>
+<li><b>Pompe tiene dos cardinales en el CDSS</b> y nosotros admitimos uno. Cargando solo hipotonía, el CDSS sugiere Pompe, pero la demo no lo respalda: bloqueada.</li>
+<li><b>La estrategia puede dejar afuera una patología que cumple V01.</b> Hipotonía + miocardiopatía hipertrófica + dolor neuropático → el CDSS devuelve solo Pompe (2 cardinales contra 1), aunque Fabry cumpla.</li>
+<li>El «ranking» del CDSS no se usa: solo sus ganadoras.</li>
+</ul>
+
+<h2>7. Pendientes del equipo (sin definir en las fuentes)</h2>
+<table>
+<tr><th>P-19</th><td>Qué hacer sin coincidencias o con «no compatible» (hoy: se bloquea).</td></tr>
+<tr><th>P-28</th><td>Quién configura la estrategia; cardinales por patología.</td></tr>
+<tr><th>P-33</th><td>Equivalencia entre SNOMED, catálogo del Gerente y catálogo del CDSS.</td></tr>
+<tr><th>P-01 / P-21</th><td>Familiar asintomático / retiro de una patología.</td></tr>
+</table>
+<p class="nota">Código: <code>pacientes/services.py</code> (<code>_sugerencia_cdss</code>, <code>_patologias_que_cumplen_v01</code>, <code>dar_alta_paciente</code>) · <code>integraciones/cdss/</code> · <code>estudios/services.py</code> (<code>configurar_sintomas_patologia</code>, <code>listar_patologias</code>) · pantalla <code>pages/gerente/Catalogo.tsx</code>.</p>
+</body></html>

@@ -14,7 +14,6 @@ import sys
 from pathlib import Path
 from dotenv import load_dotenv
 import dj_database_url
-from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -76,7 +75,7 @@ INSTALLED_APPS = [
     "notificaciones",
     "metricas",
     "almacen",
-    "demo",     # seed funcional de la demo (solo comandos, sin modelos)
+    "seed",     # seed del laboratorio (solo comandos, sin modelos)
 ]
 
 MIDDLEWARE = [
@@ -189,8 +188,8 @@ FERIADOS = [d.strip() for d in os.getenv("DJANGO_FERIADOS", "").split(",") if d.
 
 # CT (P-26 provisorio): punto del laboratorio central de La Plata para ordenar las paradas de la Orden del día por
 # cercanía y dibujar el inicio y el fin del recorrido. No es un dato del dominio; se ajusta por entorno.
-LABORATORIO_CENTRAL = (float(os.getenv("DJANGO_LABORATORIO_LAT", "-34.9214")),
-                       float(os.getenv("DJANGO_LABORATORIO_LON", "-57.9545")))
+LABORATORIO_CENTRAL = (float(os.getenv("DJANGO_LABORATORIO_LAT", "-34.921704")),
+                       float(os.getenv("DJANGO_LABORATORIO_LON", "-57.941012")))
 
 # CT (instrucción del usuario del 2026-12-08): botones de simulación para la demo (aviso del centro, inasistencias,
 # FedEx, Ministerio, Orden del día, plazos vencidos y feriados). Apagados, sus endpoints responden 404.
@@ -251,23 +250,6 @@ def _env_int(name: str, default: int) -> int:
         return int(val.strip())
     except ValueError:
         raise ValueError(f"Variable de entorno {name}='{val}' no es un entero válido")
-
-
-def _env_int_positivo(name: str, default: int) -> int:
-    """Lee int desde entorno; debe ser >= 1."""
-    valor = _env_int(name, default)
-    if valor < 1:
-        raise ImproperlyConfigured(f"{name} debe ser >= 1, obtuvo {valor}")
-    return valor
-
-
-# -----------------------------------------------------------------------------
-# Plazo de pago del presupuesto (D-40 / D-43)
-# PLAZO_PAGO_DIAS: días calendario desde la emisión del presupuesto hasta
-# las 23:59:59 del último día. Configurable por variable de entorno; default 15.
-# No hay restricción por cercanía a turno o estudio.
-# -----------------------------------------------------------------------------
-PLAZO_PAGO_DIAS = _env_int_positivo("PLAZO_PAGO_DIAS", 15)
 
 
 # Feature flag global (default False). En test_settings se sobreescribe.

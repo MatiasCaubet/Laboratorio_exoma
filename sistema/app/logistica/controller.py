@@ -3,7 +3,6 @@ El armado de Sample sets no tiene endpoint (D-18): lo dispara la llegada registr
 from datetime import date
 
 from django.http import HttpResponse
-from django.utils import timezone
 from ninja import Query, Router
 from ninja.pagination import PageNumberPagination, paginate
 from ninja.security import django_auth
@@ -17,7 +16,7 @@ TAMANIO_PAGINA = 25     # CT
 @router.get("/orden-del-dia", response=schemas.OrdenDelDiaOut)
 def orden_del_dia(request, fecha: date | None = Query(None)):
     # O34 I3, ESC-19; quién la arma: P-26
-    return services.orden_del_dia(actor=request.auth, fecha=fecha or timezone.localdate())
+    return services.orden_del_dia(actor=request.auth, fecha=fecha)
 
 
 @router.get("/admin/ordenes-del-dia", response=schemas.OrdenesRevisionOut)
@@ -40,10 +39,24 @@ def editar_orden_del_dia(request, id_orden: int, payload: schemas.EdicionOrdenIn
     return services.ordenes_para_revisar(actor=request.auth, fecha=orden.fecha)
 
 
+@router.post("/admin/ordenes-del-dia/{id_orden}/cerrar", response=schemas.OrdenesRevisionOut)
+def cerrar_orden_del_dia(request, id_orden: int, payload: schemas.CierreOrdenIn):
+    # D-53: cierre o cancelación por el Administrativo, con motivo registrado
+    services.cerrar_orden_del_dia(actor=request.auth, id_orden=id_orden, motivo=payload.motivo)
+    return services.ordenes_para_revisar(actor=request.auth)
+
+
+@router.post("/admin/ordenes-del-dia/{id_orden}/reoptimizar", response=schemas.OrdenesRevisionOut)
+def reoptimizar_orden_del_dia(request, id_orden: int):
+    # D-49/D-51: reordena los centros actuales de la Orden según la API de optimización
+    orden = services.reoptimizar_orden_del_dia(actor=request.auth, id_orden=id_orden)
+    return services.ordenes_para_revisar(actor=request.auth, fecha=orden.fecha)
+
+
 @router.get("/historial", response=list[schemas.RecorridoHistorialOut])
 @paginate(PageNumberPagination, page_size=TAMANIO_PAGINA)
 def historial_recorridos(request):
-    # CT (P-54): Órdenes del día anteriores del Transportista, solo lectura
+    # CT (P-54, D-53): Órdenes del día cerradas del Transportista, solo lectura
     return services.historial_recorridos(actor=request.auth)
 
 
@@ -135,3 +148,11 @@ def registrar_datos_recibidos(request, id_estudio: int):
 def registrar_muestra_inutilizable(request, id_estudio: int):
     # ESC-50, V19; D-46 (P-17 provisorio)
     return services.registrar_muestra_inutilizable(actor=request.auth, id_estudio=id_estudio)
+
+
+# ---------------------------------------------------------------- Scheduler (Polling FedEx)
+@router.get("/scheduler/estado", response=schemas.SchedulerEstadoOut)
+def estado_scheduler(request):
+    """Estado del scheduler de Logística (polling FedEx, Ministerio, etc.)."""
+    from logistica.scheduler import obtener_estado_scheduler
+    return obtener_estado_scheduler()

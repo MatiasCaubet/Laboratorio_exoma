@@ -103,7 +103,7 @@ class SugerirPatologiasApiTests(_Base):
         self.assertEqual(cuerpo["estado"], "una")
         self.assertTrue(cuerpo["puede_continuar"])
         self.assertEqual(cuerpo["patologias"], [
-            {"id_patologia": self.fabry.pk, "nombre": "Fabry", "genes_obligatorios": ["GLA"]},
+            {"id_patologia": self.fabry.pk, "nombre": "Fabry"},
         ])
         self.assertTrue(cuerpo["simulado"])
 
@@ -136,7 +136,7 @@ class SugerirPatologiasApiTests(_Base):
         SeCaracteriza.objects.create(id_patologia=mps, id_sintoma_id="1001", tipo=TipoSintoma.CARDINAL)
         r = self._sugerir(_cdss_falso(("MPS1", None)))
         self.assertEqual(r.json()["patologias"], [
-            {"id_patologia": mps.pk, "nombre": "Mucopolisacaridosis I", "genes_obligatorios": ["IDUA"]},
+            {"id_patologia": mps.pk, "nombre": "Mucopolisacaridosis I"},
         ])
 
     def test_los_sintomas_repetidos_se_envian_una_sola_vez_y_en_orden(self):
@@ -149,9 +149,11 @@ class SugerirPatologiasApiTests(_Base):
         self.assertEqual(set(r.json()), {"estado", "puede_continuar", "patologias", "mensaje", "simulado"})
         self.assertNotIn("MAYOR_CANTIDAD_SINTOMAS", r.content.decode())
 
-    def test_d30_simulado_true_cuando_solo_apigen_es_stub(self):
-        r = self._sugerir(_cdss_falso(("FABRY", None), simulado=False))
-        self.assertTrue(r.json()["simulado"])
+    def test_vista_previa_no_consulta_apigen_y_conserva_simulado_del_cdss(self):
+        apigen = SimpleNamespace(genes_por_patologia=Mock(side_effect=AssertionError("No debe consultar Apigen")))
+        r = self._sugerir(_cdss_falso(("FABRY", None), simulado=False), apigen=apigen)
+        self.assertFalse(r.json()["simulado"])
+        apigen.genes_por_patologia.assert_not_called()
 
     def test_d30_simulado_true_cuando_solo_cdss_es_stub(self):
         apigen_real = SimpleNamespace(
@@ -316,13 +318,19 @@ class PatologiaEnAltaPacienteTests(_Base):
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(self._guardadas(), {self.fabry.pk, self.pompe.pk})
 
-    def test_patologia_no_sugerida_por_el_cdss_400_y_no_se_crea_nada(self):
-        r = self._alta(_cdss_falso(("FABRY", None)), patologias=[self.pompe.pk])
-        self.assertEqual(r.status_code, 400)
-        self._sin_registros()
+    def test_patologia_manual_se_suma_a_las_sugeridas_sin_duplicar(self):
+        r = self._alta(_cdss_falso(("FABRY", None)), patologias=[self.pompe.pk, self.pompe.pk])
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(self._guardadas(), {self.fabry.pk, self.pompe.pk})
 
     def test_patologia_inexistente_400_y_no_se_crea_nada(self):
         r = self._alta(_cdss_falso(("FABRY", None)), patologias=[999999])
+        self.assertEqual(r.status_code, 400)
+        self._sin_registros()
+
+    def test_patologia_manual_fuera_de_las_cinco_es_rechazada(self):
+        otra = Patologia.objects.create(nombre="MPS2")
+        r = self._alta(_cdss_falso(("FABRY", None)), patologias=[otra.pk])
         self.assertEqual(r.status_code, 400)
         self._sin_registros()
 
@@ -349,13 +357,12 @@ class PatologiaEnAltaPacienteTests(_Base):
         self.assertNotIn("secreto-del-proveedor", r.content.decode())
         self._sin_registros()
 
-    def test_d30_apigen_caido_503_sin_alta(self):
-        error = IntegracionNoDisponible("dns", servicio="apigen", detalle_proveedor="secreto-del-proveedor")
-        apigen = SimpleNamespace(genes_por_patologia=Mock(side_effect=error))
+    def test_alta_paciente_no_consulta_apigen(self):
+        apigen = SimpleNamespace(genes_por_patologia=Mock(side_effect=AssertionError("No debe consultar Apigen")))
         r = self._alta(_cdss_falso(("FABRY", None)), apigen=apigen)
-        self.assertEqual(r.status_code, 503)
-        self.assertNotIn("secreto-del-proveedor", r.content.decode())
-        self._sin_registros()
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(DiagnosticoPresuntivoGen.objects.count(), 0)
+        apigen.genes_por_patologia.assert_not_called()
 
     def test_d30_preconfiguracion_medico_ajeno_404(self):
         alta = self._alta(_cdss_falso(("FABRY", None)))
@@ -444,20 +451,16 @@ class PatologiaEnAltaPacienteTests(_Base):
                                        cliente_cdss=_cdss_falso(compatible=False))
         self._sin_registros()
 
-    def test_d30_alta_registra_genes_y_preconfiguracion_no_reconsulta_apigen(self):
+    def test_preconfiguracion_consulta_apigen_en_lugar_de_la_instantanea(self):
         resultado = services.dar_alta_paciente(
             actor=self.medico, datos=self._datos_servicio(),
             cliente_cdss=_cdss_falso(("FABRY", None)), cliente_apigen=StubApigen(),
         )
-        diagnostico = DiagnosticoPresuntivo.objects.get(id_paciente=resultado.paciente)
-        self.assertEqual(
-            list(DiagnosticoPresuntivoGen.objects.filter(id_diagnostico=diagnostico)
-                 .values_list("id_gen__nombre", flat=True)),
-            ["GLA"],
-        )
+        self.assertFalse(DiagnosticoPresuntivoGen.objects.exists())
         with patch("integraciones.apigen.stub.StubApigen.genes_por_patologia",
-                   side_effect=AssertionError("No debe reconsultar Apigen")):
+                   wraps=StubApigen().genes_por_patologia) as consulta:
             datos = services.preconfiguracion_estudio(actor=self.medico, paciente_id=resultado.paciente.pk)
+        consulta.assert_called_once_with("FABRY")
         self.assertEqual(datos, [{
             "id_patologia": self.fabry.pk,
             "nombre": "Fabry",
