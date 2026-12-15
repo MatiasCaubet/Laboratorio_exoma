@@ -133,9 +133,9 @@ def historial_recorridos(*, actor):
 def registrar_recogida(*, actor, id_centro: int, ids_muestras: list[int]):
     """V10 / ESC-19: Listo para retirar → En transporte al laboratorio central, con origen (D-18)."""
     requiere_rol(actor, TRANSPORTISTA)
-    orden = queries.orden_del_dia(actor, timezone.localdate())
+    orden = queries.orden_abierta_iniciada(actor, timezone.localdate())
     if orden is None or not orden.recorre_set.filter(id_centro_de_extraccion_id=id_centro).exists():
-        raise RecursoNoEncontrado("El Centro no está en la Orden del día de hoy.")
+        raise RecursoNoEncontrado("El Centro no está en su orden abierta.")
     ids = sorted(set(ids_muestras))
     if not ids:
         raise DatosInvalidos("Indicá al menos una Muestra.")
