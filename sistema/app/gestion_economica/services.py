@@ -38,6 +38,17 @@ ESTADOS_PAGABLES = (
 )
 
 
+def _elegir_modalidad(estudio, destino) -> None:
+    """E01 I1-I2 / ESC-11 / ESC-13: el Estudio sale de Creado al elegir modalidad (Por pagar o Pendiente de
+    autorización). No hay un paso propio de elección: la marca el Pago registrado o la Solicitud creada (decisión
+    del usuario del 2026-12-14). Desde cualquier otro estado no cambia nada. El llamador bloquea el Estudio."""
+    if estudio.estado != EstadoEstudio.CREADO:
+        return
+    from estudios.services import _transicionar_estudio
+    _transicionar_estudio(id_estudio=estudio.pk, estado_esperado=EstadoEstudio.CREADO, destino=destino)
+    estudio.estado = destino
+
+
 @transaction.atomic
 def emitir_presupuesto(actor, payload) -> types.SimpleNamespace:
     """Emite un presupuesto para un estudio. Solo ADMINISTRATIVO."""
@@ -239,6 +250,7 @@ def _registrar_decision_autorizacion_interno(
     )
 
     estudio = Estudio.objects.get(pk=id_estudio)
+    _elegir_modalidad(estudio, EstadoEstudio.PENDIENTE_AUTORIZACION)
 
     if resultado == "Autorizada":
         estudio.id_obra_social = obra_social
@@ -248,10 +260,6 @@ def _registrar_decision_autorizacion_interno(
         _registrar_cobertura(autorizacion.id_autorizacion)
         if avisar:
             _avisar_autorizacion(estudio, autorizacion)
-    else:  # Rechazada
-        if estudio.estado == EstadoEstudio.CREADO:
-            estudio.estado = EstadoEstudio.PENDIENTE_AUTORIZACION
-            estudio.save(update_fields=["estado", "fecha_actualizacion"])
 
     return autorizacion
 
@@ -1228,6 +1236,7 @@ def registrar_pago_particular(actor, payload) -> dict:
     # Invocar primitiva de integridad para RegistroFinanciero (O26)
     from .integridad import _registrar_pago
     _registrar_pago(pago.id_pago)
+    _elegir_modalidad(estudio, EstadoEstudio.POR_PAGAR)
 
     if cupon is not None:
         # Canje en el Módulo de cupones al final: si falla, la transacción revierte el pago local (ESC-60).
@@ -1714,6 +1723,7 @@ def crear_solicitud(actor, id_estudio: int, id_obra_social: str,
             url_autorizar=solicitud_externa.urls_simulacion.get("autorizar", ""),
             url_rechazar=solicitud_externa.urls_simulacion.get("rechazar", ""),
         )
+        _elegir_modalidad(estudio, EstadoEstudio.PENDIENTE_AUTORIZACION)
 
     # TODO (D-35, Feature 8): validar exclusividad con un Pago ya registrado
     # para este estudio (un Estudio no puede tener a la vez un Pago y una

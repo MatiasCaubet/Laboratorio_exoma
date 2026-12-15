@@ -712,6 +712,7 @@ export interface EstudioHistorial {
   medico_tratante: string | null;
   fecha_publicacion: string | null;
   informe_disponible: boolean;
+  habilitado: boolean;
   estado: string;
 }
 

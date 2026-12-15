@@ -424,14 +424,13 @@ def g_tramos(ctx, clave):
     return grafico(clave, "¿Qué tramo del circuito demora más?", "barras", "categoria",
                    [("mediana", "Mediana"), ("p90", "p90")], filas, formato="dias", hay_suprimidos=suprimidos,
                    nota="Tramos terminados en el período; al subir de nivel la mediana se recalcula con todos los casos "
-                        "(no se promedian medianas). No se miden los pasos administrativos ni En viaje → Siendo "
-                        "procesado (no quedan registrados).")
+                        "(no se promedian medianas). No se miden todavía los pasos administrativos ni el paso de En viaje "
+                        "a Siendo procesado.")
 
 
 def g_flujo(ctx, clave):
     return no_medible(clave, "¿Cómo se mueven los estudios entre estados, con sus retornos?", "barras",
-                      "No medible por ahora: el historial no registra todos los cambios de estado (por ejemplo, el paso "
-                      "a Pendiente de autorización).")
+                      "No medible por ahora: los estudios anteriores no tienen registrados todos sus cambios de estado.")
 
 
 # =================================================================== Ingresos

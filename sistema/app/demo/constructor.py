@@ -172,6 +172,8 @@ class Constructor:
         registro = _registrar_pago(pago.pk)
         RegistroFinanciero.objects.filter(pk=registro.pk).update(fecha_creacion=fecha)
         estudio.ultimo = max(estudio.ultimo, fecha)
+        if estudio.estado == E.CREADO:          # como el core: pagar saca el Estudio de Creado
+            self.cambio(estudio, E.POR_PAGAR, fecha)
         return pago
 
     def obra_social(self, estudio, fecha, indice, *, decision=None, motivo=None, reclamo=False, decidida=None,
@@ -190,6 +192,9 @@ class Constructor:
         self.pendientes.solicitudes.append({"id_solicitud": solicitud.pk, "decision": decision,
                                             "porcentaje": int(porcentaje), "motivo": motivo})
         estudio.ultimo = max(estudio.ultimo, fecha)
+        if estudio.estado == E.CREADO:          # como el core: pedir cobertura saca el Estudio de Creado
+            self.cambio(estudio, E.PENDIENTE_AUTORIZACION, fecha)
+            Estudio.objects.filter(pk=estudio.pk).update(estado=estudio.estado)
         if decision is None:
             return solicitud
         decision_f = decidida or fecha + timedelta(days=2, hours=3)
@@ -210,7 +215,6 @@ class Constructor:
             campos = {"estado": SolicitudEstado.EN_RECLAMO if reclamo else SolicitudEstado.RECHAZADA,
                       "motivo_rechazo": motivo, "fecha_actualizacion": decision_f}
             Solicitud.objects.filter(pk=solicitud.pk).update(**campos)
-            self.cambio(estudio, E.PENDIENTE_AUTORIZACION, decision_f)
             if reclamo:
                 pdf = generar_pdf(["RECLAMO ANTE LA OBRA SOCIAL (DEMOSTRACION)",
                                    f"Estudio EST-{estudio.pk:04d}", "Documento ficticio de la demo."])

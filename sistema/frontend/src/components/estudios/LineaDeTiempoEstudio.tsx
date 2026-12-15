@@ -2,7 +2,7 @@
 // «Por pagar» y «Pendiente de autorización» son caminos alternativos (particular u obra social): se muestran como un
 // solo paso para no sugerir que el estudio pasa por los dos.
 import { Check } from 'lucide-react';
-import { ESTADOS_ESTUDIO } from '@/lib/estados';
+import { ESTADOS_ESTUDIO, ESTADOS_PREVIOS_AL_TURNO } from '@/lib/estados';
 import { cn } from '@/lib/utils';
 
 interface Paso { estados: string[]; titulo: string; detalle: string }
@@ -19,9 +19,12 @@ const PASOS: Paso[] = [
   { estados: ['Informado'], titulo: 'Informe listo', detalle: 'Podés descargar tu informe y verlo con tu médico.' },
 ];
 
-export function LineaDeTiempoEstudio({ estado }: { estado: string }) {
+export function LineaDeTiempoEstudio({ estado, habilitado = false }: { estado: string; habilitado?: boolean }) {
   const indiceEstado = ESTADOS_ESTUDIO.indexOf(estado as (typeof ESTADOS_ESTUDIO)[number]);
-  const actual = PASOS.findIndex((p) => p.estados.includes(estado));
+  const esperaTurno = habilitado && ESTADOS_PREVIOS_AL_TURNO.includes(estado);
+  const actual = esperaTurno
+    ? PASOS.findIndex((p) => p.estados.includes('Turno sacado'))
+    : PASOS.findIndex((p) => p.estados.includes(estado));
   return (
     <ol className="m-0 flex list-none flex-col p-0" aria-label="Recorrido del estudio">
       {PASOS.map((paso, i) => {
@@ -44,7 +47,7 @@ export function LineaDeTiempoEstudio({ estado }: { estado: string }) {
                 {esActual && <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs">En curso</span>}
                 <span className="sr-only">{hecho ? ' (completado)' : esActual ? '' : ' (pendiente)'}</span>
               </div>
-              <div className="text-xs text-muted-foreground">{paso.detalle}</div>
+              <div className="text-xs text-muted-foreground">{esperaTurno && esActual ? 'Ya podés reservar tu turno.' : paso.detalle}</div>
             </div>
           </li>
         );
