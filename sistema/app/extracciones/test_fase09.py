@@ -160,8 +160,8 @@ class ReservaTests(BaseExtracciones):
         e = self.estudio()
         fecha = proximo_habil()
         libres = services.disponibilidad(actor=self.paciente, id_centro=self.centro.pk, fecha=fecha.date())
-        self.assertEqual(len(libres), 36)
-        self.assertEqual(libres[-1].astimezone(ZONA).strftime("%H:%M"), "17:45")
+        self.assertEqual(len(libres), 44)
+        self.assertEqual(libres[-1].astimezone(ZONA).strftime("%H:%M"), "19:45")
         self.reservar(e, fecha)
         libres = services.disponibilidad(actor=self.paciente, id_centro=self.centro.pk, fecha=fecha.date())
         self.assertNotIn(fecha, libres)
@@ -295,7 +295,7 @@ class ApiExtraccionesTests(BaseExtracciones):
         fecha = proximo_habil()
         libres = self.pedir(self.paciente, "get",
                             f"/api/extracciones/centros/{self.centro.pk}/disponibilidad?fecha={fecha.date()}").json()
-        self.assertEqual(len(libres), 36)
+        self.assertEqual(len(libres), 44)
         r = self.pedir(self.paciente, "post", f"/api/extracciones/estudios/{e.pk}/turnos",
                        {"id_centro": self.centro.pk, "fecha_hora": fecha.isoformat()})
         self.assertEqual(r.status_code, 201)

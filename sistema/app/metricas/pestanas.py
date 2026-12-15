@@ -33,8 +33,8 @@ from .privacidad import (
 )
 from .proyecciones import tendencia_lineal
 
-BLOQUES_POR_DIA = 36          # Firme: de 9 a 18, bloques de 15 minutos (O30, V07)
-HORAS_AGENDA = range(9, 18)
+BLOQUES_POR_DIA = 44          # De 9 a 20 (instrucción del usuario, 2026-12-15), bloques de 15 minutos (O30, V07)
+HORAS_AGENDA = range(9, 20)
 DIAS_SEMANA = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
 ESTADOS_ACTIVOS = ~Q(estado_id="Informado")
 DATOS_CRUDOS = "Datos crudos recibidos desde la Facility de secuenciación"

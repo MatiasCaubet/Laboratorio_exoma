@@ -33,7 +33,7 @@ from .models import Turno
 
 logger = logging.getLogger("extracciones")
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
-PRIMER_BLOQUE, ULTIMO_BLOQUE = time(9), time(17, 45)        # CT: último bloque, igual que validar_bloque_turno
+PRIMER_BLOQUE, ULTIMO_BLOQUE = time(9), time(19, 45)        # CT (hasta las 20:00, 2026-12-15): último bloque, igual que validar_bloque_turno
 LIMITE_INASISTENCIAS = 5                                    # D-16: más de 5 (la sexta) vuelve a Por pagar
 from notificaciones.catalogo import REMUESTREO as EVENTO_REMUESTREO  # noqa: E402
 DIAS_AVISOS = 90          # instrucción del usuario (2026-11-18): la vista de avisos muestra los últimos 90 días
@@ -133,7 +133,7 @@ def feriados(*, actor, desde: date, hasta: date):
 
 
 def disponibilidad(*, actor, id_centro: int, fecha: date):
-    """V07 pasos 2–3 / O30: franjas libres de 15 min, lunes a viernes de 9:00 a 17:45, sin feriados (CT)."""
+    """V07 pasos 2–3 / O30: franjas libres de 15 min, lunes a viernes de 9:00 a 19:45, sin feriados (CT)."""
     requiere_rol(actor, PACIENTE)
     _validar_centro_para_turno(id_centro)
     if fecha.weekday() >= 5 or calendario.es_feriado(fecha):

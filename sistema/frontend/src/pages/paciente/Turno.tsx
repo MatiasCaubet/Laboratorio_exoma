@@ -1,5 +1,5 @@
 // Turno de extracción del Paciente (O30, V07): centros tercerizados, bloques de 15 minutos de lunes a viernes de 9 a
-// 18 sin feriados. El mapa permite elegir el Centro (V07 paso 1, ESC-15). El calendario no deja elegir fines de semana
+// 20 sin feriados. El mapa permite elegir el Centro (V07 paso 1, ESC-15). El calendario no deja elegir fines de semana
 // ni feriados nacionales (calendario oficial); la reserva y la cancelación se confirman y se avisan; si el estudio no
 // está habilitado se explica por qué y se ofrece ir al Presupuesto (Nielsen N5, N9; Mandel 1).
 import { useCallback, useEffect, useState } from 'react';
@@ -196,7 +196,7 @@ export function Turno() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Turno de extracción"
-        description="Reservá en un centro de extracción. Turnos de 15 minutos, de lunes a viernes de 9 a 18, sin feriados."
+        description="Reservá en un centro de extracción. Turnos de 15 minutos, de lunes a viernes de 9 a 20, sin feriados."
       />
 
       {error && <Alert variant="danger">{error}</Alert>}

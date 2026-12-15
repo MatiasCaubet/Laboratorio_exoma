@@ -143,7 +143,7 @@ class Casos:
         self.estudios.append(estudio)
         c.presupuesto(estudio, antes(10, 13))
         c.pago(estudio, antes(10, 17), origen=r.choice(("mercadopago", "particular_tarjeta")))
-        turno = c.turno(estudio, centro, antes(3, r.randint(9, 16), r.choice((0, 15, 30, 45))), reservado=antes(8, 18))
+        turno = c.turno(estudio, centro, antes(3, r.randint(9, 19), r.choice((0, 15, 30, 45))), reservado=antes(8, 18))
         if volumen is None:
             volumen = f"{r.uniform(2.6, 4.8):.2f}"
         muestra = c.muestra(estudio, turno, volumen=volumen, transportista=self.transportista(centro),
@@ -243,11 +243,12 @@ class Casos:
         e = self.caso("E23", p, self.estudio(p, 8))
         self.pagado(e, 7, origen="mercadopago")
         # E24 y E25: turno futuro en un centro de Córdoba y en uno de Buenos Aires.
-        for numero, centro, dias in ((24, "cordoba", 2), (25, "laferrere", 3)):
+        # El turno de E25 es de noche (19:30): la agenda llega hasta las 20:00.
+        for numero, centro, dias, hora, minuto in ((24, "cordoba", 2, 10, 30), (25, "laferrere", 3, 19, 30)):
             p = self.paciente(numero, "Gaucher" if numero == 24 else "ASMD", alta_n=9, medico=numero % 2)
             e = self.caso(f"E{numero}", p, self.estudio(p, 8))
             self.pagado(e, 7)
-            c.turno(e, self.centros[centro], momento(habil_desde(c.dia + timedelta(days=dias)), 10, 30),
+            c.turno(e, self.centros[centro], momento(habil_desde(c.dia + timedelta(days=dias)), hora, minuto),
                     reservado=self.t(1, 18))
 
     def orden_del_dia(self):

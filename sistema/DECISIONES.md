@@ -1,5 +1,7 @@
 # DECISIONES.md — Registro de decisiones y cuestiones abiertas
 
+**Versión 1.45 · 2026-12-15.** Registra D-54: ampliación **temporal**, solo para la demo del 2026-12-15, del horario de los Turnos de extracción hasta las 20:00. No cambia la regla permanente de 9 a 18. Se conserva [v1.44](historial/DECISIONES_v1.44_2026-12-15.md).
+
 **Versión 1.44 · 2026-12-15.** Une v1.42 de `development` (D-52, P-77) y v1.43 de la rama de logística (D-53, P-78, P-79). Lo que la rama registró como D-52 y P-77 pasa a ser D-53 y P-79. Se conservan [v1.42](historial/DECISIONES_v1.42_2026-12-14_development.md) y [v1.43](historial/DECISIONES_v1.43_2026-12-15.md).
 
 **Versión 1.43 · 2026-12-15.** Registra la implementación de D-53 con su tensión con O34 y lo que modifica de D-49, P-26 y P-54. Se conserva [v1.42](historial/DECISIONES_v1.42_2026-12-14.md).
@@ -309,6 +311,14 @@ Instrucción del usuario (Matías Caubet) del 2026-12-09, al revisar el módulo 
 Además, como **implementación de reglas firmes y criterios técnicos** del mismo día:
 - **Aviso de autorización de obra social favorable** (O27 I7, O41 I6, S01 I57, ESC-14 ep. 8, Firme): faltaba y se implementó. Lo recibe el Paciente (y en copia el Tutor, D-50) cuando una Autorización queda Autorizada, por cualquiera de los caminos (Solicitud, demanda autorizada desde un reclamo y flujo viejo, P-57). Indica el próximo paso según D-36/D-38: pagar el saldo, rotulado como previo a un cupón, o reservar el turno; sin porcentaje (flujo viejo) cuenta como cobertura total. **El rechazo no se avisa**: ninguna fuente lo respalda (O27, O28, O41, D-25, D-34).
 - **Estado de envío y reintento** (criterio técnico, no del PO): cada Aviso registra si el módulo de avisos lo aceptó o falló; los fallidos se reintentan con la misma clave (comando `reintentar_avisos` y botón de la demo; P-68). Las credenciales no guardan su contenido y se resuelven con el reenvío de credenciales, que el Médico que dio de alta al Paciente hace desde el detalle del Estudio mientras el Paciente no haya ingresado (decisión del usuario del 2026-12-09).
+
+## Decisiones sobre el horario de los Turnos en la demo (2026-12-15)
+
+Instrucción del usuario (Matías Caubet) del 2026-12-15, a las 18:00 del día de la demo. Es decisión del proyecto (AGENTS §3.1), no del PO.
+
+| ID | Decisión vigente | Procedencia / evidencia | Efecto |
+|---|---|---|---|
+| D-54 | **Franja de Turnos de extracción hasta las 20:00, solo para la demo del 2026-12-15.** Mientras dure la demo, `validar_bloque_turno` y la disponibilidad ofrecen bloques de 15 minutos de 9:00 a 19:45 (44 por día); las 20:00 quedan fuera. **No es una regla permanente:** la regla del dominio sigue siendo lunes a viernes de 9 a 18, sin feriados (último bloque 17:45), y debe restablecerse al terminar la demo. | Instrucción del usuario, 2026-12-15: a las 18:00 ya no quedaban franjas de ese día y la demo necesitaba mostrar la reserva de Turnos. Ninguna fuente del PO respalda atender hasta las 20:00. | Modifica de forma temporal la regla de «Turno» de AGENTS §7 y de CONTEXTO §5. No cambia el retiro de FedEx (9 a 18, V14/D-24), que es otra regla. El seed de la demo agrega turnos de tarde (hasta 19:45; E25 a las 19:30). Para volver atrás: restablecer 18:00 en `extracciones/calendario.py`, `ULTIMO_BLOQUE = 17:45` en `extracciones/services.py`, `BLOQUES_POR_DIA = 36` y `HORAS_AGENDA = range(9, 18)` en `metricas/pestanas.py`, el texto de `frontend/src/pages/paciente/Turno.tsx`, las pruebas de `extracciones` (36 franjas, último 17:45) y los turnos de tarde del seed. |
 
 ## Datos de demostración (2026-12-08)
 

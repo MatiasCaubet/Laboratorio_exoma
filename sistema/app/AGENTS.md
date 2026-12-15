@@ -1,5 +1,7 @@
 # AGENTS.md — Backend Django sistema/app/
 
+**Versión:** 1.52 · **Fecha:** 2026-12-15 · v1.52 agrega el criterio técnico de D-54 (franja de Turnos hasta las 20:00, solo para la demo del 2026-12-15). No cambia otras reglas de dominio. Se conserva [v1.51](../historial/app_AGENTS_v1.51_2026-12-15.md).
+
 **Versión:** 1.51 · **Fecha:** 2026-12-15 · v1.51 reemplaza el seed de la demo por el seed del laboratorio (`cargar_seed`, app `seed`), basado en `docs/seed-laboratorio-genetica.md`, y elimina `cargar_demo_metricas`, `metricas/demo_historia.py` y `cargar_usuarios_prueba`. No cambia reglas de dominio. Se conserva [v1.50](../historial/app_AGENTS_v1.50_2026-12-15.md).
 
 **Versión:** 1.50 · **Fecha:** 2026-12-15 · v1.50 une las dos v1.49: los criterios técnicos de D-52 (`development`) y de D-53 (rama de logística). Se conservan [v1.49 de development](../historial/app_AGENTS_v1.49_2026-12-14_development.md) y [v1.49 de la rama](../historial/app_AGENTS_v1.49_2026-12-15.md).
@@ -176,6 +178,10 @@ Una skill no define reglas de dominio ni resuelve P-xx. Ante una diferencia con 
 
 ## Criterios técnicos derivados
 Decisiones técnicas propias del backend. No son decisiones del PO; las reglas de dominio que las condicionan están en `sistema/DECISIONES.md`.
+- **D-54 — Franja de Turnos hasta las 20:00, TEMPORAL (2026-12-15, instrucción del usuario, solo para la demo de hoy):**
+  - `extracciones.calendario.validar_bloque_turno` acepta de 9:00 a 20:00 (sin el bloque «18:00 pendiente»); `extracciones.services.ULTIMO_BLOQUE = 19:45` (44 franjas por día). `metricas.pestanas`: `BLOQUES_POR_DIA = 44` y `HORAS_AGENDA = range(9, 20)`. El texto de `frontend/src/pages/paciente/Turno.tsx` dice 9 a 20.
+  - Seed: los Turnos de los casos con circuito completo pueden caer hasta las 19:45 y el de E25 es a las 19:30.
+  - **Restablecer al terminar la demo** a 9–18 (último bloque 17:45, 36 franjas), junto con las pruebas de `extracciones` y los turnos de tarde del seed; el procedimiento está en `DECISIONES.md` (D-54). No toca la franja del retiro de FedEx (`logistica/reglas.py`, V14), que sigue siendo 9–18.
 - **D-52 — Estado del Estudio al elegir modalidad (2026-12-14, decisión del usuario):**
   - `gestion_economica.services._elegir_modalidad` saca el Estudio de Creado con `_transicionar_estudio` (registra `CambioDeEstado`): a Por pagar en `registrar_pago_particular` y `_aprobar_pago_mp`; a Pendiente de autorización en `crear_solicitud` y `_registrar_decision_autorizacion_interno`. Desde otro estado no hace nada.
   - Retorno de D-16: `almacen.extraccion.retornos_a_pago` (Por pagar posterior a un Turno sacado). No usar el último cambio a Por pagar a secas: descartaría los pagos anteriores al turno.
