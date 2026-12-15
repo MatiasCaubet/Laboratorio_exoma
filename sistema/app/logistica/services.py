@@ -527,6 +527,11 @@ def _persistir_orden_del_dia(*, transportista, fecha, centros, optimizacion_simu
     próximo día hábil y seed)."""
     from django.db import IntegrityError
     from .models import OrdenDelDia, Recorre
+    from . import queries
+    # Verificar si el transportista ya tiene una orden sin cerrar (de cualquier fecha)
+    orden_abierta = queries.orden_sin_cerrar_del_transportista(transportista)
+    if orden_abierta is not None:
+        raise TransicionInvalida("El transportista ya tiene una orden sin cerrar.")
     repetida = TransicionInvalida("Ya existe una Orden del día para esa fecha.")
     if OrdenDelDia.objects.filter(id_usuario=transportista, fecha=fecha).exists():
         raise repetida
@@ -536,6 +541,13 @@ def _persistir_orden_del_dia(*, transportista, fecha, centros, optimizacion_simu
                                                optimizacion_simulada=optimizacion_simulada,
                                                orden_por_cercania=orden_por_cercania)
     except IntegrityError as exc:
+        # Reconsultar para distinguir: misma fecha vs orden sin cerrar de otra fecha
+        orden_existente = OrdenDelDia.objects.filter(id_usuario=transportista, fecha=fecha).first()
+        if orden_existente is not None:
+            raise repetida from exc
+        orden_sin_cerrar = queries.orden_sin_cerrar_del_transportista(transportista)
+        if orden_sin_cerrar is not None:
+            raise TransicionInvalida("El transportista ya tiene una orden sin cerrar.") from exc
         raise repetida from exc
     Recorre.objects.bulk_create([
         Recorre(id_orden_del_dia=orden, id_centro_de_extraccion=centro, posicion=posicion)
@@ -563,6 +575,7 @@ def generar_orden_del_dia_de_provincia(*, id_provincia: int, fecha: date):
     from extracciones import calendario
     from extracciones import queries as extracciones_queries
     from extracciones.models import Provincia
+    from . import queries
     provincia = Provincia.objects.select_related("id_usuario").filter(pk=id_provincia).first()
     if provincia is None:
         raise RecursoNoEncontrado("Provincia inexistente.")
@@ -572,6 +585,10 @@ def generar_orden_del_dia_de_provincia(*, id_provincia: int, fecha: date):
         raise TransicionInvalida("La Orden del día se genera para hoy o un día posterior.")
     if fecha.weekday() >= 5:
         raise TransicionInvalida("La Orden del día se emite de lunes a viernes.")
+    # Verificar si el transportista ya tiene una orden sin cerrar (de cualquier fecha)
+    orden_abierta = queries.orden_sin_cerrar_del_transportista(provincia.id_usuario)
+    if orden_abierta is not None:
+        raise TransicionInvalida("El transportista ya tiene una orden sin cerrar.")
     calendario.preparar(fecha)
     if calendario.es_feriado(fecha, consultar=False):
         raise TransicionInvalida("La Orden del día no se emite en feriados.")
@@ -615,16 +632,28 @@ def proximo_dia_habil(desde: date) -> date:
 def armar_ordenes_del_proximo_dia_habil(*, hoy: date | None = None) -> dict:
     """D-49/D-51: arma, por Provincia con Transportista, la Orden del próximo día hábil con los Centros que tienen
     Muestras para retirar, ordenados por la API de Recorridos. Idempotente: una Orden ya armada, una Provincia sin
-    Muestras, Centros sin coordenadas o una falla de la API se informan por Provincia y no cortan a las demás; el
-    Administrativo reintenta con el mismo botón."""
+    Muestras, Centros sin coordenadas, una orden de esa fecha cerrada, o una orden sin cerrar de otra fecha
+    se informan por Provincia y no cortan a las demás; el Administrativo reintenta con el mismo botón."""
     from extracciones.models import Provincia
     from .models import OrdenDelDia
+    from . import queries
     fecha = proximo_dia_habil(hoy or timezone.localdate())
     resultados = []
     for provincia in Provincia.objects.exclude(id_usuario=None).select_related("id_usuario").order_by("nombre"):
         resultado = {"provincia": provincia.nombre, "armada": False, "paradas": 0, "centros_sin_coordenadas": []}
-        if OrdenDelDia.objects.filter(id_usuario=provincia.id_usuario, fecha=fecha).exists():
-            resultados.append({**resultado, "detalle": "ya estaba armada"})
+        # (a) orden de esa fecha sin cerrar
+        orden_misma_fecha = OrdenDelDia.objects.filter(id_usuario=provincia.id_usuario, fecha=fecha).first()
+        if orden_misma_fecha is not None:
+            if orden_misma_fecha.cerrado_en is None:
+                resultados.append({**resultado, "detalle": "ya estaba armada"})
+            else:
+                resultados.append({**resultado, "detalle": "la orden de esa fecha fue cerrada o cancelada y no se puede volver a armar"})
+            continue
+        # (c) orden sin cerrar de otra fecha
+        orden_sin_cerrar = queries.orden_sin_cerrar_del_transportista(provincia.id_usuario)
+        if orden_sin_cerrar is not None:
+            from datetime import date as date_cls
+            resultados.append({**resultado, "detalle": f"ya tiene una orden sin cerrar ({orden_sin_cerrar.fecha:%d/%m})"})
             continue
         try:
             armada = generar_orden_del_dia_de_provincia(id_provincia=provincia.pk, fecha=fecha)
