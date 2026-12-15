@@ -75,7 +75,7 @@ INSTALLED_APPS = [
     "notificaciones",
     "metricas",
     "almacen",
-    "demo",     # seed funcional de la demo (solo comandos, sin modelos)
+    "seed",     # seed del laboratorio (solo comandos, sin modelos)
 ]
 
 MIDDLEWARE = [
@@ -188,8 +188,8 @@ FERIADOS = [d.strip() for d in os.getenv("DJANGO_FERIADOS", "").split(",") if d.
 
 # CT (P-26 provisorio): punto del laboratorio central de La Plata para ordenar las paradas de la Orden del día por
 # cercanía y dibujar el inicio y el fin del recorrido. No es un dato del dominio; se ajusta por entorno.
-LABORATORIO_CENTRAL = (float(os.getenv("DJANGO_LABORATORIO_LAT", "-34.9214")),
-                       float(os.getenv("DJANGO_LABORATORIO_LON", "-57.9545")))
+LABORATORIO_CENTRAL = (float(os.getenv("DJANGO_LABORATORIO_LAT", "-34.921704")),
+                       float(os.getenv("DJANGO_LABORATORIO_LON", "-57.941012")))
 
 # CT (instrucción del usuario del 2026-12-08): botones de simulación para la demo (aviso del centro, inasistencias,
 # FedEx, Ministerio, Orden del día, plazos vencidos y feriados). Apagados, sus endpoints responden 404.

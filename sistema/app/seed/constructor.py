@@ -1,11 +1,11 @@
-"""Primitivas del seed de la demo: personas, Estudios y cada paso del circuito con fechas pasadas coherentes.
+"""Primitivas del seed: personas, Estudios y cada paso del circuito con fechas pasadas coherentes.
 
-Escriben directo (como `metricas.demo_historia`) y retroceden las fechas de auditoría con `update()`: solo para la
-base local. Donde el core ya tiene la pieza se reutiliza tal cual: RegistroFinanciero (`_registrar_pago`,
-`_registrar_decision_autorizacion_interno`), CSV y Autorización del Ministerio (`solicitar_autorizacion_ministerio`,
-simulador: no hay API), datos crudos (simulador de la Facility: no hay API), PDF del informe (`pdf_del_informe`) y
-Familiograma. Lo que va a un módulo externo con API (solicitudes de obra social y su decisión, retiro de FedEx futuro,
-avisos por correo) se anota en `self.pendientes` y se crea después del commit (`demo/externos.py`).
+Escriben directo y retroceden las fechas de auditoría con `update()`: solo para la base local. Donde el core ya tiene
+la pieza se reutiliza tal cual: RegistroFinanciero (`_registrar_pago`), CSV y Autorización del Ministerio
+(`solicitar_autorizacion_ministerio`, simulador: no hay API), datos crudos (simulador de la Facility: no hay API), PDF
+del informe (`pdf_del_informe`) y Familiograma. Lo que va a un módulo externo con API (retiro de FedEx futuro, avisos
+por correo) se anota en `self.pendientes` y se crea después del commit (`seed/externos.py`). Las solicitudes de obra
+social y los cupones no se escriben acá: los crea `seed/flujos.py` con los servicios del core.
 """
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from django.contrib.auth.hashers import make_password
 from django.core.files.base import ContentFile
 from django.utils import timezone
 
-from config.pdf import generar_pdf
 from estudios.estados import EstadoEstudio as E
 from estudios.models import (
     CambioDeEstado, DiagnosticoPresuntivo, Estudio, Incluye, Investiga, Presentar,
@@ -26,9 +25,8 @@ from estudios.models import (
 from extracciones.calendario import es_feriado
 from extracciones.models import CambioEstadoMuestra, Muestra, Turno
 from gestion_economica.integridad import _registrar_pago
-from gestion_economica.models import Autorizacion, Pago, Presupuesto, RegistroFinanciero, Solicitud, SolicitudEstado
+from gestion_economica.models import Pago, Presupuesto, RegistroFinanciero
 from logistica.models import CambioEstadoSampleSet, SampleSet
-from metricas.demo_historia import fechar
 from pacientes.models import Paciente
 from resultados.models import Informe
 from usuarios.models import Persona, Usuario
@@ -37,6 +35,14 @@ from . import datos
 from .externos import Pendientes
 
 L = Muestra.EstadoLogistico
+
+
+def fechar(modelo, pk, fecha, actualizacion=None):
+    """Retrocede las fechas de auditoría de una fila (`update()` no toca `auto_now`)."""
+    campos = {"fecha_creacion": fecha}
+    if hasattr(modelo, "fecha_actualizacion"):
+        campos["fecha_actualizacion"] = actualizacion or fecha
+    modelo.objects.filter(pk=pk).update(**campos)
 
 
 def es_habil(dia: date) -> bool:
@@ -82,14 +88,16 @@ def momentos_pompe(ultima_resto: datetime | None, ahora: datetime, *, pompe: dat
 
 
 class Constructor:
-    def __init__(self, *, ahora, dia, rol_paciente, patologias, genes, genes_hallazgos, variantes, obras_sociales,
-                 sintomas):
+    def __init__(self, *, ahora, dia, rol_paciente, patologias, genes, genes_hallazgos, variantes, sintomas):
         self.ahora, self.dia = ahora, dia
         self.rol_paciente = rol_paciente
         self.patologias, self.genes, self.genes_hallazgos = patologias, genes, genes_hallazgos
-        self.variantes, self.obras_sociales, self.sintomas = variantes, obras_sociales, sintomas
+        self.variantes, self.sintomas = variantes, sintomas
         self._siguiente_dni = 1000
-        self._siguiente_paciente = 0           # usuario de los Pacientes: paciente1, paciente2, …
+        # El Módulo de cupones guarda el id del Paciente y acepta un solo cupón por Paciente y grupo: si la base se
+        # recrea, los ids vuelven a empezar y chocarían con los de cargas anteriores. Cada carga usa un tramo propio
+        # (minutos desde 2026-12-01, de a 100 ids).
+        self.base_paciente = int((ahora - datetime(2026, 12, 1, tzinfo=ahora.tzinfo)).total_seconds() // 60) * 100
         self.turnos_tomados = set()
         self.pendientes = Pendientes()
 
@@ -101,19 +109,19 @@ class Constructor:
         return Persona.objects.create(dni=dni, nombre=nombre, apellido=apellido, correo=mail,
                                       telefono=telefono or f"221 4{self._siguiente_dni:06d}"[:12])
 
-    def paciente(self, nombre, apellido, *, nacimiento, medico, patologias, sintomas, alta, tipo="Clínica",
+    def paciente(self, numero, nombre, apellido, *, nacimiento, medico, patologias, sintomas, alta, tipo="Clínica",
                  resumen=None):
-        """Paciente con cuenta, Síntomas y Diagnóstico presuntivo; los Genes se obtienen en Alta Estudio."""
-        self._siguiente_paciente += 1
-        login = f"paciente{self._siguiente_paciente}"
+        """Paciente con cuenta (`paciente-NN`), Síntomas y Diagnóstico presuntivo; los Genes se obtienen en Alta
+        Estudio."""
+        login = f"paciente-{numero:02d}"
         persona = self.persona(nombre, apellido, correo=login)
-        usuario = Usuario.objects.create(login=login, password=make_password(datos.CONTRASENA_DEMO),
+        usuario = Usuario.objects.create(login=login, password=make_password(datos.CONTRASENA_SEED),
                                          id_rol=self.rol_paciente, id_persona=persona, debe_cambiar_contrasena=False)
         from pacientes.tutor import es_menor
         # Tutor del menor (P-29 provisorio): como en el alta, con su correo, que recibe copia de los avisos (D-50).
         tutor = datos.correo(f"tutor-{login}") if es_menor(nacimiento) else None
         paciente = Paciente.objects.create(
-            fecha_nacimiento=nacimiento, tipo_sospecha=tipo, id_usuario=usuario, id_medico_alta=medico,
+            id_paciente=self.base_paciente + numero, fecha_nacimiento=nacimiento, tipo_sospecha=tipo, id_usuario=usuario, id_medico_alta=medico,
             correo_tutor=tutor,
             resumen_historia_clinica=resumen or f"Consulta por sospecha de {', '.join(patologias)}.")
         for sctid in sintomas:
@@ -126,7 +134,10 @@ class Constructor:
         return paciente
 
     # ------------------------------------------------------------------ Estudio
-    def estudio(self, paciente, medico, fecha, *, hallazgos=False):
+    def estudio(self, paciente, medico, fecha, *, hallazgos=False, adicionales=()):
+        """Estudio en Creado con los Genes obligatorios de sus Patologías (Apigen) y, si se pide, los Genes
+        adicionales que agregó el Médico (`adicionales`: símbolos)."""
+        from estudios.models import Gen
         estudio = Estudio.objects.create(estado=E.CREADO, id_usuario=medico, id_paciente=paciente,
                                          solicita_hallazgos_secundarios=hallazgos)
         incluidos = set()
@@ -136,6 +147,11 @@ class Constructor:
                 if gen.pk not in incluidos:
                     incluidos.add(gen.pk)
                     Incluye.objects.create(id_estudio=estudio, id_gen=gen)
+        for simbolo in adicionales:
+            gen = Gen.objects.get_or_create(nombre=simbolo)[0]
+            if gen.pk not in incluidos:
+                incluidos.add(gen.pk)
+                Incluye.objects.create(id_estudio=estudio, id_gen=gen, agregado_por_medico=True)
         if hallazgos:
             # El catálogo de Apigen repite genes obligatorios: como el core (D-13), se marca la fila, sin duplicar.
             for gen in self.genes_hallazgos:
@@ -159,7 +175,10 @@ class Constructor:
 
     # ------------------------------------------------------------------ circuito económico
     def presupuesto(self, estudio, fecha, **extra):
-        presupuesto = Presupuesto.objects.create(importe=datos.IMPORTE_BASE, id_estudio=estudio, **extra)
+        """Presupuesto como lo emite el Administrativo: base más Genes adicionales sobre los incluidos."""
+        cantidad = Incluye.objects.filter(id_estudio=estudio).count()
+        presupuesto = Presupuesto.objects.create(importe=datos.importe_presupuesto(cantidad), id_estudio=estudio,
+                                                 **extra)
         fechar(Presupuesto, presupuesto.pk, fecha)
         Estudio.objects.filter(pk=estudio.pk).update(modalidad_economica="particular")
         estudio.ultimo = max(estudio.ultimo, fecha)
@@ -175,54 +194,6 @@ class Constructor:
         if estudio.estado == E.CREADO:          # como el core: pagar saca el Estudio de Creado
             self.cambio(estudio, E.POR_PAGAR, fecha)
         return pago
-
-    def obra_social(self, estudio, fecha, indice, *, decision=None, motivo=None, reclamo=False, decidida=None,
-                    avisar=False):
-        """Solicitud de obra social (flujo vigente). `decision`: None (pendiente), "Autorizada" o "Rechazada".
-        La decisión no se avisa en el acto (sería un correo con un próximo paso ya vencido en los Estudios que
-        avanzaron); con `avisar=True` (autorización vigente) se manda por `externos` después del commit."""
-        from gestion_economica.services import _registrar_decision_autorizacion_interno
-        obra, porcentaje = self.obras_sociales[indice]
-        # La Solicitud se crea en el módulo real después del commit (`externos.conectar`), que completa su id y las
-        # URL de simulación (D-25/P-60). Hasta entonces lleva un id provisorio.
-        solicitud = Solicitud.objects.create(
-            referencia_externa=estudio, id_obra_social=obra, numero_afiliado=f"{60000000 + estudio.pk * 7}",
-            id_solicitud_externa=f"pendiente-{estudio.pk}")
-        fechar(Solicitud, solicitud.pk, fecha)
-        self.pendientes.solicitudes.append({"id_solicitud": solicitud.pk, "decision": decision,
-                                            "porcentaje": int(porcentaje), "motivo": motivo})
-        estudio.ultimo = max(estudio.ultimo, fecha)
-        if estudio.estado == E.CREADO:          # como el core: pedir cobertura saca el Estudio de Creado
-            self.cambio(estudio, E.PENDIENTE_AUTORIZACION, fecha)
-            Estudio.objects.filter(pk=estudio.pk).update(estado=estudio.estado)
-        if decision is None:
-            return solicitud
-        decision_f = decidida or fecha + timedelta(days=2, hours=3)
-        autorizacion = _registrar_decision_autorizacion_interno(
-            estudio.pk, obra.pk, decision, motivo=motivo, porcentaje_cobertura=porcentaje, solicitud=solicitud,
-            avisar=False)
-        if avisar and decision == "Autorizada":
-            self.avisar("autorizacion", estudio)
-        fechar(Autorizacion, autorizacion.pk, decision_f)
-        RegistroFinanciero.objects.filter(autorizacion=autorizacion).update(fecha_creacion=decision_f)
-        # El plazo de pago (D-40) corre desde el cierre de la Solicitud (su fecha de actualización): se fecha en la
-        # decisión. `update()` no toca `auto_now`, así que va explícita.
-        if decision == "Autorizada":
-            Solicitud.objects.filter(pk=solicitud.pk).update(estado=SolicitudEstado.AUTORIZADA,
-                                                             porcentaje_cobertura=porcentaje,
-                                                             fecha_actualizacion=decision_f)
-        else:
-            campos = {"estado": SolicitudEstado.EN_RECLAMO if reclamo else SolicitudEstado.RECHAZADA,
-                      "motivo_rechazo": motivo, "fecha_actualizacion": decision_f}
-            Solicitud.objects.filter(pk=solicitud.pk).update(**campos)
-            if reclamo:
-                pdf = generar_pdf(["RECLAMO ANTE LA OBRA SOCIAL (DEMOSTRACION)",
-                                   f"Estudio EST-{estudio.pk:04d}", "Documento ficticio de la demo."])
-                solicitud.refresh_from_db()
-                solicitud.archivo_demanda.save(f"reclamo-demo-{estudio.pk}.pdf", ContentFile(pdf), save=False)
-                Solicitud.objects.filter(pk=solicitud.pk).update(archivo_demanda=solicitud.archivo_demanda.name)
-        estudio.ultimo = max(estudio.ultimo, decision_f)
-        return solicitud
 
     # ------------------------------------------------------------------ extracción y logística
     def turno(self, estudio, centro, cuando, *, reservado, cancelado=False, inasistencia=False):
@@ -334,7 +305,7 @@ class Constructor:
             if registradas >= cantidad:
                 break
 
-    def informar(self, estudio, fecha, resultado):
+    def informar(self, estudio, fecha, resultado, *, avisar=True):
         from resultados import queries as resultados_queries
         from resultados.services import pdf_del_informe
         Estudio.objects.filter(pk=estudio.pk).update(resultado=resultado)
@@ -344,11 +315,12 @@ class Constructor:
         informe.save()
         fechar(Informe, informe.pk, fecha)
         self.cambio(estudio, E.INFORMADO, fecha)
-        self.avisar("informe", estudio)
+        if avisar:
+            self.avisar("informe", estudio)
 
     def avisar(self, tipo, estudio):
         """Aviso real por el módulo de Avisos, después del commit (`externos._avisos`): plazo-vencido, remuestreo,
-        inutilizable, datos-crudos, informe o autorizacion. Se envía con la fecha de la carga, no la del escenario."""
+        inutilizable, datos-crudos o informe. Se envía con la fecha de la carga, no la del caso."""
         self.pendientes.avisos.append((tipo, estudio.pk))
 
     # ------------------------------------------------------------------ Información familiar

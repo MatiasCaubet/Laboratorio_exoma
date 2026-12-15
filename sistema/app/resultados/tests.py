@@ -250,27 +250,6 @@ class AccesoInformeTests(BaseResultados):
         self.assertEqual(r.status_code, 404)
         self.assertIn("no está disponible", r.json()["detail"])
 
-    def test_demo_genera_solo_los_pdf_faltantes_de_la_demo(self):
-        """cargar_demo_metricas --solo-pdfs: genera el PDF de los informes de la demo sin archivo y no toca los reales."""
-        from django.core.management import call_command
-        from resultados.models import Informe
-        informe = Informe.objects.get(id_estudio=self.e)
-        real_sin_archivo = informe.archivo_pdf.name
-        informe.archivo_pdf.delete(save=False)
-        Informe.objects.filter(pk=informe.pk).update(archivo_pdf=f"informes/demo-{self.e.pk}.pdf")
-        salida = StringIO()
-        with self.settings(DEBUG=True):
-            call_command("cargar_demo_metricas", base_local=True, solo_pdfs=True, stdout=salida)
-        self.assertIn("generados: 1", salida.getvalue())
-        pdf, _ = services.obtener_informe_pdf(actor=self.paciente, id_estudio=self.e.pk)
-        self.assertTrue(pdf.startswith(b"%PDF"))
-        # Un informe real (no demo) sin archivo no se regenera.
-        Informe.objects.filter(pk=informe.pk).update(archivo_pdf=real_sin_archivo)
-        segunda = StringIO()
-        with self.settings(DEBUG=True):
-            call_command("cargar_demo_metricas", base_local=True, solo_pdfs=True, stdout=segunda)
-        self.assertIn("generados: 0", segunda.getvalue())
-
     def test_pdf_del_informe_reutiliza_el_armado_del_emitido(self):
         from resultados import queries
         pdf = services.pdf_del_informe(queries.estudio_completo(self.e.pk))

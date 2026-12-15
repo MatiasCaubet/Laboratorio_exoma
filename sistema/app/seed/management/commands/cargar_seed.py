@@ -1,61 +1,69 @@
-"""Seed funcional de la demo. **Solo para una base local de desarrollo vacía.**
+"""Seed del laboratorio de genética. **Solo para una base local de desarrollo vacía.**
 
-Uso (ver docs/demo/GUIA_DEMO.md):
+Uso (ver docs/seed/GUIA_SEED.md):
     poetry run python manage.py migrate
-    poetry run python manage.py cargar_demo --base-local
+    poetry run python manage.py cargar_seed --base-local
 
-Carga los catálogos (roles, Patologías, Provincias, Especialidades, Centros, catálogo clínico de DEMOSTRACIÓN, Genes,
-variantes y obras sociales), el personal con cuentas para cada rol, los escenarios del circuito con nombres propios
-(`demo.escenarios`) y, salvo `--sin-historia`, 12 meses de historia para el tablero de la Dirección
-(`metricas.demo_historia`). Al final genera los PDF de los informes de la historia, el Familiograma del escenario
-que lo tiene y actualiza el almacén del tablero.
+Carga los catálogos (roles, Patologías, Provincias, Especialidades, los seis Centros de extracción con las coordenadas
+de `docs/cordenadasCentros.txt`, el catálogo clínico, Genes y variantes de Apigen), el personal con una cuenta por rol y
+los 46 casos del documento `docs/seed-laboratorio-genetica.md` (`seed/casos.py`), cada uno en el punto del ciclo que
+describe, más los Pacientes de relleno que completan los lotes.
 
-Desde el 2026-12-14 (instrucción del usuario) no fuerza ningún stub: usa cada integración en su modo configurado.
-Antes de la carga lee de Apigen y de Obras sociales los catálogos reales y confirma los Síntomas en SNOMED; después
-del commit crea en los módulos reales las solicitudes de obra social y su decisión, el retiro de FedEx a futuro, la
-Orden del día (Recorridos, D-51), el Familiograma y los avisos, que van a alias de la casilla de prueba del grupo
-(`demo/externos.py`). Lo que no tiene API (Ministerio, Facility, bot de mensajería) sigue con su simulador interno.
-Cada carga crea datos nuevos en esos módulos. Los feriados se leen del calendario oficial (D-42) si hay conexión.
-Escribe directo y retrocede fechas: se niega a correr sin DEBUG, sin `--base-local`, fuera de una base local o con Pacientes ya cargados.
+Todo sale de las fuentes reales: antes de la carga lee de Apigen los Genes y las variantes, de Obras sociales las dos
+que usa (IOMA, cobertura total, y una de cobertura del 75 %) y confirma los Síntomas en SNOMED; después del commit crea,
+con los servicios del core y contra los módulos reales, las Solicitudes de obra social, los cupones, las Órdenes del día
+(API de Recorridos), el retiro de FedEx y los avisos, que van a alias de la casilla de prueba del grupo
+(`seed/flujos.py`, `seed/externos.py`). Sin API (Ministerio, Facility, bot de mensajería) queda el simulador interno.
+Cada carga crea datos nuevos en esos módulos. Las fechas son relativas a hoy (o al próximo día hábil): el plazo de pago
+es de 2 días, así que conviene cargar el seed el mismo día en que se lo usa.
+
+Se niega a correr sin DEBUG, sin `--base-local`, fuera de una base local o con Pacientes ya cargados. Termina con error
+si algún paso de la segunda fase falló.
 """
 from __future__ import annotations
 
 import json
-import random
-from io import StringIO
 from datetime import timedelta
+from io import StringIO
 from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Count
 from django.utils import timezone
 
-from demo import datos
-from demo.constructor import Constructor, habil_desde
-from demo.escenarios import GUION, Escenarios
+from seed import datos
+from seed import externos
+from seed.casos import Casos
+from seed.constructor import Constructor, fechar, habil_desde
+from seed.flujos import Flujos
 
-CATALOGO_DEMO = Path(settings.BASE_DIR) / "docs" / "catalogo_clinico" / "catalogo_clinico.demo.json"
+CATALOGO_CLINICO = Path(__file__).resolve().parents[2] / "catalogo_clinico.json"
+
+
+def base_es_local() -> bool:
+    """La base es SQLite o un servidor en esta máquina; nunca la PostgreSQL compartida del equipo."""
+    if connection.vendor == "sqlite":
+        return True
+    return (connection.settings_dict.get("HOST") or "") in ("", "localhost", "127.0.0.1", "::1")
 
 
 class Command(BaseCommand):
-    help = "Carga la base de la demo: catálogos, personal, escenarios del circuito e historia del tablero (solo local)."
+    help = "Carga el seed del laboratorio: catálogos, personal y los 46 casos de prueba (solo base local vacía)."
 
     def add_arguments(self, parser):
         parser.add_argument("--base-local", action="store_true",
                             help="Confirma que la base es local de desarrollo y no la compartida.")
-        parser.add_argument("--sin-historia", action="store_true", help="Solo los escenarios, sin los 12 meses.")
-        # ~75 Estudios por mes: alcanza para que la mayoría de los cruces del tablero superen la supresión (< 5).
-        parser.add_argument("--estudios-historia", type=int, default=900)
-        parser.add_argument("--semilla", type=int, default=2026)
+        parser.add_argument("--semilla", type=int, default=2026, help="Semilla del azar de los Pacientes de relleno.")
         parser.add_argument("--gerente-id-cupones", type=int, default=datos.GERENTE_ID_CUPONES,
                             help="id_usuario del gerente que el Módulo de cupones tiene registrado para el grupo.")
 
     def handle(self, *args, **opciones):
-        from metricas.demo_historia import base_es_local
+        import random
+        from estudios.models import Patologia
         from pacientes.models import Paciente
 
         if not settings.DEBUG or not opciones["base_local"] or not base_es_local() or not self._almacen_es_local():
@@ -63,41 +71,39 @@ class Command(BaseCommand):
                                "esta máquina (SQLite o PostgreSQL en localhost), también la del almacén si está "
                                "configurada aparte.")
         if Paciente.objects.exists():
-            raise CommandError("La base ya tiene Pacientes. La demo se carga sobre una base local vacía: recreala y "
-                               "corré migrate (ver docs/demo/GUIA_DEMO.md).")
-        from estudios.models import Patologia
-        from demo import externos as _externos
+            raise CommandError("La base ya tiene Pacientes. El seed se carga sobre una base local vacía: recreala y "
+                               "corré migrate (ver docs/seed/GUIA_SEED.md).")
 
         ahora = timezone.now()
         self._preparar_feriados(ahora)
         dia = habil_desde(timezone.localdate())
         if dia != timezone.localdate():
             self.stdout.write(self.style.WARNING(
-                f"Hoy no es día hábil: la demo queda armada para el {dia:%d/%m/%Y} (turnos del día y Órdenes del día)."))
+                f"Hoy no es día hábil: el seed queda armado para el {dia:%d/%m/%Y} (Órdenes del día y recorridos)."))
 
-        r = random.Random(opciones["semilla"])
         self.gerente_id_cupones = opciones["gerente_id_cupones"]
         call_command("cargar_datos_iniciales", stdout=StringIO())
-        # Lecturas de Apigen y Obras sociales, fuera de la transacción (sin catálogo real no se carga la demo).
-        externo = _externos.catalogo_externo(Patologia.objects.order_by("nombre"),
-                                             json.loads(CATALOGO_DEMO.read_text(encoding="utf-8")))
+        # Lecturas de Apigen, Obras sociales y SNOMED, fuera de la transacción (sin catálogo real no se carga).
+        externo = externos.catalogo_externo(Patologia.objects.order_by("nombre"),
+                                            json.loads(CATALOGO_CLINICO.read_text(encoding="utf-8")))
+        r = random.Random(opciones["semilla"])
         with transaction.atomic():
             base = self._catalogos(externo)
             personal = self._personal(base, ahora)
-            # La historia va primero: los escenarios arman la logística en curso (lote abierto, Muestras en camino)
-            # y reciben las Muestras de la historia que no completaron un lote.
-            resto, ventanas = ([], []) if opciones["sin_historia"] else self._historia(
-                r, ahora, dia, base, personal, opciones["estudios_historia"])
             constructor = Constructor(
                 ahora=ahora, dia=dia, rol_paciente=base["roles"]["Paciente"], patologias=base["patologias"],
                 genes=base["genes"], genes_hallazgos=base["genes_hallazgos"], variantes=base["variantes"],
-                obras_sociales=base["obras_sociales"], sintomas=base["sintomas"])
-            escenarios = Escenarios(constructor, r, medicos=personal["medicos"], bios=personal["bios"],
-                                    centros=base["centros"], transportista_de=personal["transportista_de"],
-                                    resto=resto, ventanas=ventanas)
-            resumen = escenarios.cargar()
-        self._despues(escenarios, personal)
-        self._informar(personal, resumen, dia)
+                sintomas=base["sintomas"])
+            obligatorios = {simbolo for simbolos in externo.genes.values() for simbolo in simbolos}
+            adicionales = [s for s in externo.hallazgos if s not in obligatorios][:7]
+            casos = Casos(constructor, r, medicos=personal["medicos"], bio=personal["bio"], centros=base["centros"],
+                          transportista_de=personal["transportista_de"], adicionales=adicionales)
+            resumen = casos.cargar()
+
+        fallos = self._despues(constructor, casos, externo, base, personal)
+        self._informar(personal, casos, resumen, dia, fallos)
+        if fallos:
+            raise CommandError(f"La carga quedó incompleta: {len(fallos)} paso(s) fallaron (ver arriba).")
 
     # ------------------------------------------------------------------ pasos
     @staticmethod
@@ -124,17 +130,16 @@ class Command(BaseCommand):
         from estudios.catalogo_clinico import cargar_catalogo_clinico
         from estudios.models import Gen, Patologia, SeAsocia, Sintoma, Variante
         from extracciones.models import CentroDeExtraccion, Provincia
-        from gestion_economica.models import ObraSocial
         from usuarios.models import Especialidad, Rol
 
         provincias = {nombre: Provincia.objects.get_or_create(nombre=nombre)[0] for nombre in datos.PROVINCIAS}
         for nombre in datos.ESPECIALIDADES:
             Especialidad.objects.get_or_create(nombre=nombre)
         centros = {}
-        for nombre, ubicacion, provincia, lat, lon in datos.CENTROS:
-            centros[nombre] = CentroDeExtraccion.objects.create(nombre=nombre, ubicacion=ubicacion,
-                                                                id_provincia=provincias[provincia], lat=lat, lon=lon)
-        catalogo = json.loads(CATALOGO_DEMO.read_text(encoding="utf-8"))
+        for clave, nombre, ubicacion, provincia, lat, lon in datos.CENTROS:
+            centros[clave] = CentroDeExtraccion.objects.create(nombre=nombre, ubicacion=ubicacion,
+                                                               id_provincia=provincias[provincia], lat=lat, lon=lon)
+        catalogo = json.loads(CATALOGO_CLINICO.read_text(encoding="utf-8"))
         # Los Síntomas ya se confirmaron en SNOMED antes de la transacción (P-33): se guarda lo que informó SNOMED.
         cargar_catalogo_clinico({"patologias": catalogo["patologias"]}, confirmar_snomed=False)
         for sctid, (termino, publicacion) in externo.sintomas.items():
@@ -151,14 +156,10 @@ class Command(BaseCommand):
             gen = Gen.objects.get(nombre=simbolo)
             variantes[simbolo] = [(Variante.objects.get_or_create(nombre=nombre, id_gen=gen)[0], clasificacion)
                                   for nombre, clasificacion in lista]
-        # Obras sociales del catálogo real, ya leído antes de la transacción (mismo guardado que el core).
-        obras = [(ObraSocial.objects.update_or_create(id_externo=id_externo, defaults={
-                     "nombre": nombre, "porcentaje_cobertura": porcentaje})[0], porcentaje)
-                 for id_externo, nombre, porcentaje in externo.obras_sociales]
         return {
-            "roles": {r.nombre: r for r in Rol.objects.all()}, "provincias": provincias, "centros": centros,
+            "roles": {rol.nombre: rol for rol in Rol.objects.all()}, "provincias": provincias, "centros": centros,
             "patologias": patologias, "genes": genes, "genes_hallazgos": genes_hallazgos, "variantes": variantes,
-            "obras_sociales": obras, "sintomas": {s.sctid: s for s in Sintoma.objects.all()},
+            "sintomas": {s.sctid: s for s in Sintoma.objects.all()},
         }
 
     def _usuario(self, base, rol, login, nombre, apellido, *, dni, matricula=None, pk=None):
@@ -166,19 +167,18 @@ class Command(BaseCommand):
         persona = Persona.objects.create(dni=dni, nombre=nombre, apellido=apellido,
                                          correo=datos.correo(login), telefono=f"221 5{dni[-6:]}")
         extra = {} if pk is None else {"pk": pk}
-        return Usuario.objects.create(login=login, password=make_password(datos.CONTRASENA_DEMO),
+        return Usuario.objects.create(login=login, password=make_password(datos.CONTRASENA_SEED),
                                       id_rol=base["roles"][rol], id_persona=persona, matricula=matricula,
                                       debe_cambiar_contrasena=False, **extra)
 
     def _gerente_con_id_del_modulo(self, base, dni, id_gerente):
         """P-70: el Módulo de cupones guarda un solo gerente por grupo, por nuestro id_usuario. Se crea el gerente
-        de la demo con ese id (antes que el resto del personal) y se ajusta la secuencia para que los demás sigan."""
+        con ese id (antes que el resto del personal) y se ajusta la secuencia para que los demás sigan."""
         from django.core.management.color import no_style
-        from django.db import connection
         from usuarios.models import Usuario
         from usuarios.roles import GERENTE_MEDICO
         if Usuario.objects.filter(pk=id_gerente).exists():
-            raise CommandError(f"El id {id_gerente} ya está en uso: el gerente de la demo no coincidiría con el del "
+            raise CommandError(f"El id {id_gerente} ya está en uso: el gerente del seed no coincidiría con el del "
                                "Módulo de cupones. Usá una base vacía.")
         gerente = self._usuario(base, GERENTE_MEDICO, *datos.GERENTE, dni=dni, pk=id_gerente)
         with connection.cursor() as cursor:
@@ -187,11 +187,8 @@ class Command(BaseCommand):
         return gerente
 
     def _personal(self, base, ahora) -> dict:
-        from metricas.demo_historia import fechar
         from usuarios.models import Declara, Especialidad, Usuario
-        from usuarios.roles import (
-            ADMINISTRATIVO, BIOINFORMATICO, DIRECTOR, GERENTE_MEDICO, MEDICO_TRATANTE, TRANSPORTISTA,
-        )
+        from usuarios.roles import ADMINISTRATIVO, BIOINFORMATICO, DIRECTOR, MEDICO_TRATANTE, TRANSPORTISTA
 
         n = iter(range(100, 200))
         dni = lambda: f"{datos.MARCA_DNI}{next(n):04d}"           # noqa: E731
@@ -203,11 +200,10 @@ class Command(BaseCommand):
             for especialidad in extra["especialidades"]:
                 Declara.objects.create(id_usuario=medico, id_especialidad=Especialidad.objects.get(nombre=especialidad))
             medicos.append(medico)
-        administrativos = [self._usuario(base, ADMINISTRATIVO, *p, dni=dni()) for p in datos.ADMINISTRATIVOS]
-        bios = [self._usuario(base, BIOINFORMATICO, *p, dni=dni()) for p in datos.BIOINFORMATICOS]
+        administrativo = self._usuario(base, ADMINISTRATIVO, *datos.ADMINISTRATIVO, dni=dni())
+        bio = self._usuario(base, BIOINFORMATICO, *datos.BIOINFORMATICO, dni=dni())
         director = self._usuario(base, DIRECTOR, *datos.DIRECTOR, dni=dni())
-        transportista_de = {}
-        transportistas = []
+        transportista_de, transportistas = {}, []
         for login, nombre, apellido, provincia in datos.TRANSPORTISTAS:
             usuario = self._usuario(base, TRANSPORTISTA, login, nombre, apellido, dni=dni())
             base["provincias"][provincia].id_usuario = usuario
@@ -215,57 +211,53 @@ class Command(BaseCommand):
             transportista_de[base["provincias"][provincia].pk] = usuario
             transportistas.append(usuario)
         hace_un_anio = ahora - timedelta(days=420)
-        for usuario in [*medicos, *administrativos, *bios, gerente, director, *transportistas]:
+        for usuario in [*medicos, administrativo, bio, gerente, director, *transportistas]:
             fechar(Usuario, usuario.pk, hace_un_anio)
-        return {"medicos": medicos, "administrativos": administrativos, "bios": bios, "gerente": gerente,
-                "director": director, "transportistas": transportistas, "transportista_de": transportista_de}
+        return {"medicos": medicos, "administrativo": administrativo, "bio": bio, "gerente": gerente,
+                "director": director, "transportistas": transportistas, "transportista_de": transportista_de,
+                "provincias": {nombre: base["provincias"][nombre] for _, _, _, nombre in datos.TRANSPORTISTAS}}
 
-    def _historia(self, r, ahora, dia, base, personal, cantidad):
-        from metricas.demo_historia import GeneradorHistoria
-        variantes = [v for lista in base["variantes"].values() for v, _ in lista[:4]]
-        generador = GeneradorHistoria(
-            r, ahora, rol_paciente=base["roles"]["Paciente"], medicos=personal["medicos"], pesos_medicos=[5, 4, 3],
-            bios=personal["bios"], centros=list(base["centros"].values()),
-            transportista_de=personal["transportista_de"], patologias=base["patologias"],
-            sintomas=list(base["sintomas"].values()), variantes=variantes, gerente=personal["gerente"],
-            marca_dni=datos.MARCA_DNI_HISTORIA, cantidad=cantidad, email_dominio=datos.DOMINIO,
-            clasificaciones=datos.CLASIFICACIONES, genes_por_patologia=base["genes"],
-            genes_hallazgos=base["genes_hallazgos"], obras_sociales=base["obras_sociales"], dejar_pendientes=False,
-            dia_demo=dia, nombres_reservados=GUION,
-        )
-        generador.generar()
-        return generador.resto, generador.ventanas
-
-    def _despues(self, escenarios, personal):
-        from metricas.demo_historia import generar_pdfs_demo
+    def _despues(self, constructor, casos, externo, base, personal) -> list[str]:
+        """Segunda fase, fuera de la transacción: servicios del core y módulos externos reales."""
         from pacientes import familia
-        from demo import externos as _externos
-        generar_pdfs_demo()
         marca = timezone.now().strftime("%Y%m%d%H%M%S")
-        for aviso in _externos.conectar(escenarios.c.pendientes, administrativo=personal["administrativos"][0],
-                                        marca=marca):
+        flujos = Flujos(constructor, casos, administrativo=personal["administrativo"], gerente=personal["gerente"],
+                        medico=personal["medicos"][0], provincias=personal["provincias"], obras=externo.obras_sociales,
+                        marca=marca)
+        fallos = flujos.ejecutar()
+        self.cupones = flujos.cupones
+        for aviso in flujos.avisos:
             self.stdout.write(self.style.WARNING(aviso))
-        for aviso in escenarios.ordenes_del_dia():
-            self.stdout.write(self.style.WARNING(aviso))
-        for id_paciente in escenarios.familiograma_pendiente:
-            familia.generar_familiograma(id_paciente)
+        for aviso in externos.conectar(constructor.pendientes, administrativo=personal["administrativo"], marca=marca):
+            fallos.append(aviso)
+        for id_paciente in casos.familiograma_pendiente:
+            try:
+                familia.generar_familiograma(id_paciente)
+            except Exception as exc:           # noqa: BLE001 - el Familiograma es un módulo externo
+                fallos.append(f"Familiograma del Paciente {id_paciente}: {exc}")
         try:
             call_command("actualizar_almacen", stdout=StringIO())
         except Exception as exc:               # el tablero lo carga en el primer uso igual
             self.stdout.write(self.style.WARNING(f"No se pudo actualizar el almacén del tablero: {exc}"))
+        return fallos
 
-    def _informar(self, personal, resumen, dia):
+    def _informar(self, personal, casos, resumen, dia, fallos):
         from estudios.models import Estudio
-        self.stdout.write(self.style.SUCCESS(f"Demo cargada para el {dia:%d/%m/%Y}."))
-        self.stdout.write("Cuentas (contraseña común de la demo en demo/datos.py):")
-        for rol, usuarios in (("Médicos", personal["medicos"]), ("Administrativos", personal["administrativos"]),
-                              ("Bioinformáticos", personal["bios"]), ("Gerente médico", [personal["gerente"]]),
-                              ("Director/a", [personal["director"]]), ("Transportistas", personal["transportistas"])):
-            self.stdout.write(f"  {rol}: {', '.join(u.login for u in usuarios)}")
-        self.stdout.write("Pacientes de los escenarios: usuario paciente<n> (cada escenario indica el suyo).")
-        self.stdout.write("Escenarios:")
+        self.stdout.write(self.style.SUCCESS(f"Seed cargado para el {dia:%d/%m/%Y}."))
+        self.stdout.write("Cuentas (contraseña común en seed/datos.py): medico-01, medico-02, admin-01, gerente-01, "
+                          "director-01, bioinf-01, transp-cba, transp-bsas y paciente-NN (NN = número del caso).")
+        self.stdout.write("Casos:")
+        for clave in sorted(casos.mapa):
+            estudio = casos.mapa[clave]
+            self.stdout.write(f"  {clave}: EST-{estudio.pk:04d} · {casos.pacientes[clave].id_usuario.login}")
         for clave, valor in resumen.items():
             self.stdout.write(f"  {clave}: {valor}")
+        if getattr(self, "cupones", None):
+            self.stdout.write("Cupones del 10 % (Módulo de cupones):")
+            for rol, codigo in self.cupones.items():
+                self.stdout.write(f"  {rol}: {codigo}")
         self.stdout.write("Estudios por estado:")
         for fila in Estudio.objects.values("estado").annotate(n=Count("pk")).order_by("estado"):
             self.stdout.write(f"  {fila['estado']}: {fila['n']}")
+        for fallo in fallos:
+            self.stdout.write(self.style.ERROR(f"FALLO: {fallo}"))

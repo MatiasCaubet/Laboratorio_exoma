@@ -112,11 +112,11 @@ poetry run python manage.py migrate
 # 3. Cargar datos iniciales (roles, patologías, especialidades base)
 poetry run python manage.py cargar_datos_iniciales
 
-# 4. Cargar usuarios de prueba (idempotente)
-poetry run python manage.py cargar_usuarios_prueba
+# 4. Cargar el seed (solo sobre una base local vacía; ver docs/seed/GUIA_SEED.md)
+poetry run python manage.py cargar_seed --base-local
 ```
 
-> ✅ `cargar_usuarios_prueba` crea: `medico_test` / `medico1234`, `paciente_test` / `paciente1234`, `admin_test` / `admin1234` con sus `Persona` y ficha `Paciente` (para paciente).
+> ✅ `cargar_seed` crea las cuentas de todos los roles (`medico-01`, `admin-01`, `gerente-01`, `director-01`, `bioinf-01`, `transp-cba`, `transp-bsas` y `paciente-NN`) y los 46 casos del ciclo de un estudio. Usuarios y contraseña: `docs/seed/CREDENCIALES.md`.
 
 ### 3.3 Levantar backend
 
@@ -171,7 +171,7 @@ npm run dev
 | 1 | `sistema/app` | `poetry install` |
 | 2 | `sistema/app` | `poetry run python manage.py migrate` |
 | 3 | `sistema/app` | `poetry run python manage.py cargar_datos_iniciales` |
-| 4 | `sistema/app` | `poetry run python manage.py cargar_usuarios_prueba` |
+| 4 | `sistema/app` | `poetry run python manage.py cargar_seed --base-local` |
 | 5 | `sistema/app` | `poetry run python manage.py runserver 0.0.0.0:8000` |
 | 6 | `sistema/frontend` (nueva terminal) | `npm install` |
 | 7 | `sistema/frontend` | `npm run dev` |
@@ -246,7 +246,7 @@ npm run preview          # Preview build producción
 ## 📌 Notas Finales
 
 - **Base de datos**: La base `exoma` se crea una vez; migraciones y seeds son idempotentes.
-- **Usuarios de prueba**: `cargar_usuarios_prueba` es idempotente (`get_or_create` + `update_or_create`); se puede correr cuantas veces.
+- **Seed**: `cargar_seed` solo corre sobre una base local vacía (no es idempotente: para volver a cargarlo, recreá la base y corré `migrate`).
 - **Cookies CSRF/Session**: El proxy Vite (`/api` → `localhost:8000`) mantiene cookies `SameSite=Lax` cross-origin (5173 ↔ 8000).
 - **Roles en frontend**: El guard `RequireAuth` usa `user.rol` (valor técnico: `medico`, `paciente`, `administrativo`, etc.) para validar permisos.
 

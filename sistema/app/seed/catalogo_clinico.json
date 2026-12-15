@@ -1,5 +1,5 @@
 {
-  "_aviso": "SOLO DEMOSTRACIÓN. Catálogo ficticio para la base local de la demo: no está validado por el equipo médico, no es conocimiento clínico y no reemplaza la carga del catálogo real (guía docs/guias/catalogo_clinico.md, P-28, P-33). Los SCTID existen en SNOMED CT (búsqueda exacta en la API SNOMED del equipo, 2026-12-08); la asociación con cada Patología es inventada para la demo. Un Cardinal por Patología (ajuste 19).",
+  "_aviso": "Catálogo clínico del seed del laboratorio. Los SCTID existen en SNOMED CT (confirmados con la API SNOMED del equipo, 2026-12-08); la asociación de cada Síntoma con su Patología es una propuesta de trabajo, pendiente de validar por el equipo médico (guía docs/guias/catalogo_clinico.md, P-28, P-33). Un Cardinal por Patología (ajuste 19).",
   "patologias": [
     {
       "nombre": "Fabry",

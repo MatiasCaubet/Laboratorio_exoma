@@ -1,16 +1,15 @@
-"""Seed de la demo conectado a los módulos reales (instrucción del usuario del 2026-12-14; plan
-`plans/features/demo/plan-seed-conectado.md`).
+"""Lecturas y envíos del seed a los módulos externos reales (Apigen, SNOMED, Obras sociales, FedEx, Avisos).
 
 Dos momentos:
 - `catalogo_externo()`, **antes** de la transacción de la carga: lee de Apigen los Genes de cada Patología, el
-  conjunto de Hallazgos secundarios y variantes reales, y del módulo de Obras sociales su catálogo. Solo lecturas.
-- `conectar()`, **después** del commit: crea en los módulos externos lo que los escenarios dejaron pendiente
-  (Solicitudes de obra social y su decisión por las URL de simulación de la cátedra, D-25/P-60; el retiro de FedEx del
-  lote con retiro a futuro, D-24; los avisos por correo, D-50) y devuelve los avisos de lo que no se pudo.
+  conjunto de Hallazgos secundarios y variantes reales, del módulo de Obras sociales las dos que usa el seed
+  (cobertura total y cobertura del 75 %) y confirma los Síntomas en SNOMED. Solo lecturas.
+- `conectar()`, **después** del commit: programa en FedEx el retiro del lote con retiro a futuro (D-24) y manda los
+  avisos por correo (D-50). Las solicitudes de obra social y los cupones no pasan por acá: el seed los crea con los
+  servicios del core (`seed/flujos.py`), que ya llaman a sus módulos.
 
 Lo que no tiene API (Ministerio, Facility, bot de mensajería: P-02, P-03, P-16) sigue con el simulador interno y no se
-presenta como respuesta de un sistema externo. Las claves de idempotencia de los avisos llevan una marca de la carga,
-porque cada carga reinicia los identificadores locales (P-56, tensión registrada en DECISIONES).
+presenta como respuesta de un sistema externo. Las claves de idempotencia de los avisos llevan una marca de la carga.
 """
 from __future__ import annotations
 
@@ -21,12 +20,13 @@ from django.utils import timezone
 
 from config.errores import ErrorDeDominio, ErrorDeIntegracion
 
+from . import datos
+
 logger = logging.getLogger(__name__)
 
 LUGAR_RETIRO = "Laboratorio central, La Plata"
-CLASES_VARIANTE = ("patogenica", "probablemente_patogenica", "vus", "benigna")
+CLASES_VARIANTE = datos.CLASIFICACIONES
 VARIANTES_POR_CLASE = 2
-OBRAS_SOCIALES_DEMO = 4
 
 
 @dataclass
@@ -34,7 +34,7 @@ class CatalogoExterno:
     genes: dict[str, list[str]]                       # nombre de la Patología → símbolos (Apigen)
     hallazgos: list[str]                              # conjunto de Hallazgos secundarios (Apigen)
     variantes: dict[str, list[tuple[str, str]]]       # símbolo → [(identificador, clasificación)] (Apigen)
-    obras_sociales: list[tuple[str, str, int]]        # [(id del módulo, nombre, % de cobertura informado)]
+    obras_sociales: dict[int, tuple[str, str, int]]   # cobertura (100 o 75) → (id del módulo, nombre, % informado)
     sintomas: dict[str, tuple[str, str | None]]       # SCTID → (término preferido, publicación) según SNOMED
 
 
@@ -55,14 +55,21 @@ def catalogo_externo(patologias, catalogo_clinico) -> CatalogoExterno:
             for v in apigen.variantes_por_gen(simbolo, limite=VARIANTES_POR_CLASE, clasificacion=clase).variantes
         ]
     catalogo = obtener_cliente("obras_sociales").listar_obras_sociales(por_pagina=100).obras_sociales
-    # Cobertura parcial (entre 1 y 99 %): los escenarios muestran el saldo que paga el Paciente (D-36, D-38).
-    parciales = [o for o in catalogo if o.porcentaje_cobertura_informado and 0 < o.porcentaje_cobertura_informado < 100]
-    elegidas = (parciales or catalogo)[:OBRAS_SOCIALES_DEMO]
-    if not elegidas:
-        raise ErrorDeDominio("El módulo de Obras sociales no devolvió ninguna obra social.")
-    obras = [(o.id, o.nombre, int(o.porcentaje_cobertura_informado or 0)) for o in elegidas]
+    obras = {cobertura: _obra_social(catalogo, cobertura) for cobertura in (datos.COBERTURA_TOTAL,
+                                                                           datos.COBERTURA_PARCIAL)}
     return CatalogoExterno(genes=genes, hallazgos=hallazgos, variantes=variantes, obras_sociales=obras,
                            sintomas=sintomas_snomed(catalogo_clinico))
+
+
+def _obra_social(catalogo, cobertura: int) -> tuple[str, str, int]:
+    """La obra social del catálogo con esa cobertura informada. Sin ninguna, el seed no se carga: los casos de
+    cobertura total y parcial no tendrían de dónde salir."""
+    candidatas = [o for o in catalogo if o.porcentaje_cobertura_informado is not None
+                  and int(o.porcentaje_cobertura_informado) == cobertura]
+    if not candidatas:
+        raise ErrorDeDominio(f"El módulo de Obras sociales no tiene una obra social con cobertura del {cobertura} %.")
+    elegida = sorted(candidatas, key=lambda o: o.nombre)[0]
+    return elegida.id, elegida.nombre, cobertura
 
 
 def sintomas_snomed(catalogo_clinico) -> dict[str, tuple[str, str | None]]:
@@ -90,7 +97,6 @@ def sintomas_snomed(catalogo_clinico) -> dict[str, tuple[str, str | None]]:
 @dataclass
 class Pendientes:
     """Lo que los escenarios dejan para crear en los módulos externos después del commit."""
-    solicitudes: list[dict] = field(default_factory=list)   # {id_solicitud, decision, porcentaje, motivo}
     retiros: list[tuple[int, object]] = field(default_factory=list)   # (id_lote, fecha y hora futura)
     avisos: list[tuple[str, int]] = field(default_factory=list)       # (tipo, id_estudio)
 
@@ -99,46 +105,9 @@ def conectar(pendientes: Pendientes, *, administrativo, marca: str) -> list[str]
     """Crea en los módulos reales lo pendiente. Cada falla queda en el log y vuelve como aviso: no deshace la carga,
     que ya está guardada; la guía indica volver a cargar la demo si un módulo no respondió."""
     avisos = []
-    avisos += _solicitudes(pendientes.solicitudes)
     avisos += _retiros(pendientes.retiros, administrativo)
     avisos += _avisos(pendientes.avisos, marca)
     return avisos
-
-
-def _solicitudes(solicitudes) -> list[str]:
-    from gestion_economica.models import Solicitud
-    from gestion_economica.services import fecha_para_solicitud_externa
-    from integraciones import obtener_cliente
-
-    cliente = obtener_cliente("obras_sociales")
-    fallidas = 0
-    for item in solicitudes:
-        solicitud = Solicitud.objects.select_related("referencia_externa__id_paciente__id_usuario__id_persona",
-                                                     "id_obra_social").get(pk=item["id_solicitud"])
-        estudio = solicitud.referencia_externa
-        persona = estudio.id_paciente.id_usuario.id_persona
-        try:
-            externa = cliente.crear_solicitud(
-                obra_social_id=solicitud.id_obra_social.id_externo,
-                paciente_nombre=f"{persona.nombre} {persona.apellido}",
-                fecha=fecha_para_solicitud_externa(),            # P-58: el módulo registra la fecha de hoy
-                referencia_externa=str(estudio.pk),
-            )
-            Solicitud.objects.filter(pk=solicitud.pk).update(
-                id_solicitud_externa=externa.id, url_autorizar=externa.urls_simulacion["autorizar"] or None,
-                url_rechazar=externa.urls_simulacion["rechazar"] or None)
-            if item["decision"] == "Autorizada":
-                cliente.autorizar_solicitud(url_autorizar=externa.urls_simulacion["autorizar"],
-                                            porcentaje=item["porcentaje"])
-            elif item["decision"] == "Rechazada":
-                cliente.rechazar_solicitud(url_rechazar=externa.urls_simulacion["rechazar"], motivo=item["motivo"])
-        except (ErrorDeIntegracion, ErrorDeDominio):
-            fallidas += 1
-            logger.exception("No se pudo crear en el módulo de Obras sociales la solicitud del estudio %s.",
-                             estudio.pk)
-    if fallidas:
-        return [f"El módulo de Obras sociales no registró {fallidas} solicitud(es): volvé a cargar la demo."]
-    return []
 
 
 def _retiros(retiros, administrativo) -> list[str]:
@@ -162,11 +131,10 @@ def _retiros(retiros, administrativo) -> list[str]:
 
 
 def _avisos(avisos, marca) -> list[str]:
-    """Los avisos de los escenarios por el módulo de Avisos real, con los mismos textos y destinatarios que el core
+    """Los avisos de los casos por el módulo de Avisos real, con los mismos textos y destinatarios que el core
     (D-50: Paciente con copia al Tutor del menor y Médico en pedidos separados)."""
     from estudios.models import Estudio
-    from gestion_economica.models import Autorizacion
-    from gestion_economica.services import _avisar_autorizacion, avisar_plazo_vencido
+    from gestion_economica.services import avisar_plazo_vencido
     from notificaciones import catalogo
     from notificaciones.models import Aviso
     from notificaciones.services import avisar, avisar_paciente_y_medico
@@ -176,18 +144,13 @@ def _avisos(avisos, marca) -> list[str]:
     rechazados = 0
     for tipo, id_estudio in avisos:
         estudio = Estudio.objects.select_related("id_paciente__id_usuario__id_persona", "id_usuario").get(pk=id_estudio)
-        clave = f"demo-{marca}-{tipo}-{id_estudio}"
-        if tipo in ("plazo-vencido", "autorizacion"):
-            # Emisores del core: encolan con on_commit, que fuera de una transacción envía en el acto. Su resultado
-            # se lee del Aviso registrado.
-            if tipo == "plazo-vencido":
-                avisar_plazo_vencido(estudio)
-                evento = catalogo.PLAZO_VENCIDO
-            else:                                        # mismo texto y destinatarios que el core (D-36/D-38, D-50)
-                autorizacion = Autorizacion.objects.filter(id_estudio=estudio, resultado="Autorizada").latest("pk")
-                _avisar_autorizacion(estudio, autorizacion, clave=clave)
-                evento = catalogo.AUTORIZACION_OS
-            fallido = Aviso.objects.filter(id_estudio=estudio, evento=evento, estado=Aviso.Estado.FALLIDO).exists()
+        clave = f"seed-{marca}-{tipo}-{id_estudio}"
+        if tipo == "plazo-vencido":
+            # Emisor del core: encola con on_commit, que fuera de una transacción envía en el acto. Su resultado se
+            # lee del Aviso registrado.
+            avisar_plazo_vencido(estudio)
+            fallido = Aviso.objects.filter(id_estudio=estudio, evento=catalogo.PLAZO_VENCIDO,
+                                           estado=Aviso.Estado.FALLIDO).exists()
             rechazados += 1 if fallido else 0
             continue
         if tipo == "datos-crudos":

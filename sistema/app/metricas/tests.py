@@ -589,16 +589,6 @@ class AlmacenConcurrenciaTests(TransactionTestCase):
         self.assertEqual(resultados.count(True), LIMITE_TARJETAS)
 
 
-class DemoTests(TestCase):
-    def test_se_niega_sin_bandera_o_con_base_remota(self):
-        from unittest import mock
-        from django.core.management import CommandError, call_command
-        with self.assertRaises(CommandError):
-            call_command("cargar_demo_metricas")
-        with mock.patch("metricas.management.commands.cargar_demo_metricas.base_es_local", return_value=False),                 self.settings(DEBUG=True), self.assertRaises(CommandError):
-            call_command("cargar_demo_metricas", base_local=True)
-
-
 class InicioTests(TestCase):
     def setUp(self):
         self.director = usuario("dir", DIRECTOR)

@@ -212,7 +212,6 @@ def _registrar_decision_autorizacion_interno(
     motivo: str = None,
     porcentaje_cobertura: Decimal = None,
     solicitud: Optional[Solicitud] = None,
-    avisar: bool = True,
 ):
     """Escribe SOLO Autorizacion, estudio.id_obra_social / modalidad_economica
     y RegistroFinanciero (_registrar_cobertura). No recibe actor ni toca
@@ -223,7 +222,6 @@ def _registrar_decision_autorizacion_interno(
     el flujo nuevo (autorizar_solicitud / rechazar_solicitud de Solicitud).
     `solicitud` es opcional: el flujo viejo no la pasa y la Autorizacion
     queda con id_solicitud NULL.
-    `avisar=False` solo lo usa el seed de la demo para decisiones históricas, que no deben avisarse hoy (CT).
     """
     try:
         obra_social = ObraSocial.objects.get(pk=id_obra_social)
@@ -258,8 +256,7 @@ def _registrar_decision_autorizacion_interno(
         estudio.save(update_fields=["id_obra_social", "modalidad_economica", "fecha_actualizacion"])
 
         _registrar_cobertura(autorizacion.id_autorizacion)
-        if avisar:
-            _avisar_autorizacion(estudio, autorizacion)
+        _avisar_autorizacion(estudio, autorizacion)
 
     return autorizacion
 
