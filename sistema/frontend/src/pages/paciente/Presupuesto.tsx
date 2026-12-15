@@ -14,7 +14,9 @@ import { avisarExito } from '@/lib/toast';
 import { ApiError } from '@/services/api';
 import { codigoEstudio, fecha, moneda } from '@/lib/formato';
 import { LARGO, soloDigitos, soloNombre } from '@/lib/validaciones';
+import { etiquetaEstado, OPCIONES_FILTRO_ECONOMICO } from '@/lib/estados';
 import type { Presupuesto, Autorizacion, CuponAsignadoOut, Pago, EstudioTurno, PagoPayload, ComprobanteARCAOut, SolicitudOutPaciente, EstadoSolicitud } from '@/types';
+
 // Presupuesto y pago del Paciente (ESC-11 a ESC-13). Una sola forma de elegir el estudio, resumen y confirmación antes
 // de ir a Mercado Pago, errores visibles, diálogo de tarjeta accesible y el médico real del estudio (antes figuraba
 // un nombre de ejemplo). La factura imprimible conserva su maquetación para la impresión.
@@ -54,7 +56,7 @@ export function Presupuesto() {
   const [redirigiendoMP, setRedirigiendoMP] = useState(false);
   const confirmar = useConfirmar();
   const { user } = useAuth();
-  const [filtroEstudios, setFiltroEstudios] = useState<'todos' | 'pendientes'>('pendientes');
+  const [filtroEstudios, setFiltroEstudios] = useState<'todos' | 'pendientes' | 'autorizados_os'>('pendientes');
   const [presupuesto, setPresupuesto] = useState<Presupuesto | null>(null);
   const [accionPlazo, setAccionPlazo] = useState<'renovar' | 'desistir' | null>(null);
   const [cargandoPresupuesto, setCargandoPresupuesto] = useState(false);
@@ -549,17 +551,46 @@ export function Presupuesto() {
   const tieneAutorizada = autorizacion?.resultado === 'Autorizada';
   const tieneRechazada = autorizacion?.resultado === 'Rechazada' && !tieneAutorizada;
 
-  const getEstadoEconomico = (e: EstudioTurno) => {
+  // Para la lista de estudios: solo distinguir entre habilitado/no habilitado
+  // El detalle (estudio actual) usa la lógica completa con autorizacion/presupuesto
+  const getEstadoEconomicoLista = (e: EstudioTurno) => {
     const tienePago = pagosUnificados.some(p => Number(p.id_estudio) === Number(e.id_estudio));
     const habilitada = e.habilitacion_economica || tienePago;
     if (habilitada) {
-      return tienePago ? { label: 'Pagado', variant: 'default' as const } : { label: 'Autorizado OS', variant: 'default' as const };
+      return tienePago 
+        ? { label: 'Pagado', variant: 'default' as const, modalidad: 'particular' as const }
+        : { label: 'Habilitado', variant: 'default' as const, modalidad: 'obra_social' as const };
     }
-    return { label: 'Pendiente de pago', variant: 'pend' as const };
+    return { label: 'Pendiente de pago', variant: 'pend' as const, modalidad: null };
   };
 
-  const estudiosVisibles = estudios.filter((e) => filtroEstudios === 'todos' || getEstadoEconomico(e).label === 'Pendiente de pago'
-    || e.id_estudio === estudio.id_estudio);
+  // Estado del estudio actual para usar en etiquetaEstado
+  const estudioActual = estudios.find(e => e.id_estudio === estudio.id_estudio);
+  const estadoEstudioActual = estudioActual?.estado ?? '';
+
+  // Para el estudio actual (detalle): lógica completa con datos de autorización/presupuesto
+  const getEstadoEconomicoActual = () => {
+    const tienePago = pagosUnificados.some(p => Number(p.id_estudio) === Number(estudio.id_estudio));
+    const habilitada = presupuesto?.habilitacion_completa === true || tienePago;
+    if (habilitada) {
+      const esObraSocial = !tienePago && 
+        autorizacion?.resultado === 'Autorizada' && 
+        (presupuesto?.porcentaje_cobertura != null && Number(presupuesto.porcentaje_cobertura) >= 100);
+      return tienePago 
+        ? { label: 'Pagado', variant: 'default' as const, modalidad: 'particular' as const }
+        : { label: esObraSocial ? 'Autorizado por OS' : 'Habilitación económica completa', variant: 'default' as const, modalidad: esObraSocial ? 'obra_social' as const : 'particular' as const };
+    }
+    return { label: 'Pendiente de pago', variant: 'pend' as const, modalidad: null };
+  };
+
+  const estudiosVisibles = estudios.filter((e) => {
+    const estadoEcon = getEstadoEconomicoLista(e);
+    if (filtroEstudios === 'todos') return true;
+    if (filtroEstudios === 'pendientes') return estadoEcon.label === 'Pendiente de pago' || e.id_estudio === estudio.id_estudio;
+    if (filtroEstudios === 'autorizados_os') return estadoEcon.label === 'Habilitado' || e.id_estudio === estudio.id_estudio;
+    return true;
+  });
+
   const medicosPorEstudio = useMemo<Record<number, string>>(() => {
     const mapa: Record<number, string> = {};
     for (const e of estudios) {
@@ -668,13 +699,13 @@ export function Presupuesto() {
                 onValueChange={(v) => handleChangeEstudio(Number(v))}
                 options={estudiosVisibles.map((e) => ({
                   value: String(e.id_estudio),
-                  label: `${codigoEstudio(e.id_estudio)} · ${e.patologias?.join(', ') || 'Estudio'} · ${getEstadoEconomico(e).label}`,
+                  label: `${codigoEstudio(e.id_estudio)} · ${e.patologias?.join(', ') || 'Estudio'} · ${getEstadoEconomicoLista(e).label}`,
                 }))}
               />
             </div>
             <SegmentedControl ariaLabel="Qué estudios mostrar" value={filtroEstudios}
-              options={[{ value: 'pendientes', label: 'Pendientes de pago' }, { value: 'todos', label: 'Todos' }]}
-              onChange={(v) => setFiltroEstudios(v as 'todos' | 'pendientes')} />
+              options={OPCIONES_FILTRO_ECONOMICO}
+              onChange={(v) => setFiltroEstudios(v as 'todos' | 'pendientes' | 'autorizados_os')} />
             <span className="text-sm text-muted-foreground">{estudiosVisibles.length} de {estudios.length} estudios</span>
           </div>
         </Card>
@@ -690,11 +721,11 @@ export function Presupuesto() {
 
       {presupuesto?.habilitacion_completa === true && (
         <Alert variant="info" style={{ marginBottom: '16px' }}>
-          <strong>Habilitación económica completa</strong>
+          <strong>{etiquetaEstado(estadoEstudioActual, true, isPagoRegistrado ? 'particular' : 'obra_social')}</strong>
           <br />
           {isPagoRegistrado
             ? 'El estudio ya cuenta con un pago registrado. No se pueden registrar nuevos pagos. Consultá el historial de pagos a continuación.'
-            : 'Tu obra social autorizó el estudio y no necesitás pagar.'}
+            : 'Tu obra social autorizó el estudio con cobertura total y no necesitás pagar.'}
         </Alert>
       )}
 
@@ -791,10 +822,10 @@ export function Presupuesto() {
             );
           })()}
           <div className="mt-4 flex flex-col gap-2">
-            <Button variant="primary" block onClick={() => setMostrarModalTarjeta(true)} disabled={cargandoPresupuesto || confirmandoPago}>
+            <Button variant="primary" block onClick={() => setMostrarModalTarjeta(true)} disabled={cargandoPresupuesto || confirmandoPago || bloqueaPago}>
               <CreditCard aria-hidden="true" /> Pagar con tarjeta
             </Button>
-            <Button block onClick={() => void handlePagarMP()} isLoading={redirigiendoMP} disabled={cargandoPresupuesto || confirmandoPago}>
+            <Button block onClick={() => void handlePagarMP()} isLoading={redirigiendoMP} disabled={cargandoPresupuesto || confirmandoPago || bloqueaPago}>
               {confirmandoPago ? 'Confirmando el pago con Mercado Pago…' : 'Pagar con Mercado Pago'}
             </Button>
           </div>
@@ -910,7 +941,7 @@ export function Presupuesto() {
                     variant="primary"
                     type="button"
                     onClick={() => navigate(`/paciente/solicitud-obra-social?estudio=${idEstudio}`)}
-                    disabled={cargandoPresupuesto || !presupuesto || presupuesto.desistido === true}
+                    disabled={cargandoPresupuesto || !presupuesto || presupuesto.desistido === true || presupuesto.habilitacion_completa === true || solicitudBloqueante}
                   >
                     Solicitar cobertura
                   </Button>
