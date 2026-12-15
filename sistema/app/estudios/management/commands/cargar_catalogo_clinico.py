@@ -59,6 +59,6 @@ class Command(BaseCommand):
         for texto in resultado.advertencias:
             self.stdout.write(self.style.WARNING(f"Advertencia — {texto}"))
         self.stdout.write(
-            "Catálogo clínico procesado. Los Genes obligatorios vienen de Apigen y se registran en el alta del "
-            "Paciente (D-30): sin ellos la Patología no queda habilitada para validar_catalogo_clinico."
+            "Catálogo clínico procesado. Los Genes obligatorios no se cargan acá: se obtienen de Apigen en el "
+            "Alta de Estudio."
         )

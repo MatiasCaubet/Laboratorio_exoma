@@ -29,9 +29,9 @@ GUION = frozenset({
     ("Rocío", "Martínez"), ("Facundo", "Romero"), ("Isabella", "Correa"), ("Gonzalo", "Aguirre"),
     ("Santiago", "Ortiz"), ("Elena", "Castro"), ("Joaquín", "Silva"), ("Camila", "Fernández"),
 })
-CARDINAL = {"Fabry": "247398009", "Pompe": "26544005", "Gaucher": "16294009", "Mucopolisacaridosis I": "64634000",
+CARDINAL = {"Fabry": "247398009", "Pompe": "233873004", "Gaucher": "16294009", "Mucopolisacaridosis I": "64634000",
             "ASMD": "36760000"}
-SECUNDARIOS = {"Fabry": ("79256006", "45004005"), "Pompe": ("233873004", "409623005"),
+SECUNDARIOS = {"Fabry": ("79256006", "45004005"), "Pompe": ("26544005", "409623005"),
                "Gaucher": ("80515008", "12584003"), "Mucopolisacaridosis I": ("396347007", "84445001"),
                "ASMD": ("233703007", "55822004")}
 

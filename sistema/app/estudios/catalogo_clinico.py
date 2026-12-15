@@ -19,7 +19,7 @@ Reglas (CT = criterio técnico derivado; ninguna es decisión del PO):
   Con `confirmar_snomed=False` (desarrollo sin red) se registran tal como vienen en el archivo, sin publicación.
 - **Todo o nada.** El archivo se valida entero y se planifica contra la base antes de escribir o llamar a SNOMED. Las
   consultas HTTP van fuera de la transacción; si SNOMED falla (503) no se carga ninguna relación.
-- **No resuelve los Genes.** Los Genes obligatorios vienen de Apigen y se registran en el alta del Paciente (D-30).
+- **No resuelve los Genes.** Los Genes obligatorios vienen de Apigen en el Alta de Estudio (D-30).
 """
 from __future__ import annotations
 

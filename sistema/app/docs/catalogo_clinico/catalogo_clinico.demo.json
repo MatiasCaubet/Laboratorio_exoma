@@ -14,8 +14,8 @@
     {
       "nombre": "Pompe",
       "sintomas": [
-        {"sctid": "26544005", "termino_preferido": "debilidad muscular", "tipo": "Cardinal"},
-        {"sctid": "233873004", "termino_preferido": "miocardiopatía hipertrófica", "tipo": "Secundario"},
+        {"sctid": "233873004", "termino_preferido": "miocardiopatía hipertrófica", "tipo": "Cardinal"},
+        {"sctid": "26544005", "termino_preferido": "debilidad muscular", "tipo": "Secundario"},
         {"sctid": "409623005", "termino_preferido": "insuficiencia respiratoria", "tipo": "Secundario"},
         {"sctid": "25273001", "termino_preferido": "agrandamiento de la lengua", "tipo": "Secundario"}
       ]

@@ -21,7 +21,7 @@
 6. **Todo o nada.** Se valida el archivo entero y se planifica contra la base antes de llamar a SNOMED o escribir. La llamada HTTP va fuera de la transacción; las relaciones se escriben en una transacción con bloqueo de la Patología; `IntegrityError` → 409 con rollback.
 7. **`--dry-run`.** Valida y compara con la base sin consultar a SNOMED ni escribir. Detecta igual los conflictos.
 8. **SCTID como texto.** El archivo exige texto con solo dígitos (integraciones.md §4): un número JSON puede perder ceros o precisión.
-9. **No registra Genes.** Los Genes obligatorios vienen de Apigen y se guardan en el alta del Paciente (D-30). Con solo esta carga una Patología aún no pasa `validar_catalogo_clinico` (exige Cardinal y Genes).
+9. **No registra Genes.** Los Genes obligatorios vienen de Apigen y se obtienen en el Alta de Estudio, no en el Alta de Paciente (D-30, corrección del 2026-12-12). Con solo esta carga una Patología aún no pasa `validar_catalogo_clinico` (exige Cardinal y Genes).
 10. **Contrato con los mapeos por nombre.** Las Patologías sembradas deben coincidir con `pacientes.services._patologia_local` (código del CDSS, feature 3) y con `estudios.services._CODIGOS_APIGEN` (D-30). Un test de contrato lo comprueba con la semilla real. Se asume que el CDSS real usa los mismos códigos que Apigen (FABRY, POMPE, MPS1, GAUCHER, ASMD); el stub y el alias `mps1` lo respaldan, pero GenLab P04/P17 sigue abierto.
 11. **Sin endpoints, sin migración y sin frontend.** El catálogo se mantiene luego por la pantalla del Gerente (ESC-08/09). No cambia `models.py`.
 

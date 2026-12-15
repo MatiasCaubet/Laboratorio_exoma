@@ -34,7 +34,7 @@ Opciones:
 - **Cada carga crea datos nuevos en los módulos externos** (solicitudes, retiros y correos): no se borran al recrear la base local.
 - **Sin API, simulado:** Ministerio (CSV y PDF de autorización), Facility (datos crudos) y el aviso del Centro siguen con el simulador interno. Los pagos ya hechos de los escenarios (incluidos los de Mercado Pago) y los retiros de lotes que ya salieron del laboratorio son datos locales.
 - **En la demo:** se usan las integraciones que diga el `.env`. Con las APIs reales activadas, conviene hacer **en vivo**:
-  - **Alta de Paciente:** con SNOMED, CDSS y Apigen reales.
+  - **Alta de Paciente:** con SNOMED y CDSS reales; en el Alta de Estudio, además, Apigen.
   - **Cupones:** el Gerente genera un lote, el Médico asigna uno a un Paciente y el Paciente paga con descuento. El Módulo de cupones guarda su propio estado, por eso no se precargan cupones asignados. El módulo admite un solo gerente por grupo y lo identifica por nuestro id de usuario: el seed crea a `gerente.alonso` con el id que el módulo ya tiene registrado (`GERENTE_ID_CUPONES` en `demo/datos.py`, hoy 5; se cambia con `--gerente-id-cupones`). Si aparece «El grupo ya está administrado por otro gerente», ese id no coincide.
   - **Obra social con reclamo:** el Paciente crea la Solicitud, el Administrativo la rechaza, el Paciente carga el reclamo y el Administrativo lo presenta. El módulo de obras sociales guarda su propio estado.
 
@@ -62,7 +62,7 @@ El número de Estudio y el usuario de cada Paciente salen en el resumen que impr
 
 | Escenario | Quién entra | Qué se muestra |
 |---|---|---|
-| Alta de Paciente en vivo | `dra.benitez` | Alta de Paciente con Fabry: Síntoma «dolor neuropático». La Patología se autocompleta con sus Genes. Después, el Alta de Estudio. |
+| Alta de Paciente en vivo | `dra.benitez` | Alta de Paciente con Fabry: Síntoma «dolor neuropático». La Patología se autocompleta. Después, el Alta de Estudio, donde aparecen sus Genes. |
 | Información familiar y Familiograma | `dra.benitez` | Valentina Ríos: tres familiares cargados y el Familiograma. |
 | Estudios de mis pacientes | cualquier Médico | Estudios en todas las etapas; Joaquín Silva tiene un Estudio con hallazgos secundarios. |
 | Generar presupuesto | `admin.romero` | En la bandeja aparecen sin presupuesto el Estudio de Valentina Ríos y el de hallazgos secundarios de Joaquín Silva. |

@@ -1,39 +1,27 @@
-"""Tests adicionales para listar_patologias - Commit 1 de 7: Test para listar_patologias con patologías con síntomas"""
-import unittest
-from unittest.mock import patch, MagicMock
+"""Listado de Patologías (D-01): el Gerente médico necesita verlas todas para poder cargarles Síntomas."""
 from django.test import TestCase
-from django.test import TestCase as DjangoTestCase
-from estudios.models import Patologia, SeCaracteriza, Sintoma
-from estudios.services import listar_patologias
+
 from config.factories import usuario
-from usuarios.roles import GERENTE_MEDICO, MEDICO_TRATANTE
+from estudios.models import Patologia
+from estudios.services import configurar_sintomas_patologia, listar_patologias
+from usuarios.roles import GERENTE_MEDICO
+
+CINCO = ("ASMD", "Fabry", "Gaucher", "Mucopolisacaridosis I", "Pompe")
 
 
-class ListarPatologiasConSintomasTests(TestCase):
-    """Tests para verificar que listar_patologias solo devuelve patologías con síntomas configurados"""
-
+class ListarPatologiasSinSintomasTests(TestCase):
     def setUp(self):
-        self.gerente = usuario('gerente-test', 'GERENTE_MEDICO')
-        self.medico = usuario('medico-test', 'MEDICO_TRATANTE')
-        
-    def test_listar_patologias_solo_con_secaracteriza(self):
-        """Solo las patologías con SeCaracteriza aparecen en el listado"""
-        pat_con_sintoma = Patologia.objects.create(nombre='PatologiaConSintoma')
-        pat_sin_sintoma = Patologia.objects.create(nombre='PatologiaSinSintoma')
-        
-        # Solo la primera tiene SeCaracteriza
-        from estudios.models import Sintoma, SeCaracteriza
-        sintoma = Sintoma.objects.create(sctid='999999999', termino_preferido='Test', publicacion='2026-01-01')
-        SeCaracteriza.objects.create(id_patologia=self.pat1, id_sintoma=sintoma, tipo='Cardinal')
-        
-        # Test would need proper user setup
-        # This is a template test structure
-        self.assertTrue(True)  # Placeholder
+        self.gerente = usuario("gerente-listado", GERENTE_MEDICO)
+        for nombre in CINCO:
+            Patologia.objects.create(nombre=nombre)
 
-    def test_patologia_sin_secaracteriza_no_aparece(self):
-        """Patologías sin SeCaracteriza no aparecen en el listado"""
-        self.assertTrue(True)  # Placeholder
+    def test_catalogo_vacio_lista_las_cinco(self):
+        self.assertEqual([p.nombre for p in listar_patologias(actor=self.gerente)], sorted(CINCO))
 
-
-if __name__ == '__main__':
-    unittest.main()
+    def test_cargar_sintomas_de_una_no_oculta_las_demas(self):
+        from estudios.models import Sintoma
+        Sintoma.objects.create(sctid="247398009", termino_preferido="dolor neuropático", publicacion="2026-01-01")
+        fabry = Patologia.objects.get(nombre="Fabry")
+        configurar_sintomas_patologia(actor=self.gerente, id_patologia=fabry.pk, cardinal="247398009",
+                                      secundarios=[])
+        self.assertEqual(len(listar_patologias(actor=self.gerente)), 5)

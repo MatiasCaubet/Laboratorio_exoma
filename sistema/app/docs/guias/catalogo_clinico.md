@@ -1,5 +1,7 @@
 # Guía — Catálogo clínico inicial (Síntomas Cardinales y Secundarios por Patología)
 
+**Versión 1.3 · 2026-12-15.** §3 agrega la coherencia con el catálogo del CDSS, §7 corrige cuándo se obtienen los Genes y §9 menciona la suma manual. Se conserva lo de la v1.2.
+
 **Versión 1.2 · 2026-12-05.** §9 se actualiza a D-31: intersección V01 local ∩ CDSS ∩ D-01 y autoinclusión. Se eliminan referencias a la primera implementación paralela y a campos que ya no existen. Se conserva v1.1 como antecedente. **Versión 1.0 · 2026-12-02.** Documento técnico del nivel 1, subordinado a `sistema/AGENTS.md` y `sistema/DECISIONES.md`. Surge de la feature 4 de la fase 06 (`plans/features/pacientes/plan-catalogo-clinico.md`). No define reglas de dominio: las cita por identificador.
 
 ## 1. Para qué sirve
@@ -45,6 +47,7 @@ El archivo `docs/catalogo_clinico/catalogo_clinico.ejemplo.json` es solo una **p
 **Cardinal: a lo sumo uno por Patología.** Decisión del usuario del 2026-12-02: el ajuste 19 (O11, O18, S08 I3) prevalece sobre la estrategia de varios cardinales del CDSS (P-28, que sigue abierto). Es la misma regla que la restricción de base `se_caracteriza_un_solo_cardinal_por_patologia`.
 - Dos o más Cardinales en una Patología: el archivo se rechaza entero (422).
 - **Ningún** Cardinal: se carga, con una advertencia, porque `validar_catalogo_clinico` exige exactamente uno. V01 también admite dos Secundarios, pero esa Patología no queda «habilitada» para ese chequeo.
+- **Coherencia con el CDSS (2026-12-15):** la Patología se asigna **automáticamente** en el alta solo si cumple este catálogo **y** la sugiere el CDSS (D-31; el Médico puede además sumar a mano otras de D-01), que responde «no compatible» si ningún Síntoma es cardinal **en su catálogo propio y fijo** (`GET /api/v1/patologias` del módulo). El Cardinal local conviene que sea uno de los cardinales del CDSS; si no, el alta con ese Síntoma queda bloqueada.
 
 Un mismo Síntoma puede figurar en varias Patologías.
 
@@ -93,7 +96,7 @@ Es **idempotente**: correrlo dos veces con el mismo archivo no cambia nada ni co
 
 ## 7. Lo que esta carga **no** hace
 
-- **No registra los Genes obligatorios.** Vienen de Apigen y se guardan en el alta del Paciente (D-30). `validar_catalogo_clinico` exige Cardinal **y** Genes: con solo esta carga una Patología aún no queda habilitada por ese chequeo.
+- **No registra los Genes obligatorios.** Vienen de Apigen y se obtienen en el Alta de Estudio, no en el Alta de Paciente (D-30, corrección del 2026-12-12). `validar_catalogo_clinico` exige Cardinal **y** Genes: con solo esta carga una Patología aún no queda habilitada por ese chequeo.
 - **No evalúa V01.** La evalúa el alta de Paciente (`pacientes/services.py`, feature 5; §9). Esta carga solo deja el catálogo listo.
 - **No toca los mapeos con el CDSS ni con Apigen.** Los nombres sembrados se relacionan por nombre con el código del CDSS (`pacientes.services._patologia_local`, alias `mps1`) y con el de Apigen (`estudios.services._CODIGOS_APIGEN`). Un test de contrato falla si alguien renombra una Patología sembrada.
 - **No resuelve P-28, P-33 ni P-22.** Respeta la decisión provisoria sobre cardinales y el criterio de P-33 de que el catálogo usa SCTID de SNOMED; la equivalencia SNOMED–CDSS sigue abierta.
@@ -112,7 +115,7 @@ Guía vigente: `plans/features/pacientes/plan-validacion-clinica-autoinclusion.m
 - Solo cuentan los Síntomas clasificados para esa Patología. El Cardinal de otra no sirve; un mismo Síntoma no cuenta dos veces ni se suman Secundarios de Patologías distintas.
 - **Una Patología sin catálogo no cumple V01.** Para el recorrido real hay que configurar el catálogo con el Gerente médico mediante SNOMED.
 - Una Patología con cero Cardinales (§3, advertencia) puede cumplir V01 con dos Secundarios.
-- El resultado final es **V01 local ∩ CDSS ∩ D-01**: se autoincluyen todas las coincidencias y no se elige ni se descarta un subconjunto. La primera implementación paralela fue retirada.
+- El resultado final es **V01 local ∩ CDSS ∩ D-01**: se autoincluyen todas las coincidencias y no se elige ni se descarta un subconjunto; el Médico puede sumar a mano otras de D-01, sin exigirles V01 ni CDSS. La primera implementación paralela fue retirada.
 - En altas nuevas con sospecha Clínica se exige ingresar Síntomas. La exención provisoria de P-01 es solo para la sospecha familiar asintomática.
 - La vista previa no expone `cumple_validacion` ni `mensaje_validacion`; esos campos pertenecen a la primera implementación retirada.
 - Los tests usan SCTID ficticios. `tests_validacion_clinica.py` es la cobertura vigente; `tests_helpers.catalogo_v01` quedó sin uso.
