@@ -1,0 +1,58 @@
+# .gitlab-ci.yml — Pipeline de tests backend (stubs, SQLite :memory:)
+# Corre en MRs, development y main. Un solo job. Sin claves reales.
+# Rama: ci/tests (desde development)
+
+stages:
+  - test
+
+variables:
+  # Stubs para TODAS las integraciones (refuerzo; test_settings.py ya lo hace)
+  INTEGRACION_SNOMED_MODO: "stub"
+  INTEGRACION_CDSS_MODO: "stub"
+  INTEGRACION_APIGEN_MODO: "stub"
+  INTEGRACION_FAMILIOGRAMA_MODO: "stub"
+  INTEGRACION_VOUCHERS_MODO: "stub"
+  INTEGRACION_OBRAS_SOCIALES_MODO: "stub"
+  INTEGRACION_AVISOS_MODO: "stub"
+  INTEGRACION_CHATBOT_MODO: "stub"
+  INTEGRACION_RECORRIDOS_MODO: "stub"
+  INTEGRACION_FEDEX_MODO: "stub"
+  INTEGRACION_FERIADOS_MODO: "stub"
+  ARCA_MODO: "stub"
+  MERCADOPAGO_SANDBOX: "true"
+  MERCADOPAGO_ACCESS_TOKEN: ""
+  MERCADOPAGO_PUBLIC_KEY: ""
+  MERCADOPAGO_WEBHOOK_SECRET: ""
+  # Django
+  DEBUG: "True"
+  DJANGO_SETTINGS_MODULE: "config.test_settings"
+  # Poetry
+  POETRY_VIRTUALENVS_IN_PROJECT: "true"
+  POETRY_CACHE_DIR: ".poetry-cache"
+
+cache:
+  key: "${CI_JOB_NAME}-${CI_COMMIT_REF_SLUG}"
+  paths:
+    - sistema/app/.venv/
+    - sistema/app/.poetry-cache/
+  policy: pull-push
+
+default:
+  image: python:3.14-slim
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq curl git
+    - curl -sSL https://install.python-poetry.org | python3 -
+    - export PATH="$HOME/.local/bin:$PATH"
+    - cd sistema/app
+    - poetry config virtualenvs.in-project true
+    - poetry install --with dev --no-root --no-interaction --no-ansi
+
+test:backend:
+  stage: test
+  timeout: 20m
+  script:
+    - poetry run python manage.py test --settings=config.test_settings --verbosity=2
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "development"
+    - if: $CI_COMMIT_BRANCH == "main"
