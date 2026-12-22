@@ -28,11 +28,14 @@ TESTING = "test" in sys.argv
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or "dev-insegura-cambiar"
-
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DJANGO_DEBUG", "True") == "True"
+
+# SECURITY WARNING: keep the secret key used in production secret!
+_dev_secret = "dev-insegura-cambiar"
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or _dev_secret
+if not DEBUG and SECRET_KEY == _dev_secret:
+    raise RuntimeError("DJANGO_SECRET_KEY debe configurarse en producción (DEBUG=False)")
 SESSION_COOKIE_SECURE = os.getenv("DJANGO_SESSION_COOKIE_SECURE", "False") == "True"
 CSRF_COOKIE_SECURE = os.getenv("DJANGO_CSRF_COOKIE_SECURE", "False") == "True"
 CSRF_COOKIE_HTTPONLY = False
@@ -176,6 +179,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Fase 11 (CT): archivos de salud (datos crudos, informes). No se sirven públicamente:
 # se descargan por endpoints con control de acceso. No agregar rutas MEDIA_URL a urls.py.
