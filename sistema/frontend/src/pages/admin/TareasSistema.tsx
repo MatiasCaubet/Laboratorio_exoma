@@ -155,8 +155,6 @@ export function TareasSistema() {
           </div>
         </Card>
 
-      {!activas && <Alert variant="info">Las tareas de demostración no están activadas en este servidor.</Alert>}
-
       <div className="grid gap-3 md:grid-cols-2">
         {TAREAS.map(({ tarea, titulo, detalle, icono: Icono }) => (
           <Card key={tarea} className="flex flex-col gap-3">
