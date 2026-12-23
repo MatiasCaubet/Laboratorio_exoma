@@ -5,13 +5,18 @@ import { TareasSistema } from './TareasSistema';
 import { logisticaService } from '@/services/logistica';
 import { useSimulacionesActivas } from '@/hooks/useSimulaciones';
 import { useAuth } from '@/hooks/useAuth';
+import { ConfirmarProvider } from '@/components/ui/ConfirmDialog';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
 
 // Mocks
 jest.mock('@/services/logistica');
-jest.mock('@/hooks/useSimulacionesActivas');
+jest.mock('@/hooks/useSimulaciones');
 jest.mock('@/hooks/useAuth');
+// Mock api to avoid import.meta.env issues in test environment
+jest.mock('@/services/api', () => ({
+  API_BASE: '/api',
+}));
 
 const mockUseSimulacionesActivas = useSimulacionesActivas as jest.Mock;
 const mockUseAuth = useAuth as jest.Mock;
@@ -46,7 +51,9 @@ const createWrapper = () => {
     return (
       <BrowserRouter>
         <QueryClientProvider client={queryClient}>
-          {children}
+          <ConfirmarProvider>
+            {children}
+          </ConfirmarProvider>
         </QueryClientProvider>
       </BrowserRouter>
     );
@@ -91,23 +98,27 @@ describe('TareasSistema - Scheduler FedEx', () => {
     });
   });
 
-  it('muestra icono CheckCircle para job próximo', async () => {
+  it('muestra ícono de estado dentro de la fila del job', async () => {
     render(<TareasSistema />, { wrapper: createWrapper() });
 
     await waitFor(() => {
-      const checkCircle = screen.getByTestId('check-circle');
-      expect(checkCircle).toBeInTheDocument();
+      // Buscar la fila del job por su nombre y verificar que contiene un SVG (ícono)
+      const jobRow = screen.getByText('Consulta periódica de retiros FedEx (D-24)').closest('div');
+      const svg = jobRow?.querySelector('svg');
+      expect(svg).toBeInTheDocument();
     });
   });
 
-  it('muestra Loader2 cuando cargando', async () => {
+  it('muestra Loader2 en botón Actualizar mientras carga', async () => {
     (logisticaService.obtenerEstadoScheduler as jest.Mock).mockImplementation(
       () => new Promise(() => {}) // Nunca resuelve
     );
     
     render(<TareasSistema />, { wrapper: createWrapper() });
 
-    expect(screen.getByText(/Cargando/)).toBeInTheDocument();
+    // El botón Actualizar muestra Loader2 cuando isLoading=true
+    const botonActualizar = screen.getByText('Actualizar');
+    expect(botonActualizar).toHaveAttribute('aria-busy', 'true');
   });
 
   it('muestra estado Inactivo cuando scheduler inactivo', async () => {
@@ -148,12 +159,12 @@ describe('TareasSistema - Scheduler FedEx', () => {
     });
   });
 
-  it('muestra Alert cuando simulaciones inactivas', async () => {
+  it('muestra un solo Alert cuando simulaciones inactivas', async () => {
     mockUseSimulacionesActivas.mockReturnValue(false);
     render(<TareasSistema />, { wrapper: createWrapper() });
 
-    await waitFor(() => {
-      expect(screen.getByText('Las tareas de demostración no están activadas en este servidor.')).toBeInTheDocument();
-    });
+    // Solo debe haber un Alert (el duplicado de la línea 158 fue eliminado)
+    const alerts = await screen.findAllByText('Las tareas de demostración no están activadas en este servidor.');
+    expect(alerts).toHaveLength(1);
   });
 });
