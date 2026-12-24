@@ -1,0 +1,12 @@
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Bases de datos locales
+*.sqlite3
+
+# Entrevistas privadas
+Entrevista_Product Owner.m4a
